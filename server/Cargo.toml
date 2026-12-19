@@ -1,0 +1,32 @@
+[package]
+name = "palantiri-server"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "palantiri-server"
+path = "src/main.rs"
+
+[dependencies]
+axum = { version = "0.8", features = ["macros"] }
+tokio = { workspace = true }
+tower-http = { version = "0.6", features = ["fs", "cors", "trace"] }
+tower = "0.5"
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
+reqwest = { workspace = true }
+argon2 = "0.5"
+rand = "0.8"
+hex = "0.4"
+walkdir = "2"
+regex = "1"
+anyhow = "1"
+thiserror = { workspace = true }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+time = { version = "0.3", features = ["formatting"] }
+
+[dev-dependencies]
+tempfile = "3"
+http-body-util = "0.1"

@@ -1,0 +1,197 @@
+//! Finds films in the movie folders and fetches their details from TMDB.
+//! Media folders are only ever read, never changed.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use serde::Serialize;
+use walkdir::WalkDir;
+
+use crate::names::{self, ParsedName};
+use crate::{now, AppState};
+
+const SKIP_DIRS: &[&str] = &[
+    "extras", "featurettes", "behind the scenes", "deleted scenes", "trailers", "samples", "sample",
+    "interviews", "shorts", "@eadir", ".recycle.bin", "#recycle",
+];
+
+#[derive(Debug, Default, Serialize, Clone)]
+pub struct ScanReport {
+    pub found: usize,
+    pub added: usize,
+    pub removed: usize,
+    pub matched: usize,
+    pub unmatched: usize,
+    pub skipped_folders: Vec<String>,
+}
+
+fn has_year_or_tag(p: &ParsedName) -> bool {
+    p.year.is_some() || p.tmdb_id.is_some()
+}
+
+/// Works out the film's name: the folder name when the file sits in its
+/// own folder (`Movies/Alien (1979)/alien.mkv`), else the file name.
+pub fn name_for(root: &Path, file: &Path) -> ParsedName {
+    let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let from_file = names::parse(stem);
+    let parent = file.parent().filter(|p| *p != root);
+    if let Some(folder) = parent.and_then(|p| p.file_name()).and_then(|s| s.to_str()) {
+        let from_folder = names::parse(folder);
+        if has_year_or_tag(&from_folder) || !has_year_or_tag(&from_file) {
+            return ParsedName {
+                tmdb_id: from_folder.tmdb_id.or(from_file.tmdb_id),
+                ..from_folder
+            };
+        }
+    }
+    from_file
+}
+
+pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
+    let _guard = state.scan_lock.lock().await;
+    let mut report = ScanReport::default();
+    let mut seen = HashSet::new();
+    let mut scanned_roots = Vec::new();
+
+    for root in &state.config.movie_dirs {
+        if !root.is_dir() {
+            // An unmounted share must not wipe the library.
+            tracing::warn!("movie folder {} is not available, skipping", root.display());
+            report.skipped_folders.push(root.display().to_string());
+            continue;
+        }
+        scanned_roots.push(root.clone());
+        let root = root.clone();
+        let files = tokio::task::spawn_blocking(move || {
+            WalkDir::new(&root)
+                .follow_links(true)
+                .into_iter()
+                .filter_entry(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    !(e.file_type().is_dir() && (SKIP_DIRS.contains(&n.as_str()) || n.starts_with('.')))
+                })
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_file() && names::is_video(e.path()))
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    !n.contains("sample") && !n.contains("-trailer") && !n.starts_with('.')
+                })
+                .map(|e| {
+                    let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+                    let parsed = name_for(&root, e.path());
+                    (e.path().to_string_lossy().to_string(), size, parsed)
+                })
+                .collect::<Vec<_>>()
+        })
+        .await?;
+
+        for (path, size, parsed) in files {
+            report.found += 1;
+            seen.insert(path.clone());
+            let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM movies WHERE path = ?")
+                .bind(&path)
+                .fetch_optional(&state.db)
+                .await?;
+            if existing.is_some() {
+                sqlx::query("UPDATE movies SET size_bytes = ?, missing = 0 WHERE path = ?")
+                    .bind(size as i64)
+                    .bind(&path)
+                    .execute(&state.db)
+                    .await?;
+            } else {
+                sqlx::query(
+                    "INSERT INTO movies (path, title, year, tmdb_id, size_bytes, added_at) VALUES (?, ?, ?, ?, ?, ?)",
+                )
+                .bind(&path)
+                .bind(&parsed.title)
+                .bind(parsed.year)
+                .bind(parsed.tmdb_id)
+                .bind(size as i64)
+                .bind(now())
+                .execute(&state.db)
+                .await?;
+                report.added += 1;
+            }
+        }
+    }
+
+    // Films whose files are gone (only inside folders we could read).
+    let known: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM movies WHERE missing = 0")
+        .fetch_all(&state.db)
+        .await?;
+    for (id, path) in known {
+        let under_scanned = scanned_roots.iter().any(|r| Path::new(&path).starts_with(r));
+        if under_scanned && !seen.contains(&path) {
+            sqlx::query("UPDATE movies SET missing = 1 WHERE id = ?").bind(id).execute(&state.db).await?;
+            report.removed += 1;
+        }
+    }
+
+    if let Some(tmdb) = &state.tmdb {
+        let todo: Vec<(i64, String, Option<i32>, Option<i64>)> = sqlx::query_as(
+            "SELECT id, title, year, tmdb_id FROM movies WHERE matched = 0 AND missing = 0",
+        )
+        .fetch_all(&state.db)
+        .await?;
+        for (id, title, year, tmdb_id) in todo {
+            match match_movie(state, tmdb, id, &title, year, tmdb_id).await {
+                Ok(true) => report.matched += 1,
+                Ok(false) => report.unmatched += 1,
+                Err(e) => {
+                    tracing::warn!("TMDB lookup for {title:?} failed: {e:#}");
+                    report.unmatched += 1;
+                }
+            }
+        }
+    }
+
+    tracing::info!(?report, "library scan finished");
+    *state.last_scan.lock().await = Some((now(), report.clone()));
+    Ok(report)
+}
+
+async fn match_movie(
+    state: &AppState,
+    tmdb: &crate::tmdb::Tmdb,
+    id: i64,
+    title: &str,
+    year: Option<i32>,
+    tmdb_id: Option<i64>,
+) -> anyhow::Result<bool> {
+    let tmdb_id = match tmdb_id {
+        Some(t) => t,
+        None => match tmdb.find_movie(title, year).await? {
+            Some(t) => t,
+            None => return Ok(false),
+        },
+    };
+    let d = tmdb.details(tmdb_id).await?;
+    let images = state.config.images_dir();
+    let poster = match &d.poster_path {
+        Some(p) => Some(tmdb.cache_image(p, "w500", &images).await?),
+        None => None,
+    };
+    let backdrop = match &d.backdrop_path {
+        Some(p) => Some(tmdb.cache_image(p, "w1280", &images).await?),
+        None => None,
+    };
+    let genres = d.genres.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
+    sqlx::query(
+        "UPDATE movies SET title = ?, year = COALESCE(?, year), overview = ?, tagline = ?, tmdb_id = ?, \
+         runtime_min = ?, rating = ?, genres = ?, poster = ?, backdrop = ?, matched = 1 WHERE id = ?",
+    )
+    .bind(&d.title)
+    .bind(d.year())
+    .bind(&d.overview)
+    .bind(d.tagline.as_deref().filter(|t| !t.is_empty()))
+    .bind(d.id)
+    .bind(d.runtime)
+    .bind(d.vote_average)
+    .bind(genres)
+    .bind(poster)
+    .bind(backdrop)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(true)
+}

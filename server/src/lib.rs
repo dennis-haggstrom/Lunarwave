@@ -1,0 +1,76 @@
+pub mod api;
+pub mod auth;
+pub mod config;
+pub mod error;
+pub mod names;
+pub mod scanner;
+pub mod tmdb;
+
+use std::sync::Arc;
+
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
+use sqlx::SqlitePool;
+use tokio::sync::Mutex;
+
+pub use config::Config;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: SqlitePool,
+    pub config: Arc<Config>,
+    pub tmdb: Option<tmdb::Tmdb>,
+    pub scan_lock: Arc<Mutex<()>>,
+    pub last_scan: Arc<Mutex<Option<(String, scanner::ScanReport)>>>,
+}
+
+pub fn now() -> String {
+    time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+impl AppState {
+    pub async fn new(config: Config) -> anyhow::Result<Self> {
+        tokio::fs::create_dir_all(&config.data_dir).await?;
+        tokio::fs::create_dir_all(config.images_dir()).await?;
+        let opts = SqliteConnectOptions::new()
+            .filename(config.data_dir.join("palantiri.db"))
+            .create_if_missing(true)
+            .journal_mode(SqliteJournalMode::Wal)
+            .foreign_keys(true);
+        let db = SqlitePoolOptions::new().max_connections(8).connect_with(opts).await?;
+        sqlx::migrate!("./migrations").run(&db).await?;
+        let tmdb = config.tmdb_key.clone().map(|k| {
+            tmdb::Tmdb::new(k, config.tmdb_api.clone(), config.tmdb_images.clone())
+        });
+        let state = Self {
+            db,
+            config: Arc::new(config),
+            tmdb,
+            scan_lock: Arc::new(Mutex::new(())),
+            last_scan: Arc::new(Mutex::new(None)),
+        };
+        state.ensure_admin().await?;
+        Ok(state)
+    }
+
+    /// Creates the first admin from PALANTIRI_ADMIN_USER / _PASSWORD
+    /// when the server has no users yet.
+    async fn ensure_admin(&self) -> anyhow::Result<()> {
+        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&self.db).await?;
+        if count == 0 {
+            if let (Some(name), Some(pw)) = (&self.config.admin_user, &self.config.admin_password) {
+                sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)")
+                    .bind(name)
+                    .bind(auth::hash_password(pw)?)
+                    .bind(now())
+                    .execute(&self.db)
+                    .await?;
+                tracing::info!("created the Keeper account {name:?}");
+            } else {
+                tracing::info!("no users yet: open the app to create the Keeper account");
+            }
+        }
+        Ok(())
+    }
+}

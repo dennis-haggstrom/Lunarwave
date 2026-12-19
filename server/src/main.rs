@@ -1,0 +1,59 @@
+use palantiri_server::{api, scanner, AppState, Config};
+use tracing_subscriber::EnvFilter;
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into()))
+        .init();
+    let config = Config::from_env();
+    tracing::info!(
+        "Palantíri server {} starting; movies in {:?}, data in {}",
+        env!("CARGO_PKG_VERSION"),
+        config.movie_dirs,
+        config.data_dir.display()
+    );
+    if config.tmdb_key.is_none() {
+        tracing::warn!("TMDB_API_KEY is not set: films will have no posters or details");
+    }
+    let listen = config.listen.clone();
+    let state = AppState::new(config).await?;
+
+    // Scan on start, then on the interval.
+    let bg = state.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = scanner::scan(&bg).await {
+                tracing::error!("library scan failed: {e:#}");
+            }
+            let mins = bg.config.scan_interval_min;
+            if mins == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(mins * 60)).await;
+        }
+    });
+
+    let listener = tokio::net::TcpListener::bind(&listen).await?;
+    tracing::info!("listening on http://{listen}");
+    axum::serve(listener, api::router(state))
+        .with_graceful_shutdown(shutdown())
+        .await?;
+    Ok(())
+}
+
+/// Docker stops containers with SIGTERM; Ctrl+C works when run by hand.
+async fn shutdown() {
+    #[cfg(unix)]
+    {
+        let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+            .expect("signal handler");
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = term.recv() => {}
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = tokio::signal::ctrl_c().await;
+    tracing::info!("shutting down");
+}

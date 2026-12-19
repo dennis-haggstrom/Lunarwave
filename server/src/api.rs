@@ -1,0 +1,395 @@
+//! The HTTP API the Palantíri apps talk to.
+
+use axum::extract::{Path, Query, Request, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use tower::ServiceExt;
+use tower_http::cors::CorsLayer;
+use tower_http::services::{ServeDir, ServeFile};
+use tower_http::trace::TraceLayer;
+
+use crate::auth::{self, AdminUser, CurrentUser, User};
+use crate::error::ApiError;
+use crate::{now, scanner, AppState};
+
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
+pub fn router(state: AppState) -> Router {
+    let images = ServeDir::new(state.config.images_dir());
+    Router::new()
+        .route("/api/health", get(health))
+        .route("/api/setup", post(setup))
+        .route("/api/auth/login", post(login))
+        .route("/api/auth/logout", post(logout))
+        .route("/api/me", get(me))
+        .route("/api/home", get(home))
+        .route("/api/movies", get(list_movies))
+        .route("/api/movies/{id}", get(get_movie))
+        .route("/api/movies/{id}/stream", get(stream_movie))
+        .route("/api/movies/{id}/progress", put(save_progress))
+        .route("/api/movies/{id}/watched", post(set_watched))
+        .route("/api/library/scan", post(start_scan))
+        .route("/api/library/status", get(scan_status))
+        .route("/api/users", get(list_users).post(create_user))
+        .nest_service("/images", images)
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+// ---------- server and accounts ----------
+
+#[derive(Serialize)]
+struct Health {
+    name: &'static str,
+    version: &'static str,
+    setup_needed: bool,
+}
+
+async fn health(State(s): State<AppState>) -> ApiResult<Health> {
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&s.db).await?;
+    Ok(Json(Health { name: "Palantíri", version: env!("CARGO_PKG_VERSION"), setup_needed: count == 0 }))
+}
+
+#[derive(Deserialize)]
+struct Credentials {
+    name: String,
+    password: String,
+    device: Option<String>,
+}
+
+#[derive(Serialize)]
+struct LoginResponse {
+    token: String,
+    user: User,
+}
+
+async fn new_session(s: &AppState, user: User, device: Option<String>) -> ApiResult<LoginResponse> {
+    let token = auth::new_token();
+    sqlx::query("INSERT INTO sessions (token, user_id, device, created_at) VALUES (?, ?, ?, ?)")
+        .bind(&token)
+        .bind(user.id)
+        .bind(device)
+        .bind(now())
+        .execute(&s.db)
+        .await?;
+    Ok(Json(LoginResponse { token, user }))
+}
+
+fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
+    if c.name.trim().is_empty() {
+        return Err(ApiError::BadRequest("a name is needed".into()));
+    }
+    if c.password.len() < 4 {
+        return Err(ApiError::BadRequest("the password needs at least 4 characters".into()));
+    }
+    Ok(())
+}
+
+/// First run only: creates the Keeper (admin) account.
+async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
+    check_new_account(&c)?;
+    let mut tx = s.db.begin().await?;
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&mut *tx).await?;
+    if count > 0 {
+        return Err(ApiError::Forbidden);
+    }
+    let id = sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)")
+        .bind(c.name.trim())
+        .bind(auth::hash_password(&c.password)?)
+        .bind(now())
+        .execute(&mut *tx)
+        .await?
+        .last_insert_rowid();
+    tx.commit().await?;
+    let user = User { id, name: c.name.trim().to_string(), is_admin: true };
+    new_session(&s, user, c.device).await
+}
+
+async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
+    let row: Option<(i64, String, bool, String)> =
+        sqlx::query_as("SELECT id, name, is_admin, password_hash FROM users WHERE name = ?")
+            .bind(c.name.trim())
+            .fetch_optional(&s.db)
+            .await?;
+    match row {
+        Some((id, name, is_admin, hash)) if auth::verify_password(&c.password, &hash) => {
+            new_session(&s, User { id, name, is_admin }, c.device).await
+        }
+        _ => {
+            // Slow down password guessing.
+            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+            Err(ApiError::BadRequest("wrong name or password".into()))
+        }
+    }
+}
+
+async fn logout(State(s): State<AppState>, CurrentUser(_, token): CurrentUser) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM sessions WHERE token = ?").bind(token).execute(&s.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn me(CurrentUser(user, _): CurrentUser) -> Json<User> {
+    Json(user)
+}
+
+async fn list_users(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<User>> {
+    Ok(Json(
+        sqlx::query_as::<_, User>("SELECT id, name, is_admin FROM users ORDER BY name")
+            .fetch_all(&s.db)
+            .await?,
+    ))
+}
+
+#[derive(Deserialize)]
+struct NewUser {
+    name: String,
+    password: String,
+    #[serde(default)]
+    is_admin: bool,
+}
+
+async fn create_user(State(s): State<AppState>, _: AdminUser, Json(u): Json<NewUser>) -> ApiResult<User> {
+    check_new_account(&Credentials { name: u.name.clone(), password: u.password.clone(), device: None })?;
+    let res = sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)")
+        .bind(u.name.trim())
+        .bind(auth::hash_password(&u.password)?)
+        .bind(u.is_admin)
+        .bind(now())
+        .execute(&s.db)
+        .await;
+    match res {
+        Ok(r) => Ok(Json(User { id: r.last_insert_rowid(), name: u.name.trim().into(), is_admin: u.is_admin })),
+        Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
+            Err(ApiError::BadRequest("that name is taken".into()))
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+// ---------- films ----------
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Movie {
+    pub id: i64,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub tagline: Option<String>,
+    pub runtime_min: Option<i64>,
+    pub rating: Option<f64>,
+    pub genres: Option<String>,
+    #[sqlx(skip)]
+    pub poster_url: Option<String>,
+    #[sqlx(skip)]
+    pub backdrop_url: Option<String>,
+    #[serde(skip)]
+    pub poster: Option<String>,
+    #[serde(skip)]
+    pub backdrop: Option<String>,
+    pub added_at: String,
+    pub size_bytes: i64,
+    #[sqlx(flatten)]
+    #[serde(flatten)]
+    pub progress: Progress,
+}
+
+#[derive(Serialize, Deserialize, sqlx::FromRow, Default)]
+pub struct Progress {
+    #[sqlx(default)]
+    pub position_secs: Option<f64>,
+    #[sqlx(default)]
+    pub duration_secs: Option<f64>,
+    #[sqlx(default)]
+    pub watched: Option<bool>,
+}
+
+const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview, m.tagline, m.runtime_min, m.rating, \
+    m.genres, m.poster, m.backdrop, m.added_at, m.size_bytes, p.position_secs, p.duration_secs, p.watched \
+    FROM movies m LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = ? WHERE m.missing = 0";
+
+fn finish(mut m: Movie) -> Movie {
+    m.poster_url = m.poster.as_ref().map(|p| format!("/images/{p}"));
+    m.backdrop_url = m.backdrop.as_ref().map(|p| format!("/images/{p}"));
+    m
+}
+
+#[derive(Deserialize)]
+struct MovieQuery {
+    sort: Option<String>,
+    q: Option<String>,
+}
+
+async fn list_movies(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Query(q): Query<MovieQuery>,
+) -> ApiResult<Vec<Movie>> {
+    let order = match q.sort.as_deref() {
+        Some("added") => "m.added_at DESC, m.id DESC",
+        Some("year") => "m.year DESC, m.title COLLATE NOCASE",
+        Some("rating") => "m.rating DESC",
+        _ => "m.title COLLATE NOCASE",
+    };
+    let mut sql = MOVIE_SELECT.to_string();
+    if q.q.is_some() {
+        sql.push_str(" AND m.title LIKE ?");
+    }
+    sql.push_str(&format!(" ORDER BY {order}"));
+    let mut query = sqlx::query_as::<_, Movie>(&sql).bind(user.id);
+    if let Some(text) = &q.q {
+        query = query.bind(format!("%{}%", text.trim()));
+    }
+    Ok(Json(query.fetch_all(&s.db).await?.into_iter().map(finish).collect()))
+}
+
+async fn find_movie(s: &AppState, user: &User, id: i64) -> Result<Movie, ApiError> {
+    sqlx::query_as::<_, Movie>(&format!("{MOVIE_SELECT} AND m.id = ?"))
+        .bind(user.id)
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .map(finish)
+        .ok_or(ApiError::NotFound)
+}
+
+async fn get_movie(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Movie> {
+    Ok(Json(find_movie(&s, &user, id).await?))
+}
+
+#[derive(Serialize)]
+struct Home {
+    continue_watching: Vec<Movie>,
+    recently_added: Vec<Movie>,
+}
+
+async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> ApiResult<Home> {
+    let continue_watching = sqlx::query_as::<_, Movie>(&format!(
+        "{MOVIE_SELECT} AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0 ORDER BY p.updated_at DESC LIMIT 20"
+    ))
+    .bind(user.id)
+    .fetch_all(&s.db)
+    .await?;
+    let recently_added = sqlx::query_as::<_, Movie>(&format!("{MOVIE_SELECT} ORDER BY m.added_at DESC, m.id DESC LIMIT 20"))
+        .bind(user.id)
+        .fetch_all(&s.db)
+        .await?;
+    Ok(Json(Home {
+        continue_watching: continue_watching.into_iter().map(finish).collect(),
+        recently_added: recently_added.into_iter().map(finish).collect(),
+    }))
+}
+
+/// Sends the file as it is (direct play, with seeking). mpv in the apps
+/// plays nearly every format, so no conversion is needed yet.
+async fn stream_movie(
+    State(s): State<AppState>,
+    CurrentUser(_, _): CurrentUser,
+    Path(id): Path<i64>,
+    req: Request,
+) -> Result<Response, ApiError> {
+    let (path,): (String,) = sqlx::query_as("SELECT path FROM movies WHERE id = ? AND missing = 0")
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let res = ServeFile::new(path).oneshot(req).await.map_err(|e| anyhow::anyhow!(e))?;
+    Ok(res.into_response())
+}
+
+#[derive(Deserialize)]
+struct ProgressUpdate {
+    position_secs: f64,
+    duration_secs: Option<f64>,
+}
+
+async fn save_progress(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+    Json(p): Json<ProgressUpdate>,
+) -> Result<StatusCode, ApiError> {
+    find_movie(&s, &user, id).await?;
+    // Past 90% counts as watched, and the film leaves Continue watching.
+    let watched = p.duration_secs.is_some_and(|d| d > 0.0 && p.position_secs / d >= 0.9);
+    sqlx::query(
+        "INSERT INTO progress (user_id, movie_id, position_secs, duration_secs, watched, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, movie_id) DO UPDATE SET \
+         position_secs = excluded.position_secs, duration_secs = COALESCE(excluded.duration_secs, duration_secs), \
+         watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at",
+    )
+    .bind(user.id)
+    .bind(id)
+    .bind(if watched { 0.0 } else { p.position_secs.max(0.0) })
+    .bind(p.duration_secs)
+    .bind(watched)
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct WatchedUpdate {
+    watched: bool,
+}
+
+async fn set_watched(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+    Json(w): Json<WatchedUpdate>,
+) -> Result<StatusCode, ApiError> {
+    find_movie(&s, &user, id).await?;
+    sqlx::query(
+        "INSERT INTO progress (user_id, movie_id, position_secs, watched, updated_at) VALUES (?, ?, 0, ?, ?) \
+         ON CONFLICT(user_id, movie_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at",
+    )
+    .bind(user.id)
+    .bind(id)
+    .bind(w.watched)
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- library ----------
+
+async fn start_scan(State(s): State<AppState>, _: AdminUser) -> StatusCode {
+    tokio::spawn(async move {
+        if let Err(e) = scanner::scan(&s).await {
+            tracing::error!("library scan failed: {e:#}");
+        }
+    });
+    StatusCode::ACCEPTED
+}
+
+#[derive(Serialize)]
+struct ScanStatus {
+    scanning: bool,
+    last_scan_at: Option<String>,
+    last_report: Option<scanner::ScanReport>,
+    movie_count: i64,
+}
+
+async fn scan_status(State(s): State<AppState>, _: CurrentUser) -> ApiResult<ScanStatus> {
+    let scanning = s.scan_lock.try_lock().is_err();
+    let last = s.last_scan.lock().await.clone();
+    let (movie_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
+        .fetch_one(&s.db)
+        .await?;
+    Ok(Json(ScanStatus {
+        scanning,
+        last_scan_at: last.as_ref().map(|l| l.0.clone()),
+        last_report: last.map(|l| l.1),
+        movie_count,
+    }))
+}
