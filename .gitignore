@@ -2,3 +2,5 @@ target/
 *.db
 *.db-*
 /data/
+app/build/
+app/.dart_tool/

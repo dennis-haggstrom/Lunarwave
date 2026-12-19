@@ -1,0 +1,87 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Black, white and grey, rounded and soft.
+class Pal {
+  static const black = Color(0xFF050506);
+  static const ink = Color(0xFF0D0D10);
+  static const glass = Color(0x14FFFFFF);
+  static const glassHigh = Color(0x24FFFFFF);
+  static const line = Color(0x1FFFFFFF);
+  static const text = Color(0xFFF2F2F4);
+  static const quiet = Color(0xFF9A9AA3);
+  static const faint = Color(0xFF5C5C66);
+  static const ember = Color(0xFFF25C0F);
+  static const radius = 20.0;
+}
+
+ThemeData palantiriTheme() {
+  const scheme = ColorScheme.dark(
+    surface: Pal.black,
+    primary: Colors.white,
+    onPrimary: Colors.black,
+    secondary: Color(0xFFBDBDC6),
+    onSurface: Pal.text,
+    error: Color(0xFFFF8A80),
+  );
+  final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Inter', brightness: Brightness.dark);
+  return base.copyWith(
+    scaffoldBackgroundColor: Pal.black,
+    splashFactory: InkSparkle.splashFactory,
+    textTheme: base.textTheme.apply(bodyColor: Pal.text, displayColor: Pal.text),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Pal.glass,
+      labelStyle: const TextStyle(color: Pal.quiet),
+      floatingLabelStyle: const TextStyle(color: Pal.text),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0x66FFFFFF), width: 1.2),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        minimumSize: const Size(0, 54),
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFamily: 'Inter'),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: Pal.glass,
+        side: BorderSide.none,
+        minimumSize: const Size(0, 54),
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        shape: const StadiumBorder(),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFamily: 'Inter'),
+      ),
+    ),
+    pageTransitionsTheme: PageTransitionsTheme(
+      builders: {for (final p in TargetPlatform.values) p: const FadeForwardsPageTransitionsBuilder()},
+    ),
+  );
+}
+
+/// The wordmark: Marcellus, wide-spaced, the way the website writes it.
+class Wordmark extends StatelessWidget {
+  final double size;
+  const Wordmark({this.size = 34, super.key});
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        shaderCallback: (r) => const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.white, Color(0xFFB9BAC4)],
+        ).createShader(r),
+        child: Text(
+          'PALANTÍRI',
+          style: TextStyle(fontFamily: 'Marcellus', fontSize: size, letterSpacing: size * 0.32, color: Colors.white),
+        ),
+      );
+}

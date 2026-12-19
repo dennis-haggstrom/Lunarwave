@@ -3,9 +3,6 @@ name = "palantiri-core"
 version.workspace = true
 edition.workspace = true
 
-[lib]
-crate-type = ["lib", "cdylib", "staticlib"]
-
 [dependencies]
 serde = { workspace = true }
 serde_json = { workspace = true }
