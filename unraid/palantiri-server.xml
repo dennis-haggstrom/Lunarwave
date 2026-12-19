@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>palantiri</Name>
+  <Repository>ghcr.io/dennis-haggstrom/palantiri-server:latest</Repository>
+  <Registry>https://github.com/dennis-haggstrom/palantiri/pkgs/container/palantiri-server</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Overview>Palantíri: films, shows, requests and live TV in one self-hosted server.</Overview>
+  <Category>MediaServer:Video</Category>
+  <WebUI>http://[IP]:[PORT:8420]/api/health</WebUI>
+  <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
+  <Config Name="Movies" Target="/media/movies" Default="/mnt/user/media/movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/media/movies</Config>
+  <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Keeper name" Target="PALANTIRI_ADMIN_USER" Default="Admin" Mode="" Description="First admin account (only used when there are no users)" Type="Variable" Display="always" Required="false">Admin</Config>
+  <Config Name="Keeper password" Target="PALANTIRI_ADMIN_PASSWORD" Default="" Mode="" Description="Password for the first admin account" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+</Container>
