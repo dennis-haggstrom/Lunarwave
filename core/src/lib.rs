@@ -61,9 +61,22 @@ pub struct Movie {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Shelf {
+    pub id: String,
+    pub title: String,
+    pub films: Vec<Movie>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Home {
+    #[serde(default)]
+    pub spotlight: Vec<Movie>,
     pub continue_watching: Vec<Movie>,
     pub recently_added: Vec<Movie>,
+    #[serde(default)]
+    pub shelves: Vec<Shelf>,
+    #[serde(default)]
+    pub film_count: i64,
 }
 
 /// A connection to one Palantíri server.

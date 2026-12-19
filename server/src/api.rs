@@ -265,26 +265,98 @@ async fn get_movie(
 }
 
 #[derive(Serialize)]
-struct Home {
-    continue_watching: Vec<Movie>,
-    recently_added: Vec<Movie>,
+struct Shelf {
+    id: String,
+    title: String,
+    films: Vec<Movie>,
 }
 
+#[derive(Serialize)]
+struct Home {
+    /// Unwatched films for the rotating banner (changes each day).
+    spotlight: Vec<Movie>,
+    continue_watching: Vec<Movie>,
+    recently_added: Vec<Movie>,
+    /// Picks made for this user, only the ones that have films in them.
+    shelves: Vec<Shelf>,
+    film_count: i64,
+}
+
+async fn films_where(s: &AppState, user: &User, filter: &str, order: &str, limit: i64, binds: &[String]) -> Result<Vec<Movie>, ApiError> {
+    let sql = format!("{MOVIE_SELECT} {filter} ORDER BY {order} LIMIT {limit}");
+    let mut q = sqlx::query_as::<_, Movie>(&sql).bind(user.id);
+    for b in binds {
+        q = q.bind(b);
+    }
+    Ok(q.fetch_all(&s.db).await?.into_iter().map(finish).collect())
+}
+
+const UNWATCHED: &str = "AND COALESCE(p.watched, 0) = 0 AND COALESCE(p.position_secs, 0) = 0";
+
 async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> ApiResult<Home> {
-    let continue_watching = sqlx::query_as::<_, Movie>(&format!(
-        "{MOVIE_SELECT} AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0 ORDER BY p.updated_at DESC LIMIT 20"
-    ))
+    // A number that changes once a day, so the picks feel fresh but stay put while you browse.
+    let day = (time::OffsetDateTime::now_utc().unix_timestamp() / 86_400) % 89 + 7;
+    let daily = format!("(m.id * {day}) % 101");
+
+    let continue_watching = films_where(
+        &s, &user, "AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0", "p.updated_at DESC", 20, &[],
+    )
+    .await?;
+    let recently_added = films_where(&s, &user, "", "m.added_at DESC, m.id DESC", 20, &[]).await?;
+    let spotlight = films_where(
+        &s, &user, &format!("{UNWATCHED} AND m.backdrop IS NOT NULL"), &daily, 5, &[],
+    )
+    .await?;
+
+    let mut shelves = Vec::new();
+    let mut add = |id: &str, title: String, films: Vec<Movie>| {
+        if films.len() >= 2 {
+            shelves.push(Shelf { id: id.into(), title, films });
+        }
+    };
+
+    // Because you watched: the genre of the film you touched last.
+    let last: Option<(i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT m.id, m.title, m.genres FROM progress p JOIN movies m ON m.id = p.movie_id \
+         WHERE p.user_id = ? AND m.missing = 0 AND m.genres IS NOT NULL AND m.genres != '' ORDER BY p.updated_at DESC LIMIT 1",
+    )
     .bind(user.id)
+    .fetch_optional(&s.db)
+    .await?;
+    if let Some((last_id, last_title, Some(genres))) = last {
+        if let Some(genre) = genres.split(", ").next() {
+            let films = films_where(
+                &s, &user, &format!("{UNWATCHED} AND m.id != {last_id} AND m.genres LIKE ?"), "m.rating DESC", 20,
+                &[format!("%{genre}%")],
+            )
+            .await?;
+            add("because", format!("Because you watched {last_title}"), films);
+        }
+    }
+
+    let short = films_where(
+        &s, &user, &format!("{UNWATCHED} AND m.runtime_min > 0 AND m.runtime_min <= 120"), "m.rating DESC", 20, &[],
+    )
+    .await?;
+    add("tonight", "Under two hours tonight".into(), short);
+
+    let rated = films_where(&s, &user, &format!("{UNWATCHED} AND m.rating >= 7.5"), "m.rating DESC", 20, &[]).await?;
+    add("rated", "Highly rated, not seen yet".into(), rated);
+
+    // A decade from the library, picked by the day.
+    let decades: Vec<(i64,)> = sqlx::query_as(
+        "SELECT (year / 10) * 10 AS d FROM movies WHERE missing = 0 AND year IS NOT NULL GROUP BY d HAVING COUNT(*) >= 2 ORDER BY d",
+    )
     .fetch_all(&s.db)
     .await?;
-    let recently_added = sqlx::query_as::<_, Movie>(&format!("{MOVIE_SELECT} ORDER BY m.added_at DESC, m.id DESC LIMIT 20"))
-        .bind(user.id)
-        .fetch_all(&s.db)
-        .await?;
-    Ok(Json(Home {
-        continue_watching: continue_watching.into_iter().map(finish).collect(),
-        recently_added: recently_added.into_iter().map(finish).collect(),
-    }))
+    if !decades.is_empty() {
+        let (d,) = decades[(day as usize) % decades.len()];
+        let films = films_where(&s, &user, &format!("AND m.year >= {d} AND m.year < {}", d + 10), &daily, 20, &[]).await?;
+        add("decade", format!("From the {}s", if d >= 2000 { d.to_string() } else { format!("'{}", d % 100) }), films);
+    }
+
+    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?;
+    Ok(Json(Home { spotlight, continue_watching, recently_added, shelves, film_count }))
 }
 
 /// Sends the file as it is (direct play, with seeking). mpv in the apps

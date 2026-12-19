@@ -166,21 +166,38 @@ class Film {
 }
 
 class HomeView {
+  final List<Film> spotlight;
   final List<Film> continueWatching;
   final List<Film> recentlyAdded;
+  final List<Shelf> shelves;
+  final int filmCount;
 
-  const HomeView({required this.continueWatching, required this.recentlyAdded});
+  const HomeView({
+    required this.spotlight,
+    required this.continueWatching,
+    required this.recentlyAdded,
+    required this.shelves,
+    required this.filmCount,
+  });
 
   @override
-  int get hashCode => continueWatching.hashCode ^ recentlyAdded.hashCode;
+  int get hashCode =>
+      spotlight.hashCode ^
+      continueWatching.hashCode ^
+      recentlyAdded.hashCode ^
+      shelves.hashCode ^
+      filmCount.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is HomeView &&
           runtimeType == other.runtimeType &&
+          spotlight == other.spotlight &&
           continueWatching == other.continueWatching &&
-          recentlyAdded == other.recentlyAdded;
+          recentlyAdded == other.recentlyAdded &&
+          shelves == other.shelves &&
+          filmCount == other.filmCount;
 }
 
 class ServerInfo {
@@ -205,6 +222,26 @@ class ServerInfo {
           name == other.name &&
           version == other.version &&
           setupNeeded == other.setupNeeded;
+}
+
+class Shelf {
+  final String id;
+  final String title;
+  final List<Film> films;
+
+  const Shelf({required this.id, required this.title, required this.films});
+
+  @override
+  int get hashCode => id.hashCode ^ title.hashCode ^ films.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Shelf &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          films == other.films;
 }
 
 class SignedIn {

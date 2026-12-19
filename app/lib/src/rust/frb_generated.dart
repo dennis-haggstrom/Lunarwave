@@ -590,11 +590,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   HomeView dco_decode_home_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 2)
-      throw Exception('unexpected arr length: expect 2 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return HomeView(
-      continueWatching: dco_decode_list_film(arr[0]),
-      recentlyAdded: dco_decode_list_film(arr[1]),
+      spotlight: dco_decode_list_film(arr[0]),
+      continueWatching: dco_decode_list_film(arr[1]),
+      recentlyAdded: dco_decode_list_film(arr[2]),
+      shelves: dco_decode_list_shelf(arr[3]),
+      filmCount: dco_decode_i_32(arr[4]),
     );
   }
 
@@ -614,6 +617,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  List<Shelf> dco_decode_list_shelf(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_shelf).toList();
   }
 
   @protected
@@ -644,6 +653,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       name: dco_decode_String(arr[0]),
       version: dco_decode_String(arr[1]),
       setupNeeded: dco_decode_bool(arr[2]),
+    );
+  }
+
+  @protected
+  Shelf dco_decode_shelf(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 3)
+      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    return Shelf(
+      id: dco_decode_String(arr[0]),
+      title: dco_decode_String(arr[1]),
+      films: dco_decode_list_film(arr[2]),
     );
   }
 
@@ -758,11 +780,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   HomeView sse_decode_home_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_spotlight = sse_decode_list_film(deserializer);
     var var_continueWatching = sse_decode_list_film(deserializer);
     var var_recentlyAdded = sse_decode_list_film(deserializer);
+    var var_shelves = sse_decode_list_shelf(deserializer);
+    var var_filmCount = sse_decode_i_32(deserializer);
     return HomeView(
+      spotlight: var_spotlight,
       continueWatching: var_continueWatching,
       recentlyAdded: var_recentlyAdded,
+      shelves: var_shelves,
+      filmCount: var_filmCount,
     );
   }
 
@@ -789,6 +817,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  List<Shelf> sse_decode_list_shelf(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <Shelf>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_shelf(deserializer));
+    }
+    return ans_;
   }
 
   @protected
@@ -835,6 +875,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       version: var_version,
       setupNeeded: var_setupNeeded,
     );
+  }
+
+  @protected
+  Shelf sse_decode_shelf(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_String(deserializer);
+    var var_title = sse_decode_String(deserializer);
+    var var_films = sse_decode_list_film(deserializer);
+    return Shelf(id: var_id, title: var_title, films: var_films);
   }
 
   @protected
@@ -925,8 +974,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_home_view(HomeView self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_film(self.spotlight, serializer);
     sse_encode_list_film(self.continueWatching, serializer);
     sse_encode_list_film(self.recentlyAdded, serializer);
+    sse_encode_list_shelf(self.shelves, serializer);
+    sse_encode_i_32(self.filmCount, serializer);
   }
 
   @protected
@@ -952,6 +1004,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_shelf(List<Shelf> self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_shelf(item, serializer);
+    }
   }
 
   @protected
@@ -990,6 +1051,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.name, serializer);
     sse_encode_String(self.version, serializer);
     sse_encode_bool(self.setupNeeded, serializer);
+  }
+
+  @protected
+  void sse_encode_shelf(Shelf self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.id, serializer);
+    sse_encode_String(self.title, serializer);
+    sse_encode_list_film(self.films, serializer);
   }
 
   @protected

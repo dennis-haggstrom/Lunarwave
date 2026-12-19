@@ -555,11 +555,17 @@ impl SseDecode for crate::api::palantiri::Film {
 impl SseDecode for crate::api::palantiri::HomeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_spotlight = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
         let mut var_continueWatching = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
         let mut var_recentlyAdded = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
+        let mut var_shelves = <Vec<crate::api::palantiri::Shelf>>::sse_decode(deserializer);
+        let mut var_filmCount = <i32>::sse_decode(deserializer);
         return crate::api::palantiri::HomeView {
+            spotlight: var_spotlight,
             continue_watching: var_continueWatching,
             recently_added: var_recentlyAdded,
+            shelves: var_shelves,
+            film_count: var_filmCount,
         };
     }
 }
@@ -590,6 +596,18 @@ impl SseDecode for Vec<u8> {
         let mut ans_ = Vec::with_capacity(len_ as usize);
         for idx_ in 0..len_ {
             ans_.push(<u8>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::palantiri::Shelf> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::Shelf>::sse_decode(deserializer));
         }
         return ans_;
     }
@@ -638,6 +656,20 @@ impl SseDecode for crate::api::palantiri::ServerInfo {
             name: var_name,
             version: var_version,
             setup_needed: var_setupNeeded,
+        };
+    }
+}
+
+impl SseDecode for crate::api::palantiri::Shelf {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <String>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_films = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
+        return crate::api::palantiri::Shelf {
+            id: var_id,
+            title: var_title,
+            films: var_films,
         };
     }
 }
@@ -751,8 +783,11 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::Film>
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::HomeView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.spotlight.into_into_dart().into_dart(),
             self.continue_watching.into_into_dart().into_dart(),
             self.recently_added.into_into_dart().into_dart(),
+            self.shelves.into_into_dart().into_dart(),
+            self.film_count.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -787,6 +822,25 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::ServerInfo>
     for crate::api::palantiri::ServerInfo
 {
     fn into_into_dart(self) -> crate::api::palantiri::ServerInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::Shelf {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.films.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for crate::api::palantiri::Shelf {}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::Shelf>
+    for crate::api::palantiri::Shelf
+{
+    fn into_into_dart(self) -> crate::api::palantiri::Shelf {
         self
     }
 }
@@ -884,8 +938,11 @@ impl SseEncode for crate::api::palantiri::Film {
 impl SseEncode for crate::api::palantiri::HomeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::palantiri::Film>>::sse_encode(self.spotlight, serializer);
         <Vec<crate::api::palantiri::Film>>::sse_encode(self.continue_watching, serializer);
         <Vec<crate::api::palantiri::Film>>::sse_encode(self.recently_added, serializer);
+        <Vec<crate::api::palantiri::Shelf>>::sse_encode(self.shelves, serializer);
+        <i32>::sse_encode(self.film_count, serializer);
     }
 }
 
@@ -912,6 +969,16 @@ impl SseEncode for Vec<u8> {
         <i32>::sse_encode(self.len() as _, serializer);
         for item in self {
             <u8>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::palantiri::Shelf> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::Shelf>::sse_encode(item, serializer);
         }
     }
 }
@@ -952,6 +1019,15 @@ impl SseEncode for crate::api::palantiri::ServerInfo {
         <String>::sse_encode(self.name, serializer);
         <String>::sse_encode(self.version, serializer);
         <bool>::sse_encode(self.setup_needed, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::Shelf {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <Vec<crate::api::palantiri::Film>>::sse_encode(self.films, serializer);
     }
 }
 

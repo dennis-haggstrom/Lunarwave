@@ -36,9 +36,18 @@ pub struct Film {
     pub watched: bool,
 }
 
+pub struct Shelf {
+    pub id: String,
+    pub title: String,
+    pub films: Vec<Film>,
+}
+
 pub struct HomeView {
+    pub spotlight: Vec<Film>,
     pub continue_watching: Vec<Film>,
     pub recently_added: Vec<Film>,
+    pub shelves: Vec<Shelf>,
+    pub film_count: i32,
 }
 
 fn client(base_url: &str, token: Option<String>) -> core::Client {
@@ -109,9 +118,17 @@ pub async fn whoami(base_url: String, token: String) -> anyhow::Result<UserInfo>
 pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
     let c = client(&base_url, Some(token));
     let h = c.home().await.map_err(err)?;
+    let list = |v: Vec<core::Movie>| v.into_iter().map(|m| film(&c, m)).collect::<Vec<_>>();
     Ok(HomeView {
-        continue_watching: h.continue_watching.into_iter().map(|m| film(&c, m)).collect(),
-        recently_added: h.recently_added.into_iter().map(|m| film(&c, m)).collect(),
+        spotlight: list(h.spotlight),
+        continue_watching: list(h.continue_watching),
+        recently_added: list(h.recently_added),
+        shelves: h
+            .shelves
+            .into_iter()
+            .map(|s| Shelf { id: s.id, title: s.title, films: list(s.films) })
+            .collect(),
+        film_count: h.film_count as i32,
     })
 }
 

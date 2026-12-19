@@ -9,7 +9,9 @@ import 'package:material_ui/material_ui.dart';
 class PalantirStone extends StatefulWidget {
   final double size;
   final bool float;
-  const PalantirStone({this.size = 200, this.float = true, super.key});
+  /// Shadow below and glow around the stone (off for the bare orb, e.g. icons).
+  final bool ground;
+  const PalantirStone({this.size = 200, this.float = true, this.ground = true, super.key});
 
   @override
   State<PalantirStone> createState() => _PalantirStoneState();
@@ -55,7 +57,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
               alignment: Alignment.topCenter,
               children: [
                 // soft shadow on the "ground", smaller when the stone rises
-                Positioned(
+                if (widget.ground) Positioned(
                   bottom: 0,
                   child: Container(
                     width: s * (0.62 - 0.05 * bob),
@@ -75,7 +77,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
                     height: s,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      boxShadow: [
+                      boxShadow: !widget.ground ? null : [
                         BoxShadow(color: const Color(0xFFF25C0F).withValues(alpha: 0.10), blurRadius: s * 0.5),
                         BoxShadow(color: const Color(0xFF7D8BB0).withValues(alpha: 0.10), blurRadius: s * 0.25),
                       ],

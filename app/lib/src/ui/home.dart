@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
@@ -56,9 +58,11 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final home = _home;
-    final hero = home == null
-        ? null
-        : (home.continueWatching.isNotEmpty ? home.continueWatching.first : (home.recentlyAdded.isEmpty ? null : home.recentlyAdded.first));
+    final spotlight = home == null
+        ? const <Film>[]
+        : (home.spotlight.isNotEmpty
+            ? home.spotlight
+            : [...home.continueWatching.take(1), ...home.recentlyAdded.where((f) => !f.watched).take(4)]);
     final width = MediaQuery.sizeOf(context).width;
     final pad = width > 900 ? 56.0 : 22.0;
 
@@ -85,7 +89,9 @@ class _HomePageState extends State<HomePage> {
               else if (home == null)
                 const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
               else ...[
-                if (hero != null) SliverToBoxAdapter(child: _Hero(film: hero, pad: pad, onPlay: () => _play(hero), onMore: () => _open(hero))),
+                SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
+                if (spotlight.isNotEmpty)
+                  SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
                 if (home.continueWatching.isNotEmpty)
                   _Row(
                     title: 'Continue watching',
@@ -104,6 +110,15 @@ class _HomePageState extends State<HomePage> {
                     children: [
                       for (final (i, f) in home.recentlyAdded.indexed)
                         Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
+                    ],
+                  ),
+                for (final shelf in home.shelves)
+                  _Row(
+                    title: shelf.title,
+                    pad: pad,
+                    height: 150 * 1.5 + 56,
+                    children: [
+                      for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
                     ],
                   ),
                 SliverToBoxAdapter(
@@ -202,84 +217,202 @@ class _TopBar extends StatelessWidget {
       );
 }
 
-class _Hero extends StatelessWidget {
-  final Film film;
+class _Greeting extends StatelessWidget {
+  final String name;
+  final HomeView home;
   final double pad;
-  final VoidCallback onPlay;
-  final VoidCallback onMore;
-  const _Hero({required this.film, required this.pad, required this.onPlay, required this.onMore});
+  const _Greeting({required this.name, required this.home, required this.pad});
 
   @override
   Widget build(BuildContext context) {
-    final h = (MediaQuery.sizeOf(context).height * 0.52).clamp(320.0, 560.0);
-    final resume = film.positionSecs > 0 && !film.watched;
+    final h = DateTime.now().hour;
+    final part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    final toFinish = home.continueWatching.length;
+    final line = [
+      '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} in the stone',
+      if (toFinish > 0) '$toFinish to finish',
+      if (home.recentlyAdded.isNotEmpty) 'newest: ${home.recentlyAdded.first.title}',
+    ].join('  ·  ');
     return Padding(
-      padding: EdgeInsets.fromLTRB(pad, 10, pad, 8),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: SizedBox(
-          height: h,
-          child: Stack(fit: StackFit.expand, children: [
-            if (film.backdropUrl != null)
-              Poster(film, wide: true, label: false)
-            else ...[
-              const ColoredBox(color: Color(0xFF0E0E12)),
-              Positioned(right: h * 0.12, top: h * 0.08, child: PalantirStone(size: h * 0.7)),
-            ],
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [Color(0xF2050506), Color(0x99050506), Colors.transparent],
-                  stops: [0, 0.45, 0.85],
+      padding: EdgeInsets.fromLTRB(pad, 18, pad, 18),
+      child: Reveal(
+        index: 0,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('$part, $name', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
+          const SizedBox(height: 6),
+          Text(line, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The big banner: slowly drifts through unwatched films, one every
+/// 8 seconds, with a soft zoom. Arrows, dots and the remote move it too.
+class _Spotlight extends StatefulWidget {
+  final List<Film> films;
+  final double pad;
+  final void Function(Film) onPlay;
+  final void Function(Film) onMore;
+  const _Spotlight({required this.films, required this.pad, required this.onPlay, required this.onMore});
+
+  @override
+  State<_Spotlight> createState() => _SpotlightState();
+}
+
+class _SpotlightState extends State<_Spotlight> {
+  int _i = 0;
+  Timer? _timer;
+  bool _paused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _restart();
+  }
+
+  void _restart() {
+    _timer?.cancel();
+    if (widget.films.length > 1) {
+      _timer = Timer.periodic(const Duration(seconds: 8), (_) {
+        if (!_paused && mounted) setState(() => _i = (_i + 1) % widget.films.length);
+      });
+    }
+  }
+
+  void _go(int i) {
+    setState(() => _i = i % widget.films.length);
+    _restart();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final film = widget.films[_i % widget.films.length];
+    final h = (MediaQuery.sizeOf(context).height * 0.5).clamp(300.0, 540.0);
+    final resume = film.positionSecs > 0 && !film.watched;
+    return MouseRegion(
+      onEnter: (_) => _paused = true,
+      onExit: (_) => _paused = false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(widget.pad, 0, widget.pad, 8),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: SizedBox(
+            height: h,
+            child: Stack(fit: StackFit.expand, children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 1100),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                layoutBuilder: (current, previous) =>
+                    Stack(fit: StackFit.expand, children: [...previous, ?current]),
+                child: KeyedSubtree(
+                  key: ValueKey(film.id),
+                  child: film.backdropUrl != null
+                      ? TweenAnimationBuilder<double>(
+                          tween: Tween(begin: 1.0, end: 1.07),
+                          duration: const Duration(seconds: 9),
+                          builder: (context, z, c) => Transform.scale(scale: z, child: c),
+                          child: Poster(film, wide: true, label: false),
+                        )
+                      : Stack(fit: StackFit.expand, children: [
+                          const ColoredBox(color: Color(0xFF0E0E12)),
+                          Positioned(right: h * 0.12, top: h * 0.1, child: PalantirStone(size: h * 0.66)),
+                        ]),
                 ),
               ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xCC050506)],
-                  stops: [0.55, 1],
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                    colors: [Color(0xF2050506), Color(0x8C050506), Colors.transparent],
+                    stops: [0, 0.42, 0.8],
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: 36,
-              bottom: 36,
-              right: 36,
-              child: Reveal(
-                index: 0,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 560),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(resume ? 'CONTINUE WATCHING' : 'NEW IN THE STONE',
-                        style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 10),
-                    Text(film.title, style: const TextStyle(fontSize: 42, fontWeight: FontWeight.w700, letterSpacing: -1, height: 1.05)),
-                    const SizedBox(height: 10),
-                    Text(
-                      [if (film.year != null) '${film.year}', if (film.runtimeMin != null) '${film.runtimeMin} min', if (film.genres != null) film.genres!]
-                          .join('  ·  '),
-                      style: const TextStyle(color: Pal.quiet, fontSize: 14.5),
-                    ),
-                    if (film.overview != null) ...[
-                      const SizedBox(height: 12),
-                      Text(film.overview!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFD5D5DB))),
-                    ],
-                    const SizedBox(height: 22),
-                    Row(children: [
-                      FilledButton.icon(onPressed: onPlay, icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(resume ? 'Resume' : 'Play')),
-                      const SizedBox(width: 12),
-                      OutlinedButton(onPressed: onMore, child: const Text('More')),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xB3050506)],
+                    stops: [0.6, 1],
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 40,
+                bottom: 36,
+                right: 40,
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 600),
+                  transitionBuilder: (c, a) => FadeTransition(
+                    opacity: a,
+                    child: SlideTransition(position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(a), child: c),
+                  ),
+                  child: ConstrainedBox(
+                    key: ValueKey(film.id),
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(resume ? 'CONTINUE WATCHING' : 'TONIGHT IN THE STONE',
+                          style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 10),
+                      Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+                      const SizedBox(height: 10),
+                      Text(
+                        [
+                          if (film.year != null) '${film.year}',
+                          if (film.runtimeMin != null) '${film.runtimeMin} min',
+                          if (film.rating != null && film.rating! > 0) '★ ${film.rating!.toStringAsFixed(1)}',
+                          if (film.genres != null) film.genres!.split(', ').take(2).join(', '),
+                        ].join('  ·  '),
+                        style: const TextStyle(color: Pal.quiet, fontSize: 14.5),
+                      ),
+                      if (film.overview != null) ...[
+                        const SizedBox(height: 12),
+                        Text(film.overview!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFD5D5DB))),
+                      ],
+                      const SizedBox(height: 22),
+                      Row(children: [
+                        FilledButton.icon(onPressed: () => widget.onPlay(film), icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(resume ? 'Resume' : 'Play')),
+                        const SizedBox(width: 12),
+                        OutlinedButton(onPressed: () => widget.onMore(film), child: const Text('More')),
+                      ]),
                     ]),
+                  ),
+                ),
+              ),
+              if (widget.films.length > 1)
+                Positioned(
+                  right: 32,
+                  bottom: 36,
+                  child: Row(children: [
+                    for (var j = 0; j < widget.films.length; j++)
+                      GestureDetector(
+                        onTap: () => _go(j),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 400),
+                          curve: Curves.easeOutCubic,
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          width: j == _i ? 28 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: j == _i ? Colors.white : const Color(0x55FFFFFF),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                      ),
                   ]),
                 ),
-              ),
-            ),
-          ]),
+            ]),
+          ),
         ),
       ),
     );
