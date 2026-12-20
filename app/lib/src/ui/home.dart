@@ -22,6 +22,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final _scroll = ScrollController();
   HomeView? _home;
   List<Film>? _all;
   List<ShowInfo>? _shows;
@@ -255,6 +256,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// With a remote, reaching the top bar or the section tabs scrolls all the
+  /// way up, so the logo and account button are never half cut off.
+  Widget _toTop(Widget child) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (f) {
+          if (f && _scroll.hasClients && _scroll.offset > 0) {
+            _scroll.animateTo(0, duration: const Duration(milliseconds: 350), curve: Curves.easeOutCubic);
+          }
+        },
+        child: child,
+      );
+
+  @override
   Widget build(BuildContext context) {
     final session = SessionScope.of(context);
     final home = _home;
@@ -273,8 +293,9 @@ class _HomePageState extends State<HomePage> {
           color: Colors.black,
           backgroundColor: Colors.white,
           child: CustomScrollView(
+            controller: _scroll,
             slivers: [
-              SliverToBoxAdapter(child: _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad)),
+              SliverToBoxAdapter(child: _toTop(_TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad))),
               if (_error != null)
                 SliverFillRemaining(
                   hasScrollBody: false,
@@ -290,12 +311,12 @@ class _HomePageState extends State<HomePage> {
                 const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
               else ...[
                 SliverToBoxAdapter(
-                  child: _Sections(
+                  child: _toTop(_Sections(
                     pad: pad,
                     selected: _shownSection(session),
                     hidden: _hiddenSections(session),
                     onSelect: (i) => setState(() => _section = i),
-                  ),
+                  )),
                 ),
                 ...switch (_shownSection(session)) {
                   1 => _filmSlivers(pad),
