@@ -85,17 +85,29 @@ class _RemoteFocusState extends State<RemoteFocus> {
   };
 
   bool _onKey(KeyEvent e) {
+    // A held OK repeats; nothing may treat those as new presses (a menu
+    // opened by holding OK would pick its first choice at once).
+    if (e is KeyRepeatEvent &&
+        (e.logicalKey == LogicalKeyboardKey.select || e.logicalKey == LogicalKeyboardKey.enter ||
+            e.logicalKey == LogicalKeyboardKey.numpadEnter || e.logicalKey == LogicalKeyboardKey.gameButtonA)) {
+      return true;
+    }
     if (e is! KeyDownEvent || !_keys.contains(e.logicalKey)) return false;
     final now = FocusManager.instance.primaryFocus;
     if (now != null && now is! FocusScopeNode && now.context != null && now.context!.mounted) return false;
     final scope = now is FocusScopeNode ? now : FocusManager.instance.rootScope;
-    for (final n in scope.traversalDescendants) {
-      if (n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null) {
-        n.requestFocus();
-        return true;
-      }
-    }
-    return false;
+    // Start at the top left of the screen (the first tab), like a TV app.
+    final all = scope.traversalDescendants
+        .where((n) => n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null && !n.rect.isEmpty)
+        .toList();
+    if (all.isEmpty) return false;
+    all.sort((a, b) {
+      final dy = a.rect.top - b.rect.top;
+      if (dy.abs() > 24) return dy.sign.toInt();
+      return a.rect.left.compareTo(b.rect.left);
+    });
+    all.first.requestFocus();
+    return true;
   }
 
   // Keys reach this only while nothing below it has focus (the page's own

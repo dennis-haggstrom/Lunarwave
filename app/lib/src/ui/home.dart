@@ -25,6 +25,60 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _scroll = ScrollController();
+  /// Search on the Films and Shows tabs (by title, ignoring case and accents).
+  final _search = TextEditingController();
+  String _query = '';
+
+  static String _fold(String s) {
+    const from = 'åäàáâãéèêëíìîïóòôõöúùûüýñçø';
+    const to = 'aaaaaaeeeeiiiiooooouuuuyncø';
+    final b = StringBuffer();
+    for (final ch in s.toLowerCase().split('')) {
+      final i = from.indexOf(ch);
+      b.write(i < 0 ? ch : to[i]);
+    }
+    return b.toString();
+  }
+
+  bool _matches(String title) => _query.isEmpty || _fold(title).contains(_fold(_query.trim()));
+
+  Widget _searchField({double? width}) => SizedBox(
+        width: width,
+        child: TvField(
+          controller: _search,
+          textInputAction: TextInputAction.search,
+          decoration: InputDecoration(
+            hintText: 'Search',
+            labelText: Device.isTv ? 'Search' : null,
+            isDense: true,
+            prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
+            suffixIcon: _query.isEmpty || Device.isTv
+                ? null
+                : IconButton(
+                    tooltip: 'Clear',
+                    icon: const Icon(Icons.close_rounded, color: Pal.quiet),
+                    onPressed: () => setState(() {
+                      _search.clear();
+                      _query = '';
+                    }),
+                  ),
+          ),
+          onChanged: (v) => setState(() => _query = v),
+        ),
+      );
+
+  /// The Films/Shows heading line: search beside A–Z / New / Year; on a
+  /// phone the search gets its own line below.
+  List<Widget> _headingWithSearch(String title, int count, double pad, Widget sort) {
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final tools = narrow
+        ? sort
+        : Row(mainAxisSize: MainAxisSize.min, children: [_searchField(width: 240), const SizedBox(width: 12), sort]);
+    return [
+      SliverToBoxAdapter(child: _heading(title, count, pad, tools)),
+      if (narrow) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, 16), child: _searchField())),
+    ];
+  }
   HomeView? _home;
   List<Film>? _all;
   List<ShowInfo>? _shows;
@@ -240,32 +294,34 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Widget> _filmSlivers(double pad) {
-    final all = _all ?? const <Film>[];
+    final every = _all ?? const <Film>[];
+    final all = every.where((f) => _matches(f.title)).toList();
     return [
-      SliverToBoxAdapter(
-        child: _heading('Films', all.length, pad, _sortButtons(_sort, (v) {
+      ..._headingWithSearch('Films', all.length, pad, _sortButtons(_sort, (v) {
           setState(() => _sort = v);
           _load();
         })),
-      ),
-      if (all.isEmpty)
+      if (every.isEmpty)
         _empty('No films yet. The server scans your Movies folder on start and every hour.', pad)
+      else if (all.isEmpty)
+        _empty('No film matches “${_query.trim()}”.', pad)
       else
         _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, onTap: () => _open(all[i]))),
     ];
   }
 
   List<Widget> _showSlivers(double pad) {
-    final all = _shows ?? const <ShowInfo>[];
+    final every = _shows ?? const <ShowInfo>[];
+    final all = every.where((s) => _matches(s.title)).toList();
     return [
-      SliverToBoxAdapter(
-        child: _heading('Shows', all.length, pad, _sortButtons(_showSort, (v) {
+      ..._headingWithSearch('Shows', all.length, pad, _sortButtons(_showSort, (v) {
           setState(() => _showSort = v);
           _load();
         })),
-      ),
-      if (all.isEmpty)
+      if (every.isEmpty)
         _empty('No shows yet. The server scans your TV folder on start and every hour.', pad)
+      else if (all.isEmpty)
+        _empty('No show matches “${_query.trim()}”.', pad)
       else
         _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, onTap: () => _openShow(all[i]))),
     ];
@@ -274,6 +330,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _scroll.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -294,12 +351,16 @@ class _HomePageState extends State<HomePage> {
     final sections = home == null || _error != null
         ? null
         : _Sections(
-            pad: pad,
+            pad: tv ? 12 : pad,
             selected: _shownSection(session),
             hidden: _hiddenSections(session),
             onSelect: (i) {
               tvFocus.value = null;
-              setState(() => _section = i);
+              setState(() {
+                _section = i;
+                _search.clear();
+                _query = '';
+              });
             },
           );
     final list = CustomScrollView(
@@ -346,7 +407,16 @@ class _HomePageState extends State<HomePage> {
     final hero = tv && first != null;
     final screenH = MediaQuery.sizeOf(context).height;
 
-    return Scaffold(
+    // Back on another tab goes to Home first; only Home lets the app close.
+    return PopScope(
+      canPop: shown == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && shown != 0) {
+          tvFocus.value = null;
+          setState(() => _section = 0);
+        }
+      },
+      child: Scaffold(
       body: Backdrop(
         child: tv
             // TV: like Jellyfin, the top bar and the tabs stay put and only
@@ -355,8 +425,19 @@ class _HomePageState extends State<HomePage> {
             ? Stack(fit: StackFit.expand, children: [
                 if (hero) TvBackdrop(fallback: first),
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  topBar,
-                  ?sections,
+                  // One bar: the stone, the tabs and the account button.
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(pad, 12, pad, 4),
+                      child: Row(children: [
+                        const PalantirStone(size: 30, float: false),
+                        const SizedBox(width: 4),
+                        Expanded(child: sections ?? const SizedBox(height: 56)),
+                        _AccountButton(name: session.user?.name ?? ''),
+                      ]),
+                    ),
+                  ),
                   if (hero) TvDetails(height: (screenH * 0.25).clamp(118.0, 240.0), pad: pad, fallback: first),
                   Expanded(
                     child: Device.lite
@@ -366,7 +447,7 @@ class _HomePageState extends State<HomePage> {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [Colors.transparent, Colors.black],
-                              stops: [0, 0.04],
+                              stops: [0.01, 0.1],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,
@@ -380,6 +461,7 @@ class _HomePageState extends State<HomePage> {
                 backgroundColor: Colors.white,
                 child: list,
               ),
+      ),
       ),
     );
   }
@@ -401,27 +483,35 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
-            Tooltip(
-              message: 'Your account',
-              child: Material(
-                color: Pal.glassHigh,
-                shape: const CircleBorder(),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => AccountPage.open(context),
-                  focusColor: const Color(0x55FFFFFF),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: Center(
-                      child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
-                          style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
-                    ),
-                  ),
-                ),
+            _AccountButton(name: name),
+          ]),
+        ),
+      );
+}
+
+class _AccountButton extends StatelessWidget {
+  final String name;
+  const _AccountButton({required this.name});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Your account',
+        child: Material(
+          color: Pal.glassHigh,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => AccountPage.open(context),
+            focusColor: const Color(0x55FFFFFF),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: Center(
+                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
               ),
             ),
-          ]),
+          ),
         ),
       );
 }

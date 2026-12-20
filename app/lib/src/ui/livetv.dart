@@ -880,8 +880,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
+    if (e is KeyUpEvent && k != LogicalKeyboardKey.escape && k != LogicalKeyboardKey.goBack) return KeyEventResult.ignored;
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
       _step(-1);
       return KeyEventResult.handled;
@@ -898,7 +898,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack) {
-      Navigator.of(context).maybePop();
+      // Back goes back to the channel list. Android acts on back when the
+      // button is let go, so leave on the release and keep both halves:
+      // leaving on the press let the release reach the list as a second
+      // back, which closed the app.
+      if (e is KeyUpEvent) Navigator.of(context).maybePop();
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
