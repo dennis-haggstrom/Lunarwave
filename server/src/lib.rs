@@ -51,6 +51,8 @@ impl AppState {
             .filename(config.data_dir.join("palantiri.db"))
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
+            // Wait for a busy write rather than fail (big live TV refreshes).
+            .busy_timeout(std::time::Duration::from_secs(30))
             .foreign_keys(true);
         let db = SqlitePoolOptions::new()
             .max_connections(8)

@@ -313,34 +313,42 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
     }
 
     // Channels: upsert by key, keep ids (favourites), mark the rest missing.
-    let mut tx = s.db.begin().await?;
-    sqlx::query("UPDATE channels SET missing = 1")
-        .execute(&mut *tx)
-        .await?;
+    // Written in batches of 500 so the database is never held for long.
+    let stamp = crate::now();
     let mut seen = HashSet::new();
-    for (i, c) in list.iter().enumerate() {
-        let key = channel_key(c);
-        if !seen.insert(key.clone()) {
-            continue;
+    let unique: Vec<(usize, &M3uChannel)> = list
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| seen.insert(channel_key(c)))
+        .collect();
+    for chunk in unique.chunks(500) {
+        let mut tx = s.db.begin().await?;
+        for (i, c) in chunk {
+            sqlx::query(
+                "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, ppv, missing, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) \
+                 ON CONFLICT(key) DO UPDATE SET number = excluded.number, name = excluded.name, group_name = excluded.group_name, \
+                 logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, ppv = excluded.ppv, missing = 0, seen_at = excluded.seen_at",
+            )
+            .bind(channel_key(c))
+            .bind(c.number.unwrap_or(*i as i64 + 1))
+            .bind(&c.name)
+            .bind(&c.group)
+            .bind(&c.logo)
+            .bind(&c.tvg_id)
+            .bind(&c.url)
+            .bind(crate::countries::detect(c.group.as_deref(), &c.name))
+            .bind(crate::countries::is_ppv(c.group.as_deref(), &c.name))
+            .bind(&stamp)
+            .execute(&mut *tx)
+            .await?;
         }
-        sqlx::query(
-            "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, ppv, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) \
-             ON CONFLICT(key) DO UPDATE SET number = excluded.number, name = excluded.name, group_name = excluded.group_name, \
-             logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, ppv = excluded.ppv, missing = 0",
-        )
-        .bind(&key)
-        .bind(c.number.unwrap_or(i as i64 + 1))
-        .bind(&c.name)
-        .bind(&c.group)
-        .bind(&c.logo)
-        .bind(&c.tvg_id)
-        .bind(&c.url)
-        .bind(crate::countries::detect(c.group.as_deref(), &c.name))
-        .bind(crate::countries::is_ppv(c.group.as_deref(), &c.name))
-        .execute(&mut *tx)
-        .await?;
+        tx.commit().await?;
+        tokio::task::yield_now().await;
     }
-    tx.commit().await?;
+    sqlx::query("UPDATE channels SET missing = 1 WHERE seen_at IS NOT ?")
+        .bind(&stamp)
+        .execute(&s.db)
+        .await?;
     let channel_count = seen.len();
     tracing::info!("live TV: {channel_count} channels");
 
@@ -412,23 +420,24 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
     .await??;
     let _ = tokio::fs::remove_file(&path).await;
 
-    let mut tx = s.db.begin().await?;
-    sqlx::query("DELETE FROM programmes")
-        .execute(&mut *tx)
-        .await?;
-    for p in &progs {
-        sqlx::query("INSERT INTO programmes (epg_id, start, stop, title, subtitle, descr, category) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            .bind(&p.epg_id)
-            .bind(p.start)
-            .bind(p.stop)
-            .bind(&p.title)
-            .bind(&p.subtitle)
-            .bind(&p.descr)
-            .bind(&p.category)
-            .execute(&mut *tx)
-            .await?;
+    sqlx::query("DELETE FROM programmes").execute(&s.db).await?;
+    for chunk in progs.chunks(1000) {
+        let mut tx = s.db.begin().await?;
+        for p in chunk {
+            sqlx::query("INSERT INTO programmes (epg_id, start, stop, title, subtitle, descr, category) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                .bind(&p.epg_id)
+                .bind(p.start)
+                .bind(p.stop)
+                .bind(&p.title)
+                .bind(&p.subtitle)
+                .bind(&p.descr)
+                .bind(&p.category)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        tokio::task::yield_now().await;
     }
-    tx.commit().await?;
     tracing::info!("live TV guide: {} programmes", progs.len());
     Ok(progs.len())
 }
