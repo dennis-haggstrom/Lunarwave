@@ -184,3 +184,19 @@ mod episode_tests {
         assert_eq!(season_number("Extras"), None);
     }
 }
+
+/// Videos the converter can work on: disc images (.iso) and the pieces of
+/// a copied Blu-ray/DVD folder (BDMV, VIDEO_TS) are left alone.
+pub fn is_convertible(path: &std::path::Path) -> bool {
+    if !is_video(path) {
+        return false;
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if ext.eq_ignore_ascii_case("iso") {
+        return false;
+    }
+    !path.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        s.eq_ignore_ascii_case("BDMV") || s.eq_ignore_ascii_case("VIDEO_TS")
+    })
+}

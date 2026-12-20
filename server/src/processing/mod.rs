@@ -180,7 +180,7 @@ pub async fn find_work(s: &AppState) -> anyhow::Result<usize> {
                         && (n.starts_with('.') || n == "recycle-bin" || n == "@eadir"))
                 })
                 .filter_map(Result::ok)
-                .filter(|e| e.file_type().is_file() && crate::names::is_video(e.path()))
+                .filter(|e| e.file_type().is_file() && crate::names::is_convertible(e.path()))
                 .filter(|e| {
                     let n = e.file_name().to_string_lossy().to_lowercase();
                     !n.starts_with('.') && !n.contains("sample")
