@@ -21,6 +21,8 @@ pub fn router(state: AppState) -> Router {
     let images = ServeDir::new(state.config.images_dir());
     Router::new()
         .route("/", get(status_page))
+        .route("/icon.png", get(|| async { png(include_bytes!("icon.png")) }))
+        .route("/favicon.png", get(|| async { png(include_bytes!("favicon.png")) }))
         .route("/api/health", get(health))
         .route("/api/setup", post(setup))
         .route("/api/auth/login", post(login))
@@ -42,6 +44,12 @@ pub fn router(state: AppState) -> Router {
 }
 
 // ---------- server and accounts ----------
+
+/// The round stone icon, e.g. for Unraid's container Icon URL.
+fn png(bytes: &'static [u8]) -> Response {
+    ([(axum::http::header::CONTENT_TYPE, "image/png"), (axum::http::header::CACHE_CONTROL, "public, max-age=86400")], bytes)
+        .into_response()
+}
 
 /// What you see when you open the server's address in a browser.
 async fn status_page() -> axum::response::Html<&'static str> {
