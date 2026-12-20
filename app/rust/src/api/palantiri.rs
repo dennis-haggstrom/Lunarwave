@@ -1193,3 +1193,32 @@ pub async fn remove_livetv(base_url: String, token: String) -> anyhow::Result<()
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
+
+/// Timeline pictures for the seek bar: one every `interval` seconds,
+/// `cols` × `rows` to a sheet. Not `ready` yet: the server makes them now.
+pub struct ThumbsInfo {
+    pub ready: bool,
+    pub interval: f64,
+    pub width: u32,
+    pub height: u32,
+    pub cols: u32,
+    pub rows: u32,
+    pub count: u32,
+    pub sheet_urls: Vec<String>,
+}
+
+pub async fn thumbs(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<ThumbsInfo> {
+    let c = client(&base_url, Some(token));
+    let k = kind.core();
+    let t = c.thumbs(k, id as i64).await.map_err(err)?;
+    Ok(ThumbsInfo {
+        ready: t.ready,
+        interval: t.interval,
+        width: t.width,
+        height: t.height,
+        cols: t.cols,
+        rows: t.rows,
+        count: t.count,
+        sheet_urls: (0..t.sheets).map(|n| c.thumb_sheet_url(k, id as i64, n)).collect(),
+    })
+}

@@ -10,7 +10,9 @@ import '../device.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'player_controls.dart';
 import 'theme.dart';
+import 'trickplay.dart';
 import 'tv.dart';
 
 /// Something that plays: a film or an episode.
@@ -118,6 +120,8 @@ class _PlayerPageState extends State<PlayerPage> {
   double? _seekTarget;
   Timer? _seekCommit;
   final FocusNode _keys = FocusNode();
+  /// Timeline pictures for the seek bar.
+  Trickplay? _trick;
 
   @override
   void didChangeDependencies() {
@@ -125,6 +129,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
+    _trick = Trickplay(_session, widget.item.kind, widget.item.id);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -494,12 +499,31 @@ class _PlayerPageState extends State<PlayerPage> {
                         width: 96,
                         height: 96,
                         decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
-                        child: Icon(_seekTarget != null ? Icons.fast_forward_rounded : Icons.pause_rounded, size: 52, color: Colors.white),
+                        child: Icon(
+                            _seekTarget == null
+                                ? Icons.pause_rounded
+                                : (_seekTarget! < _position ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded),
+                            size: 52,
+                            color: Colors.white),
                       ),
                     ),
                   ),
                 ),
                 const Spacer(),
+                // Fast-forwarding: a picture of where it lands, over the bar.
+                if (_seekTarget != null && len != null && len > 0)
+                  LayoutBuilder(builder: (context, c) {
+                    const w = 240.0;
+                    // The bar runs between the two clocks (about 70 px each).
+                    final x = 70 + (c.maxWidth - 140) * (pos / len).clamp(0, 1) - w / 2;
+                    return Padding(
+                      padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - w).toDouble(), bottom: 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: SizedBox(width: w, child: TrickFrame(trick: _trick, secs: pos, width: w, label: _clock(pos))),
+                      ),
+                    );
+                  }),
                 Row(children: [
                   Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
                   const SizedBox(width: 16),
@@ -594,6 +618,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     Device.pipReady(false);
     Device.pipClosed.removeListener(_pipClosed);
+    _trick?.dispose();
     _save().whenComplete(_player.dispose);
     super.dispose();
   }
@@ -705,8 +730,10 @@ class _PlayerPageState extends State<PlayerPage> {
     final item = widget.item;
     final converted = _height != null;
     final buttons = <Widget>[
-      IconButton(tooltip: 'Back 10 seconds', onPressed: () => _jump(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
-      IconButton(tooltip: 'Forward 30 seconds', onPressed: () => _jump(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
+      if (_desktop) ...[
+        IconButton(tooltip: 'Back 10 seconds', onPressed: () => _jump(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
+        IconButton(tooltip: 'Forward 30 seconds', onPressed: () => _jump(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
+      ],
       IconButton(tooltip: 'Audio and subtitles', onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
       if (_next != null)
         IconButton(tooltip: 'Next episode', onPressed: _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white)),
@@ -759,49 +786,39 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  // --dart-define=PALANTIRI_FORCE_PHONE=true tries the phone controls on a computer.
+  static final bool _desktop =
+      !const bool.fromEnvironment('PALANTIRI_FORCE_PHONE') && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+
+  /// Jumps to a point of the film; a converted stream restarts there.
+  Future<void> _seekTo(double secs) async {
+    if (_height == null) {
+      await _player.seek(Duration(milliseconds: (secs * 1000).round()));
+    } else {
+      await _open(secs.clamp(0, double.infinity));
+    }
+  }
+
   Widget _phoneAndDesktop(List<Widget> top, List<Widget> buttons, bool converted) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
-        MaterialDesktopVideoControlsTheme(
-          normal: MaterialDesktopVideoControlsThemeData(
-            seekBarThumbColor: Colors.white,
-            seekBarPositionColor: Colors.white,
-            topButtonBar: top,
-            bottomButtonBar: [
-              const MaterialDesktopPlayOrPauseButton(),
-              ...buttons,
-              const MaterialDesktopVolumeButton(),
-              if (!converted) const MaterialDesktopPositionIndicator(),
-              const Spacer(),
-              const MaterialDesktopFullscreenButton(),
-            ],
-            displaySeekBar: !converted,
-          ),
-          fullscreen: const MaterialDesktopVideoControlsThemeData(),
-          child: MaterialVideoControlsTheme(
-            // Phones: the timeline away from the rounded screen edges and the
-            // gesture bar, with a thicker line and a bigger area to grab.
-            normal: MaterialVideoControlsThemeData(
-              padding: EdgeInsets.fromLTRB(
-                MediaQuery.paddingOf(context).left + 12,
-                MediaQuery.paddingOf(context).top,
-                MediaQuery.paddingOf(context).right + 12,
-                MediaQuery.paddingOf(context).bottom + 14,
-              ),
-              seekBarMargin: const EdgeInsets.symmetric(horizontal: 20),
-              seekBarContainerHeight: 52,
-              seekBarHeight: 4,
-              seekBarThumbSize: 18,
-              bottomButtonBarMargin: const EdgeInsets.symmetric(horizontal: 16),
-              seekBarThumbColor: Colors.white,
-              seekBarPositionColor: Colors.white,
-              topButtonBar: top,
-              bottomButtonBar: [...buttons, const Spacer(), if (!converted) const MaterialPositionIndicator()],
-              displaySeekBar: !converted,
-            ),
-            fullscreen: const MaterialVideoControlsThemeData(),
-            child: Video(controller: _video, controls: AdaptiveVideoControls),
+        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+        Positioned.fill(
+          child: PlayerControls(
+            player: _player,
+            desktop: _desktop,
+            title: widget.item.title,
+            subtitle: widget.item.subtitle,
+            position: () => _position,
+            duration: () => _duration,
+            seekTo: _seekTo,
+            jump: _jump,
+            buttons: buttons,
+            trick: _trick,
+            onBack: () => Navigator.of(context).maybePop(),
+            // Away from rounded corners and the gesture bar on phones.
+            safe: _desktop ? EdgeInsets.zero : MediaQuery.paddingOf(context) + const EdgeInsets.fromLTRB(8, 0, 8, 6),
           ),
         ),
         // Which way it plays, shown for a few seconds.

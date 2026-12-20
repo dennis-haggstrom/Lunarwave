@@ -556,6 +556,18 @@ Future<void> removeLivetv({required String baseUrl, required String token}) =>
       token: token,
     );
 
+Future<ThumbsInfo> thumbs({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriThumbs(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+);
+
 class AudioInfo {
   final int index;
   final String? codec;
@@ -1622,6 +1634,55 @@ class SubtitleInfo {
           format == other.format &&
           url == other.url &&
           embedded == other.embedded;
+}
+
+/// Timeline pictures for the seek bar: one every `interval` seconds,
+/// `cols` × `rows` to a sheet. Not `ready` yet: the server makes them now.
+class ThumbsInfo {
+  final bool ready;
+  final double interval;
+  final int width;
+  final int height;
+  final int cols;
+  final int rows;
+  final int count;
+  final List<String> sheetUrls;
+
+  const ThumbsInfo({
+    required this.ready,
+    required this.interval,
+    required this.width,
+    required this.height,
+    required this.cols,
+    required this.rows,
+    required this.count,
+    required this.sheetUrls,
+  });
+
+  @override
+  int get hashCode =>
+      ready.hashCode ^
+      interval.hashCode ^
+      width.hashCode ^
+      height.hashCode ^
+      cols.hashCode ^
+      rows.hashCode ^
+      count.hashCode ^
+      sheetUrls.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ThumbsInfo &&
+          runtimeType == other.runtimeType &&
+          ready == other.ready &&
+          interval == other.interval &&
+          width == other.width &&
+          height == other.height &&
+          cols == other.cols &&
+          rows == other.rows &&
+          count == other.count &&
+          sheetUrls == other.sheetUrls;
 }
 
 class TvCountryInfo {

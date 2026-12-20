@@ -152,6 +152,7 @@ class Session extends ChangeNotifier {
 
   Future<api.HomeView> home() => api.home(baseUrl: serverUrl, token: token!);
   Future<List<api.Film>> films([String sort = 'title']) => api.films(baseUrl: serverUrl, token: token!, sort: sort);
+  Future<api.ThumbsInfo> thumbs(api.MediaKind kind, int id) => api.thumbs(baseUrl: serverUrl, token: token!, kind: kind, id: id);
   Future<api.Film> film(int id) => api.filmDetails(baseUrl: serverUrl, token: token!, id: id);
   Future<List<api.CollectionInfo>> collections() => api.collections(baseUrl: serverUrl, token: token!);
   Future<api.CollectionInfo> collection(int id) => api.collection(baseUrl: serverUrl, token: token!, id: id);

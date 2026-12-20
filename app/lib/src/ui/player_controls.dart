@@ -1,0 +1,483 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+
+import 'theme.dart';
+import 'trickplay.dart';
+
+/// Palantíri's own controls for phones and computers (TVs have theirs):
+/// a timeline that shows a picture of where you would land, big buttons
+/// away from the screen edges, double-tap to skip on phones, and the
+/// keyboard and mouse on computers.
+class PlayerControls extends StatefulWidget {
+  final Player player;
+  final bool desktop;
+  final String title;
+  final String? subtitle;
+
+  /// Seconds into the film, and its length (null while unknown).
+  final double Function() position;
+  final double? Function() duration;
+  final Future<void> Function(double secs) seekTo;
+  final void Function(double by) jump;
+
+  /// Audio/subtitles, next episode, small window…
+  final List<Widget> buttons;
+  final Trickplay? trick;
+  final VoidCallback onBack;
+
+  /// Room the screen needs around the edges (rounded corners, gesture bar).
+  final EdgeInsets safe;
+
+  const PlayerControls({
+    required this.player,
+    required this.desktop,
+    required this.title,
+    this.subtitle,
+    required this.position,
+    required this.duration,
+    required this.seekTo,
+    required this.jump,
+    required this.buttons,
+    required this.trick,
+    required this.onBack,
+    required this.safe,
+    super.key,
+  });
+
+  @override
+  State<PlayerControls> createState() => _PlayerControlsState();
+}
+
+class _PlayerControlsState extends State<PlayerControls> {
+  static const _channel = MethodChannel('com.alexmercerind/media_kit_video');
+  bool _visible = true;
+  Timer? _hide;
+
+  /// Where the finger (or the mouse button) is on the timeline, 0–1.
+  double? _drag;
+
+  /// Where the mouse hovers over the timeline, 0–1.
+  double? _hover;
+
+  /// "−10 s" / "+10 s" after a double tap, on that side.
+  ({bool right, int at})? _flash;
+  Offset? _tapAt;
+  bool _fullscreen = false;
+  final _focus = FocusNode();
+  final List<StreamSubscription> _subs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _subs.add(widget.player.stream.playing.listen((playing) {
+      if (!mounted) return;
+      if (!playing) {
+        _hide?.cancel();
+        setState(() => _visible = true);
+      } else {
+        _later();
+      }
+    }));
+    _later();
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _focus.dispose();
+    if (_fullscreen) _channel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
+    super.dispose();
+  }
+
+  void _later() {
+    _hide?.cancel();
+    _hide = Timer(const Duration(milliseconds: 3500), () {
+      if (mounted && widget.player.state.playing && _drag == null && _hover == null) setState(() => _visible = false);
+    });
+  }
+
+  void _show() {
+    if (!_visible) setState(() => _visible = true);
+    _later();
+  }
+
+  void _toggle() {
+    if (_visible) {
+      _hide?.cancel();
+      setState(() => _visible = false);
+    } else {
+      _show();
+    }
+  }
+
+  Future<void> _toggleFullscreen() async {
+    try {
+      await _channel.invokeMethod(_fullscreen ? 'Utils.ExitNativeFullscreen' : 'Utils.EnterNativeFullscreen');
+      setState(() => _fullscreen = !_fullscreen);
+    } catch (_) {}
+  }
+
+  void _doubleTap() {
+    final at = _tapAt;
+    if (at == null) return;
+    final w = context.size?.width ?? 1;
+    if (at.dx > w * 0.35 && at.dx < w * 0.65) {
+      widget.player.playOrPause();
+      return;
+    }
+    final right = at.dx >= w * 0.65;
+    widget.jump(right ? 10 : -10);
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    setState(() => _flash = (right: right, at: stamp));
+    Timer(const Duration(milliseconds: 650), () {
+      if (mounted && _flash?.at == stamp) setState(() => _flash = null);
+    });
+  }
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final p = widget.player;
+    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.keyK || k == LogicalKeyboardKey.mediaPlayPause) {
+      if (e is! KeyRepeatEvent) p.playOrPause();
+    } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.keyJ) {
+      widget.jump(-10);
+    } else if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.keyL) {
+      widget.jump(e is KeyRepeatEvent ? 30 : 10);
+    } else if (k == LogicalKeyboardKey.arrowUp) {
+      p.setVolume((p.state.volume + 10).clamp(0, 100));
+    } else if (k == LogicalKeyboardKey.arrowDown) {
+      p.setVolume((p.state.volume - 10).clamp(0, 100));
+    } else if (k == LogicalKeyboardKey.keyM) {
+      p.setVolume(p.state.volume > 0 ? 0 : 100);
+    } else if (k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) {
+      if (e is! KeyRepeatEvent) _toggleFullscreen();
+    } else if (k == LogicalKeyboardKey.escape && _fullscreen) {
+      _toggleFullscreen();
+    } else {
+      return KeyEventResult.ignored;
+    }
+    _show();
+    return KeyEventResult.handled;
+  }
+
+  static String clock(double secs) {
+    final s = secs.round();
+    final h = s ~/ 3600, m = (s % 3600) ~/ 60, x = s % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(x)}' : '$m:${two(x)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final desktop = widget.desktop;
+    final safe = widget.safe;
+    final layer = desktop
+        ? MouseRegion(
+            onHover: (_) => _show(),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                widget.player.playOrPause();
+                _show();
+              },
+              onDoubleTap: _toggleFullscreen,
+            ),
+          )
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            onDoubleTapDown: (d) => _tapAt = d.localPosition,
+            onDoubleTap: _doubleTap,
+          );
+
+    final controls = StreamBuilder<Duration>(
+      stream: widget.player.stream.position,
+      builder: (context, _) {
+        final pos = widget.position();
+        final len = widget.duration();
+        final playing = widget.player.state.playing;
+        final white = const Color(0xFFFFFFFF);
+        final time = Text(
+          len == null ? clock(pos) : '${clock(pos)} / ${clock(len)}',
+          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500, fontFeatures: [FontFeature.tabularFigures()]),
+        );
+        IconButton round(IconData icon, VoidCallback onTap, {double size = 30, String? tip}) => IconButton(
+              tooltip: tip,
+              onPressed: () {
+                onTap();
+                _show();
+              },
+              iconSize: size,
+              icon: Icon(icon, color: white),
+            );
+        return Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xA6000000), Color(0x00000000), Color(0x00000000), Color(0xC7000000)],
+              stops: [0, 0.22, 0.6, 1],
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(safe.left + 12, safe.top + 8, safe.right + 12, safe.bottom + 10),
+          child: Column(children: [
+            Row(children: [
+              IconButton(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), tooltip: 'Back'),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(widget.title,
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+                  if (widget.subtitle != null)
+                    Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                ]),
+              ),
+            ]),
+            const Spacer(),
+            if (!desktop)
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                round(Icons.replay_10_rounded, () => widget.jump(-10), size: 36, tip: 'Back 10 seconds'),
+                const SizedBox(width: 36),
+                Container(
+                  decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
+                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48),
+                ),
+                const SizedBox(width: 36),
+                round(Icons.forward_30_rounded, () => widget.jump(30), size: 36, tip: 'Forward 30 seconds'),
+              ]),
+            const Spacer(),
+            _Timeline(
+              position: pos,
+              length: len,
+              drag: _drag,
+              hover: _hover,
+              trick: widget.trick,
+              previewWidth: desktop ? 220 : 168,
+              onDrag: (f) {
+                _hide?.cancel();
+                setState(() => _drag = f);
+              },
+              onDragEnd: () {
+                final f = _drag;
+                setState(() => _drag = null);
+                if (f != null && len != null) widget.seekTo(f * len);
+                _later();
+              },
+              onHover: desktop ? (f) => setState(() => _hover = f) : null,
+            ),
+            SizedBox(
+              height: 48,
+              child: Row(children: [
+                if (desktop) ...[
+                  round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, tip: playing ? 'Pause' : 'Play'),
+                  const SizedBox(width: 4),
+                ] else
+                  const SizedBox(width: 8),
+                time,
+                const Spacer(),
+                ...widget.buttons,
+                if (desktop) ...[
+                  _Volume(player: widget.player, onChange: _show),
+                  round(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _toggleFullscreen,
+                      tip: _fullscreen ? 'Leave full screen' : 'Full screen'),
+                ],
+              ]),
+            ),
+          ]),
+        );
+      },
+    );
+
+    final flash = _flash;
+    return Focus(
+      focusNode: _focus,
+      autofocus: desktop,
+      onKeyEvent: desktop ? _key : null,
+      child: MouseRegion(
+        cursor: _visible || !desktop ? MouseCursor.defer : SystemMouseCursors.none,
+        child: Stack(fit: StackFit.expand, children: [
+          Positioned.fill(child: layer),
+          if (flash != null)
+            Align(
+              alignment: flash.right ? const Alignment(0.7, 0) : const Alignment(-0.7, 0),
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(40)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(flash.right ? Icons.fast_forward_rounded : Icons.fast_rewind_rounded, color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(flash.right ? '+10 s' : '−10 s', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+            ),
+          IgnorePointer(
+            ignoring: !_visible,
+            child: AnimatedOpacity(
+              opacity: _visible ? 1 : 0,
+              duration: const Duration(milliseconds: 220),
+              child: controls,
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The seek bar: a thick, easy-to-grab line; while dragging (or hovering
+/// with a mouse) a picture of that moment floats above it.
+class _Timeline extends StatelessWidget {
+  final double position;
+  final double? length;
+  final double? drag;
+  final double? hover;
+  final Trickplay? trick;
+  final double previewWidth;
+  final ValueChanged<double> onDrag;
+  final VoidCallback onDragEnd;
+  final ValueChanged<double?>? onHover;
+
+  const _Timeline({
+    required this.position,
+    required this.length,
+    required this.drag,
+    required this.hover,
+    required this.trick,
+    required this.previewWidth,
+    required this.onDrag,
+    required this.onDragEnd,
+    required this.onHover,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final len = length;
+    return LayoutBuilder(builder: (context, c) {
+      const side = 14.0;
+      final w = c.maxWidth - side * 2;
+      double frac(Offset p) => ((p.dx - side) / w).clamp(0.0, 1.0);
+      final played = len == null || len <= 0 ? 0.0 : (position / len).clamp(0.0, 1.0);
+      final shown = drag ?? played;
+      final active = drag != null;
+      final peek = drag ?? hover;
+      final bar = SizedBox(
+        height: 44,
+        child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+          Positioned(
+            left: side,
+            right: side,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              height: active || hover != null ? 7 : 5,
+              decoration: BoxDecoration(color: const Color(0x40FFFFFF), borderRadius: BorderRadius.circular(9)),
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: shown,
+                child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(9))),
+              ),
+            ),
+          ),
+          Positioned(
+            left: side + w * shown - (active ? 11 : 8),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: active ? 22 : 16,
+              height: active ? 22 : 16,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+              ),
+            ),
+          ),
+          if (peek != null && len != null && len > 0)
+            Positioned(
+              left: (side + w * peek - previewWidth / 2).clamp(0.0, (c.maxWidth - previewWidth).clamp(0.0, double.infinity)),
+              bottom: 40,
+              width: previewWidth,
+              child: IgnorePointer(
+                child: TrickFrame(
+                  trick: trick,
+                  secs: peek * len,
+                  width: previewWidth,
+                  label: _PlayerControlsState.clock(peek * len),
+                ),
+              ),
+            ),
+        ]),
+      );
+      if (len == null || len <= 0) return bar;
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onHover: onHover == null ? null : (e) => onHover!(frac(e.localPosition)),
+        onExit: onHover == null ? null : (_) => onHover!(null),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragStart: (d) => onDrag(frac(d.localPosition)),
+          onHorizontalDragUpdate: (d) => onDrag(frac(d.localPosition)),
+          onHorizontalDragEnd: (_) => onDragEnd(),
+          onHorizontalDragCancel: onDragEnd,
+          onTapDown: (d) => onDrag(frac(d.localPosition)),
+          onTapUp: (_) => onDragEnd(),
+          onTapCancel: () {},
+          child: bar,
+        ),
+      );
+    });
+  }
+}
+
+class _Volume extends StatelessWidget {
+  final Player player;
+  final VoidCallback onChange;
+  const _Volume({required this.player, required this.onChange});
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<double>(
+        stream: player.stream.volume,
+        initialData: player.state.volume,
+        builder: (context, snap) {
+          final v = snap.data ?? 100;
+          return Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: v > 0 ? 'Mute' : 'Sound on',
+              onPressed: () {
+                player.setVolume(v > 0 ? 0 : 100);
+                onChange();
+              },
+              icon: Icon(v == 0 ? Icons.volume_off_rounded : (v < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded), color: Colors.white),
+            ),
+            SizedBox(
+              width: 96,
+              child: SliderTheme(
+                data: const SliderThemeData(
+                  trackHeight: 3,
+                  activeTrackColor: Colors.white,
+                  inactiveTrackColor: Color(0x40FFFFFF),
+                  thumbColor: Colors.white,
+                  overlayShape: RoundSliderOverlayShape(overlayRadius: 12),
+                  thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
+                ),
+                child: Slider(
+                  value: v.clamp(0, 100),
+                  max: 100,
+                  onChanged: (x) {
+                    player.setVolume(x);
+                    onChange();
+                  },
+                ),
+              ),
+            ),
+          ]);
+        },
+      );
+}

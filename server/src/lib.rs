@@ -22,6 +22,7 @@ pub mod scanner;
 pub mod shows;
 pub mod subcheck;
 pub mod subtitles;
+pub mod thumbs;
 pub mod tmdb;
 
 use std::sync::Arc;

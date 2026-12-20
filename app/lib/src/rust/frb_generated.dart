@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1917800446;
+  int get rustContentHash => -223072251;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -391,6 +391,13 @@ abstract class RustLibApi extends BaseApi {
   });
 
   Future<List<SubtitleInfo>> crateApiPalantiriSubtitles({
+    required String baseUrl,
+    required String token,
+    required MediaKind kind,
+    required int id,
+  });
+
+  Future<ThumbsInfo> crateApiPalantiriThumbs({
     required String baseUrl,
     required String token,
     required MediaKind kind,
@@ -2311,6 +2318,44 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  Future<ThumbsInfo> crateApiPalantiriThumbs({
+    required String baseUrl,
+    required String token,
+    required MediaKind kind,
+    required int id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(baseUrl, serializer);
+          sse_encode_String(token, serializer);
+          sse_encode_media_kind(kind, serializer);
+          sse_encode_i_32(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 50,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_thumbs_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPalantiriThumbsConstMeta,
+        argValues: [baseUrl, token, kind, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPalantiriThumbsConstMeta => const TaskConstMeta(
+    debugName: "thumbs",
+    argNames: ["baseUrl", "token", "kind", "id"],
+  );
+
+  @override
   Future<TvGroupsView> crateApiPalantiriTvGroups({
     required String baseUrl,
     required String token,
@@ -2324,7 +2369,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 51,
             port: port_,
           );
         },
@@ -2358,7 +2403,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 52,
             port: port_,
           );
         },
@@ -3058,6 +3103,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       format: dco_decode_String(arr[3]),
       url: dco_decode_String(arr[4]),
       embedded: dco_decode_bool(arr[5]),
+    );
+  }
+
+  @protected
+  ThumbsInfo dco_decode_thumbs_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return ThumbsInfo(
+      ready: dco_decode_bool(arr[0]),
+      interval: dco_decode_f_64(arr[1]),
+      width: dco_decode_u_32(arr[2]),
+      height: dco_decode_u_32(arr[3]),
+      cols: dco_decode_u_32(arr[4]),
+      rows: dco_decode_u_32(arr[5]),
+      count: dco_decode_u_32(arr[6]),
+      sheetUrls: dco_decode_list_String(arr[7]),
     );
   }
 
@@ -4087,6 +4150,29 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  ThumbsInfo sse_decode_thumbs_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_ready = sse_decode_bool(deserializer);
+    var var_interval = sse_decode_f_64(deserializer);
+    var var_width = sse_decode_u_32(deserializer);
+    var var_height = sse_decode_u_32(deserializer);
+    var var_cols = sse_decode_u_32(deserializer);
+    var var_rows = sse_decode_u_32(deserializer);
+    var var_count = sse_decode_u_32(deserializer);
+    var var_sheetUrls = sse_decode_list_String(deserializer);
+    return ThumbsInfo(
+      ready: var_ready,
+      interval: var_interval,
+      width: var_width,
+      height: var_height,
+      cols: var_cols,
+      rows: var_rows,
+      count: var_count,
+      sheetUrls: var_sheetUrls,
+    );
+  }
+
+  @protected
   TvCountryInfo sse_decode_tv_country_info(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_code = sse_decode_String(deserializer);
@@ -4914,6 +5000,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.format, serializer);
     sse_encode_String(self.url, serializer);
     sse_encode_bool(self.embedded, serializer);
+  }
+
+  @protected
+  void sse_encode_thumbs_info(ThumbsInfo self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.ready, serializer);
+    sse_encode_f_64(self.interval, serializer);
+    sse_encode_u_32(self.width, serializer);
+    sse_encode_u_32(self.height, serializer);
+    sse_encode_u_32(self.cols, serializer);
+    sse_encode_u_32(self.rows, serializer);
+    sse_encode_u_32(self.count, serializer);
+    sse_encode_list_String(self.sheetUrls, serializer);
   }
 
   @protected

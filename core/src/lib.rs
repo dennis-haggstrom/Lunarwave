@@ -230,7 +230,35 @@ pub enum Kind {
     Episode,
 }
 
+/// Timeline pictures: one every `interval` seconds, in sheets of
+/// cols × rows pictures of width × height.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Thumbs {
+    pub ready: bool,
+    #[serde(default)]
+    pub interval: f64,
+    #[serde(default)]
+    pub width: u32,
+    #[serde(default)]
+    pub height: u32,
+    #[serde(default)]
+    pub cols: u32,
+    #[serde(default)]
+    pub rows: u32,
+    #[serde(default)]
+    pub count: u32,
+    #[serde(default)]
+    pub sheets: u32,
+}
+
 impl Kind {
+    fn one(self) -> &'static str {
+        match self {
+            Kind::Movie => "movie",
+            Kind::Episode => "episode",
+        }
+    }
+
     fn path(self) -> &'static str {
         match self {
             Kind::Movie => "movies",
@@ -965,6 +993,20 @@ impl Client {
     }
 
     /// Full address of a poster or backdrop path from the server.
+    pub async fn thumbs(&self, kind: Kind, id: i64) -> Result<Thumbs> {
+        self.get(&format!("/api/thumbs/{}/{id}", kind.one())).await
+    }
+
+    /// Sheet `n` (from 0) of the timeline pictures.
+    pub fn thumb_sheet_url(&self, kind: Kind, id: i64, n: u32) -> String {
+        format!(
+            "{}/api/thumbs/{}/{id}/{n}?token={}",
+            self.base,
+            kind.one(),
+            self.token.as_deref().unwrap_or_default()
+        )
+    }
+
     pub fn image_url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
     }

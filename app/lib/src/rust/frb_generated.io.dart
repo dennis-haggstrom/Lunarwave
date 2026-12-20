@@ -226,6 +226,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   SubtitleInfo dco_decode_subtitle_info(dynamic raw);
 
   @protected
+  ThumbsInfo dco_decode_thumbs_info(dynamic raw);
+
+  @protected
   TvCountryInfo dco_decode_tv_country_info(dynamic raw);
 
   @protected
@@ -469,6 +472,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SubtitleInfo sse_decode_subtitle_info(SseDeserializer deserializer);
+
+  @protected
+  ThumbsInfo sse_decode_thumbs_info(SseDeserializer deserializer);
 
   @protected
   TvCountryInfo sse_decode_tv_country_info(SseDeserializer deserializer);
@@ -784,6 +790,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_subtitle_info(SubtitleInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_thumbs_info(ThumbsInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_tv_country_info(TvCountryInfo self, SseSerializer serializer);

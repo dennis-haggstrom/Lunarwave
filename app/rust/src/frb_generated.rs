@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1917800446;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -223072251;
 
 // Section: executor
 
@@ -2109,6 +2109,51 @@ fn wire__crate__api__palantiri__subtitles_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__thumbs_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "thumbs",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::thumbs(
+                            api_base_url,
+                            api_token,
+                            api_kind,
+                            api_id,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__tv_groups_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -3158,6 +3203,30 @@ impl SseDecode for crate::api::palantiri::SubtitleInfo {
     }
 }
 
+impl SseDecode for crate::api::palantiri::ThumbsInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_ready = <bool>::sse_decode(deserializer);
+        let mut var_interval = <f64>::sse_decode(deserializer);
+        let mut var_width = <u32>::sse_decode(deserializer);
+        let mut var_height = <u32>::sse_decode(deserializer);
+        let mut var_cols = <u32>::sse_decode(deserializer);
+        let mut var_rows = <u32>::sse_decode(deserializer);
+        let mut var_count = <u32>::sse_decode(deserializer);
+        let mut var_sheetUrls = <Vec<String>>::sse_decode(deserializer);
+        return crate::api::palantiri::ThumbsInfo {
+            ready: var_ready,
+            interval: var_interval,
+            width: var_width,
+            height: var_height,
+            cols: var_cols,
+            rows: var_rows,
+            count: var_count,
+            sheet_urls: var_sheetUrls,
+        };
+    }
+}
+
 impl SseDecode for crate::api::palantiri::TvCountryInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -3329,8 +3398,9 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__palantiri__start_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
         }
         49 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__palantiri__thumbs_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -4016,6 +4086,33 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SubtitleInfo>
     for crate::api::palantiri::SubtitleInfo
 {
     fn into_into_dart(self) -> crate::api::palantiri::SubtitleInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ThumbsInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.ready.into_into_dart().into_dart(),
+            self.interval.into_into_dart().into_dart(),
+            self.width.into_into_dart().into_dart(),
+            self.height.into_into_dart().into_dart(),
+            self.cols.into_into_dart().into_dart(),
+            self.rows.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.sheet_urls.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::ThumbsInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::ThumbsInfo>
+    for crate::api::palantiri::ThumbsInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::ThumbsInfo {
         self
     }
 }
@@ -4780,6 +4877,20 @@ impl SseEncode for crate::api::palantiri::SubtitleInfo {
         <String>::sse_encode(self.format, serializer);
         <String>::sse_encode(self.url, serializer);
         <bool>::sse_encode(self.embedded, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::ThumbsInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.ready, serializer);
+        <f64>::sse_encode(self.interval, serializer);
+        <u32>::sse_encode(self.width, serializer);
+        <u32>::sse_encode(self.height, serializer);
+        <u32>::sse_encode(self.cols, serializer);
+        <u32>::sse_encode(self.rows, serializer);
+        <u32>::sse_encode(self.count, serializer);
+        <Vec<String>>::sse_encode(self.sheet_urls, serializer);
     }
 }
 
