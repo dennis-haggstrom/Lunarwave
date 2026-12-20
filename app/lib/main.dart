@@ -44,7 +44,10 @@ class PalantiriApp extends StatelessWidget {
             SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
             SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
           },
-          child: RemoteFocus(child: child!),
+          child: FocusTraversalGroup(
+            policy: ReadingOrderTraversalPolicy(requestFocusCallback: smoothFocus),
+            child: RemoteFocus(child: child!),
+          ),
         ),
         home: ListenableBuilder(
           listenable: session,
@@ -91,18 +94,40 @@ class _RemoteFocusState extends State<RemoteFocus> {
     return false;
   }
 
+  // Keys reach this only while nothing below it has focus (the page's own
+  // scope is focused), and handling them here stops the arrow from also
+  // moving focus a second step.
   @override
-  void initState() {
-    super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
-  }
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: (_, e) => _onKey(e) ? KeyEventResult.handled : KeyEventResult.ignored,
+        child: widget.child,
+      );
+}
 
-  @override
-  void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
-    super.dispose();
+/// Moving with the arrows glides instead of jumping: up and down keeps the
+/// focused row at the same height on screen (a third from the top, so the
+/// page settles smoothly at the very top when you reach the tabs), left and
+/// right only scroll as much as needed.
+void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
+  node.requestFocus();
+  final ctx = node.context;
+  if (ctx == null) return;
+  final object = ctx.findRenderObject();
+  if (object == null) return;
+  var s = Scrollable.maybeOf(ctx);
+  while (s != null) {
+    final vertical = s.position.axis == Axis.vertical;
+    s.position.ensureVisible(
+      object,
+      alignment: vertical ? 0.3 : 0.0,
+      alignmentPolicy: vertical
+          ? ScrollPositionAlignmentPolicy.explicit
+          : (alignmentPolicy ?? ScrollPositionAlignmentPolicy.explicit),
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOutCubic,
+    );
+    s = Scrollable.maybeOf(s.context);
   }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }

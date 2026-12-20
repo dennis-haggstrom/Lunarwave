@@ -236,6 +236,8 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                 )),
                 const SizedBox(height: 26),
                 _rise(0.35, Focus(
+                  canRequestFocus: false,
+                  skipTraversal: true,
                   onFocusChange: (f) {
                     if (!f) _checkServer();
                   },
