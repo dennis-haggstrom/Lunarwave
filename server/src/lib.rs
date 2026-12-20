@@ -5,6 +5,7 @@ pub mod api_shows;
 pub mod arr;
 pub mod auth;
 pub mod config;
+pub mod countries;
 pub mod error;
 pub mod iptv;
 pub mod media;

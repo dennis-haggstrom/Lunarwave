@@ -243,13 +243,30 @@ pub struct Channel {
     pub group_name: Option<String>,
     pub logo: Option<String>,
     pub favourite: bool,
+    #[serde(default)]
+    pub country: Option<String>,
+    #[serde(default)]
+    pub country_name: String,
     pub now: Option<Programme>,
     pub next: Option<Programme>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TvCountry {
+    pub code: String,
+    pub name: String,
+    pub flag: String,
+    pub count: i64,
+    pub shown: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ChannelList {
     pub configured: bool,
+    #[serde(default)]
+    pub countries: Vec<TvCountry>,
+    #[serde(default)]
+    pub filtered: bool,
     pub groups: Vec<String>,
     pub channels: Vec<Channel>,
 }
@@ -612,6 +629,16 @@ impl Client {
                 &format!("/api/livetv/channels/{channel}/favourite"),
             )
             .json(&serde_json::json!({ "favourite": favourite }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    /// Which countries' channels to show; empty shows all.
+    pub async fn set_tv_countries(&self, shown: &[String]) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::PUT, "/api/livetv/countries")
+            .json(&serde_json::json!({ "shown": shown }))
             .send()
             .await?;
         Self::check(res).await.map(|_| ())

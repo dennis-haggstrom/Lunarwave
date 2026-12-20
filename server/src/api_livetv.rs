@@ -24,6 +24,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/livetv/refresh", post(refresh))
         .route("/api/livetv/channels", get(channels))
         .route("/api/livetv/guide", get(guide))
+        .route("/api/livetv/countries", axum::routing::put(set_countries))
         .route("/api/livetv/channels/{id}/favourite", post(favourite))
         .route("/api/livetv/channels/{id}/stream", get(stream))
 }
@@ -212,6 +213,9 @@ pub struct Channel {
     #[serde(skip)]
     pub epg_id: Option<String>,
     pub favourite: bool,
+    pub country: Option<String>,
+    #[sqlx(skip)]
+    pub country_name: String,
     #[sqlx(skip)]
     pub now: Option<Prog>,
     #[sqlx(skip)]
@@ -219,21 +223,124 @@ pub struct Channel {
 }
 
 #[derive(Serialize)]
+struct Country {
+    code: String,
+    name: String,
+    flag: String,
+    count: i64,
+    shown: bool,
+}
+
+#[derive(Serialize)]
 struct ChannelList {
     configured: bool,
+    /// Every country found, with how many channels, and whether this
+    /// person has chosen to see it.
+    countries: Vec<Country>,
+    /// True when the person picked countries (so not everything shows).
+    filtered: bool,
     groups: Vec<String>,
     channels: Vec<Channel>,
 }
 
+async fn chosen_countries(s: &AppState, user: i64) -> Result<Vec<String>, sqlx::Error> {
+    Ok(
+        sqlx::query_as::<_, (String,)>("SELECT country FROM tv_countries WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&s.db)
+            .await?
+            .into_iter()
+            .map(|r| r.0)
+            .collect(),
+    )
+}
+
+/// Sort key: by country name (Other last), then group, then number.
+fn sort_key(c: &Channel) -> (bool, String, String, i64) {
+    let code = c.country.as_deref().unwrap_or(crate::countries::OTHER);
+    (
+        code == crate::countries::OTHER,
+        c.country_name.clone(),
+        c.group_name.clone().unwrap_or_default().to_lowercase(),
+        c.number,
+    )
+}
+
+/// This person's channels: only the countries they picked, sorted by country.
 async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
-    sqlx::query_as::<_, Channel>(
-        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, \
+    iptv::backfill_countries(&s.db).await?;
+    let chosen = chosen_countries(s, user).await?;
+    let mut list = sqlx::query_as::<_, Channel>(
+        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, \
          EXISTS(SELECT 1 FROM channel_favourites f WHERE f.channel_id = c.id AND f.user_id = ?) AS favourite \
-         FROM channels c WHERE c.missing = 0 ORDER BY c.number, c.name",
+         FROM channels c WHERE c.missing = 0",
     )
     .bind(user)
     .fetch_all(&s.db)
-    .await
+    .await?;
+    if !chosen.is_empty() {
+        list.retain(|c| {
+            c.favourite
+                || chosen
+                    .iter()
+                    .any(|k| Some(k.as_str()) == c.country.as_deref())
+        });
+    }
+    for c in &mut list {
+        c.country_name =
+            crate::countries::name(c.country.as_deref().unwrap_or(crate::countries::OTHER));
+    }
+    list.sort_by_key(sort_key);
+    Ok(list)
+}
+
+async fn country_counts(s: &AppState, chosen: &[String]) -> Result<Vec<Country>, sqlx::Error> {
+    let rows: Vec<(Option<String>, i64)> =
+        sqlx::query_as("SELECT country, COUNT(*) FROM channels WHERE missing = 0 GROUP BY country")
+            .fetch_all(&s.db)
+            .await?;
+    let mut out: Vec<Country> = rows
+        .into_iter()
+        .map(|(code, count)| {
+            let code = code.unwrap_or_else(|| crate::countries::OTHER.into());
+            Country {
+                name: crate::countries::name(&code),
+                flag: crate::countries::flag(&code),
+                shown: chosen.is_empty() || chosen.contains(&code),
+                code,
+                count,
+            }
+        })
+        .collect();
+    out.sort_by_key(|c| (c.code == crate::countries::OTHER, c.name.clone()));
+    Ok(out)
+}
+
+#[derive(Deserialize)]
+struct CountryChoice {
+    /// Country codes to show; empty = all.
+    shown: Vec<String>,
+}
+
+async fn set_countries(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Json(b): Json<CountryChoice>,
+) -> Result<StatusCode, ApiError> {
+    let mut tx = s.db.begin().await?;
+    sqlx::query("DELETE FROM tv_countries WHERE user_id = ?")
+        .bind(me.id)
+        .execute(&mut *tx)
+        .await?;
+    for c in b.shown.iter().take(300) {
+        sqlx::query("INSERT OR IGNORE INTO tv_countries (user_id, country) VALUES (?, ?)")
+            .bind(me.id)
+            .bind(c)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// All channels with what is on now and next.
@@ -243,6 +350,8 @@ async fn channels(
 ) -> ApiResult<ChannelList> {
     let configured = iptv::source(&s.db).await?.is_some();
     let mut list = channel_rows(&s, me.id).await?;
+    let chosen = chosen_countries(&s, me.id).await?;
+    let countries = country_counts(&s, &chosen).await?;
     let t = unix_now();
     // Now and next for every channel in one query: programmes that end
     // after now, the first two per channel.
@@ -280,6 +389,8 @@ async fn channels(
     }
     Ok(Json(ChannelList {
         configured,
+        countries,
+        filtered: !chosen.is_empty(),
         groups,
         channels: list,
     }))

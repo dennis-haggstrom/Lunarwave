@@ -28,12 +28,26 @@ pub struct ChannelInfo {
     pub group: Option<String>,
     pub logo: Option<String>,
     pub favourite: bool,
+    /// Country code (SE, GB…, a region, or OTHER) and its name.
+    pub country: String,
+    pub country_name: String,
     pub now: Option<ProgrammeInfo>,
     pub next: Option<ProgrammeInfo>,
 }
 
+pub struct TvCountryInfo {
+    pub code: String,
+    pub name: String,
+    pub flag: String,
+    pub count: i32,
+    pub shown: bool,
+}
+
 pub struct ChannelListView {
     pub configured: bool,
+    pub countries: Vec<TvCountryInfo>,
+    /// True when this person picked countries.
+    pub filtered: bool,
     pub groups: Vec<String>,
     pub channels: Vec<ChannelInfo>,
 }
@@ -572,6 +586,12 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
     let l = client(&base_url, Some(token)).channels().await.map_err(err)?;
     Ok(ChannelListView {
         configured: l.configured,
+        countries: l
+            .countries
+            .into_iter()
+            .map(|c| TvCountryInfo { code: c.code, name: c.name, flag: c.flag, count: c.count as i32, shown: c.shown })
+            .collect(),
+        filtered: l.filtered,
         groups: l.groups,
         channels: l
             .channels
@@ -583,6 +603,8 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
                 group: c.group_name,
                 logo: c.logo.filter(|l| !l.is_empty()),
                 favourite: c.favourite,
+                country: c.country.unwrap_or_else(|| "OTHER".into()),
+                country_name: c.country_name,
                 now: c.now.map(programme),
                 next: c.next.map(programme),
             })
@@ -605,6 +627,10 @@ pub async fn guide(base_url: String, token: String, from: Option<i64>, hours: i6
 
 pub async fn set_favourite(base_url: String, token: String, channel: i32, favourite: bool) -> anyhow::Result<()> {
     client(&base_url, Some(token)).set_favourite(channel as i64, favourite).await.map_err(err)
+}
+
+pub async fn set_tv_countries(base_url: String, token: String, shown: Vec<String>) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).set_tv_countries(&shown).await.map_err(err)
 }
 
 #[flutter_rust_bridge::frb(sync)]

@@ -133,6 +133,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SubtitleInfo> dco_decode_list_subtitle_info(dynamic raw);
 
   @protected
+  List<TvCountryInfo> dco_decode_list_tv_country_info(dynamic raw);
+
+  @protected
   LiveTvSettingsView dco_decode_live_tv_settings_view(dynamic raw);
 
   @protected
@@ -185,6 +188,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SubtitleInfo dco_decode_subtitle_info(dynamic raw);
+
+  @protected
+  TvCountryInfo dco_decode_tv_country_info(dynamic raw);
 
   @protected
   int dco_decode_u_32(dynamic raw);
@@ -318,6 +324,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TvCountryInfo> sse_decode_list_tv_country_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   LiveTvSettingsView sse_decode_live_tv_settings_view(
     SseDeserializer deserializer,
   );
@@ -376,6 +387,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   SubtitleInfo sse_decode_subtitle_info(SseDeserializer deserializer);
+
+  @protected
+  TvCountryInfo sse_decode_tv_country_info(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_32(SseDeserializer deserializer);
@@ -549,6 +563,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tv_country_info(
+    List<TvCountryInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_live_tv_settings_view(
     LiveTvSettingsView self,
     SseSerializer serializer,
@@ -613,6 +633,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_subtitle_info(SubtitleInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tv_country_info(TvCountryInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

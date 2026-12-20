@@ -324,9 +324,9 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
             continue;
         }
         sqlx::query(
-            "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, missing) VALUES (?, ?, ?, ?, ?, ?, ?, 0) \
+            "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) \
              ON CONFLICT(key) DO UPDATE SET number = excluded.number, name = excluded.name, group_name = excluded.group_name, \
-             logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, missing = 0",
+             logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, missing = 0",
         )
         .bind(&key)
         .bind(c.number.unwrap_or(i as i64 + 1))
@@ -335,6 +335,7 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
         .bind(&c.logo)
         .bind(&c.tvg_id)
         .bind(&c.url)
+        .bind(crate::countries::detect(c.group.as_deref(), &c.name))
         .execute(&mut *tx)
         .await?;
     }
@@ -515,4 +516,20 @@ http://provider/4.m3u8
             "http://line.example.com:8080/xmltv.php?username=me&password=p%26ss"
         );
     }
+}
+
+/// Fills in countries for channels saved before countries existed.
+pub async fn backfill_countries(db: &SqlitePool) -> Result<(), sqlx::Error> {
+    let rows: Vec<(i64, Option<String>, String)> =
+        sqlx::query_as("SELECT id, group_name, name FROM channels WHERE country IS NULL")
+            .fetch_all(db)
+            .await?;
+    for (id, group, name) in rows {
+        sqlx::query("UPDATE channels SET country = ? WHERE id = ?")
+            .bind(crate::countries::detect(group.as_deref(), &name))
+            .bind(id)
+            .execute(db)
+            .await?;
+    }
+    Ok(())
 }

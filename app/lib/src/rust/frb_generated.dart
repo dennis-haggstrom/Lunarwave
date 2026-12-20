@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -386899444;
+  int get rustContentHash => 12983885;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -244,6 +244,12 @@ abstract class RustLibApi extends BaseApi {
     required String token,
     required int id,
     required bool watched,
+  });
+
+  Future<void> crateApiPalantiriSetTvCountries({
+    required String baseUrl,
+    required String token,
+    required List<String> shown,
   });
 
   Future<void> crateApiPalantiriSetWatched({
@@ -1329,6 +1335,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<void> crateApiPalantiriSetTvCountries({
+    required String baseUrl,
+    required String token,
+    required List<String> shown,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(baseUrl, serializer);
+          sse_encode_String(token, serializer);
+          sse_encode_list_String(shown, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 28,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPalantiriSetTvCountriesConstMeta,
+        argValues: [baseUrl, token, shown],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPalantiriSetTvCountriesConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_tv_countries",
+        argNames: ["baseUrl", "token", "shown"],
+      );
+
+  @override
   Future<void> crateApiPalantiriSetWatched({
     required String baseUrl,
     required String token,
@@ -1346,7 +1389,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 28,
+            funcId: 29,
             port: port_,
           );
         },
@@ -1387,7 +1430,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 30,
             port: port_,
           );
         },
@@ -1424,7 +1467,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1460,7 +1503,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 31,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1500,7 +1543,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 32,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1534,7 +1577,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 33,
+            funcId: 34,
             port: port_,
           );
         },
@@ -1567,7 +1610,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(baseUrl, serializer);
           sse_encode_String(token, serializer);
           sse_encode_i_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1603,7 +1646,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1637,7 +1680,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1728,8 +1771,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChannelInfo dco_decode_channel_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 8)
-      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return ChannelInfo(
       id: dco_decode_i_32(arr[0]),
       number: dco_decode_i_32(arr[1]),
@@ -1737,8 +1780,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       group: dco_decode_opt_String(arr[3]),
       logo: dco_decode_opt_String(arr[4]),
       favourite: dco_decode_bool(arr[5]),
-      now: dco_decode_opt_box_autoadd_programme_info(arr[6]),
-      next: dco_decode_opt_box_autoadd_programme_info(arr[7]),
+      country: dco_decode_String(arr[6]),
+      countryName: dco_decode_String(arr[7]),
+      now: dco_decode_opt_box_autoadd_programme_info(arr[8]),
+      next: dco_decode_opt_box_autoadd_programme_info(arr[9]),
     );
   }
 
@@ -1746,12 +1791,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChannelListView dco_decode_channel_list_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return ChannelListView(
       configured: dco_decode_bool(arr[0]),
-      groups: dco_decode_list_String(arr[1]),
-      channels: dco_decode_list_channel_info(arr[2]),
+      countries: dco_decode_list_tv_country_info(arr[1]),
+      filtered: dco_decode_bool(arr[2]),
+      groups: dco_decode_list_String(arr[3]),
+      channels: dco_decode_list_channel_info(arr[4]),
     );
   }
 
@@ -1997,6 +2044,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TvCountryInfo> dco_decode_list_tv_country_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_tv_country_info).toList();
+  }
+
+  @protected
   LiveTvSettingsView dco_decode_live_tv_settings_view(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
@@ -2207,6 +2260,21 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TvCountryInfo dco_decode_tv_country_info(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return TvCountryInfo(
+      code: dco_decode_String(arr[0]),
+      name: dco_decode_String(arr[1]),
+      flag: dco_decode_String(arr[2]),
+      count: dco_decode_i_32(arr[3]),
+      shown: dco_decode_bool(arr[4]),
+    );
+  }
+
+  @protected
   int dco_decode_u_32(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as int;
@@ -2323,6 +2391,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_group = sse_decode_opt_String(deserializer);
     var var_logo = sse_decode_opt_String(deserializer);
     var var_favourite = sse_decode_bool(deserializer);
+    var var_country = sse_decode_String(deserializer);
+    var var_countryName = sse_decode_String(deserializer);
     var var_now = sse_decode_opt_box_autoadd_programme_info(deserializer);
     var var_next = sse_decode_opt_box_autoadd_programme_info(deserializer);
     return ChannelInfo(
@@ -2332,6 +2402,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       group: var_group,
       logo: var_logo,
       favourite: var_favourite,
+      country: var_country,
+      countryName: var_countryName,
       now: var_now,
       next: var_next,
     );
@@ -2341,10 +2413,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChannelListView sse_decode_channel_list_view(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_configured = sse_decode_bool(deserializer);
+    var var_countries = sse_decode_list_tv_country_info(deserializer);
+    var var_filtered = sse_decode_bool(deserializer);
     var var_groups = sse_decode_list_String(deserializer);
     var var_channels = sse_decode_list_channel_info(deserializer);
     return ChannelListView(
       configured: var_configured,
+      countries: var_countries,
+      filtered: var_filtered,
       groups: var_groups,
       channels: var_channels,
     );
@@ -2702,6 +2778,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<TvCountryInfo> sse_decode_list_tv_country_info(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <TvCountryInfo>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_tv_country_info(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   LiveTvSettingsView sse_decode_live_tv_settings_view(
     SseDeserializer deserializer,
   ) {
@@ -2976,6 +3066,23 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  TvCountryInfo sse_decode_tv_country_info(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_code = sse_decode_String(deserializer);
+    var var_name = sse_decode_String(deserializer);
+    var var_flag = sse_decode_String(deserializer);
+    var var_count = sse_decode_i_32(deserializer);
+    var var_shown = sse_decode_bool(deserializer);
+    return TvCountryInfo(
+      code: var_code,
+      name: var_name,
+      flag: var_flag,
+      count: var_count,
+      shown: var_shown,
+    );
+  }
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint32();
@@ -3086,6 +3193,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.group, serializer);
     sse_encode_opt_String(self.logo, serializer);
     sse_encode_bool(self.favourite, serializer);
+    sse_encode_String(self.country, serializer);
+    sse_encode_String(self.countryName, serializer);
     sse_encode_opt_box_autoadd_programme_info(self.now, serializer);
     sse_encode_opt_box_autoadd_programme_info(self.next, serializer);
   }
@@ -3097,6 +3206,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_bool(self.configured, serializer);
+    sse_encode_list_tv_country_info(self.countries, serializer);
+    sse_encode_bool(self.filtered, serializer);
     sse_encode_list_String(self.groups, serializer);
     sse_encode_list_channel_info(self.channels, serializer);
   }
@@ -3379,6 +3490,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_tv_country_info(
+    List<TvCountryInfo> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_tv_country_info(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_live_tv_settings_view(
     LiveTvSettingsView self,
     SseSerializer serializer,
@@ -3576,6 +3699,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.forced, serializer);
     sse_encode_String(self.format, serializer);
     sse_encode_String(self.url, serializer);
+  }
+
+  @protected
+  void sse_encode_tv_country_info(
+    TvCountryInfo self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.code, serializer);
+    sse_encode_String(self.name, serializer);
+    sse_encode_String(self.flag, serializer);
+    sse_encode_i_32(self.count, serializer);
+    sse_encode_bool(self.shown, serializer);
   }
 
   @protected

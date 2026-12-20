@@ -322,6 +322,16 @@ Future<void> setFavourite({
   favourite: favourite,
 );
 
+Future<void> setTvCountries({
+  required String baseUrl,
+  required String token,
+  required List<String> shown,
+}) => RustLib.instance.api.crateApiPalantiriSetTvCountries(
+  baseUrl: baseUrl,
+  token: token,
+  shown: shown,
+);
+
 String channelUrl({
   required String baseUrl,
   required String token,
@@ -416,6 +426,10 @@ class ChannelInfo {
   final String? group;
   final String? logo;
   final bool favourite;
+
+  /// Country code (SE, GB…, a region, or OTHER) and its name.
+  final String country;
+  final String countryName;
   final ProgrammeInfo? now;
   final ProgrammeInfo? next;
 
@@ -426,6 +440,8 @@ class ChannelInfo {
     this.group,
     this.logo,
     required this.favourite,
+    required this.country,
+    required this.countryName,
     this.now,
     this.next,
   });
@@ -438,6 +454,8 @@ class ChannelInfo {
       group.hashCode ^
       logo.hashCode ^
       favourite.hashCode ^
+      country.hashCode ^
+      countryName.hashCode ^
       now.hashCode ^
       next.hashCode;
 
@@ -452,23 +470,36 @@ class ChannelInfo {
           group == other.group &&
           logo == other.logo &&
           favourite == other.favourite &&
+          country == other.country &&
+          countryName == other.countryName &&
           now == other.now &&
           next == other.next;
 }
 
 class ChannelListView {
   final bool configured;
+  final List<TvCountryInfo> countries;
+
+  /// True when this person picked countries.
+  final bool filtered;
   final List<String> groups;
   final List<ChannelInfo> channels;
 
   const ChannelListView({
     required this.configured,
+    required this.countries,
+    required this.filtered,
     required this.groups,
     required this.channels,
   });
 
   @override
-  int get hashCode => configured.hashCode ^ groups.hashCode ^ channels.hashCode;
+  int get hashCode =>
+      configured.hashCode ^
+      countries.hashCode ^
+      filtered.hashCode ^
+      groups.hashCode ^
+      channels.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -476,6 +507,8 @@ class ChannelListView {
       other is ChannelListView &&
           runtimeType == other.runtimeType &&
           configured == other.configured &&
+          countries == other.countries &&
+          filtered == other.filtered &&
           groups == other.groups &&
           channels == other.channels;
 }
@@ -1201,6 +1234,41 @@ class SubtitleInfo {
           forced == other.forced &&
           format == other.format &&
           url == other.url;
+}
+
+class TvCountryInfo {
+  final String code;
+  final String name;
+  final String flag;
+  final int count;
+  final bool shown;
+
+  const TvCountryInfo({
+    required this.code,
+    required this.name,
+    required this.flag,
+    required this.count,
+    required this.shown,
+  });
+
+  @override
+  int get hashCode =>
+      code.hashCode ^
+      name.hashCode ^
+      flag.hashCode ^
+      count.hashCode ^
+      shown.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TvCountryInfo &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          name == other.name &&
+          flag == other.flag &&
+          count == other.count &&
+          shown == other.shown;
 }
 
 class UserInfo {

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -386899444;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 12983885;
 
 // Section: executor
 
@@ -1158,6 +1158,49 @@ fn wire__crate__api__palantiri__set_show_watched_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__set_tv_countries_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_tv_countries",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_shown = <Vec<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::set_tv_countries(
+                            api_base_url,
+                            api_token,
+                            api_shown,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__set_watched_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -1586,6 +1629,8 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
         let mut var_group = <Option<String>>::sse_decode(deserializer);
         let mut var_logo = <Option<String>>::sse_decode(deserializer);
         let mut var_favourite = <bool>::sse_decode(deserializer);
+        let mut var_country = <String>::sse_decode(deserializer);
+        let mut var_countryName = <String>::sse_decode(deserializer);
         let mut var_now = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         let mut var_next = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         return crate::api::palantiri::ChannelInfo {
@@ -1595,6 +1640,8 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
             group: var_group,
             logo: var_logo,
             favourite: var_favourite,
+            country: var_country,
+            country_name: var_countryName,
             now: var_now,
             next: var_next,
         };
@@ -1605,10 +1652,15 @@ impl SseDecode for crate::api::palantiri::ChannelListView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut var_configured = <bool>::sse_decode(deserializer);
+        let mut var_countries =
+            <Vec<crate::api::palantiri::TvCountryInfo>>::sse_decode(deserializer);
+        let mut var_filtered = <bool>::sse_decode(deserializer);
         let mut var_groups = <Vec<String>>::sse_decode(deserializer);
         let mut var_channels = <Vec<crate::api::palantiri::ChannelInfo>>::sse_decode(deserializer);
         return crate::api::palantiri::ChannelListView {
             configured: var_configured,
+            countries: var_countries,
+            filtered: var_filtered,
             groups: var_groups,
             channels: var_channels,
         };
@@ -2003,6 +2055,20 @@ impl SseDecode for Vec<crate::api::palantiri::SubtitleInfo> {
     }
 }
 
+impl SseDecode for Vec<crate::api::palantiri::TvCountryInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::TvCountryInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for crate::api::palantiri::LiveTvSettingsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2300,6 +2366,24 @@ impl SseDecode for crate::api::palantiri::SubtitleInfo {
     }
 }
 
+impl SseDecode for crate::api::palantiri::TvCountryInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_flag = <String>::sse_decode(deserializer);
+        let mut var_count = <i32>::sse_decode(deserializer);
+        let mut var_shown = <bool>::sse_decode(deserializer);
+        return crate::api::palantiri::TvCountryInfo {
+            code: var_code,
+            name: var_name,
+            flag: var_flag,
+            count: var_count,
+            shown: var_shown,
+        };
+    }
+}
+
 impl SseDecode for u32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2376,14 +2460,15 @@ fn pde_ffi_dispatcher_primary_impl(
         25 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
         26 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
         27 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2398,7 +2483,7 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         3 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
         15 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2439,6 +2524,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ChannelInfo {
             self.group.into_into_dart().into_dart(),
             self.logo.into_into_dart().into_dart(),
             self.favourite.into_into_dart().into_dart(),
+            self.country.into_into_dart().into_dart(),
+            self.country_name.into_into_dart().into_dart(),
             self.now.into_into_dart().into_dart(),
             self.next.into_into_dart().into_dart(),
         ]
@@ -2461,6 +2548,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ChannelListView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
             self.configured.into_into_dart().into_dart(),
+            self.countries.into_into_dart().into_dart(),
+            self.filtered.into_into_dart().into_dart(),
             self.groups.into_into_dart().into_dart(),
             self.channels.into_into_dart().into_dart(),
         ]
@@ -2957,6 +3046,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SubtitleInfo>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::TvCountryInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.flag.into_into_dart().into_dart(),
+            self.count.into_into_dart().into_dart(),
+            self.shown.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::TvCountryInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::TvCountryInfo>
+    for crate::api::palantiri::TvCountryInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::TvCountryInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::UserInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3020,6 +3133,8 @@ impl SseEncode for crate::api::palantiri::ChannelInfo {
         <Option<String>>::sse_encode(self.group, serializer);
         <Option<String>>::sse_encode(self.logo, serializer);
         <bool>::sse_encode(self.favourite, serializer);
+        <String>::sse_encode(self.country, serializer);
+        <String>::sse_encode(self.country_name, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.now, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.next, serializer);
     }
@@ -3029,6 +3144,8 @@ impl SseEncode for crate::api::palantiri::ChannelListView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.configured, serializer);
+        <Vec<crate::api::palantiri::TvCountryInfo>>::sse_encode(self.countries, serializer);
+        <bool>::sse_encode(self.filtered, serializer);
         <Vec<String>>::sse_encode(self.groups, serializer);
         <Vec<crate::api::palantiri::ChannelInfo>>::sse_encode(self.channels, serializer);
     }
@@ -3302,6 +3419,16 @@ impl SseEncode for Vec<crate::api::palantiri::SubtitleInfo> {
     }
 }
 
+impl SseEncode for Vec<crate::api::palantiri::TvCountryInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::TvCountryInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for crate::api::palantiri::LiveTvSettingsView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3507,6 +3634,17 @@ impl SseEncode for crate::api::palantiri::SubtitleInfo {
         <bool>::sse_encode(self.forced, serializer);
         <String>::sse_encode(self.format, serializer);
         <String>::sse_encode(self.url, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::TvCountryInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <String>::sse_encode(self.flag, serializer);
+        <i32>::sse_encode(self.count, serializer);
+        <bool>::sse_encode(self.shown, serializer);
     }
 }
 

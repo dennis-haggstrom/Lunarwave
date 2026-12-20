@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/services.dart';
@@ -11,8 +12,8 @@ import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _favourites = '\u2605 Favourites';
-const _all = 'All channels';
+const _favourites = 'FAV';
+const _all = 'ALL';
 
 String _when(String iso) {
   final t = DateTime.tryParse(iso)?.toLocal();
@@ -20,6 +21,9 @@ String _when(String iso) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
+
+/// Windows has no flag emoji (it shows two letters), so leave flags out there.
+String _flagOf(TvCountryInfo c) => Platform.isWindows ? '' : '${c.flag}  ';
 
 int _nowSecs() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -42,6 +46,8 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   ChannelListView? _list;
   GuideView? _guide;
   String? _error;
+  /// The country picked (a code, or _favourites / _all), and a group in it.
+  String _country = '';
   String _group = '';
   bool _guideMode = false;
   Timer? _tick;
@@ -65,7 +71,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_list == null && _error == null) {
-      _group = SessionScope.of(context).tvGroup;
+      _country = SessionScope.of(context).tvGroup;
       _load();
     }
   }
@@ -84,9 +90,11 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       setState(() {
         _list = l;
         _error = null;
-        if (_group.isEmpty || !_groups(l).contains(_group)) {
-          _group = l.channels.any((c) => c.favourite) ? _favourites : _all;
+        if (_country.isEmpty || !_tabs(l).contains(_country)) {
+          _country = l.channels.any((c) => c.favourite) ? _favourites : _all;
+          _group = '';
         }
+        if (_group.isNotEmpty && !_groupsIn(l).contains(_group)) _group = '';
       });
       if (_guideMode) _loadGuide();
     } catch (e) {
@@ -101,17 +109,65 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     } catch (_) {}
   }
 
-  List<String> _groups(ChannelListView l) => [
-        if (l.channels.any((c) => c.favourite)) _favourites,
-        _all,
-        ...l.groups,
-      ];
+  /// Favourites, All, then each country that has channels here.
+  List<String> _tabs(ChannelListView l) {
+    final present = {for (final c in l.channels) c.country};
+    return [
+      if (l.channels.any((c) => c.favourite)) _favourites,
+      _all,
+      for (final c in l.countries)
+        if (c.shown && present.contains(c.code)) c.code,
+    ];
+  }
 
-  List<ChannelInfo> _shown(ChannelListView l) => switch (_group) {
+  String _tabLabel(ChannelListView l, String tab) {
+    if (tab == _favourites) return '\u2605 Favourites';
+    if (tab == _all) return 'All';
+    final c = l.countries.where((c) => c.code == tab).firstOrNull;
+    return c == null ? tab : '${_flagOf(c)}${c.name}';
+  }
+
+  List<ChannelInfo> _inCountry(ChannelListView l) => switch (_country) {
         _favourites => l.channels.where((c) => c.favourite).toList(),
         _all || '' => l.channels,
-        final g => l.channels.where((c) => c.group == g).toList(),
+        final code => l.channels.where((c) => c.country == code).toList(),
       };
+
+  /// The provider's groups inside the picked country.
+  List<String> _groupsIn(ChannelListView l) {
+    if (_country == _all || _country == _favourites || _country.isEmpty) return const [];
+    final out = <String>[];
+    for (final c in _inCountry(l)) {
+      final g = c.group;
+      if (g != null && !out.contains(g)) out.add(g);
+    }
+    return out.length > 1 ? out : const [];
+  }
+
+  List<ChannelInfo> _shown(ChannelListView l) {
+    final list = _inCountry(l);
+    return _group.isEmpty ? list : list.where((c) => c.group == _group).toList();
+  }
+
+  /// "SE | Sport" → "Sport": the country is already in the tab above.
+  static String _groupLabel(String g) {
+    final m = RegExp(r'^[\s\[\(|]*[A-Za-z]{2,6}\s*[\]\)|:\-–•●]+\s*').firstMatch(g);
+    final rest = m == null ? g : g.substring(m.end);
+    return rest.trim().isEmpty ? g : rest.trim();
+  }
+
+  Future<void> _chooseCountries() async {
+    final l = _list;
+    if (l == null) return;
+    final saved = await showCountryPicker(context, l.countries);
+    if (saved == true) {
+      setState(() {
+        _country = _all;
+        _group = '';
+      });
+      _load();
+    }
+  }
 
   Future<void> _toggleFav(ChannelInfo c) async {
     await SessionScope.of(context).setFavourite(c.id, !c.favourite);
@@ -230,36 +286,101 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       ]);
     }
 
-    final groups = _groups(l);
+    final tabs = _tabs(l);
+    final groupsIn = _groupsIn(l);
     final shown = _shown(l);
+    Widget chip(String label, bool on, VoidCallback onTap) => ChoiceChip(
+          label: Text(label),
+          selected: on,
+          showCheckmark: false,
+          selectedColor: Colors.white,
+          backgroundColor: Pal.glass,
+          side: BorderSide.none,
+          shape: const StadiumBorder(),
+          labelStyle: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600),
+          onSelected: (_) => onTap(),
+        );
+    final hint = !l.filtered && l.countries.length > 3;
     final pills = SliverToBoxAdapter(
-      child: SizedBox(
-        height: 58,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.fromLTRB(pad, 10, pad, 8),
-          itemCount: groups.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 8),
-          itemBuilder: (_, i) {
-            final g = groups[i];
-            final on = g == _group;
-            return ChoiceChip(
-              label: Text(g),
-              selected: on,
-              showCheckmark: false,
-              selectedColor: Colors.white,
-              backgroundColor: Pal.glass,
-              side: BorderSide.none,
-              shape: const StadiumBorder(),
-              labelStyle: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600),
-              onSelected: (_) {
-                setState(() => _group = g);
-                SessionScope.of(context).tvGroup = g;
-              },
-            );
-          },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (hint)
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, 6, pad, 4),
+            child: Material(
+              color: Pal.glassHigh,
+              borderRadius: BorderRadius.circular(18),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(18),
+                onTap: _chooseCountries,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Row(children: [
+                    const Icon(Icons.public_rounded, color: Pal.quiet),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text('${l.countries.length} countries in your channel list. Pick the ones you want to see.',
+                          style: const TextStyle(fontSize: 14.5)),
+                    ),
+                    const Text('Choose', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        SizedBox(
+          height: 58,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.fromLTRB(pad, 10, pad, 8),
+            itemCount: tabs.length + 1,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              if (i == tabs.length) {
+                return ActionChip(
+                  avatar: const Icon(Icons.public_rounded, size: 18, color: Pal.quiet),
+                  label: Text(l.filtered ? 'Countries' : 'Choose countries'),
+                  backgroundColor: Colors.transparent,
+                  side: const BorderSide(color: Pal.line),
+                  shape: const StadiumBorder(),
+                  onPressed: _chooseCountries,
+                );
+              }
+              final t = tabs[i];
+              return chip(_tabLabel(l, t), t == _country, () {
+                setState(() {
+                  _country = t;
+                  _group = '';
+                });
+                SessionScope.of(context).tvGroup = t;
+              });
+            },
+          ),
         ),
-      ),
+        if (groupsIn.isNotEmpty)
+          SizedBox(
+            height: 50,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.fromLTRB(pad, 2, pad, 8),
+              itemCount: groupsIn.length + 1,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (_, i) {
+                final g = i == 0 ? '' : groupsIn[i - 1];
+                final on = g == _group;
+                return TextButton(
+                  style: TextButton.styleFrom(
+                    backgroundColor: on ? Pal.glassHigh : Colors.transparent,
+                    foregroundColor: on ? Colors.white : Pal.quiet,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                  ),
+                  onPressed: () => setState(() => _group = g),
+                  child: Text(g.isEmpty ? 'All' : _groupLabel(g)),
+                );
+              },
+            ),
+          ),
+      ]),
     );
 
     if (_guideMode) {
@@ -954,6 +1075,106 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
                 TextButton(onPressed: _busy ? null : _remove, child: const Text('Remove', style: TextStyle(color: Pal.ember))),
               ],
               TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pick which countries' channels to show. Favourites always show.
+Future<bool?> showCountryPicker(BuildContext context, List<TvCountryInfo> countries) => showDialog<bool>(
+      context: context,
+      builder: (_) => _CountryPicker(countries: countries),
+    );
+
+class _CountryPicker extends StatefulWidget {
+  final List<TvCountryInfo> countries;
+  const _CountryPicker({required this.countries});
+
+  @override
+  State<_CountryPicker> createState() => _CountryPickerState();
+}
+
+class _CountryPickerState extends State<_CountryPicker> {
+  late final Set<String> _on = {for (final c in widget.countries) if (c.shown) c.code};
+  String _filter = '';
+  bool _busy = false;
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final all = _on.length == widget.countries.length;
+    try {
+      await SessionScope.of(context).setTvCountries(all ? const [] : _on.toList());
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = widget.countries.where((c) => _filter.isEmpty || c.name.toLowerCase().contains(_filter.toLowerCase())).toList();
+    return Dialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 480, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Countries', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text('Only channels from these countries show. Your favourites always do.',
+                style: TextStyle(color: Pal.quiet, fontSize: 14)),
+            const SizedBox(height: 14),
+            if (widget.countries.length > 8)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: TextField(
+                  onChanged: (v) => setState(() => _filter = v),
+                  decoration: InputDecoration(
+                    hintText: 'Find a country',
+                    prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
+                    filled: true,
+                    fillColor: Pal.glass,
+                    isDense: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+                  ),
+                ),
+              ),
+            Row(children: [
+              TextButton(onPressed: () => setState(() => _on.addAll(widget.countries.map((c) => c.code))), child: const Text('All')),
+              TextButton(onPressed: () => setState(_on.clear), child: const Text('None')),
+              const Spacer(),
+              Text('${_on.length} of ${widget.countries.length}', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+            ]),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final c = list[i];
+                  final on = _on.contains(c.code);
+                  return CheckboxListTile(
+                    value: on,
+                    onChanged: (v) => setState(() => v == true ? _on.add(c.code) : _on.remove(c.code)),
+                    controlAffinity: ListTileControlAffinity.trailing,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    activeColor: Colors.white,
+                    checkColor: Colors.black,
+                    title: Text('${_flagOf(c)}${c.name}', style: const TextStyle(fontSize: 15.5)),
+                    subtitle: Text('${c.count} channels', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+              const SizedBox(width: 8),
+              FilledButton(onPressed: _busy || _on.isEmpty ? null : _save, child: const Text('Save')),
             ]),
           ]),
         ),
