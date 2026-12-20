@@ -90,6 +90,17 @@ class Session extends ChangeNotifier {
   Future<void> setShowWatched(int id, bool watched) =>
       api.setShowWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
 
+  // ---- discover and requests ----
+  Future<api.DiscoverView> discover() => api.discover(baseUrl: serverUrl, token: token!);
+  Future<List<api.FoundItem>> search(String query) => api.search(baseUrl: serverUrl, token: token!, query: query);
+  Future<List<api.RequestInfo>> requests() => api.requests(baseUrl: serverUrl, token: token!);
+  Future<api.RequestInfo> request(api.FoundItem item) =>
+      api.makeRequest(baseUrl: serverUrl, token: token!, isShow: item.isShow, tmdbId: item.tmdbId);
+  Future<void> removeRequest(int id) => api.removeRequest(baseUrl: serverUrl, token: token!, id: id);
+  Future<api.RequestInfo> retryRequest(int id) => api.retryRequest(baseUrl: serverUrl, token: token!, id: id);
+  Future<List<api.RequestInfo>> arrived() => api.arrivedRequests(baseUrl: serverUrl, token: token!);
+  Future<void> markRequestSeen(int id) => api.markRequestSeen(baseUrl: serverUrl, token: token!, id: id);
+
   // ---- playing ----
   String playUrl(api.MediaKind kind, int id, {int? height, double start = 0, int? audio}) => api.playUrl(
       baseUrl: serverUrl, token: token!, kind: kind, id: id, height: height, startSecs: start, audio: audio);

@@ -26,6 +26,10 @@ pub struct ServerInfo {
     pub name: String,
     pub version: String,
     pub setup_needed: bool,
+    #[serde(default)]
+    pub can_request_movies: bool,
+    #[serde(default)]
+    pub can_request_shows: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -173,6 +177,53 @@ pub struct Home {
 }
 
 /// A connection to one Palantíri server.
+/// A film or show from TMDB, for search and discover.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Found {
+    /// "movie" or "show".
+    pub kind: String,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub library_id: Option<i64>,
+    pub request_id: Option<i64>,
+    pub request_status: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Discover {
+    pub trending: Vec<Found>,
+    pub popular_movies: Vec<Found>,
+    pub popular_shows: Vec<Found>,
+    pub upcoming: Vec<Found>,
+    pub can_request_movies: bool,
+    pub can_request_shows: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct MediaRequest {
+    pub id: i64,
+    pub kind: String,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    /// requested, sent, available or failed.
+    pub status: String,
+    pub error: Option<String>,
+    pub requested_by: String,
+    pub mine: bool,
+    pub created_at: String,
+    pub available_at: Option<String>,
+    pub library_id: Option<i64>,
+}
+
 #[derive(Clone)]
 pub struct Client {
     base: String,
@@ -420,6 +471,63 @@ impl Client {
             self.base,
             self.token.as_deref().unwrap_or_default()
         )
+    }
+
+    pub async fn discover(&self) -> Result<Discover> {
+        self.get("/api/discover").await
+    }
+
+    pub async fn search(&self, query: &str) -> Result<Vec<Found>> {
+        let res = self
+            .req(reqwest::Method::GET, "/api/search")
+            .query(&[("q", query)])
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn requests(&self) -> Result<Vec<MediaRequest>> {
+        self.get("/api/requests").await
+    }
+
+    /// Asks for a film ("movie") or show ("show"); the server sends it
+    /// on to Radarr or Sonarr.
+    pub async fn request(&self, kind: &str, tmdb_id: i64) -> Result<MediaRequest> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/requests")
+            .json(&serde_json::json!({ "kind": kind, "tmdb_id": tmdb_id }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn remove_request(&self, id: i64) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::DELETE, &format!("/api/requests/{id}"))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn retry_request(&self, id: i64) -> Result<MediaRequest> {
+        let res = self
+            .req(reqwest::Method::POST, &format!("/api/requests/{id}/retry"))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    /// My requests that have arrived and that I have not seen yet.
+    pub async fn arrived(&self) -> Result<Vec<MediaRequest>> {
+        self.get("/api/requests/arrived").await
+    }
+
+    pub async fn mark_request_seen(&self, id: i64) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::POST, &format!("/api/requests/{id}/seen"))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
     }
 
     /// Full address of a poster or backdrop path from the server.

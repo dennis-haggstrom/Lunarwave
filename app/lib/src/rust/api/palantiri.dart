@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `show_info`, `user`
+// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `found`, `request_info`, `show_info`, `user`
 
 Future<ServerInfo> serverInfo({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerInfo(baseUrl: baseUrl);
@@ -214,6 +214,82 @@ String streamUrl({
   id: id,
 );
 
+Future<DiscoverView> discover({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriDiscover(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<List<FoundItem>> search({
+  required String baseUrl,
+  required String token,
+  required String query,
+}) => RustLib.instance.api.crateApiPalantiriSearch(
+  baseUrl: baseUrl,
+  token: token,
+  query: query,
+);
+
+Future<List<RequestInfo>> requests({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriRequests(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<RequestInfo> makeRequest({
+  required String baseUrl,
+  required String token,
+  required bool isShow,
+  required int tmdbId,
+}) => RustLib.instance.api.crateApiPalantiriMakeRequest(
+  baseUrl: baseUrl,
+  token: token,
+  isShow: isShow,
+  tmdbId: tmdbId,
+);
+
+Future<void> removeRequest({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriRemoveRequest(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+Future<RequestInfo> retryRequest({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriRetryRequest(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+Future<List<RequestInfo>> arrivedRequests({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriArrivedRequests(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<void> markRequestSeen({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriMarkRequestSeen(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
 class AudioInfo {
   final int index;
   final String? codec;
@@ -247,6 +323,45 @@ class AudioInfo {
           channels == other.channels &&
           language == other.language &&
           title == other.title;
+}
+
+class DiscoverView {
+  final List<FoundItem> trending;
+  final List<FoundItem> popularMovies;
+  final List<FoundItem> popularShows;
+  final List<FoundItem> upcoming;
+  final bool canRequestMovies;
+  final bool canRequestShows;
+
+  const DiscoverView({
+    required this.trending,
+    required this.popularMovies,
+    required this.popularShows,
+    required this.upcoming,
+    required this.canRequestMovies,
+    required this.canRequestShows,
+  });
+
+  @override
+  int get hashCode =>
+      trending.hashCode ^
+      popularMovies.hashCode ^
+      popularShows.hashCode ^
+      upcoming.hashCode ^
+      canRequestMovies.hashCode ^
+      canRequestShows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is DiscoverView &&
+          runtimeType == other.runtimeType &&
+          trending == other.trending &&
+          popularMovies == other.popularMovies &&
+          popularShows == other.popularShows &&
+          upcoming == other.upcoming &&
+          canRequestMovies == other.canRequestMovies &&
+          canRequestShows == other.canRequestShows;
 }
 
 class EpisodeInfo {
@@ -405,6 +520,68 @@ class Film {
           watched == other.watched;
 }
 
+/// A film or show from TMDB search or discover.
+class FoundItem {
+  final bool isShow;
+  final int tmdbId;
+  final String title;
+  final int? year;
+  final String? overview;
+  final double? rating;
+  final String? posterUrl;
+  final String? backdropUrl;
+
+  /// Film or show id when it is already in the library.
+  final int? libraryId;
+  final int? requestId;
+  final String? requestStatus;
+
+  const FoundItem({
+    required this.isShow,
+    required this.tmdbId,
+    required this.title,
+    this.year,
+    this.overview,
+    this.rating,
+    this.posterUrl,
+    this.backdropUrl,
+    this.libraryId,
+    this.requestId,
+    this.requestStatus,
+  });
+
+  @override
+  int get hashCode =>
+      isShow.hashCode ^
+      tmdbId.hashCode ^
+      title.hashCode ^
+      year.hashCode ^
+      overview.hashCode ^
+      rating.hashCode ^
+      posterUrl.hashCode ^
+      backdropUrl.hashCode ^
+      libraryId.hashCode ^
+      requestId.hashCode ^
+      requestStatus.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FoundItem &&
+          runtimeType == other.runtimeType &&
+          isShow == other.isShow &&
+          tmdbId == other.tmdbId &&
+          title == other.title &&
+          year == other.year &&
+          overview == other.overview &&
+          rating == other.rating &&
+          posterUrl == other.posterUrl &&
+          backdropUrl == other.backdropUrl &&
+          libraryId == other.libraryId &&
+          requestId == other.requestId &&
+          requestStatus == other.requestStatus;
+}
+
 class HomeView {
   final List<EpisodeInfo> nextUp;
   final List<ShowInfo> newShows;
@@ -454,6 +631,79 @@ class HomeView {
 
 enum MediaKind { movie, episode }
 
+class RequestInfo {
+  final int id;
+  final bool isShow;
+  final int tmdbId;
+  final String title;
+  final int? year;
+  final String? overview;
+  final String? posterUrl;
+  final String? backdropUrl;
+
+  /// requested, sent, available or failed.
+  final String status;
+  final String? error;
+  final String requestedBy;
+  final bool mine;
+  final String createdAt;
+  final int? libraryId;
+
+  const RequestInfo({
+    required this.id,
+    required this.isShow,
+    required this.tmdbId,
+    required this.title,
+    this.year,
+    this.overview,
+    this.posterUrl,
+    this.backdropUrl,
+    required this.status,
+    this.error,
+    required this.requestedBy,
+    required this.mine,
+    required this.createdAt,
+    this.libraryId,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      isShow.hashCode ^
+      tmdbId.hashCode ^
+      title.hashCode ^
+      year.hashCode ^
+      overview.hashCode ^
+      posterUrl.hashCode ^
+      backdropUrl.hashCode ^
+      status.hashCode ^
+      error.hashCode ^
+      requestedBy.hashCode ^
+      mine.hashCode ^
+      createdAt.hashCode ^
+      libraryId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RequestInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          isShow == other.isShow &&
+          tmdbId == other.tmdbId &&
+          title == other.title &&
+          year == other.year &&
+          overview == other.overview &&
+          posterUrl == other.posterUrl &&
+          backdropUrl == other.backdropUrl &&
+          status == other.status &&
+          error == other.error &&
+          requestedBy == other.requestedBy &&
+          mine == other.mine &&
+          createdAt == other.createdAt &&
+          libraryId == other.libraryId;
+}
+
 class SeasonInfo {
   final int season;
   final List<EpisodeInfo> episodes;
@@ -476,15 +726,24 @@ class ServerInfo {
   final String name;
   final String version;
   final bool setupNeeded;
+  final bool canRequestMovies;
+  final bool canRequestShows;
 
   const ServerInfo({
     required this.name,
     required this.version,
     required this.setupNeeded,
+    required this.canRequestMovies,
+    required this.canRequestShows,
   });
 
   @override
-  int get hashCode => name.hashCode ^ version.hashCode ^ setupNeeded.hashCode;
+  int get hashCode =>
+      name.hashCode ^
+      version.hashCode ^
+      setupNeeded.hashCode ^
+      canRequestMovies.hashCode ^
+      canRequestShows.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -493,7 +752,9 @@ class ServerInfo {
           runtimeType == other.runtimeType &&
           name == other.name &&
           version == other.version &&
-          setupNeeded == other.setupNeeded;
+          setupNeeded == other.setupNeeded &&
+          canRequestMovies == other.canRequestMovies &&
+          canRequestShows == other.canRequestShows;
 }
 
 class Shelf {

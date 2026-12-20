@@ -7,6 +7,51 @@ pub struct ServerInfo {
     pub name: String,
     pub version: String,
     pub setup_needed: bool,
+    pub can_request_movies: bool,
+    pub can_request_shows: bool,
+}
+
+/// A film or show from TMDB search or discover.
+pub struct FoundItem {
+    pub is_show: bool,
+    pub tmdb_id: i32,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    /// Film or show id when it is already in the library.
+    pub library_id: Option<i32>,
+    pub request_id: Option<i32>,
+    pub request_status: Option<String>,
+}
+
+pub struct DiscoverView {
+    pub trending: Vec<FoundItem>,
+    pub popular_movies: Vec<FoundItem>,
+    pub popular_shows: Vec<FoundItem>,
+    pub upcoming: Vec<FoundItem>,
+    pub can_request_movies: bool,
+    pub can_request_shows: bool,
+}
+
+pub struct RequestInfo {
+    pub id: i32,
+    pub is_show: bool,
+    pub tmdb_id: i32,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    /// requested, sent, available or failed.
+    pub status: String,
+    pub error: Option<String>,
+    pub requested_by: String,
+    pub mine: bool,
+    pub created_at: String,
+    pub library_id: Option<i32>,
 }
 
 pub struct UserInfo {
@@ -181,6 +226,41 @@ fn episode_info(c: &core::Client, e: core::Episode) -> EpisodeInfo {
     }
 }
 
+fn found(c: &core::Client, f: core::Found) -> FoundItem {
+    FoundItem {
+        is_show: f.kind == "show",
+        tmdb_id: f.tmdb_id as i32,
+        title: f.title,
+        year: f.year,
+        overview: f.overview,
+        rating: f.rating,
+        poster_url: f.poster_url.map(|p| c.image_url(&p)),
+        backdrop_url: f.backdrop_url.map(|p| c.image_url(&p)),
+        library_id: f.library_id.map(|i| i as i32),
+        request_id: f.request_id.map(|i| i as i32),
+        request_status: f.request_status,
+    }
+}
+
+fn request_info(c: &core::Client, r: core::MediaRequest) -> RequestInfo {
+    RequestInfo {
+        id: r.id as i32,
+        is_show: r.kind == "show",
+        tmdb_id: r.tmdb_id as i32,
+        title: r.title,
+        year: r.year.map(|y| y as i32),
+        overview: r.overview,
+        poster_url: r.poster_url.map(|p| c.image_url(&p)),
+        backdrop_url: r.backdrop_url.map(|p| c.image_url(&p)),
+        status: r.status,
+        error: r.error,
+        requested_by: r.requested_by,
+        mine: r.mine,
+        created_at: r.created_at,
+        library_id: r.library_id.map(|i| i as i32),
+    }
+}
+
 fn film(c: &core::Client, m: core::Movie) -> Film {
     Film {
         id: m.id as i32,
@@ -201,7 +281,13 @@ fn film(c: &core::Client, m: core::Movie) -> Film {
 
 pub async fn server_info(base_url: String) -> anyhow::Result<ServerInfo> {
     let i = client(&base_url, None).info().await.map_err(err)?;
-    Ok(ServerInfo { name: i.name, version: i.version, setup_needed: i.setup_needed })
+    Ok(ServerInfo {
+        name: i.name,
+        version: i.version,
+        setup_needed: i.setup_needed,
+        can_request_movies: i.can_request_movies,
+        can_request_shows: i.can_request_shows,
+    })
 }
 
 /// Signs in, or on a brand-new server creates the Keeper account.
@@ -355,6 +441,58 @@ pub async fn set_show_watched(base_url: String, token: String, id: i32, watched:
 #[flutter_rust_bridge::frb(sync)]
 pub fn stream_url(base_url: String, token: String, id: i32) -> String {
     client(&base_url, Some(token)).stream_url(id as i64)
+}
+
+pub async fn discover(base_url: String, token: String) -> anyhow::Result<DiscoverView> {
+    let c = client(&base_url, Some(token));
+    let d = c.discover().await.map_err(err)?;
+    let list = |v: Vec<core::Found>| v.into_iter().map(|f| found(&c, f)).collect::<Vec<_>>();
+    Ok(DiscoverView {
+        trending: list(d.trending),
+        popular_movies: list(d.popular_movies),
+        popular_shows: list(d.popular_shows),
+        upcoming: list(d.upcoming),
+        can_request_movies: d.can_request_movies,
+        can_request_shows: d.can_request_shows,
+    })
+}
+
+pub async fn search(base_url: String, token: String, query: String) -> anyhow::Result<Vec<FoundItem>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.search(&query).await.map_err(err)?.into_iter().map(|f| found(&c, f)).collect())
+}
+
+pub async fn requests(base_url: String, token: String) -> anyhow::Result<Vec<RequestInfo>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.requests().await.map_err(err)?.into_iter().map(|r| request_info(&c, r)).collect())
+}
+
+pub async fn make_request(base_url: String, token: String, is_show: bool, tmdb_id: i32) -> anyhow::Result<RequestInfo> {
+    let c = client(&base_url, Some(token));
+    let r = c
+        .request(if is_show { "show" } else { "movie" }, tmdb_id as i64)
+        .await
+        .map_err(err)?;
+    Ok(request_info(&c, r))
+}
+
+pub async fn remove_request(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).remove_request(id as i64).await.map_err(err)
+}
+
+pub async fn retry_request(base_url: String, token: String, id: i32) -> anyhow::Result<RequestInfo> {
+    let c = client(&base_url, Some(token));
+    let r = c.retry_request(id as i64).await.map_err(err)?;
+    Ok(request_info(&c, r))
+}
+
+pub async fn arrived_requests(base_url: String, token: String) -> anyhow::Result<Vec<RequestInfo>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.arrived().await.map_err(err)?.into_iter().map(|r| request_info(&c, r)).collect())
+}
+
+pub async fn mark_request_seen(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).mark_request_seen(id as i64).await.map_err(err)
 }
 
 #[flutter_rust_bridge::frb(init)]

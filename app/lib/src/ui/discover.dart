@@ -1,0 +1,626 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../rust/api/palantiri.dart';
+import '../session.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Search, trending and requests: what Seerr did, inside the app.
+/// Built as slivers so it sits in the home page's scroll view.
+class DiscoverSection extends StatefulWidget {
+  final double pad;
+  final void Function(bool isShow, int libraryId) onOpen;
+  const DiscoverSection({required this.pad, required this.onOpen, super.key});
+
+  @override
+  State<DiscoverSection> createState() => _DiscoverSectionState();
+}
+
+class _DiscoverSectionState extends State<DiscoverSection> {
+  final _query = TextEditingController();
+  Timer? _debounce;
+  DiscoverView? _discover;
+  List<RequestInfo> _requests = const [];
+  List<FoundItem>? _results;
+  bool _searching = false;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_discover == null && _error == null) _load();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final s = SessionScope.of(context);
+    try {
+      final r = await Future.wait([s.discover(), s.requests()]);
+      if (!mounted) return;
+      setState(() {
+        _discover = r[0] as DiscoverView;
+        _requests = r[1] as List<RequestInfo>;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    }
+  }
+
+  void _onQuery(String q) {
+    _debounce?.cancel();
+    if (q.trim().isEmpty) {
+      setState(() {
+        _results = null;
+        _searching = false;
+      });
+      return;
+    }
+    setState(() => _searching = true);
+    _debounce = Timer(const Duration(milliseconds: 350), () => _search(q.trim()));
+  }
+
+  Future<void> _search(String q) async {
+    try {
+      final r = await SessionScope.of(context).search(q);
+      if (!mounted || _query.text.trim() != q) return;
+      setState(() {
+        _results = r;
+        _searching = false;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _results = const [];
+          _searching = false;
+          _error = _message(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _openItem(FoundItem item) async {
+    final changed = await showFoundSheet(context, item, canRequest: _canRequest(item), onOpen: widget.onOpen);
+    if (changed == true) {
+      await _load();
+      if (_query.text.trim().isNotEmpty) await _search(_query.text.trim());
+    }
+  }
+
+  Future<void> _openRequest(RequestInfo r) async {
+    final changed = await showRequestSheet(context, r, onOpen: widget.onOpen);
+    if (changed == true) _load();
+  }
+
+  bool _canRequest(FoundItem item) {
+    final d = _discover;
+    if (d == null) return true;
+    return item.isShow ? d.canRequestShows : d.canRequestMovies;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = widget.pad;
+    final d = _discover;
+    final results = _results;
+    final searching = _query.text.trim().isNotEmpty;
+    const rowHeight = 150 * 1.5 + 60;
+
+    return SliverMainAxisGroup(slivers: [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Discover', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            const SizedBox(height: 4),
+            const Text('Find any film or show. If it isn\u2019t here yet, ask for it and it will be fetched.',
+                style: TextStyle(color: Pal.quiet, fontSize: 14.5)),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: TextField(
+                controller: _query,
+                onChanged: _onQuery,
+                textInputAction: TextInputAction.search,
+                style: const TextStyle(fontSize: 16),
+                decoration: InputDecoration(
+                  hintText: 'Search for a film or show',
+                  prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
+                  suffixIcon: searching
+                      ? IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close_rounded, color: Pal.quiet),
+                          onPressed: () {
+                            _query.clear();
+                            _onQuery('');
+                          },
+                        )
+                      : null,
+                  filled: true,
+                  fillColor: Pal.glass,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+      if (_error != null && d == null)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: pad, vertical: 30),
+            child: Text(_error!, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+          ),
+        )
+      else if (searching) ...[
+        if (_searching && results == null)
+          const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white))))
+        else if ((results ?? const []).isEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 30),
+              child: const Text('Nothing found.', style: TextStyle(color: Pal.quiet, fontSize: 15)),
+            ),
+          )
+        else
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(pad, 16, pad, 48),
+            sliver: SliverGrid(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 170,
+                mainAxisSpacing: 26,
+                crossAxisSpacing: 22,
+                childAspectRatio: 150 / (225 + 54),
+              ),
+              delegate: SliverChildBuilderDelegate(
+                (context, i) => Reveal(
+                  index: i % 12,
+                  child: FoundCard(item: results[i], width: double.infinity, onTap: () => _openItem(results[i])),
+                ),
+                childCount: results!.length,
+              ),
+            ),
+          ),
+      ] else if (d == null)
+        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white))))
+      else ...[
+        if (_requests.isNotEmpty)
+          _HRow(
+            title: 'Requests',
+            pad: pad,
+            height: rowHeight,
+            children: [
+              for (final (i, r) in _requests.indexed) Reveal(index: i, child: RequestCard(request: r, onTap: () => _openRequest(r))),
+            ],
+          ),
+        for (final (title, list) in [
+          ('Trending this week', d.trending),
+          ('Popular films', d.popularMovies),
+          ('Popular shows', d.popularShows),
+          ('Coming soon', d.upcoming),
+        ])
+          if (list.isNotEmpty)
+            _HRow(
+              title: title,
+              pad: pad,
+              height: rowHeight,
+              children: [
+                for (final (i, f) in list.indexed) Reveal(index: i, child: FoundCard(item: f, onTap: () => _openItem(f))),
+              ],
+            ),
+        const SliverToBoxAdapter(child: SizedBox(height: 48)),
+      ],
+    ]);
+  }
+}
+
+String _message(Object e) {
+  final s = e.toString();
+  if (s.contains('TMDB key')) return 'Search needs a TMDB key on the server.';
+  if (s.contains('reach')) return 'Could not reach your server.';
+  return s.replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
+}
+
+String statusLabel(String status, bool isShow) => switch (status) {
+      'available' => 'Here',
+      'sent' => 'On its way',
+      'failed' => 'Couldn\u2019t send',
+      _ => isShow ? 'Waiting for Sonarr' : 'Waiting for Radarr',
+    };
+
+IconData statusIcon(String status) => switch (status) {
+      'available' => Icons.check_rounded,
+      'failed' => Icons.priority_high_rounded,
+      _ => Icons.schedule_rounded,
+    };
+
+class _Badge extends StatelessWidget {
+  final IconData icon;
+  final bool warn;
+  const _Badge(this.icon, {this.warn = false});
+
+  @override
+  Widget build(BuildContext context) => CircleAvatar(
+        radius: 12,
+        backgroundColor: warn ? Pal.ember : Colors.white,
+        child: Icon(icon, size: 16, color: warn ? Colors.white : Colors.black),
+      );
+}
+
+/// A poster from search or discover, marked when it is in the library
+/// or already asked for.
+class FoundCard extends StatelessWidget {
+  final FoundItem item;
+  final VoidCallback onTap;
+  final double width;
+  const FoundCard({required this.item, required this.onTap, this.width = 150, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final status = item.libraryId != null ? 'available' : item.requestStatus;
+    return SizedBox(
+      width: width,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(
+          aspectRatio: 2 / 3,
+          child: Lift(
+            onTap: onTap,
+            child: Stack(fit: StackFit.expand, children: [
+              Art(item.posterUrl, label: item.posterUrl == null ? item.title : null, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined),
+              if (status != null) Positioned(top: 8, right: 8, child: _Badge(statusIcon(status), warn: status == 'failed')),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        Text(
+          [item.isShow ? 'Show' : 'Film', if (item.year != null) '${item.year}'].join(' \u00b7 '),
+          style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
+        ),
+      ]),
+    );
+  }
+}
+
+class RequestCard extends StatelessWidget {
+  final RequestInfo request;
+  final VoidCallback onTap;
+  const RequestCard({required this.request, required this.onTap, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = request;
+    return SizedBox(
+      width: 150,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(
+          aspectRatio: 2 / 3,
+          child: Lift(
+            onTap: onTap,
+            child: Stack(fit: StackFit.expand, children: [
+              Art(r.posterUrl, label: r.posterUrl == null ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
+              Positioned(top: 8, right: 8, child: _Badge(statusIcon(r.status), warn: r.status == 'failed')),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        Text(
+          r.mine ? statusLabel(r.status, r.isShow) : '${statusLabel(r.status, r.isShow)} \u00b7 ${r.requestedBy}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 12.5),
+        ),
+      ]),
+    );
+  }
+}
+
+class _HRow extends StatelessWidget {
+  final String title;
+  final double pad;
+  final double height;
+  final List<Widget> children;
+  const _HRow({required this.title, required this.pad, required this.height, required this.children});
+
+  @override
+  Widget build(BuildContext context) => SliverToBoxAdapter(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: EdgeInsets.fromLTRB(pad, 28, pad, 14),
+            child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          ),
+          SizedBox(
+            height: height + 24,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 8),
+              itemCount: children.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 20),
+              itemBuilder: (_, i) => children[i],
+            ),
+          ),
+        ]),
+      );
+}
+
+/// The big card for one film or show, with the Request button.
+/// Returns true when something changed (a request was made).
+Future<bool?> showFoundSheet(
+  BuildContext context,
+  FoundItem item, {
+  required bool canRequest,
+  required void Function(bool isShow, int libraryId) onOpen,
+}) =>
+    showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: const Color(0xB3000000),
+      transitionDuration: const Duration(milliseconds: 280),
+      transitionBuilder: (_, a, _, child) {
+        final t = CurvedAnimation(parent: a, curve: Curves.easeOutCubic);
+        return FadeTransition(opacity: t, child: ScaleTransition(scale: Tween(begin: 0.96, end: 1.0).animate(t), child: child));
+      },
+      pageBuilder: (ctx, _, _) => _FoundSheet(item: item, canRequest: canRequest, onOpen: onOpen),
+    );
+
+class _FoundSheet extends StatefulWidget {
+  final FoundItem item;
+  final bool canRequest;
+  final void Function(bool isShow, int libraryId) onOpen;
+  const _FoundSheet({required this.item, required this.canRequest, required this.onOpen});
+
+  @override
+  State<_FoundSheet> createState() => _FoundSheetState();
+}
+
+class _FoundSheetState extends State<_FoundSheet> {
+  bool _busy = false;
+  String? _status;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _status = widget.item.requestStatus;
+  }
+
+  Future<void> _request() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await SessionScope.of(context).request(widget.item);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _status = r.status;
+        _error = r.status == 'failed' ? r.error : null;
+      });
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _message(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width > 720;
+    final inLibrary = item.libraryId != null;
+    final changed = _status != item.requestStatus;
+    final facts = [
+      item.isShow ? 'Show' : 'Film',
+      if (item.year != null) '${item.year}',
+      if (item.rating != null) '\u2605 ${item.rating!.toStringAsFixed(1)}',
+    ].join('  \u00b7  ');
+
+    Widget action;
+    if (inLibrary) {
+      action = FilledButton.icon(
+        onPressed: () {
+          Navigator.of(context).pop(changed);
+          widget.onOpen(item.isShow, item.libraryId!);
+        },
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: const Text('In your library'),
+      );
+    } else if (_status == null || _status == 'failed') {
+      action = FilledButton.icon(
+        onPressed: _busy || !widget.canRequest ? null : _request,
+        icon: _busy
+            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
+            : Icon(_status == 'failed' ? Icons.refresh_rounded : Icons.add_rounded),
+        label: Text(_status == 'failed' ? 'Try again' : 'Request'),
+      );
+    } else {
+      action = FilledButton.tonalIcon(
+        onPressed: null,
+        icon: Icon(statusIcon(_status!)),
+        label: Text(statusLabel(_status!, item.isShow)),
+      );
+    }
+
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(26, 0, 26, 26),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        if (wide) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: SizedBox(width: 150, height: 225, child: Art(item.posterUrl, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined)),
+          ),
+          const SizedBox(width: 24),
+        ],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(item.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1)),
+            const SizedBox(height: 8),
+            Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
+            if (item.overview != null) ...[
+              const SizedBox(height: 14),
+              Text(item.overview!, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, height: 1.45)),
+            ],
+            const SizedBox(height: 20),
+            action,
+            if (!inLibrary && !widget.canRequest && _status == null) ...[
+              const SizedBox(height: 10),
+              Text(item.isShow ? 'Sonarr isn\u2019t set up on the server yet.' : 'Radarr isn\u2019t set up on the server yet.',
+                  style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+            ],
+            if (_status == 'sent' && changed) ...[
+              const SizedBox(height: 10),
+              Text(item.isShow ? 'Sonarr is looking for it. You\u2019ll see it here when it arrives.' : 'Radarr is looking for it. You\u2019ll see it here when it arrives.',
+                  style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 10),
+              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+            ],
+          ]),
+        ),
+      ]),
+    );
+
+    return SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: 820, maxHeight: size.height * 0.9),
+          child: Material(
+            color: const Color(0xFF111114),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            child: SingleChildScrollView(
+              child: Stack(children: [
+                SizedBox(
+                  height: wide ? 300 : 220,
+                  width: double.infinity,
+                  child: Stack(fit: StackFit.expand, children: [
+                    Art(item.backdropUrl ?? item.posterUrl),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00111114), Color(0xFF111114)],
+                          stops: [0.2, 1],
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+                Column(children: [
+                  SizedBox(height: wide ? 170 : 150),
+                  body,
+                ]),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: IconButton.filledTonal(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.of(context).pop(changed),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One request: its state, and Remove / Try again / Open.
+Future<bool?> showRequestSheet(
+  BuildContext context,
+  RequestInfo r, {
+  required void Function(bool isShow, int libraryId) onOpen,
+}) {
+  final session = SessionScope.of(context);
+  final admin = session.user?.isAdmin ?? false;
+  return showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: const Color(0xFF141418),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(width: 64, height: 96, child: Art(r.posterUrl, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined)),
+            ),
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(r.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 4),
+                Text('${statusLabel(r.status, r.isShow)}  \u00b7  asked for by ${r.mine ? 'you' : r.requestedBy}',
+                    style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 14)),
+                if (r.error != null && r.status == 'failed') ...[
+                  const SizedBox(height: 6),
+                  Text(r.error!, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                ],
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 20),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            if (r.libraryId != null)
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(ctx).pop(false);
+                  onOpen(r.isShow, r.libraryId!);
+                },
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text('Open'),
+              ),
+            if (r.status == 'failed' && admin)
+              FilledButton.icon(
+                onPressed: () async {
+                  await session.retryRequest(r.id);
+                  if (ctx.mounted) Navigator.of(ctx).pop(true);
+                },
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try again'),
+              ),
+            if (r.mine || admin)
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await session.removeRequest(r.id);
+                  if (ctx.mounted) Navigator.of(ctx).pop(true);
+                },
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: Text(r.status == 'available' ? 'Remove from list' : 'Cancel request'),
+              ),
+          ]),
+          if (r.status == 'sent' && (r.mine || admin)) ...[
+            const SizedBox(height: 10),
+            Text(
+              r.isShow ? 'Cancelling only takes it off this list. Sonarr keeps looking.' : 'Cancelling only takes it off this list. Radarr keeps looking.',
+              style: const TextStyle(color: Pal.faint, fontSize: 12.5),
+            ),
+          ],
+        ]),
+      ),
+    ),
+  );
+}

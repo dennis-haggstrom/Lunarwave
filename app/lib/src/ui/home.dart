@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'discover.dart';
 import 'film_page.dart';
 import 'player.dart';
 import 'show_page.dart';
@@ -24,7 +25,8 @@ class _HomePageState extends State<HomePage> {
   List<ShowInfo>? _shows;
   String _sort = 'title';
   String _showSort = 'title';
-  int _section = 0; // 0 home, 1 films, 2 shows
+  int _section = 0; // 0 home, 1 films, 2 shows, 3 discover
+  List<RequestInfo> _arrived = const [];
   String? _error;
 
   @override
@@ -47,6 +49,29 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not reach your server.');
     }
+    try {
+      final arrived = await s.arrived();
+      if (mounted) setState(() => _arrived = arrived);
+    } catch (_) {}
+  }
+
+  Future<void> _openLibrary(bool isShow, int id) async {
+    final s = SessionScope.of(context);
+    try {
+      if (isShow) {
+        final page = await s.show(id);
+        if (mounted) await _openShow(page.show_);
+      } else {
+        final f = await s.film(id);
+        if (mounted) await _open(f);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _dismissArrived(RequestInfo r, {bool open = false}) async {
+    setState(() => _arrived = _arrived.where((a) => a.id != r.id).toList());
+    SessionScope.of(context).markRequestSeen(r.id).catchError((_) {});
+    if (open && r.libraryId != null) await _openLibrary(r.isShow, r.libraryId!);
   }
 
   Future<void> _open(Film f) async {
@@ -121,6 +146,15 @@ class _HomePageState extends State<HomePage> {
     final session = SessionScope.of(context);
     const posterRow = 150 * 1.5 + 56;
     return [
+      for (final r in _arrived)
+        SliverToBoxAdapter(
+          child: _ArrivedBanner(
+            request: r,
+            pad: pad,
+            onOpen: () => _dismissArrived(r, open: true),
+            onDismiss: () => _dismissArrived(r),
+          ),
+        ),
       SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
       if (spotlight.isNotEmpty) SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
       if (home.continueWatching.isNotEmpty)
@@ -249,6 +283,7 @@ class _HomePageState extends State<HomePage> {
                 ...switch (_section) {
                   1 => _filmSlivers(pad),
                   2 => _showSlivers(pad),
+                  3 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
                   _ => _homeSlivers(home, spotlight, pad),
                 },
               ],
@@ -536,7 +571,7 @@ class _Sections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['Home', 'Films', 'Shows'];
+    final labels = ['Home', 'Films', 'Shows', 'Discover'];
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
       child: Wrap(spacing: 10, children: [
@@ -580,6 +615,51 @@ class _SectionPill extends StatelessWidget {
                 color: selected ? Colors.black : Colors.white,
               ),
               child: Text(label),
+            ),
+          ),
+        ),
+      );
+}
+
+/// "Your request is here", shown once to the person who asked.
+class _ArrivedBanner extends StatelessWidget {
+  final RequestInfo request;
+  final double pad;
+  final VoidCallback onOpen;
+  final VoidCallback onDismiss;
+  const _ArrivedBanner({required this.request, required this.pad, required this.onOpen, required this.onDismiss});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
+        child: Reveal(
+          index: 0,
+          child: Material(
+            color: Pal.glassHigh,
+            borderRadius: BorderRadius.circular(22),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onOpen,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(width: 44, height: 66, child: Art(request.posterUrl, icon: request.isShow ? Icons.tv_rounded : Icons.movie_outlined)),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('YOUR REQUEST IS HERE', style: TextStyle(color: Pal.quiet, fontSize: 11.5, letterSpacing: 1.6, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(request.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+                    ]),
+                  ),
+                  FilledButton(onPressed: onOpen, child: Text(request.isShow ? 'Watch' : 'Play')),
+                  const SizedBox(width: 6),
+                  IconButton(tooltip: 'Dismiss', onPressed: onDismiss, icon: const Icon(Icons.close_rounded, color: Pal.quiet)),
+                ]),
+              ),
             ),
           ),
         ),

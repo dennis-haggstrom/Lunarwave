@@ -46,6 +46,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  DiscoverView dco_decode_discover_view(dynamic raw);
+
+  @protected
   EpisodeInfo dco_decode_episode_info(dynamic raw);
 
   @protected
@@ -56,6 +59,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Film dco_decode_film(dynamic raw);
+
+  @protected
+  FoundItem dco_decode_found_item(dynamic raw);
 
   @protected
   HomeView dco_decode_home_view(dynamic raw);
@@ -73,7 +79,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Film> dco_decode_list_film(dynamic raw);
 
   @protected
+  List<FoundItem> dco_decode_list_found_item(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<RequestInfo> dco_decode_list_request_info(dynamic raw);
 
   @protected
   List<SeasonInfo> dco_decode_list_season_info(dynamic raw);
@@ -104,6 +116,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  RequestInfo dco_decode_request_info(dynamic raw);
 
   @protected
   SeasonInfo dco_decode_season_info(dynamic raw);
@@ -163,6 +178,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  DiscoverView sse_decode_discover_view(SseDeserializer deserializer);
+
+  @protected
   EpisodeInfo sse_decode_episode_info(SseDeserializer deserializer);
 
   @protected
@@ -173,6 +191,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Film sse_decode_film(SseDeserializer deserializer);
+
+  @protected
+  FoundItem sse_decode_found_item(SseDeserializer deserializer);
 
   @protected
   HomeView sse_decode_home_view(SseDeserializer deserializer);
@@ -190,7 +211,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Film> sse_decode_list_film(SseDeserializer deserializer);
 
   @protected
+  List<FoundItem> sse_decode_list_found_item(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<RequestInfo> sse_decode_list_request_info(SseDeserializer deserializer);
 
   @protected
   List<SeasonInfo> sse_decode_list_season_info(SseDeserializer deserializer);
@@ -225,6 +252,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  RequestInfo sse_decode_request_info(SseDeserializer deserializer);
 
   @protected
   SeasonInfo sse_decode_season_info(SseDeserializer deserializer);
@@ -290,6 +320,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_discover_view(DiscoverView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_episode_info(EpisodeInfo self, SseSerializer serializer);
 
   @protected
@@ -303,6 +336,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_film(Film self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_found_item(FoundItem self, SseSerializer serializer);
 
   @protected
   void sse_encode_home_view(HomeView self, SseSerializer serializer);
@@ -326,8 +362,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_film(List<Film> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_found_item(
+    List<FoundItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_request_info(
+    List<RequestInfo> self,
     SseSerializer serializer,
   );
 
@@ -369,6 +417,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_request_info(RequestInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_season_info(SeasonInfo self, SseSerializer serializer);
