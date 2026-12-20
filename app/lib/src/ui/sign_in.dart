@@ -308,21 +308,18 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       body: Backdrop(
         child: SafeArea(
           child: LayoutBuilder(
-            builder: (context, box) => keyboard
-                // Typing: it may scroll, so the field stays above the keyboard.
-                ? ScrollConfiguration(
-                    behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-                    child: Center(
-                      child: SingleChildScrollView(
-                        physics: const ClampingScrollPhysics(),
-                        padding: const EdgeInsets.all(24),
-                        child: content,
-                      ),
-                    ),
-                  )
-                // Otherwise it stands still and shrinks a little if the
-                // screen is short, so there is nothing to drag.
-                : Padding(
+            // One layout for both cases, so the field you tap keeps its
+            // focus when the keyboard comes up. Without the keyboard the page
+            // stands still (it shrinks a little on a short screen); with it,
+            // it may scroll so the field stays above the keyboard.
+            builder: (context, box) => ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+              child: SingleChildScrollView(
+                physics: keyboard ? const ClampingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: keyboard ? null : box.maxHeight,
+                  width: box.maxWidth,
+                  child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Center(
                       child: FittedBox(
@@ -331,6 +328,9 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                       ),
                     ),
                   ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
