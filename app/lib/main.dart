@@ -141,6 +141,18 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
         .where((n) => down ? n.rect.top > cur.top + 8 : n.rect.top < cur.top - 8)
         .toList();
     if (candidates.isEmpty) return false;
+    // Rows in the same scrolling list come first: a row that has slid up
+    // under the fixed tabs is still the one above, even if the tabs sit lower
+    // on screen than its top edge.
+    final list = _verticalList(currentNode.context);
+    if (list != null) {
+      final inList = candidates.where((n) => identical(_verticalList(n.context), list)).toList();
+      if (inList.isNotEmpty) {
+        candidates
+          ..clear()
+          ..addAll(inList);
+      }
+    }
     // The nearest row…
     final edge = down
         ? candidates.map((n) => n.rect.top).reduce((a, b) => a < b ? a : b)
@@ -154,6 +166,15 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
     );
     return true;
   }
+}
+
+ScrollableState? _verticalList(BuildContext? ctx) {
+  if (ctx == null) return null;
+  var s = Scrollable.maybeOf(ctx);
+  while (s != null && s.position.axis != Axis.vertical) {
+    s = Scrollable.maybeOf(s.context);
+  }
+  return s;
 }
 
 Object? _lastRow;
