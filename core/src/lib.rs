@@ -146,6 +146,13 @@ pub struct Episode {
     pub position_secs: Option<f64>,
     pub duration_secs: Option<f64>,
     pub watched: Option<bool>,
+    /// Where the intro and the end credits are (older servers: absent).
+    #[serde(default)]
+    pub intro_start: Option<f64>,
+    #[serde(default)]
+    pub intro_end: Option<f64>,
+    #[serde(default)]
+    pub credits_start: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

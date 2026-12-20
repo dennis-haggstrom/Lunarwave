@@ -6,6 +6,11 @@ import '../rust/api/palantiri.dart';
 import '../device.dart';
 import 'theme.dart';
 
+/// On a TV: the film, show or episode the remote is on. The home page
+/// shows its backdrop and details above the rows, like Jellyfin and
+/// Google TV.
+final tvFocus = ValueNotifier<Object?>(null);
+
 /// Lifts and brightens on mouse hover; shows a soft white ring only when
 /// reached with a keyboard or TV remote.
 class Lift extends StatefulWidget {
@@ -18,7 +23,10 @@ class Lift extends StatefulWidget {
   /// How much it grows on hover/focus. Wide rows grow less, so they
   /// don't poke out past the page edge.
   final double grow;
-  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, super.key});
+  /// What this card shows (a Film, ShowInfo or EpisodeInfo), told to
+  /// [tvFocus] when the remote reaches it.
+  final Object? item;
+  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, super.key});
 
   @override
   State<Lift> createState() => _LiftState();
@@ -36,6 +44,7 @@ class _LiftState extends State<Lift> {
       onShowHoverHighlight: (v) => setState(() => _hover = v),
       onShowFocusHighlight: (v) {
         setState(() => _focus = v);
+        if (v && widget.item != null && Device.isTv) tvFocus.value = widget.item;
         if (v) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
       },
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
@@ -44,20 +53,24 @@ class _LiftState extends State<Lift> {
         onTap: widget.onTap,
         child: AnimatedScale(
           scale: up ? widget.grow : 1,
-          duration: const Duration(milliseconds: 260),
-          curve: Curves.easeOutBack,
+          duration: Duration(milliseconds: Device.lite ? 160 : 260),
+          curve: Device.lite ? Curves.easeOut : Curves.easeOutBack,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.radius + 3),
               border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
-                  blurRadius: up ? 30 : 14,
-                  offset: Offset(0, up ? 14 : 6),
-                ),
-              ],
+              // The lite build (Chromecast 4K) skips the soft shadow: big
+              // blurs are what that chip struggles with.
+              boxShadow: Device.lite
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
+                        blurRadius: up ? 30 : 14,
+                        offset: Offset(0, up ? 14 : 6),
+                      ),
+                    ],
             ),
             padding: const EdgeInsets.all(2),
             child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
@@ -124,6 +137,7 @@ class PosterCard extends StatelessWidget {
               child: Lift(
                 onTap: onTap,
                 autofocus: autofocus,
+                item: film,
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -138,9 +152,12 @@ class PosterCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
-            if (film.year != null) Text('${film.year}', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+            // On a TV the details sit above the rows instead.
+            if (!Device.isTv) ...[
+              const SizedBox(height: 10),
+              Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+              if (film.year != null) Text('${film.year}', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+            ],
           ],
         ),
       );
@@ -163,6 +180,7 @@ class ResumeCard extends StatelessWidget {
       child: Lift(
         onTap: onTap,
         autofocus: autofocus,
+        item: film,
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(
@@ -211,7 +229,7 @@ class Reveal extends StatelessWidget {
   const Reveal({required this.index, required this.child, super.key});
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+  Widget build(BuildContext context) => Device.lite ? child : TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
         duration: Duration(milliseconds: 500 + 60 * index.clamp(0, 10)),
         curve: Curves.easeOutCubic,
@@ -272,6 +290,7 @@ class ShowCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
+            item: show,
             child: Stack(fit: StackFit.expand, children: [
               Art(show.posterUrl, icon: Icons.tv_rounded),
               if (done)
@@ -293,12 +312,14 @@ class ShowCard extends StatelessWidget {
             ]),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
-        Text(
-          show.seasonCount == 1 ? '1 season' : '${show.seasonCount} seasons',
-          style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
-        ),
+        if (!Device.isTv) ...[
+          const SizedBox(height: 10),
+          Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+          Text(
+            show.seasonCount == 1 ? '1 season' : '${show.seasonCount} seasons',
+            style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
+          ),
+        ],
       ]),
     );
   }
@@ -320,6 +341,7 @@ class EpisodeCard extends StatelessWidget {
       width: 300,
       child: Lift(
         onTap: onTap,
+        item: episode,
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(fit: StackFit.expand, children: [

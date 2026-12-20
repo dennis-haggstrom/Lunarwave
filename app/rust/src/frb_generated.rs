@@ -2208,6 +2208,9 @@ impl SseDecode for crate::api::palantiri::EpisodeInfo {
         let mut var_positionSecs = <f64>::sse_decode(deserializer);
         let mut var_durationSecs = <Option<f64>>::sse_decode(deserializer);
         let mut var_watched = <bool>::sse_decode(deserializer);
+        let mut var_introStart = <Option<f64>>::sse_decode(deserializer);
+        let mut var_introEnd = <Option<f64>>::sse_decode(deserializer);
+        let mut var_creditsStart = <Option<f64>>::sse_decode(deserializer);
         return crate::api::palantiri::EpisodeInfo {
             id: var_id,
             show_id: var_showId,
@@ -2223,6 +2226,9 @@ impl SseDecode for crate::api::palantiri::EpisodeInfo {
             position_secs: var_positionSecs,
             duration_secs: var_durationSecs,
             watched: var_watched,
+            intro_start: var_introStart,
+            intro_end: var_introEnd,
+            credits_start: var_creditsStart,
         };
     }
 }
@@ -3310,6 +3316,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::EpisodeInfo {
             self.position_secs.into_into_dart().into_dart(),
             self.duration_secs.into_into_dart().into_dart(),
             self.watched.into_into_dart().into_dart(),
+            self.intro_start.into_into_dart().into_dart(),
+            self.intro_end.into_into_dart().into_dart(),
+            self.credits_start.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3994,6 +4003,9 @@ impl SseEncode for crate::api::palantiri::EpisodeInfo {
         <f64>::sse_encode(self.position_secs, serializer);
         <Option<f64>>::sse_encode(self.duration_secs, serializer);
         <bool>::sse_encode(self.watched, serializer);
+        <Option<f64>>::sse_encode(self.intro_start, serializer);
+        <Option<f64>>::sse_encode(self.intro_end, serializer);
+        <Option<f64>>::sse_encode(self.credits_start, serializer);
     }
 }
 

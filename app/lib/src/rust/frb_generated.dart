@@ -2397,8 +2397,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   EpisodeInfo dco_decode_episode_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 14)
-      throw Exception('unexpected arr length: expect 14 but see ${arr.length}');
+    if (arr.length != 17)
+      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
     return EpisodeInfo(
       id: dco_decode_i_32(arr[0]),
       showId: dco_decode_i_32(arr[1]),
@@ -2414,6 +2414,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       positionSecs: dco_decode_f_64(arr[11]),
       durationSecs: dco_decode_opt_box_autoadd_f_64(arr[12]),
       watched: dco_decode_bool(arr[13]),
+      introStart: dco_decode_opt_box_autoadd_f_64(arr[14]),
+      introEnd: dco_decode_opt_box_autoadd_f_64(arr[15]),
+      creditsStart: dco_decode_opt_box_autoadd_f_64(arr[16]),
     );
   }
 
@@ -3159,6 +3162,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_positionSecs = sse_decode_f_64(deserializer);
     var var_durationSecs = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_watched = sse_decode_bool(deserializer);
+    var var_introStart = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_introEnd = sse_decode_opt_box_autoadd_f_64(deserializer);
+    var var_creditsStart = sse_decode_opt_box_autoadd_f_64(deserializer);
     return EpisodeInfo(
       id: var_id,
       showId: var_showId,
@@ -3174,6 +3180,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       positionSecs: var_positionSecs,
       durationSecs: var_durationSecs,
       watched: var_watched,
+      introStart: var_introStart,
+      introEnd: var_introEnd,
+      creditsStart: var_creditsStart,
     );
   }
 
@@ -4111,6 +4120,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.positionSecs, serializer);
     sse_encode_opt_box_autoadd_f_64(self.durationSecs, serializer);
     sse_encode_bool(self.watched, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.introStart, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.introEnd, serializer);
+    sse_encode_opt_box_autoadd_f_64(self.creditsStart, serializer);
   }
 
   @protected

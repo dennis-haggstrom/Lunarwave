@@ -229,6 +229,10 @@ pub struct EpisodeInfo {
     pub position_secs: f64,
     pub duration_secs: Option<f64>,
     pub watched: bool,
+    /// Seconds into the episode, when the server has found them.
+    pub intro_start: Option<f64>,
+    pub intro_end: Option<f64>,
+    pub credits_start: Option<f64>,
 }
 
 pub struct SeasonInfo {
@@ -332,6 +336,9 @@ fn episode_info(c: &core::Client, e: core::Episode) -> EpisodeInfo {
         position_secs: e.position_secs.unwrap_or(0.0),
         duration_secs: e.duration_secs,
         watched: e.watched.unwrap_or(false),
+        intro_start: e.intro_start,
+        intro_end: e.intro_end,
+        credits_start: e.credits_start,
     }
 }
 

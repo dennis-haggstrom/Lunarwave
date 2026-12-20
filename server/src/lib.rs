@@ -11,6 +11,7 @@ pub mod config;
 pub mod countries;
 pub mod error;
 pub mod iptv;
+pub mod markers;
 pub mod media;
 pub mod names;
 pub mod processing;

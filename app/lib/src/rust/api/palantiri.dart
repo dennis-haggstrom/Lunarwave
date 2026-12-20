@@ -739,6 +739,11 @@ class EpisodeInfo {
   final double? durationSecs;
   final bool watched;
 
+  /// Seconds into the episode, when the server has found them.
+  final double? introStart;
+  final double? introEnd;
+  final double? creditsStart;
+
   const EpisodeInfo({
     required this.id,
     required this.showId,
@@ -754,6 +759,9 @@ class EpisodeInfo {
     required this.positionSecs,
     this.durationSecs,
     required this.watched,
+    this.introStart,
+    this.introEnd,
+    this.creditsStart,
   });
 
   @override
@@ -771,7 +779,10 @@ class EpisodeInfo {
       airDate.hashCode ^
       positionSecs.hashCode ^
       durationSecs.hashCode ^
-      watched.hashCode;
+      watched.hashCode ^
+      introStart.hashCode ^
+      introEnd.hashCode ^
+      creditsStart.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -791,7 +802,10 @@ class EpisodeInfo {
           airDate == other.airDate &&
           positionSecs == other.positionSecs &&
           durationSecs == other.durationSecs &&
-          watched == other.watched;
+          watched == other.watched &&
+          introStart == other.introStart &&
+          introEnd == other.introEnd &&
+          creditsStart == other.creditsStart;
 }
 
 class EpisodePageView {

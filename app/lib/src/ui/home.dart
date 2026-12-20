@@ -13,6 +13,7 @@ import 'player.dart';
 import 'show_page.dart';
 import 'stone.dart';
 import 'theme.dart';
+import 'tv.dart';
 import 'widgets.dart';
 
 class HomePage extends StatefulWidget {
@@ -64,6 +65,14 @@ class _HomePageState extends State<HomePage> {
         _shows = results[2] as List<ShowInfo>;
         _error = null;
       });
+      screensaverArt
+        ..clear()
+        ..addAll([
+          for (final f in _all!)
+            if (f.backdropUrl != null) (f.backdropUrl!, f.title),
+          for (final s in _shows!)
+            if (s.backdropUrl != null) (s.backdropUrl!, s.title),
+        ]);
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not reach your server.');
     }
@@ -143,11 +152,12 @@ class _HomePageState extends State<HomePage> {
   Widget _grid(int count, double pad, Widget Function(int) item) => SliverPadding(
         padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
         sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             maxCrossAxisExtent: 170,
             mainAxisSpacing: 26,
             crossAxisSpacing: 22,
-            childAspectRatio: 150 / (225 + 50),
+            // No title under the poster on a TV.
+            childAspectRatio: Device.isTv ? 150 / (225 + 4) : 150 / (225 + 50),
           ),
           delegate: SliverChildBuilderDelegate((context, i) => Reveal(index: i % 12, child: item(i)), childCount: count),
         ),
@@ -162,7 +172,7 @@ class _HomePageState extends State<HomePage> {
 
   List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad) {
     final session = SessionScope.of(context);
-    const posterRow = 150 * 1.5 + 56;
+    final posterRow = 150 * 1.5 + (Device.isTv ? 4 : 56);
     return [
       for (final r in _arrived)
         SliverToBoxAdapter(
@@ -173,8 +183,10 @@ class _HomePageState extends State<HomePage> {
             onDismiss: () => _dismissArrived(r),
           ),
         ),
-      SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
-      if (spotlight.isNotEmpty) SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
+      // On a TV the details of the focused poster sit above the rows, so the
+      // greeting and the big card make way for them.
+      if (!Device.isTv) SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
+      if (spotlight.isNotEmpty && !Device.isTv) SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
       if (home.continueWatching.isNotEmpty)
         _Row(
           title: 'Continue watching',
@@ -282,7 +294,10 @@ class _HomePageState extends State<HomePage> {
             pad: pad,
             selected: _shownSection(session),
             hidden: _hiddenSections(session),
-            onSelect: (i) => setState(() => _section = i),
+            onSelect: (i) {
+              tvFocus.value = null;
+              setState(() => _section = i);
+            },
           );
     final list = CustomScrollView(
       controller: _scroll,
@@ -315,26 +330,46 @@ class _HomePageState extends State<HomePage> {
       ],
     );
 
+    // TV: what the rows start on before the remote has touched anything.
+    final shown = _shownSection(session);
+    final Object? first = home == null || _error != null
+        ? null
+        : switch (shown) {
+            0 => spotlight.firstOrNull ?? home.recentlyAdded.firstOrNull,
+            1 => _all?.firstOrNull,
+            2 => _shows?.firstOrNull,
+            _ => null,
+          };
+    final hero = tv && first != null;
+    final screenH = MediaQuery.sizeOf(context).height;
+
     return Scaffold(
       body: Backdrop(
         child: tv
             // TV: like Jellyfin, the top bar and the tabs stay put and only
-            // the rows below them move.
-            ? Column(children: [
-                topBar,
-                ?sections,
-                Expanded(
-                  child: ShaderMask(
-                    shaderCallback: (r) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.transparent, Colors.black],
-                      stops: [0, 0.06],
-                    ).createShader(r),
-                    blendMode: BlendMode.dstIn,
-                    child: list,
+            // the rows below them move. Above the rows: the backdrop and
+            // details of whatever the remote is on.
+            ? Stack(fit: StackFit.expand, children: [
+                if (hero) TvBackdrop(fallback: first),
+                Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  topBar,
+                  ?sections,
+                  if (hero) TvDetails(height: (screenH * 0.25).clamp(118.0, 240.0), pad: pad, fallback: first),
+                  Expanded(
+                    child: Device.lite
+                        ? list
+                        : ShaderMask(
+                            shaderCallback: (r) => const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.transparent, Colors.black],
+                              stops: [0, 0.1],
+                            ).createShader(r),
+                            blendMode: BlendMode.dstIn,
+                            child: list,
+                          ),
                   ),
-                ),
+                ]),
               ])
             : RefreshIndicator(
                 onRefresh: _load,
@@ -604,8 +639,8 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) => SliverToBoxAdapter(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
-            padding: EdgeInsets.fromLTRB(pad, 28, pad, 14),
-            child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 14, pad, 6) : EdgeInsets.fromLTRB(pad, 28, pad, 14),
+            child: Text(title, style: TextStyle(fontSize: Device.isTv ? 18 : 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           ),
           SizedBox(
             height: height + 24,

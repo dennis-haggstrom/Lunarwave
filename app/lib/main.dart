@@ -10,6 +10,7 @@ import 'src/ui/home.dart';
 import 'src/ui/sign_in.dart';
 import 'src/ui/stone.dart';
 import 'src/ui/theme.dart';
+import 'src/ui/tv.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,7 +41,7 @@ class PalantiriApp extends StatelessWidget {
         title: 'Palantíri',
         debugShowCheckedModeBanner: false,
         theme: palantiriTheme(),
-        builder: (context, child) => Shortcuts(
+        builder: (context, child) => TvScreensaver(child: Shortcuts(
           shortcuts: const {
             SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
             SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
@@ -49,7 +50,7 @@ class PalantiriApp extends StatelessWidget {
             policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
             child: RemoteFocus(child: child!),
           ),
-        ),
+        )),
         home: ListenableBuilder(
           listenable: session,
           builder: (context, _) => AnimatedSwitcher(

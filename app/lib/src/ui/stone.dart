@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../device.dart';
+
 /// The floating palantír: dark smoky glass with an ember drifting inside,
 /// drawn live by shaders/palantir.frag. It stands still above its shadow; only
 /// the smoke and light inside move.
@@ -34,7 +36,10 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
       if (mounted && p != null) setState(() => _shader = p.fragmentShader());
     });
     // Start mid-swirl, like the icon (t = 15).
-    _ticker = createTicker((d) => _time.value = 15 + d.inMicroseconds / 1e6)..start();
+    // The lite build draws it once and keeps it still.
+    _time.value = 15;
+    _ticker = createTicker((d) => _time.value = 15 + d.inMicroseconds / 1e6);
+    if (!Device.lite) _ticker.start();
   }
 
   @override
@@ -80,7 +85,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
                     height: s,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      boxShadow: !widget.ground ? null : [
+                      boxShadow: !widget.ground || Device.lite ? null : [
                         BoxShadow(color: const Color(0xFFF25C0F).withValues(alpha: 0.10), blurRadius: s * 0.5),
                         BoxShadow(color: const Color(0xFF7D8BB0).withValues(alpha: 0.10), blurRadius: s * 0.25),
                       ],

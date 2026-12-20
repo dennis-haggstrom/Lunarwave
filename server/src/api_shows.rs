@@ -78,6 +78,10 @@ pub struct Episode {
     pub position_secs: Option<f64>,
     pub duration_secs: Option<f64>,
     pub watched: Option<bool>,
+    /// Seconds into the episode; None when not (yet) found.
+    pub intro_start: Option<f64>,
+    pub intro_end: Option<f64>,
+    pub credits_start: Option<f64>,
 }
 
 const SHOW_SELECT: &str = "SELECT s.id, s.title, s.year, s.overview, s.rating, s.genres, s.poster, s.backdrop, s.added_at, \
@@ -88,9 +92,11 @@ const SHOW_SELECT: &str = "SELECT s.id, s.title, s.year, s.overview, s.rating, s
     FROM shows s WHERE s.missing = 0";
 
 pub const EPISODE_SELECT: &str = "SELECT e.id, e.show_id, s.title AS show_title, e.season, e.episode, e.title, e.overview, \
-    e.still, s.backdrop AS show_backdrop, e.runtime_min, e.air_date, e.added_at, p.position_secs, p.duration_secs, p.watched \
+    e.still, s.backdrop AS show_backdrop, e.runtime_min, e.air_date, e.added_at, p.position_secs, p.duration_secs, p.watched, \
+    m.intro_start, m.intro_end, m.credits_start \
     FROM episodes e JOIN shows s ON s.id = e.show_id \
-    LEFT JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = ? WHERE e.missing = 0";
+    LEFT JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = ? \
+    LEFT JOIN episode_markers m ON m.episode_id = e.id WHERE e.missing = 0";
 
 fn show_urls(mut s: Show) -> Show {
     s.poster_url = s.poster.as_ref().map(|p| format!("/images/{p}"));

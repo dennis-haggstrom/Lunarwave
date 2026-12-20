@@ -10,6 +10,7 @@ import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
+import 'tv.dart';
 
 /// Something that plays: a film or an episode.
 class Playable {
@@ -21,7 +22,22 @@ class Playable {
   final bool watched;
   /// How long it runs, when known (a converted stream doesn't say).
   final double? lengthSecs;
-  const Playable({required this.kind, required this.id, required this.title, this.subtitle, this.positionSecs = 0, this.watched = false, this.lengthSecs});
+  /// Where the intro and the end credits are, when the server found them.
+  final double? introStart;
+  final double? introEnd;
+  final double? creditsStart;
+  const Playable({
+    required this.kind,
+    required this.id,
+    required this.title,
+    this.subtitle,
+    this.positionSecs = 0,
+    this.watched = false,
+    this.lengthSecs,
+    this.introStart,
+    this.introEnd,
+    this.creditsStart,
+  });
 
   factory Playable.film(Film f) => Playable(
         kind: MediaKind.movie,
@@ -41,6 +57,9 @@ class Playable {
         positionSecs: e.positionSecs,
         watched: e.watched,
         lengthSecs: e.durationSecs ?? (e.runtimeMin == null ? null : e.runtimeMin! * 60.0),
+        introStart: e.introStart,
+        introEnd: e.introEnd,
+        creditsStart: e.creditsStart,
       );
 }
 
@@ -81,6 +100,12 @@ class _PlayerPageState extends State<PlayerPage> {
   EpisodeInfo? _next;
   int? _countdown;
   Timer? _countdownTimer;
+  /// The Next episode card is up (from the credits on, or at the end).
+  bool _nextShown = false;
+  /// Closed by the person: don't bring it back for this episode.
+  bool _nextDismissed = false;
+  /// Inside the intro: the Skip intro button shows.
+  bool _inIntro = false;
   bool _started = false;
 
   // TV remote: our own controls, since the touch ones don't work with a D-pad.
@@ -144,6 +169,9 @@ class _PlayerPageState extends State<PlayerPage> {
       _subsPicked = true;
       _pickSubtitles(const []);
     }
+    // No screensaver while it plays (it may come when paused).
+    _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
+    _subs.add(_player.stream.position.listen((_) => _markers()));
     _subs.add(_player.stream.completed.listen((done) {
       if (done) _ended();
     }));
@@ -235,6 +263,59 @@ class _PlayerPageState extends State<PlayerPage> {
     return d > 0 ? d + _offset : widget.item.lengthSecs;
   }
 
+  /// Skip intro while the intro plays; the Next episode card once the
+  /// end credits start.
+  void _markers() {
+    if (!mounted || _seekTarget != null) return;
+    final item = widget.item;
+    final pos = _position;
+    final s = item.introStart, e = item.introEnd;
+    final intro = s != null && e != null && pos >= s && pos < e - 1.5;
+    if (intro != _inIntro) setState(() => _inIntro = intro);
+    final c = item.creditsStart;
+    if (c != null && pos >= c && _next != null && !_nextShown && !_nextDismissed) _showNext(15);
+  }
+
+  void _skipIntro() {
+    final e = widget.item.introEnd;
+    if (e == null) return;
+    setState(() => _inIntro = false);
+    _jump(e - _position);
+    if (_tv) _poke();
+  }
+
+  /// The Next episode card; it counts down and plays on by itself when the
+  /// person has "play the next episode" on.
+  void _showNext(int seconds) {
+    if (_next == null) return;
+    _countdownTimer?.cancel();
+    final auto = _session.autoplayNext;
+    setState(() {
+      _nextShown = true;
+      _countdown = auto ? seconds : null;
+    });
+    if (!auto) return;
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      if ((_countdown ?? 0) <= 1) {
+        t.cancel();
+        _playNext();
+      } else {
+        setState(() => _countdown = _countdown! - 1);
+      }
+    });
+  }
+
+  void _closeNext() {
+    _countdownTimer?.cancel();
+    setState(() {
+      _nextShown = false;
+      _nextDismissed = true;
+      _countdown = null;
+    });
+    if (_tv) _keys.requestFocus();
+  }
+
   void _poke() {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
@@ -270,7 +351,11 @@ class _PlayerPageState extends State<PlayerPage> {
     if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space ||
         k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.gameButtonA) {
       if (repeat) return KeyEventResult.handled;
-      if (_countdown != null) return KeyEventResult.ignored; // the Next card's button has focus
+      if (_nextShown) return KeyEventResult.ignored; // the Next card's button has focus
+      if (_inIntro && k != LogicalKeyboardKey.mediaPlayPause) {
+        _skipIntro();
+        return KeyEventResult.handled;
+      }
       _player.playOrPause();
       _poke();
       return KeyEventResult.handled;
@@ -415,18 +500,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _ended() {
     _save();
-    final next = _next;
-    if (next == null || !_session.autoplayNext) return;
-    setState(() => _countdown = 10);
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-      if (!mounted) return t.cancel();
-      if ((_countdown ?? 0) <= 1) {
-        t.cancel();
-        _playNext();
-      } else {
-        setState(() => _countdown = _countdown! - 1);
-      }
-    });
+    if (_next == null || _nextDismissed) return;
+    // Already counting down from the credits: let it run.
+    if (_nextShown && _countdown != null) return;
+    if (_session.autoplayNext || !_nextShown) _showNext(10);
   }
 
   void _playNext() {
@@ -449,6 +526,7 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
+    screensaverHold.value = false;
     _save().whenComplete(_player.dispose);
     super.dispose();
   }
@@ -456,16 +534,18 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _tracks() async {
     final t = _player.state.tracks;
     final current = _player.state.track;
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xF2141418),
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (context) {
+    // On a TV (and big screens) a panel slides in from the right, with the
+    // remote on the track in use; on phones a sheet comes up from below.
+    final side = _tv || MediaQuery.sizeOf(context).width > 900;
+    Widget sheet(BuildContext context) {
         Widget head(String s) => Padding(
               padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
               child: Text(s, style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2, fontWeight: FontWeight.w600)),
             );
         Widget row(String label, bool selected, VoidCallback onTap) => ListTile(
+              autofocus: selected && side,
+              focusColor: const Color(0x33FFFFFF),
+              shape: side ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
               title: Text(label),
               trailing: selected ? const Icon(Icons.check_rounded, color: Colors.white) : null,
@@ -497,7 +577,7 @@ class _PlayerPageState extends State<PlayerPage> {
               ];
         final embedded = _height == null ? t.subtitle.where((s) => s.id != 'auto' && s.id != 'no').toList() : <SubtitleTrack>[];
         return SafeArea(
-          child: ListView(shrinkWrap: true, children: [
+          child: ListView(shrinkWrap: true, padding: side ? const EdgeInsets.fromLTRB(8, 24, 8, 24) : null, children: [
             head('AUDIO'),
             ...audio,
             head('SUBTITLES'),
@@ -521,7 +601,35 @@ class _PlayerPageState extends State<PlayerPage> {
             const SizedBox(height: 12),
           ]),
         );
-      },
+    }
+
+    if (!side) {
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: const Color(0xF2141418),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        builder: sheet,
+      );
+      return;
+    }
+    await showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 260),
+      pageBuilder: (context, _, _) => Align(
+        alignment: Alignment.centerRight,
+        child: Material(
+          color: const Color(0xF2141418),
+          borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
+          child: SizedBox(width: 400, height: double.infinity, child: sheet(context)),
+        ),
+      ),
+      transitionBuilder: (context, a, _, child) => SlideTransition(
+        position: Tween(begin: const Offset(1, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+        child: child,
+      ),
     );
   }
 
@@ -557,15 +665,13 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(children: [
             Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
             Positioned.fill(child: _tvControls()),
-            if (_countdown != null && _next != null)
+            if (_inIntro && !_nextShown)
+              Positioned(right: 64, bottom: 120, child: _SkipIntro(tv: true, onSkip: _skipIntro)),
+            if (_nextShown && _next != null)
               Positioned(
                 right: 64,
                 bottom: 120,
-                child: _NextCard(next: _next!, seconds: _countdown!, onPlay: _playNext, onCancel: () {
-                  _countdownTimer?.cancel();
-                  setState(() => _countdown = null);
-                  _keys.requestFocus();
-                }),
+                child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
               ),
           ]),
         ),
@@ -621,23 +727,48 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
           ),
         ),
-        if (_countdown != null && _next != null)
+        if (_inIntro && !_nextShown)
+          Positioned(right: 32, bottom: 110, child: _SkipIntro(tv: false, onSkip: _skipIntro)),
+        if (_nextShown && _next != null)
           Positioned(
             right: 32,
             bottom: 110,
-            child: _NextCard(next: _next!, seconds: _countdown!, onPlay: _playNext, onCancel: () {
-              _countdownTimer?.cancel();
-              setState(() => _countdown = null);
-            }),
+            child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
           ),
       ]),
     );
   }
 }
 
+/// "Skip intro", while the intro plays. On a TV, OK presses it.
+class _SkipIntro extends StatelessWidget {
+  final bool tv;
+  final VoidCallback onSkip;
+  const _SkipIntro({required this.tv, required this.onSkip});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(24 * (1 - v), 0), child: c)),
+        child: FilledButton.icon(
+          onPressed: onSkip,
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 16),
+            backgroundColor: const Color(0xF2FFFFFF),
+            foregroundColor: Colors.black,
+          ),
+          icon: const Icon(Icons.fast_forward_rounded),
+          label: Text(tv ? 'Skip intro  ·  OK' : 'Skip intro', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+        ),
+      );
+}
+
 class _NextCard extends StatelessWidget {
   final EpisodeInfo next;
-  final int seconds;
+  /// Counting down to play on by itself; null = waits for the person.
+  final int? seconds;
   final VoidCallback onPlay;
   final VoidCallback onCancel;
   const _NextCard({required this.next, required this.seconds, required this.onPlay, required this.onCancel});
@@ -653,14 +784,14 @@ class _NextCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: const Color(0xE6141418), borderRadius: BorderRadius.circular(22)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('NEXT EPISODE IN $seconds', style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+            Text(seconds == null ? 'NEXT EPISODE' : 'NEXT EPISODE IN $seconds', style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Text('S${next.season} · E${next.episode}  ${next.title ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 14),
             Row(children: [
               FilledButton(autofocus: true, onPressed: onPlay, child: const Text('Play now')),
               const SizedBox(width: 10),
-              OutlinedButton(onPressed: onCancel, child: const Text('Cancel')),
+              OutlinedButton(onPressed: onCancel, child: Text(seconds == null ? 'Close' : 'Cancel')),
             ]),
           ]),
         ),

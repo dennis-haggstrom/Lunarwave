@@ -15,6 +15,10 @@ class Device {
 
   /// Known once [get] has run (main does that at start).
   static bool get isTv => _cached?.tv ?? false;
+
+  /// The lite build for slow TV sticks (Chromecast 4K): a still stone, no
+  /// big blurs, fewer animations. Built with --dart-define=PALANTIRI_LITE=true.
+  static const lite = bool.fromEnvironment('PALANTIRI_LITE');
   static const _channel = MethodChannel('palantiri/device');
 
   static Future<Device> get() async {
