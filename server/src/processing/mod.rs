@@ -894,7 +894,10 @@ async fn convert(
                                 last_out = us;
                                 last_change = std::time::Instant::now();
                             }
-                            let done = us / 1e6;
+                            // The time can lag behind (the file is written in
+                            // step with the subtitles), the frame count can't.
+                            let by_frames = frame.filter(|_| src_fps > 0.0).map(|f| f as f64 / src_fps).unwrap_or(0.0);
+                            let done = (us / 1e6).max(by_frames);
                             let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
                             let el = started.elapsed().as_secs_f64();
                             let eta = (pct > 0.5).then(|| el * (100.0 - pct) / pct);
