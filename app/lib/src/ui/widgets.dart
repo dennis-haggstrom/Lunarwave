@@ -449,28 +449,40 @@ class _TvFieldState extends State<TvField> {
         inputFormatters: widget.inputFormatters,
       );
 
+  /// The phone-style editor (Android's own keyboard). Some TV sticks
+  /// (Chromecast 4K) show that keyboard but never give it the remote, so the
+  /// TV gets Palantíri's own keyboard first, with this one behind a button.
+  Future<String?> _systemKeyboard(TextEditingController temp, String label) => showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF141418),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+          title: label.isEmpty ? null : Text(label),
+          content: SizedBox(width: 520, child: _field(autofocus: true, controller: temp, onSubmitted: (v) => Navigator.pop(ctx, v))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('OK')),
+          ],
+        ),
+      );
+
   Future<void> _edit() async {
     final temp = TextEditingController(text: _c.text);
     final label = widget.decoration?.labelText ?? widget.decoration?.hintText ?? '';
-    final v = await showDialog<String>(
+    var v = await showDialog<Object>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF141418),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: label.isEmpty ? null : Text(label),
-        content: SizedBox(width: 520, child: _field(autofocus: true, controller: temp, onSubmitted: (v) => Navigator.pop(ctx, v))),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('OK')),
-        ],
-      ),
+      builder: (ctx) => TvKeyboard(label: label, initial: _c.text, obscure: widget.obscureText),
     );
+    if (v == TvKeyboard.system && mounted) {
+      v = await _systemKeyboard(temp, label);
+    }
     temp.dispose();
-    if (v == null || !mounted) return;
-    setState(() => _c.text = v);
-    widget.onChanged?.call(v);
+    if (v is! String || !mounted) return;
+    final text = v;
+    setState(() => _c.text = text);
+    widget.onChanged?.call(text);
     if (widget.onSubmitted != null) {
-      widget.onSubmitted!(v);
+      widget.onSubmitted!(text);
     } else if (widget.textInputAction == TextInputAction.next) {
       FocusScope.of(context).nextFocus();
     }
@@ -497,6 +509,150 @@ class _TvFieldState extends State<TvField> {
             decoration: d.copyWith(hintText: shown.isEmpty ? d.hintText : null),
             isEmpty: shown.isEmpty,
             child: Text(shown, style: widget.style, textAlign: widget.textAlign, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Palantíri's own keyboard for the TV remote: letters, digits and what a
+/// server address or password needs, moved through with the arrows and typed
+/// with OK. A real keyboard (or a phone remote app) can type into it too.
+class TvKeyboard extends StatefulWidget {
+  final String label;
+  final String initial;
+  final bool obscure;
+  const TvKeyboard({required this.label, required this.initial, this.obscure = false, super.key});
+
+  /// Popped when the person asks for Android's own keyboard instead.
+  static const system = Object();
+
+  @override
+  State<TvKeyboard> createState() => _TvKeyboardState();
+}
+
+class _TvKeyboardState extends State<TvKeyboard> {
+  late String _text = widget.initial;
+  bool _shift = false;
+  bool _show = false;
+
+  static const _rows = [
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'],
+    ['q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p'],
+    ['a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', '-'],
+    ['z', 'x', 'c', 'v', 'b', 'n', 'm', '.', ':', '/'],
+  ];
+
+  void _type(String c) => setState(() {
+        _text += _shift ? c.toUpperCase() : c;
+        _shift = false;
+      });
+  void _back() => setState(() {
+        if (_text.isNotEmpty) _text = _text.characters.skipLast(1).toString();
+      });
+  void _done() => Navigator.pop(context, _text);
+
+  Widget _key(String label, VoidCallback onTap, {int flex = 1, bool autofocus = false, IconData? icon, bool strong = false}) => Expanded(
+        flex: flex,
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: Material(
+            color: strong ? Colors.white : Pal.glass,
+            borderRadius: BorderRadius.circular(10),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              autofocus: autofocus,
+              onTap: onTap,
+              focusColor: strong ? const Color(0x33000000) : const Color(0x66FFFFFF),
+              child: SizedBox(
+                height: 38,
+                child: Center(
+                  child: icon != null
+                      ? Icon(icon, size: 20, color: strong ? Colors.black : Colors.white)
+                      : Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: strong ? Colors.black : Colors.white)),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.backspace) {
+      _back();
+      return KeyEventResult.handled;
+    }
+    final ch = e.character;
+    if (ch != null && ch.length == 1 && ch.codeUnitAt(0) >= 32 && k != LogicalKeyboardKey.space) {
+      setState(() => _text += ch);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = widget.obscure && !_show ? '•' * _text.characters.length : _text;
+    return Dialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.all(16),
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _onKey,
+        child: SizedBox(
+          width: 560,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (widget.label.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(left: 4, bottom: 8),
+                  child: Text(widget.label, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                ),
+              Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.centerLeft,
+                decoration: BoxDecoration(color: const Color(0xFF0B0B0E), borderRadius: BorderRadius.circular(12)),
+                child: Text(
+                  shown.isEmpty ? ' ' : shown,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 18),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (final (i, row) in _rows.indexed)
+                Row(children: [
+                  for (final (j, c) in row.indexed) _key(_shift ? c.toUpperCase() : c, () => _type(c), autofocus: i == 1 && j == 0),
+                ]),
+              Row(children: [
+                _key('', () => setState(() => _shift = !_shift), icon: _shift ? Icons.keyboard_capslock_rounded : Icons.arrow_upward_rounded),
+                _key(_shift ? 'Å' : 'å', () => _type('å')),
+                _key(_shift ? 'Ä' : 'ä', () => _type('ä')),
+                _key(_shift ? 'Ö' : 'ö', () => _type('ö')),
+                _key('@', () => _type('@')),
+                _key('_', () => _type('_')),
+                _key('space', () => _type(' '), flex: 2),
+                _key('', _back, icon: Icons.backspace_outlined),
+                _key('', _done, icon: Icons.check_rounded, strong: true),
+              ]),
+              const SizedBox(height: 6),
+              Row(children: [
+                TextButton(onPressed: () => Navigator.pop(context, TvKeyboard.system), child: const Text('Android keyboard')),
+                if (widget.obscure)
+                  TextButton(onPressed: () => setState(() => _show = !_show), child: Text(_show ? 'Hide' : 'Show')),
+                const Spacer(),
+                TextButton(onPressed: () => setState(() => _text = ''), child: const Text('Clear')),
+                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+              ]),
+            ]),
           ),
         ),
       ),
