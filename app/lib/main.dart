@@ -190,10 +190,23 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
   final object = ctx.findRenderObject();
   if (object == null || !object.attached) return;
   const glide = Duration(milliseconds: 240);
-  // The row: the sideways list the item sits in, or the item itself.
+  // The row: the sideways list the item sits in. Otherwise the block of the
+  // page it belongs to (the big card for its Play and More buttons), as long
+  // as that block fits on screen.
   ScrollableState? row = Scrollable.maybeOf(ctx);
   if (row != null && row.position.axis != Axis.horizontal) row = null;
-  final rowKey = row ?? node;
+  RenderObject? block;
+  if (row == null) {
+    RenderObject? r = object;
+    while (r != null && r.parent is! RenderSliver) {
+      r = r.parent;
+    }
+    final list = _verticalList(ctx);
+    if (r is RenderBox && r.hasSize && list != null && r.size.height <= list.position.viewportDimension * 0.85) {
+      block = r;
+    }
+  }
+  final rowKey = row ?? block ?? node;
   final newRow = !identical(rowKey, _lastRow);
   _lastRow = rowKey;
   var s = Scrollable.maybeOf(ctx);
@@ -206,36 +219,24 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
         duration: glide,
         curve: Curves.easeOutCubic,
       );
-    } else if (newRow && row != null) {
-      // Put the row (with its heading just above it) a little below the top.
+    } else if (newRow && (row != null || block != null)) {
+      // Slide the row or block (with its heading just above it) to the same
+      // spot a little below the top, showing all of it.
       pos.ensureVisible(
-        row.context.findRenderObject()!,
+        row?.context.findRenderObject() ?? block!,
         alignment: 0.12,
         alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         duration: glide,
         curve: Curves.easeOutCubic,
       );
-    } else if (row == null) {
-      // A button on a big card: if it isn't fully on screen, bring it to the
-      // middle so the card it belongs to shows too.
-      RenderObject? r = object;
-      while (r != null && !(r is RenderViewportBase && r.axis == Axis.vertical)) {
-        r = r.parent;
-      }
-      if (r is RenderViewportBase) {
-        final atTop = r.getOffsetToReveal(object, 0).offset;
-        final atBottom = r.getOffsetToReveal(object, 1).offset;
-        final shown = pos.pixels <= atTop + 1 && pos.pixels >= atBottom - 1;
-        if (!shown) {
-          pos.ensureVisible(
-            object,
-            alignment: 0.6,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-            duration: glide,
-            curve: Curves.easeOutCubic,
-          );
-        }
-      }
+    } else if (row == null && block == null) {
+      // Something inside a block taller than the screen: just keep it in view.
+      pos.ensureVisible(
+        object,
+        alignmentPolicy: alignmentPolicy ?? ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: glide,
+        curve: Curves.easeOutCubic,
+      );
     }
     s = Scrollable.maybeOf(s.context);
   }
