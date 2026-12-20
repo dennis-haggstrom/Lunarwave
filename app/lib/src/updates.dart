@@ -148,7 +148,26 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
       'start "" "$exe"',
       '',
     ].join('\r\n'));
-    await Process.start('cmd.exe', ['/c', script.path], mode: ProcessStartMode.detached);
+    // A folder like Program Files needs administrator rights: then Windows
+    // asks once (UAC) before the copy.
+    var writable = true;
+    try {
+      final probe = File('$home\\.palantiri-write-test');
+      probe.writeAsStringSync('x');
+      probe.deleteSync();
+    } catch (_) {
+      writable = false;
+    }
+    if (writable) {
+      await Process.start('cmd.exe', ['/c', script.path], mode: ProcessStartMode.detached);
+    } else {
+      final p = script.path.replaceAll("'", "''");
+      await Process.start(
+        'powershell',
+        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', "Start-Process cmd.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '/c', '\"$p\"'"],
+        mode: ProcessStartMode.detached,
+      );
+    }
     exit(0);
   }
   return 'Updates aren’t available on this device.';
