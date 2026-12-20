@@ -323,6 +323,8 @@ struct Job {
     library: Option<Library>,
 }
 
+static QSV_BROKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 struct Log(String);
 
 impl Log {
@@ -544,6 +546,13 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             log.line(format!("  will {c}"));
         }
         let mut plan = plan.clone();
+        // Once Quick Sync has failed, go straight to VA-API until the server restarts.
+        if let VideoOut::Av1 { encoder, .. } = &mut plan.video {
+            if encoder == "qsv" && QSV_BROKEN.load(Ordering::SeqCst) {
+                log.line("Quick Sync failed earlier, so this uses VA-API");
+                *encoder = "vaapi".into();
+            }
+        }
         output = loop {
             match convert(s, job, &probe, &plan, log).await {
                 Ok(o) => break o,
@@ -560,6 +569,9 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                         _ => None,
                     };
                     let Some(next) = next else { return Err(e) };
+                    if next == "vaapi" {
+                        QSV_BROKEN.store(true, Ordering::SeqCst);
+                    }
                     log.line(format!("{msg}"));
                     log.line(format!(
                         "Trying again with the {} encoder",
@@ -782,17 +794,18 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             }
         }
     }
-    a.extend(["-c:s".into(), "copy".into()]);
-    // MP4 text subtitles (mov_text) can't go into MKV as they are: make them SRT.
+    // One codec per subtitle: MP4 text subtitles (mov_text) can't go into
+    // MKV as they are, so they become SRT; everything else is copied.
     let subs = p.subtitles();
     for (n, i) in plan.subs.iter().enumerate() {
-        if subs
+        let mp4_text = subs
             .get(*i)
             .and_then(|t| t.codec_name.as_deref())
-            .is_some_and(|c| matches!(c, "mov_text" | "tx3g"))
-        {
-            a.extend([format!("-c:s:{n}"), "srt".into()]);
-        }
+            .is_some_and(|c| matches!(c, "mov_text" | "tx3g"));
+        a.extend([
+            format!("-c:s:{n}"),
+            if mp4_text { "srt" } else { "copy" }.into(),
+        ]);
     }
     a.extend([
         "-c:t".into(),
@@ -904,10 +917,19 @@ async fn convert(
             "ffmpeg got stuck: {}",
             errors.lines().last().unwrap_or("no message")
         );
-        anyhow::bail!(
-            "ffmpeg failed: {}",
-            errors.lines().last().unwrap_or("no message")
-        );
+        let why = errors
+            .lines()
+            .rev()
+            .find(|l| {
+                let l = l.to_ascii_lowercase();
+                l.contains("error")
+                    || l.contains("failed")
+                    || l.contains("invalid")
+                    || l.contains("not supported")
+            })
+            .or_else(|| errors.lines().last())
+            .unwrap_or("no message");
+        anyhow::bail!("ffmpeg failed ({status}): {why}");
     }
 
     // Check the result before anything is replaced.

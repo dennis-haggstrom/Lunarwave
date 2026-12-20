@@ -491,7 +491,7 @@ const STEP_TYPES = {
 };
 const STEP_DEFAULTS = {
   goto_flow: { flow: null, when: {} }, skip: { reason: '', when: {} },
-  video_av1: { encoder: 'qsv', max_kbps: 15000, when: {} },
+  video_av1: { encoder: 'vaapi', max_kbps: 15000, when: {} },
   audio_opus: { surround_kbps: 384, stereo_kbps: 192, language: 'eng', title: 'English', drop_codecs: ['truehd', 'eac3', 'dts', 'aac', 'ac3', 'flac', 'pcm_s16le', 'pcm_s24le', 'mp3', 'vorbis'] },
   subtitles_keep: { languages: ['eng', 'swe'] }, subtitles_remove: { pattern: '(?i)(SDH|\\bHI\\b|hearing|commentary|kommentar)' }, arr_import: {},
 };

@@ -119,7 +119,7 @@ pub fn defaults(ids: [i64; 3]) -> Vec<Flow> {
         ),
         steps: vec![
             Step::VideoAv1 {
-                encoder: "qsv".into(),
+                encoder: "vaapi".into(),
                 max_kbps: kbps,
                 when: When::default(),
             },
