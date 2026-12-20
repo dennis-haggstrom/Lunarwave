@@ -743,9 +743,19 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             }
         }
     }
+    a.extend(["-c:s".into(), "copy".into()]);
+    // MP4 text subtitles (mov_text) can't go into MKV as they are: make them SRT.
+    let subs = p.subtitles();
+    for (n, i) in plan.subs.iter().enumerate() {
+        if subs
+            .get(*i)
+            .and_then(|t| t.codec_name.as_deref())
+            .is_some_and(|c| matches!(c, "mov_text" | "tx3g"))
+        {
+            a.extend([format!("-c:s:{n}"), "srt".into()]);
+        }
+    }
     a.extend([
-        "-c:s".into(),
-        "copy".into(),
         "-c:t".into(),
         "copy".into(),
         "-max_muxing_queue_size".into(),
