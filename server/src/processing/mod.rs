@@ -263,6 +263,22 @@ pub async fn run_forever(s: AppState) {
     let _ = sqlx::query("UPDATE jobs SET status = 'queued' WHERE status = 'running'")
         .execute(&s.db)
         .await;
+    // Disc images and Blu-ray/DVD folder pieces queued by older versions go.
+    if let Ok(rows) = sqlx::query_as::<_, (i64, String)>(
+        "SELECT id, path FROM jobs WHERE status = 'queued' AND action = 'flow'",
+    )
+    .fetch_all(&s.db)
+    .await
+    {
+        for (id, path) in rows {
+            if !crate::names::is_convertible(Path::new(&path)) {
+                let _ = sqlx::query("DELETE FROM jobs WHERE id = ?")
+                    .bind(id)
+                    .execute(&s.db)
+                    .await;
+            }
+        }
+    }
     let finder = s.clone();
     tokio::spawn(async move {
         loop {
@@ -432,6 +448,16 @@ struct Outcome {
 }
 
 async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outcome> {
+    if job.action == "flow" && !crate::names::is_convertible(Path::new(&job.path)) {
+        let note = "a disc image or a piece of a Blu-ray/DVD folder: Radarr/Sonarr can't import these, so pick another release".to_string();
+        log.line(format!("Skipped: {note}"));
+        return Ok(Outcome {
+            status: "skipped",
+            note,
+            output: None,
+            flows_used: None,
+        });
+    }
     let probe = probe::probe(&job.path).await?;
     let duration = probe.duration().unwrap_or(0.0);
     log.line(format!(
