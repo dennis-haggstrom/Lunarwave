@@ -13,6 +13,7 @@
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
   <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
+  <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="ro" Description="Your TV shows folder (read-only)" Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Keeper name" Target="PALANTIRI_ADMIN_USER" Default="Admin" Mode="" Description="First admin account (only used when there are no users)" Type="Variable" Display="always" Required="false">Admin</Config>
   <Config Name="Keeper password" Target="PALANTIRI_ADMIN_PASSWORD" Default="" Mode="" Description="Password for the first admin account" Type="Variable" Display="always" Required="false" Mask="true"></Config>
