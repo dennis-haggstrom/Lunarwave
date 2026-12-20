@@ -29,8 +29,10 @@
   /* Sign in */
   .signin { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
   .signin .wrap { display: flex; gap: 8vw; align-items: center; flex-wrap: wrap; justify-content: center; }
-  .stone { width: 220px; height: 220px; border-radius: 50%; background: url(/icon.png) center/cover; animation: float 6s ease-in-out infinite;
-           box-shadow: 0 0 120px rgba(242,92,15,.14), 0 30px 60px rgba(0,0,0,.6); }
+  .stone { width: 240px; height: 240px; border-radius: 50%; position: relative; background: url(/icon.png) center/cover;
+           box-shadow: 0 0 140px rgba(242,92,15,.12), 0 34px 70px rgba(0,0,0,.65); }
+  .stone.live { background: none; }
+  .stone canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
   .brand { text-align: center; }
   .word { font: 400 30px/1.2 Marcellus, Georgia, serif; letter-spacing: .32em; padding-left: .32em; margin-top: 26px;
           background: linear-gradient(#fff, #b9bac4); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -137,7 +139,7 @@
 
 <section id="signin" class="signin hidden">
   <div class="wrap">
-    <div class="brand"><div class="stone" style="margin:0 auto"></div><div class="word">PALANTÍRI</div><div class="tag">Films, shows and live TV</div></div>
+    <div class="brand"><div class="stone" id="stone" style="margin:0 auto"></div><div class="word">PALANTÍRI</div><div class="tag">Films, shows and live TV</div></div>
     <form class="card" id="signin-form">
       <h2 id="signin-title">Look into the stone</h2>
       <p id="signin-text">Sign in to this Palantíri server.</p>
@@ -437,6 +439,144 @@ async function account(main) {
     catch (err) { $('#pw-err').textContent = err.message; }
   };
 }
+
+/* ---------- the live stone: the app's shader, drawn with WebGL ---------- */
+(function stone() {
+  const box = document.getElementById('stone');
+  const canvas = document.createElement('canvas');
+  const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+  if (!gl) return; // keeps the still picture
+  const frag = `precision highp float;
+uniform vec2 uCentre;
+uniform float uRadius;
+uniform float uTime;
+uniform vec3 uEmber;
+uniform float uFlare;
+uniform float uSize;
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+             mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) {
+    v += a * noise(p);
+    p = m * p;
+    a *= 0.5;
+  }
+  return v;
+}
+
+mat2 rot(float a) {
+  float s = sin(a);
+  float c = cos(a);
+  return mat2(c, -s, s, c);
+}
+
+void main() {
+  vec2 fc = vec2(gl_FragCoord.x, uSize - gl_FragCoord.y);
+  vec2 uv = (fc - uCentre) / uRadius;
+  float d = length(uv);
+  if (d > 1.0) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+  float t = uTime;
+  float z = sqrt(1.0 - d * d);
+  vec2 lens = uv * (0.7 + 0.3 * z); // looking into a sphere
+
+  // Smoke: stretched along the diagonal and blown across the stone while the whole mass slowly
+  // turns, the way the clouds churn in the film.
+  vec2 p = rot(0.15 * t + 0.9 * (1.0 - d)) * lens;
+  p = rot(-0.65) * p;
+  p *= vec2(1.4, 3.2);
+  vec2 q = vec2(fbm(p + vec2(0.0, 0.3 * t)), fbm(p + vec2(5.2, 1.3) - 0.25 * t));
+  vec2 w = vec2(fbm(p + 3.0 * q + vec2(1.7, 9.2) + 0.18 * t),
+                fbm(p + 3.0 * q + vec2(8.3, 2.8) - 0.15 * t));
+  float f = fbm(p + 3.5 * w + vec2(0.4 * t, 0.0));
+  float wisps = smoothstep(0.5, 0.85, f);              // pale streaky clouds
+  float body = smoothstep(0.25, 0.75, fbm(p * 0.6 + 2.0 * q)); // darker smoke mass
+
+  // the clouds catch light mostly on the upper-left side
+  float lit = 0.35 + 0.65 * smoothstep(0.6, -0.7, dot(uv, vec2(0.75, 0.65)));
+  vec3 smoke = vec3(0.50, 0.53, 0.68) * wisps * lit * (0.45 + 0.55 * w.x);
+  smoke += vec3(0.10, 0.09, 0.13) * body;
+
+  // The ember deep inside, a little below and left of centre, wandering and flickering through
+  // the smoke.
+  vec2 ec = vec2(-0.12 + 0.10 * sin(0.37 * t), 0.12 + 0.08 * sin(0.53 * t + 1.3));
+  float ed = length((lens - ec) * vec2(1.0, 0.8));
+  float flicker = 0.75 + 0.25 * noise(vec2(t * 3.0, 0.0));
+  float flame = fbm(p * 1.3 + 4.0 * w - vec2(0.0, 0.6 * t));
+  float ember = exp(-ed * ed * 7.0) * (0.12 + 0.75 * flame * flame) * flicker;
+  ember += exp(-ed * ed * 45.0) * 0.7 * flame * flicker;
+  ember *= 1.0 - 0.6 * wisps - 0.35 * body;          // smoke drifts in front of it
+  ember *= 1.0 + 1.5 * uFlare;
+
+  vec3 glass = vec3(0.018, 0.014, 0.022);
+  vec3 col = glass + smoke * 0.85 + uEmber * ember;
+  col += vec3(1.0, 0.95, 0.85) * pow(max(ember - 0.9, 0.0), 2.0) * 0.6; // hot core whitens
+
+  // Darker toward the edge of the glass, with a pale blue reflection along the lower left rim and
+  // a soft sheen across the top that slides slowly.
+  col *= 0.35 + 0.65 * smoothstep(1.0, 0.55, d);
+  float rim = smoothstep(0.80, 0.97, d) * (1.0 - smoothstep(0.97, 1.0, d));
+  float lowerLeft = smoothstep(0.2, 0.9, dot(normalize(uv + 1e-4), vec2(-0.75, 0.66)));
+  col += vec3(0.35, 0.45, 0.6) * rim * lowerLeft * 0.55;
+  vec2 sp = vec2(-0.30 + 0.08 * sin(0.21 * t), -0.62 + 0.04 * cos(0.17 * t));
+  vec2 sv = rot(0.5) * (uv - sp);
+  float sheen = exp(-dot(sv * vec2(2.2, 7.0), sv * vec2(2.2, 7.0)));
+  col += vec3(0.75, 0.8, 0.95) * sheen * 0.22;
+
+  float a = 1.0 - smoothstep(1.0 - 1.5 / uRadius, 1.0, d);
+  gl_FragColor = vec4(col * a, a);
+}
+`;
+  const vert = 'attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }';
+  const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.error(gl.getShaderInfoLog(s)); return null; } return s; };
+  const vs = sh(gl.VERTEX_SHADER, vert), fs = sh(gl.FRAGMENT_SHADER, frag);
+  if (!vs || !fs) return;
+  const prog = gl.createProgram(); gl.attachShader(prog, vs); gl.attachShader(prog, fs); gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+  gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, 'p'); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const u = n => gl.getUniformLocation(prog, n);
+  const uC = u('uCentre'), uR = u('uRadius'), uT = u('uTime'), uE = u('uEmber'), uF = u('uFlare'), uS = u('uSize');
+  gl.uniform3f(uE, 0.95, 0.36, 0.06); gl.uniform1f(uF, 0);
+  box.appendChild(canvas); box.classList.add('live');
+  let size = 0;
+  const fit = () => {
+    const px = Math.round(box.clientWidth * Math.min(window.devicePixelRatio || 1, 2));
+    if (px === size) return;
+    size = px; canvas.width = canvas.height = px; gl.viewport(0, 0, px, px);
+    gl.uniform2f(uC, px / 2, px / 2); gl.uniform1f(uR, px / 2 - 1); gl.uniform1f(uS, px);
+  };
+  const t0 = performance.now() - 15000; // start mid-swirl, like the app's icon
+  const frame = now => {
+    if (!document.getElementById('signin').classList.contains('hidden')) {
+      fit();
+      gl.uniform1f(uT, (now - t0) / 1000);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+})();
 
 start();
 </script>
