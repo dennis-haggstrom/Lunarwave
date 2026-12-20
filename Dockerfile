@@ -18,5 +18,10 @@ ENV PALANTIRI_DATA=/data \
     RUST_LOG=info,sqlx=warn
 VOLUME ["/data"]
 EXPOSE 8420
+# Unraid shows the WebUI button and icon from these, even for a
+# container that was not added from the template.
+LABEL net.unraid.docker.webui="http://[IP]:[PORT:8420]/" \
+      net.unraid.docker.icon="http://192.168.68.57:8420/icon.png" \
+      org.opencontainers.image.title="Palantíri server"
 HEALTHCHECK --interval=60s --timeout=5s CMD ["/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/8420 || exit 1"]
 ENTRYPOINT ["/usr/bin/tini", "--", "palantiri-server"]
