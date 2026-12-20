@@ -35,6 +35,8 @@ pub struct ChannelInfo {
     pub ppv: bool,
     /// A channel package with its own tab, such as "TV4 Play".
     pub package: Option<String>,
+    /// Days back that can be watched again (catch-up); 0 = none.
+    pub archive_days: i32,
     pub now: Option<ProgrammeInfo>,
     pub next: Option<ProgrammeInfo>,
 }
@@ -1034,6 +1036,7 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
                 country_name: c.country_name,
                 ppv: c.ppv,
                 package: c.package,
+                archive_days: c.archive_days as i32,
                 now: c.now.map(programme),
                 next: c.next.map(programme),
             })
@@ -1227,4 +1230,21 @@ pub async fn thumbs(base_url: String, token: String, kind: MediaKind, id: i32) -
 #[flutter_rust_bridge::frb(sync)]
 pub fn server_base(base_url: String) -> String {
     client(&base_url, None).image_url("")
+}
+
+/// Catch-up: the channel as it was from `start` to `stop` (unix seconds).
+#[flutter_rust_bridge::frb(sync)]
+pub fn archive_url(base_url: String, token: String, channel: i32, start: i64, stop: i64) -> String {
+    client(&base_url, Some(token)).archive_url(channel as i64, start, stop)
+}
+
+/// One channel's programmes: its catch-up days and the next hours.
+pub async fn channel_programmes(base_url: String, token: String, channel: i32) -> anyhow::Result<Vec<ProgrammeInfo>> {
+    Ok(client(&base_url, Some(token))
+        .channel_programmes(channel as i64)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(programme)
+        .collect())
 }

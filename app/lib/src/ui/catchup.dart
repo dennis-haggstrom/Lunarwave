@@ -1,0 +1,238 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../device.dart';
+import '../rust/api/palantiri.dart';
+import '../session.dart';
+import 'player_controls.dart';
+import 'theme.dart';
+
+int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+String _hm(int unix) {
+  final d = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
+  return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+}
+
+String _day(int unix) {
+  final d = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
+  final today = DateTime.now();
+  final a = DateTime(d.year, d.month, d.day), b = DateTime(today.year, today.month, today.day);
+  final diff = b.difference(a).inDays;
+  if (diff == 0) return 'Today';
+  if (diff == 1) return 'Yesterday';
+  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  return '${days[d.weekday - 1]} ${d.day}/${d.month}';
+}
+
+/// Can this programme on this channel be watched again?
+bool canCatchUp(ChannelInfo c, ProgrammeInfo p) {
+  final t = _now();
+  return c.archiveDays > 0 && p.start < t && p.start >= t - c.archiveDays * 86400;
+}
+
+/// Plays a programme from the channel's catch-up.
+Future<void> playCatchUp(BuildContext context, ChannelInfo c, ProgrammeInfo p) => Navigator.of(context).push(
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 250),
+        pageBuilder: (_, _, _) => CatchUpPlayerPage(channel: c, programme: p),
+        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+      ),
+    );
+
+/// The list of what was on, newest first, to watch again.
+Future<void> showCatchUp(BuildContext context, ChannelInfo c) async {
+  final session = SessionScope.read(context);
+  final pick = await showDialog<ProgrammeInfo>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 620),
+        child: FutureBuilder<List<ProgrammeInfo>>(
+          future: session.channelProgrammes(c.id),
+          builder: (ctx, snap) {
+            final t = _now();
+            final list = (snap.data ?? const <ProgrammeInfo>[]).where((p) => canCatchUp(c, p)).toList().reversed.toList();
+            return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
+                child: Text('Watch again · ${c.name}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
+                child: Text('The last ${c.archiveDays} ${c.archiveDays == 1 ? 'day' : 'days'} of this channel',
+                    style: const TextStyle(color: Pal.quiet)),
+              ),
+              if (snap.connectionState != ConnectionState.done)
+                const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white)))
+              else if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 10, 24, 30),
+                  child: Text('The guide has nothing from earlier for this channel.', style: TextStyle(color: Pal.quiet)),
+                )
+              else
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 16),
+                    itemCount: list.length,
+                    itemBuilder: (ctx, i) {
+                      final p = list[i];
+                      final live = p.stop > t;
+                      final head = i == 0 || _day(list[i - 1].start) != _day(p.start);
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (head)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                            child: Text(_day(p.start).toUpperCase(),
+                                style: const TextStyle(color: Pal.quiet, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1.2)),
+                          ),
+                        ListTile(
+                          autofocus: i == 0,
+                          focusColor: const Color(0x33FFFFFF),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          leading: SizedBox(
+                            width: 52,
+                            child: Text(_hm(p.start), style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
+                          ),
+                          title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: Text(live ? 'On now · start over' : '${_hm(p.start)} – ${_hm(p.stop)}',
+                              style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                          trailing: Icon(live ? Icons.replay_rounded : Icons.play_arrow_rounded, color: Colors.white),
+                          onTap: () => Navigator.pop(ctx, p),
+                        ),
+                      ]);
+                    },
+                  ),
+                ),
+            ]);
+          },
+        ),
+      ),
+    ),
+  );
+  if (pick != null && context.mounted) await playCatchUp(context, c, pick);
+}
+
+/// A programme from the past, played from the provider's catch-up. The
+/// stream can't seek, so a jump opens it again from the new point
+/// (to the minute); jumps in quick succession are added up first.
+class CatchUpPlayerPage extends StatefulWidget {
+  final ChannelInfo channel;
+  final ProgrammeInfo programme;
+  const CatchUpPlayerPage({required this.channel, required this.programme, super.key});
+
+  @override
+  State<CatchUpPlayerPage> createState() => _CatchUpPlayerPageState();
+}
+
+class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
+  late final Player _player = Player();
+  late final VideoController _video = VideoController(_player);
+  late Session _session;
+  bool _started = false;
+
+  /// Seconds after the programme's start where the open stream begins.
+  int _base = 0;
+  double? _target;
+  Timer? _commit;
+  String? _error;
+  final List<StreamSubscription> _subs = [];
+
+  int get _length => widget.programme.stop - widget.programme.start;
+  double get _position => _target ?? _base + _player.state.position.inMilliseconds / 1000;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _session = SessionScope.of(context);
+    if (Platform.isAndroid || Platform.isIOS) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // mpv reports small stream errors too; only say so if nothing plays.
+    _subs.add(_player.stream.error.listen((e) {
+      Timer(const Duration(seconds: 6), () {
+        if (mounted && _player.state.position == Duration.zero) setState(() => _error = 'The provider has no recording of this.');
+      });
+    }));
+    _subs.add(_player.stream.position.listen((p) {
+      if (_error != null && p > Duration.zero && mounted) setState(() => _error = null);
+    }));
+    _open(0);
+  }
+
+  Future<void> _open(int at) async {
+    final start = widget.programme.start + at;
+    _base = at - (start % 60); // the server starts on the whole minute
+    setState(() => _error = null);
+    await _player.open(Media(_session.archiveUrl(widget.channel.id, start, widget.programme.stop)));
+  }
+
+  Future<void> _seekTo(double secs) async {
+    _commit?.cancel();
+    setState(() => _target = null);
+    await _open(secs.clamp(0, _length - 30).round());
+  }
+
+  void _jump(double by) {
+    final t = ((_target ?? _position) + by).clamp(0, (_length - 30).toDouble()).toDouble();
+    setState(() => _target = t);
+    _commit?.cancel();
+    _commit = Timer(const Duration(milliseconds: 800), () => _seekTo(t));
+  }
+
+  @override
+  void dispose() {
+    _commit?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    if (Platform.isAndroid || Platform.isIOS) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    _player.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.programme;
+    final desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(children: [
+        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+        Positioned.fill(
+          child: PlayerControls(
+            player: _player,
+            desktop: desktop && !Device.isTv,
+            tv: Device.isTv,
+            title: p.title,
+            subtitle: '${widget.channel.name} · ${_day(p.start)} ${_hm(p.start)} – ${_hm(p.stop)}',
+            position: () => _position,
+            duration: () => _length.toDouble(),
+            seekTo: _seekTo,
+            jump: _jump,
+            buttons: const [],
+            trick: null,
+            onBack: () => Navigator.of(context).maybePop(),
+            safe: desktop ? EdgeInsets.zero : MediaQuery.paddingOf(context) + const EdgeInsets.fromLTRB(8, 0, 8, 6),
+          ),
+        ),
+        if (_error != null)
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(20)),
+              child: Text(_error!, style: const TextStyle(color: Colors.white, fontSize: 15)),
+            ),
+          ),
+      ]),
+    );
+  }
+}

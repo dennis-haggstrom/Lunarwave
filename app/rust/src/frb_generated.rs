@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -717544309;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1783079556;
 
 // Section: executor
 
@@ -142,6 +142,46 @@ fn wire__crate__api__palantiri__approve_sign_in_code_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__palantiri__archive_url_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "archive_url",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_channel = <i32>::sse_decode(&mut deserializer);
+            let api_start = <i64>::sse_decode(&mut deserializer);
+            let api_stop = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::palantiri::archive_url(
+                    api_base_url,
+                    api_token,
+                    api_channel,
+                    api_start,
+                    api_stop,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -321,6 +361,49 @@ fn wire__crate__api__palantiri__change_person_impl(
                             api_can_shows,
                             api_can_livetv,
                             api_sub_lang,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__channel_programmes_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "channel_programmes",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_channel = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::channel_programmes(
+                            api_base_url,
+                            api_token,
+                            api_channel,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -2317,6 +2400,7 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
         let mut var_countryName = <String>::sse_decode(deserializer);
         let mut var_ppv = <bool>::sse_decode(deserializer);
         let mut var_package = <Option<String>>::sse_decode(deserializer);
+        let mut var_archiveDays = <i32>::sse_decode(deserializer);
         let mut var_now = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         let mut var_next = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         return crate::api::palantiri::ChannelInfo {
@@ -2330,6 +2414,7 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
             country_name: var_countryName,
             ppv: var_ppv,
             package: var_package,
+            archive_days: var_archiveDays,
             now: var_now,
             next: var_next,
         };
@@ -3369,68 +3454,71 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        3 => wire__crate__api__palantiri__arrived_requests_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__palantiri__audio_streams_impl(port, ptr, rust_vec_len, data_len),
-        5 => {
+        4 => wire__crate__api__palantiri__arrived_requests_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__palantiri__audio_streams_impl(port, ptr, rust_vec_len, data_len),
+        6 => {
             wire__crate__api__palantiri__change_my_password_impl(port, ptr, rust_vec_len, data_len)
         }
-        6 => wire__crate__api__palantiri__change_person_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__palantiri__channels_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__palantiri__collection_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__palantiri__collections_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__palantiri__discover_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__palantiri__episode_page_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__palantiri__guide_impl(port, ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__palantiri__livetv_settings_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__palantiri__make_request_impl(port, ptr, rust_vec_len, data_len),
-        20 => {
+        7 => wire__crate__api__palantiri__change_person_impl(port, ptr, rust_vec_len, data_len),
+        8 => {
+            wire__crate__api__palantiri__channel_programmes_impl(port, ptr, rust_vec_len, data_len)
+        }
+        10 => wire__crate__api__palantiri__channels_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__palantiri__collection_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__palantiri__collections_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__palantiri__discover_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__palantiri__episode_page_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__palantiri__guide_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__palantiri__livetv_settings_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__palantiri__make_request_impl(port, ptr, rust_vec_len, data_len),
+        22 => {
             wire__crate__api__palantiri__mark_request_seen_impl(port, ptr, rust_vec_len, data_len)
         }
-        21 => wire__crate__api__palantiri__people_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        23 => wire__crate__api__palantiri__people_impl(port, ptr, rust_vec_len, data_len),
+        25 => {
             wire__crate__api__palantiri__poll_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
         }
-        24 => wire__crate__api__palantiri__refresh_livetv_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__palantiri__remove_livetv_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__palantiri__remove_person_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__palantiri__remove_request_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__palantiri__requests_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__palantiri__retry_request_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__palantiri__save_livetv_settings_impl(
+        26 => wire__crate__api__palantiri__refresh_livetv_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__palantiri__remove_livetv_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__palantiri__remove_person_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__palantiri__remove_request_impl(port, ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__palantiri__requests_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__palantiri__retry_request_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__palantiri__save_livetv_settings_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        31 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
-        32 => {
+        33 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
+        34 => {
             wire__crate__api__palantiri__save_progress_for_impl(port, ptr, rust_vec_len, data_len)
         }
-        33 => wire__crate__api__palantiri__search_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__palantiri__set_my_sub_lang_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__palantiri__set_person_age_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
-        48 => {
+        35 => wire__crate__api__palantiri__search_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__palantiri__set_my_sub_lang_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__palantiri__set_person_age_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
+        50 => {
             wire__crate__api__palantiri__start_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
         }
-        50 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__palantiri__thumbs_impl(port, ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__palantiri__thumbs_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
+        55 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3443,10 +3531,11 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        7 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__palantiri__server_base_impl(ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__palantiri__archive_url_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__palantiri__server_base_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3491,6 +3580,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ChannelInfo {
             self.country_name.into_into_dart().into_dart(),
             self.ppv.into_into_dart().into_dart(),
             self.package.into_into_dart().into_dart(),
+            self.archive_days.into_into_dart().into_dart(),
             self.now.into_into_dart().into_dart(),
             self.next.into_into_dart().into_dart(),
         ]
@@ -4291,6 +4381,7 @@ impl SseEncode for crate::api::palantiri::ChannelInfo {
         <String>::sse_encode(self.country_name, serializer);
         <bool>::sse_encode(self.ppv, serializer);
         <Option<String>>::sse_encode(self.package, serializer);
+        <i32>::sse_encode(self.archive_days, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.now, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.next, serializer);
     }

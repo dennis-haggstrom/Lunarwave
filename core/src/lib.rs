@@ -370,6 +370,9 @@ pub struct Channel {
     /// A channel package such as "TV4 Play", shown as its own tab.
     #[serde(default)]
     pub package: Option<String>,
+    /// Days back that can be watched again (catch-up); 0 = none.
+    #[serde(default)]
+    pub archive_days: i64,
     pub now: Option<Programme>,
     pub next: Option<Programme>,
 }
@@ -952,6 +955,20 @@ impl Client {
             .send()
             .await?;
         Self::check(res).await.map(|_| ())
+    }
+
+    /// Catch-up: the channel as it was from `start` to `stop` (unix seconds).
+    pub fn archive_url(&self, channel: i64, start: i64, stop: i64) -> String {
+        format!(
+            "{}/api/livetv/channels/{channel}/archive?start={start}&stop={stop}&token={}",
+            self.base,
+            self.token.as_deref().unwrap_or_default()
+        )
+    }
+
+    pub async fn channel_programmes(&self, channel: i64) -> Result<Vec<Programme>> {
+        self.get(&format!("/api/livetv/channels/{channel}/programmes"))
+            .await
     }
 
     pub fn channel_url(&self, channel: i64) -> String {

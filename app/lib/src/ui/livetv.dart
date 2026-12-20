@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'catchup.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -112,7 +113,11 @@ class _LiveTvSectionState extends State<LiveTvSection> {
 
   Future<void> _loadGuide() async {
     try {
-      final g = await SessionScope.of(context).guide(hours: 6);
+      // With catch-up, the guide starts three hours back so earlier
+      // programmes can be picked; it opens at now.
+      final back = _list?.channels.any((c) => c.archiveDays > 0) ?? false;
+      final t = _nowSecs();
+      final g = await SessionScope.of(context).guide(from: back ? t - t % 1800 - 3 * 3600 : null, hours: back ? 9 : 6);
       if (mounted) setState(() => _guide = g);
     } catch (_) {}
   }
@@ -550,6 +555,8 @@ class _ChannelRowState extends State<ChannelRow> {
         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         children: [
           _option(ctx, 'watch', Icons.play_arrow_rounded, 'Watch', autofocus: true),
+          if (c.archiveDays > 0 && c.now != null) _option(ctx, 'over', Icons.replay_rounded, 'Start over: ${c.now!.title}'),
+          if (c.archiveDays > 0) _option(ctx, 'again', Icons.history_rounded, 'Watch something from earlier'),
           _option(ctx, 'fav', c.favourite ? Icons.star_outline_rounded : Icons.star_rounded,
               c.favourite ? 'Remove from favourites' : 'Add to favourites'),
         ],
@@ -558,6 +565,11 @@ class _ChannelRowState extends State<ChannelRow> {
     if (!mounted) return;
     if (pick == 'watch') widget.onTap();
     if (pick == 'fav') widget.onFavourite();
+    if (pick == 'over' && c.now != null) {
+      await playCatchUp(context, c, c.now!);
+    } else if (pick == 'again') {
+      await showCatchUp(context, c);
+    }
   }
 
   Widget _option(BuildContext ctx, String value, IconData icon, String label, {bool autofocus = false}) => ListTile(
@@ -657,6 +669,9 @@ class GuideGrid extends StatelessWidget {
   final void Function(int index) onPlay;
   const GuideGrid({required this.guide, required this.channels, required this.pad, required this.onPlay, super.key});
 
+  /// Where the guide opens: half an hour before now.
+  double get _startX => (((_nowSecs() - 1800) - guide.from) / 60 * _pxPerMin).clamp(0, double.infinity).toDouble();
+
   static const _pxPerMin = 5.0;
   static const _rowH = 64.0;
   static const _side = 210.0;
@@ -696,7 +711,13 @@ class GuideGrid extends StatelessWidget {
                         .clamp(8.0, double.infinity),
                     top: 4,
                     bottom: 4,
-                    child: _ProgBlock(p: p, live: p.start <= t && p.stop > t, onTap: () => onPlay(i)),
+                    child: _ProgBlock(
+                      p: p,
+                      live: p.start <= t && p.stop > t,
+                      again: p.stop <= t && canCatchUp(c, p),
+                      // Over, on a channel with catch-up: watch it again.
+                      onTap: () => p.stop <= t && canCatchUp(c, p) ? playCatchUp(context, c, p) : onPlay(i),
+                    ),
                   ),
                 if ((rows[c.id] ?? const []).isEmpty)
                   Positioned.fill(
@@ -748,10 +769,14 @@ class GuideGrid extends StatelessWidget {
           ]),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.only(right: pad),
-            child: timeline,
+          child: _StartAt(
+            x: _startX,
+            builder: (controller) => SingleChildScrollView(
+              controller: controller,
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.only(right: pad),
+              child: timeline,
+            ),
           ),
         ),
       ]),
@@ -759,11 +784,37 @@ class GuideGrid extends StatelessWidget {
   }
 }
 
+/// A horizontal scroll that opens at a given place (and keeps where the
+/// person scrolled to when the guide refreshes).
+class _StartAt extends StatefulWidget {
+  final double x;
+  final Widget Function(ScrollController) builder;
+  const _StartAt({required this.x, required this.builder});
+
+  @override
+  State<_StartAt> createState() => _StartAtState();
+}
+
+class _StartAtState extends State<_StartAt> {
+  late final ScrollController _c = ScrollController(initialScrollOffset: widget.x);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_c);
+}
+
 class _ProgBlock extends StatelessWidget {
   final ProgrammeInfo p;
   final bool live;
+  /// Over, and can be watched again.
+  final bool again;
   final VoidCallback onTap;
-  const _ProgBlock({required this.p, required this.live, required this.onTap});
+  const _ProgBlock({required this.p, required this.live, this.again = false, required this.onTap});
 
   @override
   Widget build(BuildContext context) => Tooltip(
@@ -782,7 +833,7 @@ class _ProgBlock extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 13.5, fontWeight: live ? FontWeight.w600 : FontWeight.w500, color: live ? Colors.white : Pal.text)),
-                Text('${_clock(p.start)} \u2013 ${_clock(p.stop)}',
+                Text('${again ? '\u21BA  ' : ''}${_clock(p.start)} \u2013 ${_clock(p.stop)}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 11.5)),
               ]),
             ),

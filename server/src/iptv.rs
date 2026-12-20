@@ -91,6 +91,8 @@ pub struct M3uChannel {
     pub group: Option<String>,
     pub number: Option<i64>,
     pub url: String,
+    /// Days the provider keeps for catch-up, when the playlist says.
+    pub archive_days: i64,
 }
 
 fn attr(line: &str, name: &str) -> Option<String> {
@@ -142,6 +144,11 @@ pub fn parse_m3u(text: &str) -> Vec<M3uChannel> {
                 group: attr(inf, "group-title").or(grp.take()),
                 number: attr(inf, "tvg-chno").and_then(|n| n.parse().ok()),
                 url: line.to_string(),
+                archive_days: ["catchup-days", "tvg-rec", "timeshift"]
+                    .iter()
+                    .find_map(|k| attr(inf, k).and_then(|v| v.parse::<i64>().ok()))
+                    .unwrap_or(0)
+                    .clamp(0, 30),
             });
         }
     }
@@ -312,6 +319,27 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
         bail!("the playlist has no live channels");
     }
 
+    // Catch-up days per channel, from Xtream's own channel list.
+    let archive = if src.mode == "xtream" {
+        match xtream_archive(&src, &client).await {
+            Ok(a) => a,
+            Err(e) => {
+                tracing::warn!("live TV catch-up list: {e:#}");
+                HashMap::new()
+            }
+        }
+    } else {
+        HashMap::new()
+    };
+    if src.mode == "xtream" {
+        if let Ok(off) = xtream_offset(&src, &client).await {
+            let _ = sqlx::query("INSERT INTO settings (key, value) VALUES ('xtream_offset', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+                .bind(off.to_string())
+                .execute(&s.db)
+                .await;
+        }
+    }
+
     // Channels: upsert by key, keep ids (favourites), mark the rest missing.
     // Written in batches of 500 so the database is never held for long.
     let stamp = crate::now();
@@ -325,9 +353,10 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
         let mut tx = s.db.begin().await?;
         for (i, c) in chunk {
             sqlx::query(
-                "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, ppv, missing, seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?) \
+                "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, ppv, missing, seen_at, archive_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?) \
                  ON CONFLICT(key) DO UPDATE SET number = excluded.number, name = excluded.name, group_name = excluded.group_name, \
-                 logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, ppv = excluded.ppv, missing = 0, seen_at = excluded.seen_at",
+                 logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, ppv = excluded.ppv, missing = 0, \
+                 seen_at = excluded.seen_at, archive_days = excluded.archive_days",
             )
             .bind(channel_key(c))
             .bind(c.number.unwrap_or(*i as i64 + 1))
@@ -339,6 +368,7 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
             .bind(crate::countries::detect(c.group.as_deref(), &c.name))
             .bind(crate::countries::is_ppv(c.group.as_deref(), &c.name))
             .bind(&stamp)
+            .bind(archive.get(&stream_id(&c.url).unwrap_or(-1)).copied().unwrap_or(0).max(c.archive_days))
             .execute(&mut *tx)
             .await?;
         }
@@ -399,7 +429,16 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
         f.flush().await?;
     }
     let t = time::OffsetDateTime::now_utc().unix_timestamp();
-    let (from, to) = (t - 6 * 3600, t + 4 * 86400);
+    // Channels with catch-up keep their past programmes (up to a week),
+    // so they can be played again; the rest only the last few hours.
+    let back: HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
+        "SELECT epg_id, MAX(archive_days) FROM channels WHERE missing = 0 AND epg_id IS NOT NULL AND archive_days > 0 GROUP BY epg_id",
+    )
+    .fetch_all(&s.db)
+    .await?
+    .into_iter()
+    .collect();
+    let (from, to) = (t - 7 * 86400, t + 4 * 86400);
     let p = path.clone();
     let progs = tokio::task::spawn_blocking(move || -> Result<Vec<Programme>> {
         let mut file = std::fs::File::open(&p)?;
@@ -419,6 +458,15 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
     })
     .await??;
     let _ = tokio::fs::remove_file(&path).await;
+    let progs: Vec<Programme> = progs
+        .into_iter()
+        .filter(|p| {
+            p.stop > t - 6 * 3600
+                || back
+                    .get(&p.epg_id)
+                    .is_some_and(|d| p.start >= t - d.min(&7) * 86400)
+        })
+        .collect();
 
     sqlx::query("DELETE FROM programmes").execute(&s.db).await?;
     for chunk in progs.chunks(1000) {
@@ -440,6 +488,97 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
     }
     tracing::info!("live TV guide: {} programmes", progs.len());
     Ok(progs.len())
+}
+
+/// The provider's number for a channel, from its link
+/// (…/live/user/pass/1234.ts or …/user/pass/1234).
+pub fn stream_id(url: &str) -> Option<i64> {
+    let last = url
+        .split('?')
+        .next()?
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()?;
+    last.split('.').next()?.parse().ok()
+}
+
+fn xtream_api(src: &Source, action: Option<&str>) -> Result<String> {
+    let (m3u, _) = src.links()?;
+    let base = m3u.split("/get.php").next().unwrap_or_default().to_string();
+    let user = enc(src.xtream_user.as_deref().unwrap_or_default());
+    let pass = enc(src.xtream_pass.as_deref().unwrap_or_default());
+    Ok(match action {
+        Some(a) => format!("{base}/player_api.php?username={user}&password={pass}&action={a}"),
+        None => format!("{base}/player_api.php?username={user}&password={pass}"),
+    })
+}
+
+/// Xtream: catch-up days of each channel, by its number.
+async fn xtream_archive(src: &Source, client: &reqwest::Client) -> Result<HashMap<i64, i64>> {
+    let list: Vec<serde_json::Value> = client
+        .get(xtream_api(src, Some("get_live_streams"))?)
+        .timeout(std::time::Duration::from_secs(120))
+        .send()
+        .await?
+        .json()
+        .await?;
+    let num = |v: &serde_json::Value| {
+        v.as_i64()
+            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    };
+    Ok(list
+        .iter()
+        .filter_map(|c| {
+            let id = num(&c["stream_id"])?;
+            let on = num(&c["tv_archive"]).unwrap_or(0) == 1;
+            let days = num(&c["tv_archive_duration"]).unwrap_or(0);
+            (on && days > 0).then_some((id, days.clamp(1, 30)))
+        })
+        .collect())
+}
+
+/// Xtream's catch-up links name the start in the provider's own clock:
+/// seconds its clock is ahead of UTC.
+async fn xtream_offset(src: &Source, client: &reqwest::Client) -> Result<i64> {
+    let v: serde_json::Value = client
+        .get(xtream_api(src, None)?)
+        .timeout(std::time::Duration::from_secs(30))
+        .send()
+        .await?
+        .json()
+        .await?;
+    let info = &v["server_info"];
+    let stamp = info["timestamp_now"]
+        .as_i64()
+        .or_else(|| info["timestamp_now"].as_str().and_then(|s| s.parse().ok()))
+        .context("no timestamp_now")?;
+    let local = info["time_now"].as_str().context("no time_now")?;
+    let fmt = time::macros::format_description!("[year]-[month]-[day] [hour]:[minute]:[second]");
+    let t = time::PrimitiveDateTime::parse(local, &fmt)?
+        .assume_utc()
+        .unix_timestamp();
+    // Round to a quarter hour: the two clocks are read a moment apart.
+    Ok(((t - stamp) as f64 / 900.0).round() as i64 * 900)
+}
+
+/// The link to watch a channel from `start` (unix seconds) for `mins`
+/// minutes, on an Xtream provider.
+pub fn xtream_timeshift(
+    src: &Source,
+    stream: i64,
+    start: i64,
+    mins: i64,
+    offset: i64,
+) -> Result<String> {
+    let (m3u, _) = src.links()?;
+    let base = m3u.split("/get.php").next().unwrap_or_default().to_string();
+    let user = enc(src.xtream_user.as_deref().unwrap_or_default());
+    let pass = enc(src.xtream_pass.as_deref().unwrap_or_default());
+    let fmt = time::macros::format_description!("[year]-[month]-[day]:[hour]-[minute]");
+    let at = time::OffsetDateTime::from_unix_timestamp(start + offset)?.format(&fmt)?;
+    Ok(format!(
+        "{base}/timeshift/{user}/{pass}/{mins}/{at}/{stream}.ts"
+    ))
 }
 
 /// Channel numbers to names, used for logs and tests.
@@ -504,6 +643,28 @@ http://provider/4.m3u8
         assert_eq!(p[0].title, "Morgonstudion");
         assert_eq!(p[0].descr.as_deref(), Some("News & talk"));
         assert_eq!(p[0].stop - p[0].start, 3600);
+    }
+
+    #[test]
+    fn catchup_links() {
+        assert_eq!(stream_id("http://x.tv:8080/live/u/p/1234.ts"), Some(1234));
+        assert_eq!(stream_id("http://x.tv/u/p/77"), Some(77));
+        let src = Source {
+            mode: "xtream".into(),
+            m3u_url: None,
+            xmltv_url: None,
+            xtream_server: Some("x.tv:8080".into()),
+            xtream_user: Some("u".into()),
+            xtream_pass: Some("p".into()),
+        };
+        // 2026-12-20 20:00 UTC, provider one hour ahead.
+        let url = xtream_timeshift(&src, 1234, 1_797_796_800, 65, 3600).unwrap();
+        assert_eq!(
+            url,
+            "http://x.tv:8080/timeshift/u/p/65/2026-12-20:21-00/1234.ts"
+        );
+        let m = parse_m3u("#EXTM3U\n#EXTINF:-1 tvg-id=\"a\" catchup-days=\"3\",A\nhttp://x/1\n");
+        assert_eq!(m[0].archive_days, 3);
     }
 
     #[test]

@@ -28,6 +28,11 @@ pub fn routes() -> Router<AppState> {
         .route("/api/livetv/groups", get(list_groups).put(set_group))
         .route("/api/livetv/channels/{id}/favourite", post(favourite))
         .route("/api/livetv/channels/{id}/stream", get(stream))
+        .route("/api/livetv/channels/{id}/archive", get(archive))
+        .route(
+            "/api/livetv/channels/{id}/programmes",
+            get(channel_programmes),
+        )
 }
 
 fn unix_now() -> i64 {
@@ -214,6 +219,8 @@ pub struct Channel {
     #[serde(skip)]
     pub epg_id: Option<String>,
     pub favourite: bool,
+    /// Days back that can be watched again (catch-up); 0 = none.
+    pub archive_days: i64,
     pub country: Option<String>,
     #[sqlx(skip)]
     pub country_name: String,
@@ -313,7 +320,7 @@ async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
     iptv::backfill_countries(&s.db).await?;
     let ov = overrides(s).await?;
     let mut list = sqlx::query_as::<_, Channel>(
-        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, COALESCE(c.ppv, 0) AS ppv, \
+        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, COALESCE(c.ppv, 0) AS ppv, c.archive_days, \
          EXISTS(SELECT 1 FROM channel_favourites f WHERE f.channel_id = c.id AND f.user_id = ?) AS favourite \
          FROM channels c WHERE c.missing = 0",
     )
@@ -706,8 +713,13 @@ async fn stream(
     if url.contains(".m3u8") {
         return Ok(Redirect::temporary(&url).into_response());
     }
+    relay(id, &url).await
+}
+
+/// Passes the provider's stream on to the app.
+async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
     let res = iptv::http()
-        .get(&url)
+        .get(url)
         .send()
         .await
         .map_err(|e| ApiError::Other(anyhow::anyhow!("channel: {e}")))?;
@@ -731,4 +743,89 @@ async fn stream(
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
+}
+
+#[derive(Deserialize)]
+struct ArchiveQuery {
+    /// Unix seconds.
+    start: i64,
+    stop: i64,
+}
+
+/// Catch-up: the channel as it was from `start` to `stop` (an Xtream
+/// provider keeps the last days of channels that have it).
+async fn archive(
+    State(s): State<AppState>,
+    CurrentUser(..): CurrentUser,
+    Path(id): Path<i64>,
+    Query(q): Query<ArchiveQuery>,
+) -> Result<Response, ApiError> {
+    let (url, days): (String, i64) = sqlx::query_as(
+        "SELECT stream_url, archive_days FROM channels WHERE id = ? AND missing = 0",
+    )
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let now = unix_now();
+    if days <= 0 || q.start < now - days * 86400 || q.start >= now || q.stop <= q.start {
+        return Err(ApiError::BadRequest(
+            "that part of the channel can't be watched again".into(),
+        ));
+    }
+    let src = iptv::source(&s.db)
+        .await?
+        .filter(|s| s.mode == "xtream")
+        .ok_or_else(|| ApiError::BadRequest("catch-up needs an Xtream login".into()))?;
+    let stream = iptv::stream_id(&url).ok_or(ApiError::NotFound)?;
+    let offset: i64 =
+        sqlx::query_as::<_, (String,)>("SELECT value FROM settings WHERE key = 'xtream_offset'")
+            .fetch_optional(&s.db)
+            .await?
+            .and_then(|r| r.0.parse().ok())
+            .unwrap_or(0);
+    // Whole minutes; a little extra at the end in case the programme runs over.
+    let start = q.start - q.start.rem_euclid(60);
+    let mins = ((q.stop.min(now) - start + 59) / 60 + 5).clamp(1, 600);
+    let link =
+        iptv::xtream_timeshift(&src, stream, start, mins, offset).map_err(ApiError::Other)?;
+    relay(id, &link).await
+}
+
+#[derive(Deserialize)]
+struct ProgQuery {
+    from: Option<i64>,
+    to: Option<i64>,
+}
+
+/// One channel's programmes (by default its whole catch-up window up to
+/// now plus the next six hours).
+async fn channel_programmes(
+    State(s): State<AppState>,
+    CurrentUser(..): CurrentUser,
+    Path(id): Path<i64>,
+    Query(q): Query<ProgQuery>,
+) -> ApiResult<Vec<Prog>> {
+    let (epg, days): (Option<String>, i64) =
+        sqlx::query_as("SELECT epg_id, archive_days FROM channels WHERE id = ? AND missing = 0")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    let Some(epg) = epg else {
+        return Ok(Json(vec![]));
+    };
+    let now = unix_now();
+    let from = q.from.unwrap_or(now - days.clamp(0, 7) * 86400 - 3 * 3600);
+    let to = q.to.unwrap_or(now + 6 * 3600);
+    Ok(Json(
+        sqlx::query_as(
+            "SELECT epg_id, start, stop, title, subtitle, descr, category FROM programmes WHERE epg_id = ? AND stop > ? AND start < ? ORDER BY start",
+        )
+        .bind(epg)
+        .bind(from)
+        .bind(to)
+        .fetch_all(&s.db)
+        .await?,
+    ))
 }

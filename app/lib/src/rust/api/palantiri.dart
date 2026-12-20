@@ -572,6 +572,32 @@ Future<ThumbsInfo> thumbs({
 String serverBase({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerBase(baseUrl: baseUrl);
 
+/// Catch-up: the channel as it was from `start` to `stop` (unix seconds).
+String archiveUrl({
+  required String baseUrl,
+  required String token,
+  required int channel,
+  required PlatformInt64 start,
+  required PlatformInt64 stop,
+}) => RustLib.instance.api.crateApiPalantiriArchiveUrl(
+  baseUrl: baseUrl,
+  token: token,
+  channel: channel,
+  start: start,
+  stop: stop,
+);
+
+/// One channel's programmes: its catch-up days and the next hours.
+Future<List<ProgrammeInfo>> channelProgrammes({
+  required String baseUrl,
+  required String token,
+  required int channel,
+}) => RustLib.instance.api.crateApiPalantiriChannelProgrammes(
+  baseUrl: baseUrl,
+  token: token,
+  channel: channel,
+);
+
 class AudioInfo {
   final int index;
   final String? codec;
@@ -624,6 +650,9 @@ class ChannelInfo {
 
   /// A channel package with its own tab, such as "TV4 Play".
   final String? package;
+
+  /// Days back that can be watched again (catch-up); 0 = none.
+  final int archiveDays;
   final ProgrammeInfo? now;
   final ProgrammeInfo? next;
 
@@ -638,6 +667,7 @@ class ChannelInfo {
     required this.countryName,
     required this.ppv,
     this.package,
+    required this.archiveDays,
     this.now,
     this.next,
   });
@@ -654,6 +684,7 @@ class ChannelInfo {
       countryName.hashCode ^
       ppv.hashCode ^
       package.hashCode ^
+      archiveDays.hashCode ^
       now.hashCode ^
       next.hashCode;
 
@@ -672,6 +703,7 @@ class ChannelInfo {
           countryName == other.countryName &&
           ppv == other.ppv &&
           package == other.package &&
+          archiveDays == other.archiveDays &&
           now == other.now &&
           next == other.next;
 }

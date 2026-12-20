@@ -14,6 +14,8 @@ import 'trickplay.dart';
 class PlayerControls extends StatefulWidget {
   final Player player;
   final bool desktop;
+  /// A TV remote drives it (OK, left/right); no pointer.
+  final bool tv;
   final String title;
   final String? subtitle;
 
@@ -34,6 +36,7 @@ class PlayerControls extends StatefulWidget {
   const PlayerControls({
     required this.player,
     required this.desktop,
+    this.tv = false,
     required this.title,
     this.subtitle,
     required this.position,
@@ -144,7 +147,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final p = widget.player;
-    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.keyK || k == LogicalKeyboardKey.mediaPlayPause) {
+    if (k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.keyK || k == LogicalKeyboardKey.mediaPlayPause ||
+        (widget.tv && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA))) {
       if (e is! KeyRepeatEvent) p.playOrPause();
     } else if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.keyJ) {
       widget.jump(-10);
@@ -298,8 +302,8 @@ class _PlayerControlsState extends State<PlayerControls> {
     final flash = _flash;
     return Focus(
       focusNode: _focus,
-      autofocus: desktop,
-      onKeyEvent: desktop ? _key : null,
+      autofocus: desktop || widget.tv,
+      onKeyEvent: desktop || widget.tv ? _key : null,
       child: MouseRegion(
         cursor: _visible || !desktop ? MouseCursor.defer : SystemMouseCursors.none,
         child: Stack(fit: StackFit.expand, children: [
