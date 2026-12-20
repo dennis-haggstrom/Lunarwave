@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'src/device.dart';
@@ -38,6 +39,13 @@ class PalantiriApp extends StatelessWidget {
         title: 'Palantíri',
         debugShowCheckedModeBanner: false,
         theme: palantiriTheme(),
+        builder: (context, child) => Shortcuts(
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+          },
+          child: RemoteFocus(child: child!),
+        ),
         home: ListenableBuilder(
           listenable: session,
           builder: (context, _) => AnimatedSwitcher(
@@ -49,4 +57,52 @@ class PalantiriApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// With a TV remote nothing happens until something has focus: the first
+/// arrow press puts focus on the first thing that can take it.
+class RemoteFocus extends StatefulWidget {
+  final Widget child;
+  const RemoteFocus({required this.child, super.key});
+  @override
+  State<RemoteFocus> createState() => _RemoteFocusState();
+}
+
+class _RemoteFocusState extends State<RemoteFocus> {
+  static final _keys = {
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.select,
+  };
+
+  bool _onKey(KeyEvent e) {
+    if (e is! KeyDownEvent || !_keys.contains(e.logicalKey)) return false;
+    final now = FocusManager.instance.primaryFocus;
+    if (now != null && now is! FocusScopeNode && now.context != null && now.context!.mounted) return false;
+    final scope = now is FocusScopeNode ? now : FocusManager.instance.rootScope;
+    for (final n in scope.traversalDescendants) {
+      if (n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null) {
+        n.requestFocus();
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

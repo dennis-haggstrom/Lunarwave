@@ -2,6 +2,7 @@ package app.palantiri.palantiri
 
 import android.app.UiModeManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -39,7 +40,11 @@ class MainActivity : FlutterActivity() {
             if (out) channels = maxOf(channels, d.channelCounts.maxOrNull() ?: 2)
         }
         val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
-        val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION
+        val pm = packageManager
+        val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
+            !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
         return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
     }
 }
