@@ -5,13 +5,14 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The floating palantír: dark smoky glass with an ember drifting inside,
-/// drawn live by shaders/palantir.frag. It bobs gently above its shadow.
+/// drawn live by shaders/palantir.frag. It stands still above its shadow; only
+/// the smoke and light inside move.
 class PalantirStone extends StatefulWidget {
   final double size;
   final bool float;
   /// Shadow below and glow around the stone (off for the bare orb, e.g. icons).
   final bool ground;
-  const PalantirStone({this.size = 200, this.float = true, this.ground = true, super.key});
+  const PalantirStone({this.size = 200, this.float = false, this.ground = true, super.key});
 
   @override
   State<PalantirStone> createState() => _PalantirStoneState();
@@ -32,7 +33,8 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
     _program!.then((p) {
       if (mounted && p != null) setState(() => _shader = p.fragmentShader());
     });
-    _ticker = createTicker((d) => _time.value = d.inMicroseconds / 1e6)..start();
+    // Start mid-swirl, like the icon (t = 15).
+    _ticker = createTicker((d) => _time.value = 15 + d.inMicroseconds / 1e6)..start();
   }
 
   @override
@@ -53,6 +55,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
           valueListenable: _time,
           builder: (context, t, _) {
             final bob = widget.float ? math.sin(t * 2 * math.pi / 6) : 0.0;
+            // (float is off everywhere: Dennis wants the stone still.)
             return Stack(
               alignment: Alignment.topCenter,
               children: [

@@ -1,7 +1,9 @@
 #version 460 core
 #include <flutter/runtime_effect.glsl>
 
-precision mediump float;
+// highp: on phones and TVs mediump is 16-bit, which turns the smoke blocky
+// and then black as the time grows.
+precision highp float;
 
 // The film palantír: near-black glass full of churning smoke, with an ember burning deep inside.
 uniform vec2 uCentre;   // orb centre in px

@@ -599,16 +599,23 @@ class _Sections extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final labels = ['Home', 'Films', 'Shows', 'Live TV', 'Discover'];
-    return Padding(
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    // One row that scrolls sideways on a phone, instead of wrapping.
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
       padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
-      child: Wrap(spacing: 10, children: [
+      child: Row(children: [
         for (final (i, label) in labels.indexed)
           if (!hidden.contains(i))
-          _SectionPill(
-            label: label,
-            selected: i == selected,
-            onTap: () => onSelect(i),
-          ),
+            Padding(
+              padding: EdgeInsets.only(right: narrow ? 8 : 10),
+              child: _SectionPill(
+                label: label,
+                selected: i == selected,
+                compact: narrow,
+                onTap: () => onSelect(i),
+              ),
+            ),
       ]),
     );
   }
@@ -617,8 +624,9 @@ class _Sections extends StatelessWidget {
 class _SectionPill extends StatelessWidget {
   final String label;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
-  const _SectionPill({required this.label, required this.selected, required this.onTap});
+  const _SectionPill({required this.label, required this.selected, required this.onTap, this.compact = false});
 
   @override
   Widget build(BuildContext context) => Material(
@@ -629,7 +637,7 @@ class _SectionPill extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 20, vertical: 10),
             decoration: BoxDecoration(
               color: selected ? Colors.white : Pal.glass,
               borderRadius: BorderRadius.circular(999),
