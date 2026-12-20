@@ -167,6 +167,9 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     }
 
     crate::shows::scan(state, &mut report).await?;
+    if let Err(e) = crate::api_requests::mark_arrived(state).await {
+        tracing::warn!("marking arrived requests: {e:#}");
+    }
 
     tracing::info!(?report, "library scan finished");
     *state.last_scan.lock().await = Some((now(), report.clone()));

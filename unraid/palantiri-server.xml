@@ -15,6 +15,14 @@
   <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
   <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="ro" Description="Your TV shows folder (read-only)" Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Radarr address" Target="RADARR_URL" Default="http://192.168.68.57:7878" Mode="" Description="Where film requests are sent" Type="Variable" Display="always" Required="false">http://192.168.68.57:7878</Config>
+  <Config Name="Radarr API key" Target="RADARR_API_KEY" Default="" Mode="" Description="Radarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Sonarr address" Target="SONARR_URL" Default="http://192.168.68.57:8989" Mode="" Description="Where show requests are sent" Type="Variable" Display="always" Required="false">http://192.168.68.57:8989</Config>
+  <Config Name="Sonarr API key" Target="SONARR_API_KEY" Default="" Mode="" Description="Sonarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Radarr root folder" Target="RADARR_ROOT_FOLDER" Default="" Mode="" Description="Optional. Blank = Radarr's first root folder" Type="Variable" Display="advanced" Required="false"></Config>
+  <Config Name="Radarr quality profile" Target="RADARR_QUALITY_PROFILE" Default="" Mode="" Description="Optional name or id. Blank = the first profile" Type="Variable" Display="advanced" Required="false"></Config>
+  <Config Name="Sonarr root folder" Target="SONARR_ROOT_FOLDER" Default="" Mode="" Description="Optional. Blank = Sonarr's first root folder" Type="Variable" Display="advanced" Required="false"></Config>
+  <Config Name="Sonarr quality profile" Target="SONARR_QUALITY_PROFILE" Default="" Mode="" Description="Optional name or id. Blank = the first profile" Type="Variable" Display="advanced" Required="false"></Config>
   <Config Name="Keeper name" Target="PALANTIRI_ADMIN_USER" Default="Admin" Mode="" Description="First admin account (only used when there are no users)" Type="Variable" Display="always" Required="false">Admin</Config>
   <Config Name="Keeper password" Target="PALANTIRI_ADMIN_PASSWORD" Default="" Mode="" Description="Password for the first admin account" Type="Variable" Display="always" Required="false" Mask="true"></Config>
 </Container>

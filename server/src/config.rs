@@ -25,6 +25,32 @@ pub struct Config {
     /// Video conversion on the GPU: none, vaapi (Intel/AMD), qsv (Intel) or nvenc (NVIDIA).
     pub hwaccel: String,
     pub render_device: String,
+    /// Radarr (films) and Sonarr (shows), where requests are sent.
+    pub radarr: Option<Arr>,
+    pub sonarr: Option<Arr>,
+}
+
+/// One Radarr or Sonarr server. Root folder and quality profile are
+/// optional: without them the first ones Radarr/Sonarr lists are used.
+#[derive(Clone, Debug)]
+pub struct Arr {
+    pub url: String,
+    pub key: String,
+    pub root_folder: Option<String>,
+    pub quality_profile: Option<String>,
+}
+
+impl Arr {
+    fn from_env(prefix: &str) -> Option<Self> {
+        Some(Self {
+            url: var(&format!("{prefix}_URL"))?
+                .trim_end_matches('/')
+                .to_string(),
+            key: var(&format!("{prefix}_API_KEY"))?,
+            root_folder: var(&format!("{prefix}_ROOT_FOLDER")),
+            quality_profile: var(&format!("{prefix}_QUALITY_PROFILE")),
+        })
+    }
 }
 
 fn var(name: &str) -> Option<String> {
@@ -64,6 +90,8 @@ impl Config {
                 .to_lowercase(),
             render_device: var("PALANTIRI_RENDER_DEVICE")
                 .unwrap_or_else(|| "/dev/dri/renderD128".into()),
+            radarr: Arr::from_env("RADARR"),
+            sonarr: Arr::from_env("SONARR"),
         }
     }
 

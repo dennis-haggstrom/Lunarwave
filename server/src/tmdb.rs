@@ -197,3 +197,152 @@ impl Tmdb {
             .await?)
     }
 }
+
+/// A film or show from TMDB search or discover lists, for requests.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Found {
+    /// "movie" or "show".
+    pub kind: &'static str,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub poster_path: Option<String>,
+    pub backdrop_path: Option<String>,
+}
+
+impl Found {
+    /// Reads one result; `kind` is used when the result does not say
+    /// (movie and tv lists), and people are skipped.
+    fn from_json(v: &serde_json::Value, kind: Option<&'static str>) -> Option<Self> {
+        let kind = match v["media_type"].as_str() {
+            Some("movie") => "movie",
+            Some("tv") => "show",
+            Some(_) => return None,
+            None => kind?,
+        };
+        let (title, date) = if kind == "movie" {
+            (v["title"].as_str()?, v["release_date"].as_str())
+        } else {
+            (v["name"].as_str()?, v["first_air_date"].as_str())
+        };
+        Some(Self {
+            kind,
+            tmdb_id: v["id"].as_i64()?,
+            title: title.to_string(),
+            year: date.and_then(|d| d.get(..4)).and_then(|y| y.parse().ok()),
+            overview: v["overview"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned),
+            rating: v["vote_average"].as_f64().filter(|r| *r > 0.0),
+            poster_path: v["poster_path"].as_str().map(str::to_owned),
+            backdrop_path: v["backdrop_path"].as_str().map(str::to_owned),
+        })
+    }
+}
+
+impl Tmdb {
+    async fn list(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        kind: Option<&'static str>,
+    ) -> Result<Vec<Found>> {
+        let v: serde_json::Value = self
+            .get(format!("{}/{path}", self.api))
+            .query(query)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(v["results"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|r| Found::from_json(r, kind)).collect())
+            .unwrap_or_default())
+    }
+
+    /// Films and shows matching the words, most popular first.
+    pub async fn search(&self, query: &str) -> Result<Vec<Found>> {
+        self.list(
+            "search/multi",
+            &[("query", query), ("include_adult", "false")],
+            None,
+        )
+        .await
+    }
+
+    /// Trending this week, films and shows mixed.
+    pub async fn trending(&self) -> Result<Vec<Found>> {
+        self.list("trending/all/week", &[], None).await
+    }
+
+    pub async fn popular_movies(&self) -> Result<Vec<Found>> {
+        self.list("movie/popular", &[], Some("movie")).await
+    }
+
+    pub async fn popular_shows(&self) -> Result<Vec<Found>> {
+        self.list("tv/popular", &[], Some("show")).await
+    }
+
+    pub async fn upcoming_movies(&self) -> Result<Vec<Found>> {
+        self.list("movie/upcoming", &[], Some("movie")).await
+    }
+
+    /// One film or show, for a request.
+    pub async fn found(&self, kind: &str, id: i64) -> Result<Found> {
+        let path = if kind == "movie" {
+            format!("movie/{id}")
+        } else {
+            format!("tv/{id}")
+        };
+        let v: serde_json::Value = self
+            .get(format!("{}/{path}", self.api))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Found::from_json(&v, Some(if kind == "movie" { "movie" } else { "show" }))
+            .context("TMDB returned no title")
+    }
+
+    /// The TVDB id of a show, which Sonarr uses.
+    pub async fn tvdb_id(&self, show_id: i64) -> Result<Option<i64>> {
+        let v: serde_json::Value = self
+            .get(format!("{}/tv/{show_id}/external_ids", self.api))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(v["tvdb_id"].as_i64())
+    }
+
+    /// Downloads a poster or backdrop for search results into the cache.
+    pub async fn cache_found_image(&self, size: &str, file: &str, dir: &Path) -> Result<String> {
+        self.cache_image(&format!("/{file}"), size, dir).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Found;
+    use serde_json::json;
+
+    #[test]
+    fn reads_search_results() {
+        let movie = json!({"media_type":"movie","id":1,"title":"A","release_date":"2024-05-01","vote_average":7.5});
+        let show = json!({"media_type":"tv","id":2,"name":"B","first_air_date":"2019-01-01","overview":""});
+        let person = json!({"media_type":"person","id":3,"name":"C"});
+        let m = Found::from_json(&movie, None).unwrap();
+        assert_eq!((m.kind, m.year, m.rating), ("movie", Some(2024), Some(7.5)));
+        let s = Found::from_json(&show, None).unwrap();
+        assert_eq!((s.kind, s.title.as_str(), s.overview), ("show", "B", None));
+        assert!(Found::from_json(&person, None).is_none());
+        let plain = json!({"id":4,"name":"D"});
+        assert_eq!(Found::from_json(&plain, Some("show")).unwrap().kind, "show");
+    }
+}

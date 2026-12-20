@@ -37,6 +37,17 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Requests: every 5 minutes, see whether anything asked for has arrived.
+    let bg = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
+            if let Err(e) = palantiri_server::api_requests::check_requests(&bg).await {
+                tracing::warn!("checking requests: {e:#}");
+            }
+        }
+    });
+
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("listening on http://{listen}");
     axum::serve(listener, api::router(state))

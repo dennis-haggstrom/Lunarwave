@@ -1,5 +1,7 @@
 pub mod api;
+pub mod api_requests;
 pub mod api_shows;
+pub mod arr;
 pub mod auth;
 pub mod config;
 pub mod error;
@@ -23,6 +25,8 @@ pub struct AppState {
     pub db: SqlitePool,
     pub config: Arc<Config>,
     pub tmdb: Option<tmdb::Tmdb>,
+    pub radarr: Option<arr::ArrClient>,
+    pub sonarr: Option<arr::ArrClient>,
     pub scan_lock: Arc<Mutex<()>>,
     pub last_scan: Arc<Mutex<Option<(String, scanner::ScanReport)>>>,
 }
@@ -51,8 +55,12 @@ impl AppState {
             .tmdb_key
             .clone()
             .map(|k| tmdb::Tmdb::new(k, config.tmdb_api.clone(), config.tmdb_images.clone()));
+        let radarr = config.radarr.clone().map(arr::ArrClient::new);
+        let sonarr = config.sonarr.clone().map(arr::ArrClient::new);
         let state = Self {
             db,
+            radarr,
+            sonarr,
             config: Arc::new(config),
             tmdb,
             scan_lock: Arc::new(Mutex::new(())),

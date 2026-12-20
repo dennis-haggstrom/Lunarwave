@@ -47,6 +47,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/movies/{id}/audio", get(movie_audio))
         .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
         .merge(crate::api_shows::routes())
+        .merge(crate::api_requests::routes())
         .nest_service("/images", images)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -78,6 +79,8 @@ struct Health {
     version: &'static str,
     setup_needed: bool,
     film_count: i64,
+    can_request_movies: bool,
+    can_request_shows: bool,
 }
 
 async fn health(State(s): State<AppState>) -> ApiResult<Health> {
@@ -92,6 +95,8 @@ async fn health(State(s): State<AppState>) -> ApiResult<Health> {
         version: env!("CARGO_PKG_VERSION"),
         setup_needed: count == 0,
         film_count,
+        can_request_movies: s.radarr.is_some(),
+        can_request_shows: s.sonarr.is_some(),
     }))
 }
 

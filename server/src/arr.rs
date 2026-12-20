@@ -1,0 +1,227 @@
+//! Radarr (films) and Sonarr (shows): where requests are sent, the
+//! same way Seerr does it.
+
+use anyhow::{Context, Result, anyhow, bail};
+use serde_json::{Value, json};
+
+use crate::config::Arr;
+
+#[derive(Clone)]
+pub struct ArrClient {
+    http: reqwest::Client,
+    cfg: Arr,
+}
+
+impl ArrClient {
+    pub fn new(cfg: Arr) -> Self {
+        let http = reqwest::Client::builder()
+            .user_agent("Palantiri/0.1")
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .expect("http client");
+        Self { http, cfg }
+    }
+
+    async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
+        let res = self
+            .http
+            .get(format!("{}/api/v3/{path}", self.cfg.url))
+            .header("X-Api-Key", &self.cfg.key)
+            .query(query)
+            .send()
+            .await
+            .with_context(|| format!("could not reach {}", self.cfg.url))?;
+        let status = res.status();
+        if !status.is_success() {
+            bail!("{path}: HTTP {status}");
+        }
+        Ok(res.json().await?)
+    }
+
+    async fn post(&self, path: &str, body: &Value) -> Result<Value> {
+        let res = self
+            .http
+            .post(format!("{}/api/v3/{path}", self.cfg.url))
+            .header("X-Api-Key", &self.cfg.key)
+            .json(body)
+            .send()
+            .await
+            .with_context(|| format!("could not reach {}", self.cfg.url))?;
+        let status = res.status();
+        let text = res.text().await.unwrap_or_default();
+        if !status.is_success() {
+            bail!("{path}: HTTP {status}: {}", error_text(&text));
+        }
+        Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
+    /// The configured root folder, or the first one with free space.
+    async fn root_folder(&self) -> Result<String> {
+        if let Some(r) = &self.cfg.root_folder {
+            return Ok(r.clone());
+        }
+        let roots = self.get("rootfolder", &[]).await?;
+        roots
+            .as_array()
+            .and_then(|a| a.iter().find_map(|r| r["path"].as_str().map(str::to_owned)))
+            .ok_or_else(|| anyhow!("no root folder is set up"))
+    }
+
+    /// The configured quality profile (by name or id), or the first one.
+    async fn quality_profile(&self) -> Result<i64> {
+        let profiles = self.get("qualityprofile", &[]).await?;
+        let list = profiles.as_array().cloned().unwrap_or_default();
+        let pick = match &self.cfg.quality_profile {
+            Some(want) => list.iter().find(|p| {
+                p["id"].as_i64().map(|i| i.to_string()) == Some(want.clone())
+                    || p["name"]
+                        .as_str()
+                        .is_some_and(|n| n.eq_ignore_ascii_case(want))
+            }),
+            None => list.first(),
+        };
+        pick.and_then(|p| p["id"].as_i64())
+            .ok_or_else(|| anyhow!("no quality profile found"))
+    }
+
+    pub async fn check(&self) -> Result<String> {
+        let s = self.get("system/status", &[]).await?;
+        Ok(format!(
+            "{} {}",
+            s["appName"].as_str().unwrap_or("?"),
+            s["version"].as_str().unwrap_or("?")
+        ))
+    }
+
+    // ---- Radarr ----
+
+    /// Adds a film by TMDB id and starts a search. A film that Radarr
+    /// already has counts as sent.
+    pub async fn add_movie(&self, tmdb_id: i64) -> Result<()> {
+        let existing = self
+            .get("movie", &[("tmdbId", tmdb_id.to_string())])
+            .await?;
+        if existing.as_array().is_some_and(|a| !a.is_empty()) {
+            return Ok(());
+        }
+        let mut movie = self
+            .get("movie/lookup/tmdb", &[("tmdbId", tmdb_id.to_string())])
+            .await?;
+        if movie.is_array() {
+            movie = movie[0].clone();
+        }
+        if movie.is_null() || movie["title"].is_null() {
+            bail!("Radarr could not find this film");
+        }
+        movie["qualityProfileId"] = json!(self.quality_profile().await?);
+        movie["rootFolderPath"] = json!(self.root_folder().await?);
+        movie["monitored"] = json!(true);
+        movie["minimumAvailability"] = json!("released");
+        movie["addOptions"] = json!({ "searchForMovie": true });
+        self.post("movie", &movie).await?;
+        Ok(())
+    }
+
+    /// Whether Radarr has downloaded the film.
+    pub async fn movie_has_file(&self, tmdb_id: i64) -> Result<bool> {
+        let list = self
+            .get("movie", &[("tmdbId", tmdb_id.to_string())])
+            .await?;
+        Ok(list
+            .as_array()
+            .and_then(|a| a.first())
+            .is_some_and(|m| m["hasFile"].as_bool().unwrap_or(false)))
+    }
+
+    // ---- Sonarr ----
+
+    /// Adds a show by its TVDB id (Sonarr's own id) with every season
+    /// monitored, and starts searching for episodes.
+    pub async fn add_show(&self, tvdb_id: i64) -> Result<()> {
+        let existing = self
+            .get("series", &[("tvdbId", tvdb_id.to_string())])
+            .await?;
+        if existing.as_array().is_some_and(|a| !a.is_empty()) {
+            return Ok(());
+        }
+        let found = self
+            .get("series/lookup", &[("term", format!("tvdb:{tvdb_id}"))])
+            .await?;
+        let mut series = found
+            .as_array()
+            .and_then(|a| a.first().cloned())
+            .ok_or_else(|| anyhow!("Sonarr could not find this show"))?;
+        series["qualityProfileId"] = json!(self.quality_profile().await?);
+        series["rootFolderPath"] = json!(self.root_folder().await?);
+        series["monitored"] = json!(true);
+        series["seasonFolder"] = json!(true);
+        // Sonarr v3 needs a language profile; v4 ignores it.
+        if let Ok(langs) = self.get("languageprofile", &[]).await {
+            if let Some(id) = langs
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|l| l["id"].as_i64())
+            {
+                series["languageProfileId"] = json!(id);
+            }
+        }
+        if let Some(seasons) = series["seasons"].as_array_mut() {
+            for s in seasons {
+                let specials = s["seasonNumber"].as_i64() == Some(0);
+                s["monitored"] = json!(!specials);
+            }
+        }
+        series["addOptions"] = json!({
+            "searchForMissingEpisodes": true,
+            "monitor": "all",
+        });
+        self.post("series", &series).await?;
+        Ok(())
+    }
+
+    /// Whether Sonarr has at least one episode of the show.
+    pub async fn show_has_files(&self, tvdb_id: i64) -> Result<bool> {
+        let list = self
+            .get("series", &[("tvdbId", tvdb_id.to_string())])
+            .await?;
+        Ok(list
+            .as_array()
+            .and_then(|a| a.first())
+            .and_then(|s| s["statistics"]["episodeFileCount"].as_i64())
+            .is_some_and(|n| n > 0))
+    }
+}
+
+/// Radarr and Sonarr answer errors as a list of {errorMessage}.
+fn error_text(body: &str) -> String {
+    let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
+    if let Some(list) = v.as_array() {
+        let msgs: Vec<&str> = list
+            .iter()
+            .filter_map(|e| e["errorMessage"].as_str())
+            .collect();
+        if !msgs.is_empty() {
+            return msgs.join("; ");
+        }
+    }
+    if let Some(m) = v["message"].as_str() {
+        return m.to_string();
+    }
+    body.chars().take(200).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::error_text;
+
+    #[test]
+    fn reads_arr_errors() {
+        assert_eq!(
+            error_text(
+                r#"[{"propertyName":"TmdbId","errorMessage":"This movie has already been added"}]"#
+            ),
+            "This movie has already been added"
+        );
+        assert_eq!(error_text(r#"{"message":"Unauthorized"}"#), "Unauthorized");
+    }
+}

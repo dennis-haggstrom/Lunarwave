@@ -1,0 +1,532 @@
+//! Search, discover and requests: what Seerr did. A request goes on to
+//! Radarr (films) or Sonarr (shows); when the film or show turns up in
+//! the library, the person who asked sees "your request is here".
+
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+
+use crate::auth::{AdminUser, CurrentUser};
+use crate::error::ApiError;
+use crate::tmdb::Found;
+use crate::{AppState, now};
+
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/discover", get(discover))
+        .route("/api/search", get(search))
+        .route("/api/requests", get(list).post(create))
+        .route("/api/requests/arrived", get(arrived))
+        .route("/api/requests/services", get(services))
+        .route("/api/requests/{id}", delete(remove))
+        .route("/api/requests/{id}/retry", post(retry))
+        .route("/api/requests/{id}/seen", post(seen))
+        .route("/api/tmdb/image/{size}/{file}", get(image))
+}
+
+fn image_url(path: &Option<String>, size: &str) -> Option<String> {
+    path.as_deref()
+        .map(|p| format!("/api/tmdb/image/{size}/{}", p.trim_start_matches('/')))
+}
+
+#[derive(Serialize)]
+pub struct Item {
+    pub kind: &'static str,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    /// Set when it is already in the library: the film or show id.
+    pub library_id: Option<i64>,
+    /// Set when someone has asked for it.
+    pub request_id: Option<i64>,
+    pub request_status: Option<String>,
+}
+
+async fn library_id(s: &AppState, kind: &str, tmdb_id: i64) -> Result<Option<i64>, sqlx::Error> {
+    let sql = if kind == "movie" {
+        "SELECT id FROM movies WHERE tmdb_id = ? AND missing = 0 LIMIT 1"
+    } else {
+        "SELECT id FROM shows WHERE tmdb_id = ? AND missing = 0 LIMIT 1"
+    };
+    Ok(sqlx::query_as::<_, (i64,)>(sql)
+        .bind(tmdb_id)
+        .fetch_optional(&s.db)
+        .await?
+        .map(|r| r.0))
+}
+
+async fn annotate(s: &AppState, found: Vec<Found>) -> Result<Vec<Item>, sqlx::Error> {
+    let mut out = Vec::with_capacity(found.len());
+    for f in found {
+        let library_id = library_id(s, f.kind, f.tmdb_id).await?;
+        let req: Option<(i64, String)> =
+            sqlx::query_as("SELECT id, status FROM requests WHERE kind = ? AND tmdb_id = ?")
+                .bind(f.kind)
+                .bind(f.tmdb_id)
+                .fetch_optional(&s.db)
+                .await?;
+        out.push(Item {
+            kind: f.kind,
+            tmdb_id: f.tmdb_id,
+            poster_url: image_url(&f.poster_path, "w342"),
+            backdrop_url: image_url(&f.backdrop_path, "w1280"),
+            title: f.title,
+            year: f.year,
+            overview: f.overview,
+            rating: f.rating,
+            library_id,
+            request_id: req.as_ref().map(|r| r.0),
+            request_status: req.map(|r| r.1),
+        });
+    }
+    Ok(out)
+}
+
+fn tmdb(s: &AppState) -> Result<&crate::tmdb::Tmdb, ApiError> {
+    s.tmdb
+        .as_ref()
+        .ok_or_else(|| ApiError::BadRequest("search needs a TMDB key on the server".into()))
+}
+
+#[derive(Serialize)]
+struct Discover {
+    trending: Vec<Item>,
+    popular_movies: Vec<Item>,
+    popular_shows: Vec<Item>,
+    upcoming: Vec<Item>,
+    can_request_movies: bool,
+    can_request_shows: bool,
+}
+
+async fn discover(State(s): State<AppState>, CurrentUser(..): CurrentUser) -> ApiResult<Discover> {
+    let t = tmdb(&s)?;
+    let (a, b, c, d) = tokio::join!(
+        t.trending(),
+        t.popular_movies(),
+        t.popular_shows(),
+        t.upcoming_movies()
+    );
+    let ok = |r: anyhow::Result<Vec<Found>>| {
+        r.unwrap_or_else(|e| {
+            tracing::warn!("TMDB discover: {e:#}");
+            Vec::new()
+        })
+    };
+    Ok(Json(Discover {
+        trending: annotate(&s, ok(a)).await?,
+        popular_movies: annotate(&s, ok(b)).await?,
+        popular_shows: annotate(&s, ok(c)).await?,
+        upcoming: annotate(&s, ok(d)).await?,
+        can_request_movies: s.radarr.is_some(),
+        can_request_shows: s.sonarr.is_some(),
+    }))
+}
+
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: String,
+}
+
+async fn search(
+    State(s): State<AppState>,
+    CurrentUser(..): CurrentUser,
+    Query(q): Query<SearchQuery>,
+) -> ApiResult<Vec<Item>> {
+    let words = q.q.trim();
+    if words.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    let found = tmdb(&s)?.search(words).await.map_err(ApiError::Other)?;
+    Ok(Json(annotate(&s, found).await?))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Request {
+    pub id: i64,
+    pub kind: String,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    #[serde(skip)]
+    pub poster_path: Option<String>,
+    #[serde(skip)]
+    pub backdrop_path: Option<String>,
+    #[sqlx(skip)]
+    pub poster_url: Option<String>,
+    #[sqlx(skip)]
+    pub backdrop_url: Option<String>,
+    pub status: String,
+    pub error: Option<String>,
+    pub requested_by: String,
+    #[serde(skip)]
+    pub user_id: i64,
+    #[sqlx(skip)]
+    pub mine: bool,
+    pub created_at: String,
+    pub available_at: Option<String>,
+    #[sqlx(skip)]
+    pub library_id: Option<i64>,
+}
+
+const REQUEST_SELECT: &str = "SELECT r.id, r.kind, r.tmdb_id, r.title, r.year, r.overview, r.poster_path, r.backdrop_path, \
+    r.status, r.error, u.name AS requested_by, r.user_id, r.created_at, r.available_at \
+    FROM requests r JOIN users u ON u.id = r.user_id";
+
+async fn finish(s: &AppState, me: i64, mut r: Request) -> Result<Request, sqlx::Error> {
+    r.poster_url = image_url(&r.poster_path, "w342");
+    r.backdrop_url = image_url(&r.backdrop_path, "w1280");
+    r.mine = r.user_id == me;
+    r.library_id = library_id(s, &r.kind, r.tmdb_id).await?;
+    Ok(r)
+}
+
+async fn load(s: &AppState, me: i64, id: i64) -> Result<Request, ApiError> {
+    let r = sqlx::query_as::<_, Request>(&format!("{REQUEST_SELECT} WHERE r.id = ?"))
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(finish(s, me, r).await?)
+}
+
+/// Everyone's requests, newest first: this is a family server, so
+/// everyone can see what is on its way.
+async fn list(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+) -> ApiResult<Vec<Request>> {
+    let rows = sqlx::query_as::<_, Request>(&format!(
+        "{REQUEST_SELECT} ORDER BY r.created_at DESC LIMIT 200"
+    ))
+    .fetch_all(&s.db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        out.push(finish(&s, me.id, r).await?);
+    }
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct NewRequest {
+    kind: String,
+    tmdb_id: i64,
+}
+
+async fn create(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Json(body): Json<NewRequest>,
+) -> Result<(StatusCode, Json<Request>), ApiError> {
+    let kind = match body.kind.as_str() {
+        "movie" => "movie",
+        "show" | "tv" => "show",
+        _ => return Err(ApiError::BadRequest("kind must be movie or show".into())),
+    };
+    if let Some((id,)) =
+        sqlx::query_as::<_, (i64,)>("SELECT id FROM requests WHERE kind = ? AND tmdb_id = ?")
+            .bind(kind)
+            .bind(body.tmdb_id)
+            .fetch_optional(&s.db)
+            .await?
+    {
+        return Ok((StatusCode::OK, Json(load(&s, me.id, id).await?)));
+    }
+    if library_id(&s, kind, body.tmdb_id).await?.is_some() {
+        return Err(ApiError::BadRequest(
+            "that is already in the library".into(),
+        ));
+    }
+    let f = tmdb(&s)?
+        .found(kind, body.tmdb_id)
+        .await
+        .map_err(ApiError::Other)?;
+    let t = now();
+    let (id,): (i64,) = sqlx::query_as(
+        "INSERT INTO requests (user_id, kind, tmdb_id, title, year, overview, poster_path, backdrop_path, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+    )
+    .bind(me.id)
+    .bind(kind)
+    .bind(f.tmdb_id)
+    .bind(&f.title)
+    .bind(f.year)
+    .bind(&f.overview)
+    .bind(&f.poster_path)
+    .bind(&f.backdrop_path)
+    .bind(&t)
+    .bind(&t)
+    .fetch_one(&s.db)
+    .await?;
+    tracing::info!("{} requested {kind} {:?}", me.name, f.title);
+    send(&s, id).await;
+    Ok((StatusCode::CREATED, Json(load(&s, me.id, id).await?)))
+}
+
+/// Hands one request to Radarr or Sonarr and records how it went.
+pub async fn send(s: &AppState, id: i64) {
+    let Ok(Some((kind, tmdb_id))) =
+        sqlx::query_as::<_, (String, i64)>("SELECT kind, tmdb_id FROM requests WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await
+    else {
+        return;
+    };
+    let result: anyhow::Result<bool> = async {
+        if kind == "movie" {
+            let Some(radarr) = &s.radarr else {
+                return Ok(false);
+            };
+            radarr.add_movie(tmdb_id).await?;
+        } else {
+            let Some(sonarr) = &s.sonarr else {
+                return Ok(false);
+            };
+            let tmdb = s
+                .tmdb
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("no TMDB key"))?;
+            let tvdb = tmdb.tvdb_id(tmdb_id).await?.ok_or_else(|| {
+                anyhow::anyhow!("this show has no TVDB id yet, so Sonarr can't add it")
+            })?;
+            sonarr.add_show(tvdb).await?;
+        }
+        Ok(true)
+    }
+    .await;
+    let (status, error) = match result {
+        Ok(true) => ("sent", None),
+        // Radarr/Sonarr not set up yet: keep it, it is sent once they are.
+        Ok(false) => ("requested", None),
+        Err(e) => {
+            tracing::warn!("request {id}: {e:#}");
+            ("failed", Some(format!("{e:#}")))
+        }
+    };
+    let _ = sqlx::query("UPDATE requests SET status = ?, error = ?, updated_at = ? WHERE id = ? AND status != 'available'")
+        .bind(status)
+        .bind(error)
+        .bind(now())
+        .bind(id)
+        .execute(&s.db)
+        .await;
+}
+
+async fn retry(
+    State(s): State<AppState>,
+    AdminUser(me): AdminUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Request> {
+    send(&s, id).await;
+    Ok(Json(load(&s, me.id, id).await?))
+}
+
+async fn remove(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let r = load(&s, me.id, id).await?;
+    if !r.mine && !me.is_admin {
+        return Err(ApiError::Forbidden);
+    }
+    sqlx::query("DELETE FROM requests WHERE id = ?")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// My requests that have arrived and I have not been told about yet.
+async fn arrived(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+) -> ApiResult<Vec<Request>> {
+    let rows = sqlx::query_as::<_, Request>(&format!(
+        "{REQUEST_SELECT} WHERE r.user_id = ? AND r.status = 'available' AND r.seen_at IS NULL ORDER BY r.available_at DESC"
+    ))
+    .bind(me.id)
+    .fetch_all(&s.db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for r in rows {
+        out.push(finish(&s, me.id, r).await?);
+    }
+    Ok(Json(out))
+}
+
+async fn seen(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("UPDATE requests SET seen_at = ? WHERE id = ? AND user_id = ?")
+        .bind(now())
+        .bind(id)
+        .bind(me.id)
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct Services {
+    radarr: Option<String>,
+    sonarr: Option<String>,
+    radarr_error: Option<String>,
+    sonarr_error: Option<String>,
+}
+
+/// For the Keeper: are Radarr and Sonarr set up and reachable?
+async fn services(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Services> {
+    let check = |c: Option<crate::arr::ArrClient>| async move {
+        match c {
+            None => (None, Some("not set up".to_string())),
+            Some(c) => match c.check().await {
+                Ok(v) => (Some(v), None),
+                Err(e) => (None, Some(format!("{e:#}"))),
+            },
+        }
+    };
+    let ((radarr, radarr_error), (sonarr, sonarr_error)) =
+        tokio::join!(check(s.radarr.clone()), check(s.sonarr.clone()));
+    Ok(Json(Services {
+        radarr,
+        sonarr,
+        radarr_error,
+        sonarr_error,
+    }))
+}
+
+fn valid_image(size: &str, file: &str) -> bool {
+    matches!(size, "w185" | "w342" | "w500" | "w780" | "w1280")
+        && file.len() < 80
+        && file
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.')
+        && !file.starts_with('.')
+        && (file.ends_with(".jpg") || file.ends_with(".png"))
+}
+
+/// TMDB art for search results, cached on the server so the apps only
+/// ever talk to Palantíri.
+async fn image(
+    State(s): State<AppState>,
+    Path((size, file)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
+    if !valid_image(&size, &file) {
+        return Err(ApiError::NotFound);
+    }
+    let dir = s.config.images_dir().join("tmdb");
+    let name = tmdb(&s)?
+        .cache_found_image(&size, &file, &dir)
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    let bytes = tokio::fs::read(dir.join(name))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    let ct = if file.ends_with(".png") {
+        "image/png"
+    } else {
+        "image/jpeg"
+    };
+    Ok((
+        [
+            (header::CONTENT_TYPE, ct),
+            (header::CACHE_CONTROL, "public, max-age=604800"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+/// Marks requests as here once their film or show is in the library,
+/// asks Radarr/Sonarr whether a download has finished (and scans when
+/// one has), and sends requests saved before Radarr/Sonarr were set up.
+pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
+    let open: Vec<(i64, String, i64, String)> = sqlx::query_as(
+        "SELECT id, kind, tmdb_id, status FROM requests WHERE status != 'available'",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    let mut downloaded = false;
+    for (id, kind, tmdb_id, status) in &open {
+        if library_id(s, kind, *tmdb_id).await?.is_some() {
+            let t = now();
+            sqlx::query("UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? WHERE id = ?")
+                .bind(&t)
+                .bind(&t)
+                .bind(id)
+                .execute(&s.db)
+                .await?;
+            continue;
+        }
+        match status.as_str() {
+            "requested" => send(s, *id).await,
+            "sent" => {
+                let has = if kind == "movie" {
+                    match &s.radarr {
+                        Some(r) => r.movie_has_file(*tmdb_id).await.unwrap_or(false),
+                        None => false,
+                    }
+                } else {
+                    match (&s.sonarr, &s.tmdb) {
+                        (Some(sonarr), Some(tmdb)) => match tmdb.tvdb_id(*tmdb_id).await {
+                            Ok(Some(tvdb)) => sonarr.show_has_files(tvdb).await.unwrap_or(false),
+                            _ => false,
+                        },
+                        _ => false,
+                    }
+                };
+                downloaded |= has;
+            }
+            _ => {}
+        }
+    }
+    if downloaded {
+        // The file is on disk: scan now instead of waiting for the hourly scan.
+        crate::scanner::scan(s).await?;
+        Box::pin(mark_arrived(s)).await?;
+    }
+    Ok(())
+}
+
+/// After a scan: anything requested that is now in the library is here.
+pub async fn mark_arrived(s: &AppState) -> anyhow::Result<()> {
+    let t = now();
+    sqlx::query(
+        "UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? \
+         WHERE status != 'available' AND ( \
+           (kind = 'movie' AND tmdb_id IN (SELECT tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL)) OR \
+           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL)))",
+    )
+    .bind(&t)
+    .bind(&t)
+    .execute(&s.db)
+    .await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::valid_image;
+
+    #[test]
+    fn image_names_are_checked() {
+        assert!(valid_image("w342", "abc123_X-y.jpg"));
+        assert!(!valid_image("w342", "../secret.jpg"));
+        assert!(!valid_image("original", "a.jpg"));
+        assert!(!valid_image("w342", "a.txt"));
+    }
+}
