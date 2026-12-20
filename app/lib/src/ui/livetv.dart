@@ -496,6 +496,7 @@ class ChannelRow extends StatelessWidget {
     return Lift(
       onTap: onTap,
       autofocus: autofocus,
+      grow: 1.012,
       radius: 20,
       child: Container(
         color: Pal.glass,

@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
+import '../device.dart';
 import 'theme.dart';
 
 /// Lifts and brightens on mouse hover; shows a soft white ring only when
@@ -10,8 +11,13 @@ class Lift extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
   final double radius;
+  /// Focus this at start. Only done on TVs, where the remote needs a
+  /// starting point; on computers and phones nothing is pre-selected.
   final bool autofocus;
-  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, super.key});
+  /// How much it grows on hover/focus. Wide rows grow less, so they
+  /// don't poke out past the page edge.
+  final double grow;
+  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, super.key});
 
   @override
   State<Lift> createState() => _LiftState();
@@ -25,7 +31,7 @@ class _LiftState extends State<Lift> {
   Widget build(BuildContext context) {
     final up = _hover || _focus;
     return FocusableActionDetector(
-      autofocus: widget.autofocus,
+      autofocus: widget.autofocus && Device.isTv,
       onShowHoverHighlight: (v) => setState(() => _hover = v),
       onShowFocusHighlight: (v) {
         setState(() => _focus = v);
@@ -36,7 +42,7 @@ class _LiftState extends State<Lift> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedScale(
-          scale: up ? 1.05 : 1,
+          scale: up ? widget.grow : 1,
           duration: const Duration(milliseconds: 260),
           curve: Curves.easeOutBack,
           child: AnimatedContainer(

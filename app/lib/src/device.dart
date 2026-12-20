@@ -12,6 +12,9 @@ class Device {
   const Device({required this.av1, required this.channels, required this.tv, required this.model});
 
   static Device? _cached;
+
+  /// Known once [get] has run (main does that at start).
+  static bool get isTv => _cached?.tv ?? false;
   static const _channel = MethodChannel('palantiri/device');
 
   static Future<Device> get() async {

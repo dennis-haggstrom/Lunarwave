@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'src/device.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/session.dart';
 import 'src/ui/home.dart';
@@ -20,6 +21,7 @@ Future<void> main() async {
   }
   MediaKit.ensureInitialized();
   await RustLib.init();
+  await Device.get(); // TV or not, before the first screen
   final session = await Session.restore();
   runApp(PalantiriApp(session: session));
 }
