@@ -7,10 +7,24 @@ COPY core core
 RUN cargo build --release -p palantiri-server
 
 FROM ubuntu:24.04
+# Jellyfin's ffmpeg build: brings its own current Intel media driver and
+# oneVPL runtime, so Quick Sync (av1_qsv) works on Arc cards, plus better
+# HDR tone mapping. It lives in /usr/lib/jellyfin-ffmpeg; the links in
+# /usr/local/bin come first on PATH.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates ffmpeg tini \
-      intel-media-va-driver-non-free mesa-va-drivers vainfo \
-      libmfx-gen1.2 libvpl2 \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini \
+ && install -d /etc/apt/keyrings \
+ && curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg \
+ && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends jellyfin-ffmpeg7 \
+ && ln -s /usr/lib/jellyfin-ffmpeg/ffmpeg /usr/local/bin/ffmpeg \
+ && ln -s /usr/lib/jellyfin-ffmpeg/ffprobe /usr/local/bin/ffprobe \
+ && ffmpeg -hide_banner -encoders | grep -q av1_qsv \
+ && ffmpeg -hide_banner -encoders | grep -q av1_vaapi \
+ && ffmpeg -hide_banner -encoders | grep -q libsvtav1 \
+ && ffmpeg -hide_banner -encoders | grep -q libopus \
+ && apt-get purge -y gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/palantiri-server /usr/local/bin/palantiri-server
 ENV PALANTIRI_DATA=/data \
