@@ -138,7 +138,9 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
     final candidates = scope.traversalDescendants
         .where((n) => n != currentNode && n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null)
         .where((n) => !n.rect.isEmpty)
-        .where((n) => down ? n.rect.top > cur.top + 8 : n.rect.top < cur.top - 8)
+        // Really above or below: past the middle of the current item, so a
+        // button on the same row (a channel's star) never counts.
+        .where((n) => down ? n.rect.top >= cur.center.dy : n.rect.bottom <= cur.center.dy)
         .toList();
     if (candidates.isEmpty) return false;
     // Rows in the same scrolling list come first: a row that has slid up
