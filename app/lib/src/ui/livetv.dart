@@ -17,7 +17,7 @@ const _all = 'All channels';
 String _when(String iso) {
   final t = DateTime.tryParse(iso)?.toLocal();
   if (t == null) return iso;
-  final two = (int n) => n.toString().padLeft(2, '0');
+  String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
 
