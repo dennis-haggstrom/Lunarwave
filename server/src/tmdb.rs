@@ -55,7 +55,12 @@ impl Tmdb {
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .expect("http client");
-        Self { http, api, images, key }
+        Self {
+            http,
+            api,
+            images,
+            key,
+        }
     }
 
     fn get(&self, url: String) -> reqwest::RequestBuilder {
@@ -110,7 +115,9 @@ impl Tmdb {
                 .await?;
             tokio::fs::create_dir_all(dir).await?;
             let tmp = dir.join(format!(".{name}.part"));
-            tokio::fs::write(&tmp, &bytes).await.context("write image")?;
+            tokio::fs::write(&tmp, &bytes)
+                .await
+                .context("write image")?;
             tokio::fs::rename(&tmp, &target).await?;
         }
         Ok(name)
@@ -154,7 +161,9 @@ pub struct EpisodeDetails {
 
 impl Tmdb {
     pub async fn find_show(&self, title: &str, year: Option<i32>) -> Result<Option<i64>> {
-        let mut req = self.get(format!("{}/search/tv", self.api)).query(&[("query", title)]);
+        let mut req = self
+            .get(format!("{}/search/tv", self.api))
+            .query(&[("query", title)]);
         if let Some(y) = year {
             req = req.query(&[("first_air_date_year", y.to_string())]);
         }
@@ -169,7 +178,13 @@ impl Tmdb {
     }
 
     pub async fn show(&self, id: i64) -> Result<ShowDetails> {
-        Ok(self.get(format!("{}/tv/{id}", self.api)).send().await?.error_for_status()?.json().await?)
+        Ok(self
+            .get(format!("{}/tv/{id}", self.api))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?)
     }
 
     pub async fn season(&self, id: i64, season: i32) -> Result<SeasonDetails> {

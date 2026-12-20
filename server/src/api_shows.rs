@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::auth::{CurrentUser, User};
 use crate::error::ApiError;
-use crate::{media, now, subtitles, AppState};
+use crate::{AppState, media, now, subtitles};
 
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
@@ -21,6 +21,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/episodes/{id}/stream", get(stream))
         .route("/api/episodes/{id}/convert", get(convert))
         .route("/api/episodes/{id}/subtitles", get(subs))
+        .route("/api/episodes/{id}/audio", get(audio))
         .route("/api/episodes/{id}/subtitles/{index}", get(sub_file))
         .route("/api/episodes/{id}/progress", put(save_progress))
         .route("/api/episodes/{id}/watched", post(set_watched))
@@ -103,7 +104,11 @@ struct ShowQuery {
     sort: Option<String>,
 }
 
-async fn list_shows(State(s): State<AppState>, CurrentUser(user, _): CurrentUser, Query(q): Query<ShowQuery>) -> ApiResult<Vec<Show>> {
+async fn list_shows(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Query(q): Query<ShowQuery>,
+) -> ApiResult<Vec<Show>> {
     let order = match q.sort.as_deref() {
         Some("added") => "s.added_at DESC, s.id DESC",
         Some("year") => "s.year DESC",
@@ -116,11 +121,19 @@ async fn list_shows(State(s): State<AppState>, CurrentUser(user, _): CurrentUser
     Ok(Json(shows.into_iter().map(show_urls).collect()))
 }
 
-pub async fn shows_where(s: &AppState, user: &User, filter: &str, order: &str, limit: i64) -> Result<Vec<Show>, ApiError> {
-    let shows = sqlx::query_as::<_, Show>(&format!("{SHOW_SELECT} {filter} ORDER BY {order} LIMIT {limit}"))
-        .bind(user.id)
-        .fetch_all(&s.db)
-        .await?;
+pub async fn shows_where(
+    s: &AppState,
+    user: &User,
+    filter: &str,
+    order: &str,
+    limit: i64,
+) -> Result<Vec<Show>, ApiError> {
+    let shows = sqlx::query_as::<_, Show>(&format!(
+        "{SHOW_SELECT} {filter} ORDER BY {order} LIMIT {limit}"
+    ))
+    .bind(user.id)
+    .fetch_all(&s.db)
+    .await?;
     Ok(shows.into_iter().map(show_urls).collect())
 }
 
@@ -137,7 +150,11 @@ struct ShowPage {
     next_up: Option<Episode>,
 }
 
-async fn get_show(State(s): State<AppState>, CurrentUser(user, _): CurrentUser, Path(id): Path<i64>) -> ApiResult<ShowPage> {
+async fn get_show(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<ShowPage> {
     let show = sqlx::query_as::<_, Show>(&format!("{SHOW_SELECT} AND s.id = ?"))
         .bind(user.id)
         .bind(id)
@@ -145,27 +162,40 @@ async fn get_show(State(s): State<AppState>, CurrentUser(user, _): CurrentUser, 
         .await?
         .map(show_urls)
         .ok_or(ApiError::NotFound)?;
-    let eps = sqlx::query_as::<_, Episode>(&format!("{EPISODE_SELECT} AND e.show_id = ? ORDER BY e.season, e.episode"))
-        .bind(user.id)
-        .bind(id)
-        .fetch_all(&s.db)
-        .await?;
+    let eps = sqlx::query_as::<_, Episode>(&format!(
+        "{EPISODE_SELECT} AND e.show_id = ? ORDER BY e.season, e.episode"
+    ))
+    .bind(user.id)
+    .bind(id)
+    .fetch_all(&s.db)
+    .await?;
     let next_up = next_up_for(&s, &user, id).await?;
     let mut seasons: Vec<Season> = Vec::new();
     for e in eps.into_iter().map(episode_urls) {
         match seasons.last_mut() {
             Some(last) if last.season == e.season => last.episodes.push(e),
-            _ => seasons.push(Season { season: e.season, episodes: vec![e] }),
+            _ => seasons.push(Season {
+                season: e.season,
+                episodes: vec![e],
+            }),
         }
     }
     // Specials last.
     seasons.sort_by_key(|x| if x.season == 0 { i64::MAX } else { x.season });
-    Ok(Json(ShowPage { show, seasons, next_up }))
+    Ok(Json(ShowPage {
+        show,
+        seasons,
+        next_up,
+    }))
 }
 
 /// The episode to play next: one you are partway through, else the first
 /// unwatched one after the last one you watched, else the first episode.
-pub async fn next_up_for(s: &AppState, user: &User, show_id: i64) -> Result<Option<Episode>, ApiError> {
+pub async fn next_up_for(
+    s: &AppState,
+    user: &User,
+    show_id: i64,
+) -> Result<Option<Episode>, ApiError> {
     let started = sqlx::query_as::<_, Episode>(&format!(
         "{EPISODE_SELECT} AND e.show_id = ? AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0 ORDER BY p.updated_at DESC LIMIT 1"
     ))
@@ -216,7 +246,11 @@ struct EpisodePage {
     next: Option<Episode>,
 }
 
-async fn get_episode(State(s): State<AppState>, CurrentUser(user, _): CurrentUser, Path(id): Path<i64>) -> ApiResult<EpisodePage> {
+async fn get_episode(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<EpisodePage> {
     let episode = find(&s, &user, id).await?;
     let next = sqlx::query_as::<_, Episode>(&format!(
         "{EPISODE_SELECT} AND e.show_id = ? AND e.season > 0 AND (e.season > ? OR (e.season = ? AND e.episode > ?)) \
@@ -234,27 +268,54 @@ async fn get_episode(State(s): State<AppState>, CurrentUser(user, _): CurrentUse
 }
 
 async fn path_of(s: &AppState, id: i64) -> Result<String, ApiError> {
-    let (path,): (String,) = sqlx::query_as("SELECT path FROM episodes WHERE id = ? AND missing = 0")
-        .bind(id)
-        .fetch_optional(&s.db)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    let (path,): (String,) =
+        sqlx::query_as("SELECT path FROM episodes WHERE id = ? AND missing = 0")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
     Ok(path)
 }
 
-async fn stream(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>, req: Request) -> Result<Response, ApiError> {
+async fn stream(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+    req: Request,
+) -> Result<Response, ApiError> {
     media::direct(path_of(&s, id).await?, req).await
 }
 
-async fn convert(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>, Query(q): Query<media::ConvertQuery>) -> Result<Response, ApiError> {
+async fn convert(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+    Query(q): Query<media::ConvertQuery>,
+) -> Result<Response, ApiError> {
     media::convert(&s.config, path_of(&s, id).await?, q).await
 }
 
-async fn subs(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>) -> ApiResult<Vec<subtitles::Subtitle>> {
+async fn audio(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<media::AudioStream>> {
+    Ok(Json(media::audio_streams(&path_of(&s, id).await?).await?))
+}
+
+async fn subs(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<subtitles::Subtitle>> {
     Ok(Json(media::subtitle_list(&path_of(&s, id).await?)))
 }
 
-async fn sub_file(State(s): State<AppState>, _: CurrentUser, Path((id, index)): Path<(i64, usize)>) -> Result<Response, ApiError> {
+async fn sub_file(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path((id, index)): Path<(i64, usize)>,
+) -> Result<Response, ApiError> {
     media::subtitle_file(&path_of(&s, id).await?, index).await
 }
 
@@ -272,7 +333,9 @@ async fn save_progress(
 ) -> Result<StatusCode, ApiError> {
     find(&s, &user, id).await?;
     // Episodes end with credits: past 92% counts as watched.
-    let watched = p.duration_secs.is_some_and(|d| d > 0.0 && p.position_secs / d >= 0.92);
+    let watched = p
+        .duration_secs
+        .is_some_and(|d| d > 0.0 && p.position_secs / d >= 0.92);
     sqlx::query(
         "INSERT INTO episode_progress (user_id, episode_id, position_secs, duration_secs, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, episode_id) DO UPDATE SET \
@@ -312,11 +375,18 @@ async fn set_show_watched(
     Path(id): Path<i64>,
     Json(w): Json<WatchedUpdate>,
 ) -> Result<StatusCode, ApiError> {
-    let ids: Vec<(i64,)> = sqlx::query_as("SELECT id FROM episodes WHERE show_id = ? AND missing = 0")
-        .bind(id)
-        .fetch_all(&s.db)
-        .await?;
-    mark(&s, &user, &ids.into_iter().map(|x| x.0).collect::<Vec<_>>(), w.watched).await?;
+    let ids: Vec<(i64,)> =
+        sqlx::query_as("SELECT id FROM episodes WHERE show_id = ? AND missing = 0")
+            .bind(id)
+            .fetch_all(&s.db)
+            .await?;
+    mark(
+        &s,
+        &user,
+        &ids.into_iter().map(|x| x.0).collect::<Vec<_>>(),
+        w.watched,
+    )
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

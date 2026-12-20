@@ -60,6 +60,93 @@ pub struct Movie {
     pub watched: Option<bool>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Show {
+    pub id: i64,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub genres: Option<String>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub added_at: String,
+    pub episode_count: i64,
+    pub watched_count: i64,
+    pub season_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Episode {
+    pub id: i64,
+    pub show_id: i64,
+    pub show_title: String,
+    pub season: i64,
+    pub episode: i64,
+    pub title: Option<String>,
+    pub overview: Option<String>,
+    pub still_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub runtime_min: Option<i64>,
+    pub air_date: Option<String>,
+    pub added_at: String,
+    pub position_secs: Option<f64>,
+    pub duration_secs: Option<f64>,
+    pub watched: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Season {
+    pub season: i64,
+    pub episodes: Vec<Episode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShowPage {
+    pub show: Show,
+    pub seasons: Vec<Season>,
+    pub next_up: Option<Episode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EpisodePage {
+    pub episode: Episode,
+    pub next: Option<Episode>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Subtitle {
+    pub index: i64,
+    pub language: Option<String>,
+    pub forced: bool,
+    pub format: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioStream {
+    pub index: u32,
+    pub codec: Option<String>,
+    pub channels: Option<u32>,
+    pub language: Option<String>,
+    pub title: Option<String>,
+}
+
+/// Films or episodes: the two kinds of things that play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Movie,
+    Episode,
+}
+
+impl Kind {
+    fn path(self) -> &'static str {
+        match self {
+            Kind::Movie => "movies",
+            Kind::Episode => "episodes",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Shelf {
     pub id: String,
@@ -77,6 +164,12 @@ pub struct Home {
     pub shelves: Vec<Shelf>,
     #[serde(default)]
     pub film_count: i64,
+    #[serde(default)]
+    pub next_up: Vec<Episode>,
+    #[serde(default)]
+    pub new_shows: Vec<Show>,
+    #[serde(default)]
+    pub show_count: i64,
 }
 
 /// A connection to one Palantíri server.
@@ -99,7 +192,11 @@ impl Client {
             .connect_timeout(std::time::Duration::from_secs(10))
             .build()
             .expect("http client");
-        Self { base: base_url.trim_end_matches('/').to_string(), token: None, http }
+        Self {
+            base: base_url.trim_end_matches('/').to_string(),
+            token: None,
+            http,
+        }
     }
 
     pub fn with_token(mut self, token: impl Into<String>) -> Self {
@@ -148,7 +245,13 @@ impl Client {
         self.get("/api/health").await
     }
 
-    async fn sign_in_at(&mut self, path: &str, name: &str, password: &str, device: &str) -> Result<Session> {
+    async fn sign_in_at(
+        &mut self,
+        path: &str,
+        name: &str,
+        password: &str,
+        device: &str,
+    ) -> Result<Session> {
         let res = self
             .req(reqwest::Method::POST, path)
             .json(&serde_json::json!({ "name": name, "password": password, "device": device }))
@@ -160,7 +263,8 @@ impl Client {
     }
 
     pub async fn login(&mut self, name: &str, password: &str, device: &str) -> Result<Session> {
-        self.sign_in_at("/api/auth/login", name, password, device).await
+        self.sign_in_at("/api/auth/login", name, password, device)
+            .await
     }
 
     /// First run: creates the Keeper account.
@@ -169,7 +273,10 @@ impl Client {
     }
 
     pub async fn logout(&mut self) -> Result<()> {
-        let res = self.req(reqwest::Method::POST, "/api/auth/logout").send().await?;
+        let res = self
+            .req(reqwest::Method::POST, "/api/auth/logout")
+            .send()
+            .await?;
         Self::check(res).await?;
         self.token = None;
         Ok(())
@@ -191,7 +298,104 @@ impl Client {
         self.get(&format!("/api/movies/{id}")).await
     }
 
-    pub async fn save_progress(&self, id: i64, position_secs: f64, duration_secs: Option<f64>) -> Result<()> {
+    pub async fn shows(&self, sort: &str) -> Result<Vec<Show>> {
+        self.get(&format!("/api/shows?sort={sort}")).await
+    }
+
+    pub async fn show(&self, id: i64) -> Result<ShowPage> {
+        self.get(&format!("/api/shows/{id}")).await
+    }
+
+    pub async fn episode(&self, id: i64) -> Result<EpisodePage> {
+        self.get(&format!("/api/episodes/{id}")).await
+    }
+
+    pub async fn subtitles(&self, kind: Kind, id: i64) -> Result<Vec<Subtitle>> {
+        self.get(&format!("/api/{}/{id}/subtitles", kind.path()))
+            .await
+    }
+
+    pub async fn audio_streams(&self, kind: Kind, id: i64) -> Result<Vec<AudioStream>> {
+        self.get(&format!("/api/{}/{id}/audio", kind.path())).await
+    }
+
+    pub fn subtitle_url(&self, kind: Kind, id: i64, index: i64) -> String {
+        format!(
+            "{}/api/{}/{id}/subtitles/{index}?token={}",
+            self.base,
+            kind.path(),
+            self.token.as_deref().unwrap_or_default()
+        )
+    }
+
+    /// The file as it is (`height` None), or converted to H.264 at that height.
+    pub fn play_url(
+        &self,
+        kind: Kind,
+        id: i64,
+        height: Option<u32>,
+        start_secs: f64,
+        audio: Option<u32>,
+    ) -> String {
+        let t = self.token.as_deref().unwrap_or_default();
+        match height {
+            None => format!("{}/api/{}/{id}/stream?token={t}", self.base, kind.path()),
+            Some(h) => {
+                let mut u = format!(
+                    "{}/api/{}/{id}/convert?token={t}&height={h}&start={start_secs:.1}",
+                    self.base,
+                    kind.path()
+                );
+                if let Some(a) = audio {
+                    u.push_str(&format!("&audio={a}"));
+                }
+                u
+            }
+        }
+    }
+
+    pub async fn save_progress_for(
+        &self,
+        kind: Kind,
+        id: i64,
+        position_secs: f64,
+        duration_secs: Option<f64>,
+    ) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::PUT, &format!("/api/{}/{id}/progress", kind.path()))
+            .json(&serde_json::json!({ "position_secs": position_secs, "duration_secs": duration_secs }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn set_watched_for(&self, kind: Kind, id: i64, watched: bool) -> Result<()> {
+        let res = self
+            .req(
+                reqwest::Method::POST,
+                &format!("/api/{}/{id}/watched", kind.path()),
+            )
+            .json(&serde_json::json!({ "watched": watched }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn set_show_watched(&self, id: i64, watched: bool) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::POST, &format!("/api/shows/{id}/watched"))
+            .json(&serde_json::json!({ "watched": watched }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn save_progress(
+        &self,
+        id: i64,
+        position_secs: f64,
+        duration_secs: Option<f64>,
+    ) -> Result<()> {
         let res = self
             .req(reqwest::Method::PUT, &format!("/api/movies/{id}/progress"))
             .json(&serde_json::json!({ "position_secs": position_secs, "duration_secs": duration_secs }))
@@ -211,7 +415,11 @@ impl Client {
 
     /// A link mpv can open directly (the token rides in the query).
     pub fn stream_url(&self, id: i64) -> String {
-        format!("{}/api/movies/{id}/stream?token={}", self.base, self.token.as_deref().unwrap_or_default())
+        format!(
+            "{}/api/movies/{id}/stream?token={}",
+            self.base,
+            self.token.as_deref().unwrap_or_default()
+        )
     }
 
     /// Full address of a poster or backdrop path from the server.

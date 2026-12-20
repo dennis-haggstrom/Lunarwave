@@ -12,8 +12,8 @@ pub mod tmdb;
 
 use std::sync::Arc;
 
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use sqlx::SqlitePool;
+use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 use tokio::sync::Mutex;
 
 pub use config::Config;
@@ -42,11 +42,15 @@ impl AppState {
             .create_if_missing(true)
             .journal_mode(SqliteJournalMode::Wal)
             .foreign_keys(true);
-        let db = SqlitePoolOptions::new().max_connections(8).connect_with(opts).await?;
+        let db = SqlitePoolOptions::new()
+            .max_connections(8)
+            .connect_with(opts)
+            .await?;
         sqlx::migrate!("./migrations").run(&db).await?;
-        let tmdb = config.tmdb_key.clone().map(|k| {
-            tmdb::Tmdb::new(k, config.tmdb_api.clone(), config.tmdb_images.clone())
-        });
+        let tmdb = config
+            .tmdb_key
+            .clone()
+            .map(|k| tmdb::Tmdb::new(k, config.tmdb_api.clone(), config.tmdb_images.clone()));
         let state = Self {
             db,
             config: Arc::new(config),
@@ -61,7 +65,9 @@ impl AppState {
     /// Creates the first admin from PALANTIRI_ADMIN_USER / _PASSWORD
     /// when the server has no users yet.
     async fn ensure_admin(&self) -> anyhow::Result<()> {
-        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&self.db).await?;
+        let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+            .fetch_one(&self.db)
+            .await?;
         if count == 0 {
             if let (Some(name), Some(pw)) = (&self.config.admin_user, &self.config.admin_password) {
                 sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)")

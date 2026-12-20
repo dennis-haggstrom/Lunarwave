@@ -28,13 +28,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AudioInfo dco_decode_audio_info(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  EpisodeInfo dco_decode_box_autoadd_episode_info(dynamic raw);
 
   @protected
   double dco_decode_box_autoadd_f_64(dynamic raw);
 
   @protected
   int dco_decode_box_autoadd_i_32(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  EpisodeInfo dco_decode_episode_info(dynamic raw);
+
+  @protected
+  EpisodePageView dco_decode_episode_page_view(dynamic raw);
 
   @protected
   double dco_decode_f_64(dynamic raw);
@@ -49,16 +64,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  List<AudioInfo> dco_decode_list_audio_info(dynamic raw);
+
+  @protected
+  List<EpisodeInfo> dco_decode_list_episode_info(dynamic raw);
+
+  @protected
   List<Film> dco_decode_list_film(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<SeasonInfo> dco_decode_list_season_info(dynamic raw);
+
+  @protected
   List<Shelf> dco_decode_list_shelf(dynamic raw);
 
   @protected
+  List<ShowInfo> dco_decode_list_show_info(dynamic raw);
+
+  @protected
+  List<SubtitleInfo> dco_decode_list_subtitle_info(dynamic raw);
+
+  @protected
+  MediaKind dco_decode_media_kind(dynamic raw);
+
+  @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  EpisodeInfo? dco_decode_opt_box_autoadd_episode_info(dynamic raw);
 
   @protected
   double? dco_decode_opt_box_autoadd_f_64(dynamic raw);
@@ -67,13 +103,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  SeasonInfo dco_decode_season_info(dynamic raw);
+
+  @protected
   ServerInfo dco_decode_server_info(dynamic raw);
 
   @protected
   Shelf dco_decode_shelf(dynamic raw);
 
   @protected
+  ShowInfo dco_decode_show_info(dynamic raw);
+
+  @protected
+  ShowPageView dco_decode_show_page_view(dynamic raw);
+
+  @protected
   SignedIn dco_decode_signed_in(dynamic raw);
+
+  @protected
+  SubtitleInfo dco_decode_subtitle_info(dynamic raw);
+
+  @protected
+  int dco_decode_u_32(dynamic raw);
 
   @protected
   int dco_decode_u_8(dynamic raw);
@@ -91,13 +145,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AudioInfo sse_decode_audio_info(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  EpisodeInfo sse_decode_box_autoadd_episode_info(SseDeserializer deserializer);
 
   @protected
   double sse_decode_box_autoadd_f_64(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  EpisodeInfo sse_decode_episode_info(SseDeserializer deserializer);
+
+  @protected
+  EpisodePageView sse_decode_episode_page_view(SseDeserializer deserializer);
 
   @protected
   double sse_decode_f_64(SseDeserializer deserializer);
@@ -112,16 +181,41 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  List<AudioInfo> sse_decode_list_audio_info(SseDeserializer deserializer);
+
+  @protected
+  List<EpisodeInfo> sse_decode_list_episode_info(SseDeserializer deserializer);
+
+  @protected
   List<Film> sse_decode_list_film(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
+  List<SeasonInfo> sse_decode_list_season_info(SseDeserializer deserializer);
+
+  @protected
   List<Shelf> sse_decode_list_shelf(SseDeserializer deserializer);
 
   @protected
+  List<ShowInfo> sse_decode_list_show_info(SseDeserializer deserializer);
+
+  @protected
+  List<SubtitleInfo> sse_decode_list_subtitle_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  MediaKind sse_decode_media_kind(SseDeserializer deserializer);
+
+  @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  EpisodeInfo? sse_decode_opt_box_autoadd_episode_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   double? sse_decode_opt_box_autoadd_f_64(SseDeserializer deserializer);
@@ -130,13 +224,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  SeasonInfo sse_decode_season_info(SseDeserializer deserializer);
+
+  @protected
   ServerInfo sse_decode_server_info(SseDeserializer deserializer);
 
   @protected
   Shelf sse_decode_shelf(SseDeserializer deserializer);
 
   @protected
+  ShowInfo sse_decode_show_info(SseDeserializer deserializer);
+
+  @protected
+  ShowPageView sse_decode_show_page_view(SseDeserializer deserializer);
+
+  @protected
   SignedIn sse_decode_signed_in(SseDeserializer deserializer);
+
+  @protected
+  SubtitleInfo sse_decode_subtitle_info(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
   int sse_decode_u_8(SseDeserializer deserializer);
@@ -157,13 +269,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_audio_info(AudioInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_episode_info(
+    EpisodeInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_episode_info(EpisodeInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_episode_page_view(
+    EpisodePageView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_f_64(double self, SseSerializer serializer);
@@ -178,6 +311,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_audio_info(
+    List<AudioInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_episode_info(
+    List<EpisodeInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_film(List<Film> self, SseSerializer serializer);
 
   @protected
@@ -187,10 +332,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_season_info(
+    List<SeasonInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_shelf(List<Shelf> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_show_info(List<ShowInfo> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_subtitle_info(
+    List<SubtitleInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_media_kind(MediaKind self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_episode_info(
+    EpisodeInfo? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_f_64(double? self, SseSerializer serializer);
@@ -199,13 +368,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_season_info(SeasonInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_server_info(ServerInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_shelf(Shelf self, SseSerializer serializer);
 
   @protected
+  void sse_encode_show_info(ShowInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_show_page_view(ShowPageView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_signed_in(SignedIn self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_subtitle_info(SubtitleInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_u_32(int self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_8(int self, SseSerializer serializer);

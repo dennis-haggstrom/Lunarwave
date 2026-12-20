@@ -42,7 +42,87 @@ pub struct Shelf {
     pub films: Vec<Film>,
 }
 
+pub enum MediaKind {
+    Movie,
+    Episode,
+}
+
+impl MediaKind {
+    fn core(&self) -> core::Kind {
+        match self {
+            MediaKind::Movie => core::Kind::Movie,
+            MediaKind::Episode => core::Kind::Episode,
+        }
+    }
+}
+
+pub struct ShowInfo {
+    pub id: i32,
+    pub title: String,
+    pub year: Option<i32>,
+    pub overview: Option<String>,
+    pub rating: Option<f64>,
+    pub genres: Option<String>,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub episode_count: i32,
+    pub watched_count: i32,
+    pub season_count: i32,
+}
+
+pub struct EpisodeInfo {
+    pub id: i32,
+    pub show_id: i32,
+    pub show_title: String,
+    pub season: i32,
+    pub episode: i32,
+    pub title: Option<String>,
+    pub overview: Option<String>,
+    pub still_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub runtime_min: Option<i32>,
+    pub air_date: Option<String>,
+    pub position_secs: f64,
+    pub duration_secs: Option<f64>,
+    pub watched: bool,
+}
+
+pub struct SeasonInfo {
+    pub season: i32,
+    pub episodes: Vec<EpisodeInfo>,
+}
+
+pub struct ShowPageView {
+    pub show: ShowInfo,
+    pub seasons: Vec<SeasonInfo>,
+    pub next_up: Option<EpisodeInfo>,
+}
+
+pub struct EpisodePageView {
+    pub episode: EpisodeInfo,
+    pub next: Option<EpisodeInfo>,
+}
+
+pub struct SubtitleInfo {
+    pub index: i32,
+    pub language: Option<String>,
+    pub forced: bool,
+    pub format: String,
+    pub url: String,
+}
+
+pub struct AudioInfo {
+    pub index: u32,
+    pub codec: Option<String>,
+    pub channels: Option<u32>,
+    pub language: Option<String>,
+    pub title: Option<String>,
+}
+
 pub struct HomeView {
+    pub next_up: Vec<EpisodeInfo>,
+    pub new_shows: Vec<ShowInfo>,
+    pub show_count: i32,
     pub spotlight: Vec<Film>,
     pub continue_watching: Vec<Film>,
     pub recently_added: Vec<Film>,
@@ -64,6 +144,41 @@ fn err(e: core::CoreError) -> anyhow::Error {
 
 fn user(u: core::User) -> UserInfo {
     UserInfo { id: u.id as i32, name: u.name, is_admin: u.is_admin }
+}
+
+fn show_info(c: &core::Client, s: core::Show) -> ShowInfo {
+    ShowInfo {
+        id: s.id as i32,
+        title: s.title,
+        year: s.year.map(|y| y as i32),
+        overview: s.overview,
+        rating: s.rating,
+        genres: s.genres,
+        poster_url: s.poster_url.map(|p| c.image_url(&p)),
+        backdrop_url: s.backdrop_url.map(|p| c.image_url(&p)),
+        episode_count: s.episode_count as i32,
+        watched_count: s.watched_count as i32,
+        season_count: s.season_count as i32,
+    }
+}
+
+fn episode_info(c: &core::Client, e: core::Episode) -> EpisodeInfo {
+    EpisodeInfo {
+        id: e.id as i32,
+        show_id: e.show_id as i32,
+        show_title: e.show_title,
+        season: e.season as i32,
+        episode: e.episode as i32,
+        title: e.title,
+        overview: e.overview,
+        still_url: e.still_url.map(|p| c.image_url(&p)),
+        backdrop_url: e.backdrop_url.map(|p| c.image_url(&p)),
+        runtime_min: e.runtime_min.map(|r| r as i32),
+        air_date: e.air_date,
+        position_secs: e.position_secs.unwrap_or(0.0),
+        duration_secs: e.duration_secs,
+        watched: e.watched.unwrap_or(false),
+    }
 }
 
 fn film(c: &core::Client, m: core::Movie) -> Film {
@@ -120,6 +235,9 @@ pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
     let h = c.home().await.map_err(err)?;
     let list = |v: Vec<core::Movie>| v.into_iter().map(|m| film(&c, m)).collect::<Vec<_>>();
     Ok(HomeView {
+        next_up: h.next_up.into_iter().map(|e| episode_info(&c, e)).collect(),
+        new_shows: h.new_shows.into_iter().map(|s| show_info(&c, s)).collect(),
+        show_count: h.show_count as i32,
         spotlight: list(h.spotlight),
         continue_watching: list(h.continue_watching),
         recently_added: list(h.recently_added),
@@ -155,6 +273,83 @@ pub async fn save_progress(
 
 pub async fn set_watched(base_url: String, token: String, id: i32, watched: bool) -> anyhow::Result<()> {
     client(&base_url, Some(token)).set_watched(id as i64, watched).await.map_err(err)
+}
+
+pub async fn shows(base_url: String, token: String, sort: String) -> anyhow::Result<Vec<ShowInfo>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.shows(&sort).await.map_err(err)?.into_iter().map(|s| show_info(&c, s)).collect())
+}
+
+pub async fn show_page(base_url: String, token: String, id: i32) -> anyhow::Result<ShowPageView> {
+    let c = client(&base_url, Some(token));
+    let p = c.show(id as i64).await.map_err(err)?;
+    Ok(ShowPageView {
+        show: show_info(&c, p.show),
+        seasons: p
+            .seasons
+            .into_iter()
+            .map(|s| SeasonInfo { season: s.season as i32, episodes: s.episodes.into_iter().map(|e| episode_info(&c, e)).collect() })
+            .collect(),
+        next_up: p.next_up.map(|e| episode_info(&c, e)),
+    })
+}
+
+pub async fn episode_page(base_url: String, token: String, id: i32) -> anyhow::Result<EpisodePageView> {
+    let c = client(&base_url, Some(token));
+    let p = c.episode(id as i64).await.map_err(err)?;
+    Ok(EpisodePageView { episode: episode_info(&c, p.episode), next: p.next.map(|e| episode_info(&c, e)) })
+}
+
+pub async fn subtitles(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<Vec<SubtitleInfo>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.subtitles(kind.core(), id as i64)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|s| SubtitleInfo {
+            index: s.index as i32,
+            url: c.subtitle_url(kind.core(), id as i64, s.index),
+            language: s.language,
+            forced: s.forced,
+            format: s.format,
+        })
+        .collect())
+}
+
+pub async fn audio_streams(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<Vec<AudioInfo>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.audio_streams(kind.core(), id as i64)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|a| AudioInfo { index: a.index, codec: a.codec, channels: a.channels, language: a.language, title: a.title })
+        .collect())
+}
+
+/// Where the player should open: the file itself, or a converted stream
+/// at `height` (for devices without an AV1 decoder).
+#[flutter_rust_bridge::frb(sync)]
+pub fn play_url(base_url: String, token: String, kind: MediaKind, id: i32, height: Option<u32>, start_secs: f64, audio: Option<u32>) -> String {
+    client(&base_url, Some(token)).play_url(kind.core(), id as i64, height, start_secs, audio)
+}
+
+pub async fn save_progress_for(
+    base_url: String,
+    token: String,
+    kind: MediaKind,
+    id: i32,
+    position_secs: f64,
+    duration_secs: Option<f64>,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).save_progress_for(kind.core(), id as i64, position_secs, duration_secs).await.map_err(err)
+}
+
+pub async fn set_watched_for(base_url: String, token: String, kind: MediaKind, id: i32, watched: bool) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).set_watched_for(kind.core(), id as i64, watched).await.map_err(err)
+}
+
+pub async fn set_show_watched(base_url: String, token: String, id: i32, watched: bool) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).set_show_watched(id as i64, watched).await.map_err(err)
 }
 
 #[flutter_rust_bridge::frb(sync)]

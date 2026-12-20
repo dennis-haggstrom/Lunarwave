@@ -1,0 +1,336 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../rust/api/palantiri.dart';
+import '../session.dart';
+import 'player.dart';
+import 'stone.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// A show: its art, Play next, season pills and the episodes.
+class ShowPage extends StatefulWidget {
+  final ShowInfo show;
+  const ShowPage({required this.show, super.key});
+
+  @override
+  State<ShowPage> createState() => _ShowPageState();
+}
+
+class _ShowPageState extends State<ShowPage> {
+  ShowPageView? _page;
+  int _season = -1;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_page == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await SessionScope.of(context).show(widget.show.id);
+      if (!mounted) return;
+      setState(() {
+        _page = p;
+        if (_season == -1 || !p.seasons.any((s) => s.season == _season)) {
+          _season = p.nextUp?.season ?? (p.seasons.isEmpty ? 1 : p.seasons.first.season);
+        }
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _play(EpisodeInfo e) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.episode(e), resume: true)));
+    _load();
+  }
+
+  Future<void> _toggle(EpisodeInfo e) async {
+    await SessionScope.of(context).setWatchedFor(MediaKind.episode, e.id, !e.watched);
+    _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = _page;
+    final show = p?.show_ ?? widget.show;
+    final size = MediaQuery.sizeOf(context);
+    final wide = size.width > 820;
+    final pad = wide ? 56.0 : 20.0;
+    final next = p?.nextUp;
+    final season = p?.seasons.where((s) => s.season == _season).firstOrNull;
+    final facts = [
+      if (show.year != null) '${show.year}',
+      '${show.seasonCount} ${show.seasonCount == 1 ? 'season' : 'seasons'}',
+      '${show.episodeCount} episodes',
+      if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
+    ].join('   ·   ');
+    final done = show.episodeCount > 0 ? show.watchedCount / show.episodeCount : 0.0;
+
+    return Scaffold(
+      body: Backdrop(
+        child: Stack(children: [
+          if (show.backdropUrl != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: size.height * 0.7,
+              child: ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.transparent],
+                  stops: [0.3, 1],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: show.backdropUrl!, fit: BoxFit.cover)),
+              ),
+            ),
+          SafeArea(
+            child: CustomScrollView(slivers: [
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
+                sliver: SliverToBoxAdapter(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    IconButton.filledTonal(
+                      onPressed: () => Navigator.of(context).pop(),
+                      style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
+                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                    ),
+                    SizedBox(height: wide ? size.height * 0.14 : 20),
+                    Reveal(
+                      index: 0,
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        if (wide)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 40),
+                            child: SizedBox(
+                              width: 210,
+                              child: AspectRatio(
+                                aspectRatio: 2 / 3,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 40, offset: Offset(0, 20))],
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: show.posterUrl == null
+                                        ? const ColoredBox(color: Color(0xFF1A1A1F))
+                                        : CachedNetworkImage(imageUrl: show.posterUrl!, fit: BoxFit.cover),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+                            const SizedBox(height: 12),
+                            Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                            if (show.overview != null) ...[
+                              const SizedBox(height: 14),
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 640),
+                                child: Text(show.overview!, maxLines: 4, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, height: 1.5, color: Color(0xFFD5D5DB))),
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              width: 320,
+                              child: Row(children: [
+                                Expanded(
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(4),
+                                    child: TweenAnimationBuilder<double>(
+                                      tween: Tween(begin: 0, end: done),
+                                      duration: const Duration(milliseconds: 900),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 5, color: Colors.white, backgroundColor: const Color(0x26FFFFFF)),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Text('${show.watchedCount} of ${show.episodeCount} watched', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                              ]),
+                            ),
+                            const SizedBox(height: 22),
+                            Wrap(spacing: 12, runSpacing: 12, children: [
+                              if (next != null)
+                                FilledButton.icon(
+                                  autofocus: true,
+                                  onPressed: () => _play(next),
+                                  icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                                  label: Text('${next.positionSecs > 0 ? 'Resume' : 'Play'} S${next.season} E${next.episode}'),
+                                ),
+                              OutlinedButton.icon(
+                                onPressed: () async {
+                                  await SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount);
+                                  _load();
+                                },
+                                icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
+                                label: Text(show.watchedCount == show.episodeCount ? 'All watched' : 'Mark all watched'),
+                              ),
+                            ]),
+                          ]),
+                        ),
+                      ]),
+                    ),
+                    const SizedBox(height: 36),
+                    if (p != null)
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        child: Row(children: [
+                          for (final s in p.seasons)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: _Pill(
+                                label: s.season == 0 ? 'Specials' : 'Season ${s.season}',
+                                selected: s.season == _season,
+                                onTap: () => setState(() => _season = s.season),
+                              ),
+                            ),
+                        ]),
+                      ),
+                    const SizedBox(height: 18),
+                  ]),
+                ),
+              ),
+              if (p == null)
+                const SliverFillRemaining(child: Center(child: PalantirStone(size: 80)))
+              else if (season != null)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
+                  sliver: SliverList.separated(
+                    itemCount: season.episodes.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 14),
+                    itemBuilder: (_, i) {
+                      final e = season.episodes[i];
+                      return Reveal(
+                        key: ValueKey('${_season}_${e.id}'),
+                        index: i,
+                        child: _EpisodeRow(episode: e, isNext: next?.id == e.id, onPlay: () => _play(e), onToggle: () => _toggle(e), wide: wide),
+                      );
+                    },
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _Pill({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Lift(
+        onTap: onTap,
+        radius: 40,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+          color: selected ? Colors.white : Pal.glass,
+          child: Text(label, style: TextStyle(color: selected ? Colors.black : Colors.white, fontWeight: FontWeight.w600, fontSize: 14.5)),
+        ),
+      );
+}
+
+class _EpisodeRow extends StatelessWidget {
+  final EpisodeInfo episode;
+  final bool isNext;
+  final bool wide;
+  final VoidCallback onPlay;
+  final VoidCallback onToggle;
+  const _EpisodeRow({required this.episode, required this.isNext, required this.wide, required this.onPlay, required this.onToggle});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = episode;
+    final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
+    final part = total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : 0.0;
+    final still = SizedBox(
+      width: wide ? 260 : 150,
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(fit: StackFit.expand, children: [
+          e.stillUrl == null
+              ? const DecoratedBox(
+                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF26262C), Color(0xFF121216)])),
+                  child: Icon(Icons.tv_rounded, color: Color(0x33FFFFFF), size: 30),
+                )
+              : CachedNetworkImage(imageUrl: e.stillUrl!, fit: BoxFit.cover),
+          if (part > 0)
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 8,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(value: part, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x40FFFFFF)),
+              ),
+            ),
+          if (e.watched)
+            const Positioned(
+              top: 8,
+              right: 8,
+              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black)),
+            ),
+        ]),
+      ),
+    );
+    return Lift(
+      onTap: onPlay,
+      radius: 20,
+      child: Container(
+        color: isNext ? Pal.glassHigh : Pal.glass,
+        padding: const EdgeInsets.all(12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          ClipRRect(borderRadius: BorderRadius.circular(14), child: still),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const SizedBox(height: 4),
+              Row(children: [
+                Text('${e.episode}', style: const TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600, fontSize: 15)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(e.title ?? 'Episode ${e.episode}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16.5)),
+                ),
+                if (isNext)
+                  Container(
+                    margin: const EdgeInsets.only(left: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+                    child: const Text('Up next', style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ),
+              ]),
+              const SizedBox(height: 4),
+              Text(
+                [if (e.runtimeMin != null) '${e.runtimeMin} min', if (e.airDate != null) e.airDate!].join('  ·  '),
+                style: const TextStyle(color: Pal.quiet, fontSize: 13),
+              ),
+              if (e.overview != null && wide) ...[
+                const SizedBox(height: 8),
+                Text(e.overview!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFC8C8CF), fontSize: 14, height: 1.45)),
+              ],
+            ]),
+          ),
+          IconButton(
+            tooltip: e.watched ? 'Mark unwatched' : 'Mark watched',
+            onPressed: onToggle,
+            icon: Icon(e.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, color: e.watched ? Colors.white : Pal.quiet),
+          ),
+        ]),
+      ),
+    );
+  }
+}

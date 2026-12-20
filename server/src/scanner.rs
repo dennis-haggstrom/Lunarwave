@@ -8,11 +8,21 @@ use serde::Serialize;
 use walkdir::WalkDir;
 
 use crate::names::{self, ParsedName};
-use crate::{now, AppState};
+use crate::{AppState, now};
 
 pub const SKIP_DIRS: &[&str] = &[
-    "extras", "featurettes", "behind the scenes", "deleted scenes", "trailers", "samples", "sample",
-    "interviews", "shorts", "@eadir", ".recycle.bin", "#recycle",
+    "extras",
+    "featurettes",
+    "behind the scenes",
+    "deleted scenes",
+    "trailers",
+    "samples",
+    "sample",
+    "interviews",
+    "shorts",
+    "@eadir",
+    ".recycle.bin",
+    "#recycle",
 ];
 
 #[derive(Debug, Default, Serialize, Clone)]
@@ -34,7 +44,10 @@ fn has_year_or_tag(p: &ParsedName) -> bool {
 /// Works out the film's name: the folder name when the file sits in its
 /// own folder (`Movies/Alien (1979)/alien.mkv`), else the file name.
 pub fn name_for(root: &Path, file: &Path) -> ParsedName {
-    let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    let stem = file
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default();
     let from_file = names::parse(stem);
     let parent = file.parent().filter(|p| *p != root);
     if let Some(folder) = parent.and_then(|p| p.file_name()).and_then(|s| s.to_str()) {
@@ -70,7 +83,8 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                 .into_iter()
                 .filter_entry(|e| {
                     let n = e.file_name().to_string_lossy().to_lowercase();
-                    !(e.file_type().is_dir() && (SKIP_DIRS.contains(&n.as_str()) || n.starts_with('.')))
+                    !(e.file_type().is_dir()
+                        && (SKIP_DIRS.contains(&n.as_str()) || n.starts_with('.')))
                 })
                 .filter_map(Result::ok)
                 .filter(|e| e.file_type().is_file() && names::is_video(e.path()))
@@ -122,9 +136,14 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         .fetch_all(&state.db)
         .await?;
     for (id, path) in known {
-        let under_scanned = scanned_roots.iter().any(|r| Path::new(&path).starts_with(r));
+        let under_scanned = scanned_roots
+            .iter()
+            .any(|r| Path::new(&path).starts_with(r));
         if under_scanned && !seen.contains(&path) {
-            sqlx::query("UPDATE movies SET missing = 1 WHERE id = ?").bind(id).execute(&state.db).await?;
+            sqlx::query("UPDATE movies SET missing = 1 WHERE id = ?")
+                .bind(id)
+                .execute(&state.db)
+                .await?;
             report.removed += 1;
         }
     }
@@ -179,7 +198,12 @@ async fn match_movie(
         Some(p) => Some(tmdb.cache_image(p, "w1280", &images).await?),
         None => None,
     };
-    let genres = d.genres.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
+    let genres = d
+        .genres
+        .iter()
+        .map(|g| g.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     sqlx::query(
         "UPDATE movies SET title = ?, year = COALESCE(?, year), overview = ?, tagline = ?, tmdb_id = ?, \
          runtime_min = ?, rating = ?, genres = ?, poster = ?, backdrop = ?, matched = 1 WHERE id = ?",

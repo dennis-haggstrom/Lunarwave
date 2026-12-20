@@ -215,3 +215,138 @@ class Reveal extends StatelessWidget {
         child: child,
       );
 }
+
+/// Network art with a dark fallback card.
+class Art extends StatelessWidget {
+  final String? url;
+  final String? label;
+  final IconData icon;
+  const Art(this.url, {this.label, this.icon = Icons.movie_outlined, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final placeholder = Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2A2A31), Color(0xFF121216)]),
+      ),
+      padding: const EdgeInsets.all(14),
+      alignment: label != null ? Alignment.bottomLeft : Alignment.center,
+      child: label != null
+          ? Text(label!, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, height: 1.3))
+          : Icon(icon, color: const Color(0x33FFFFFF), size: 36),
+    );
+    if (url == null) return placeholder;
+    return CachedNetworkImage(
+      imageUrl: url!,
+      fit: BoxFit.cover,
+      fadeInDuration: const Duration(milliseconds: 400),
+      placeholder: (_, _) => placeholder,
+      errorWidget: (_, _, _) => placeholder,
+    );
+  }
+}
+
+/// Poster card for a show, with how much of it has been watched.
+class ShowCard extends StatelessWidget {
+  final ShowInfo show;
+  final VoidCallback onTap;
+  final double width;
+  const ShowCard({required this.show, required this.onTap, this.width = 150, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final all = show.episodeCount;
+    final seen = show.watchedCount;
+    final done = all > 0 && seen >= all;
+    return SizedBox(
+      width: width,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(
+          aspectRatio: 2 / 3,
+          child: Lift(
+            onTap: onTap,
+            child: Stack(fit: StackFit.expand, children: [
+              Art(show.posterUrl, icon: Icons.tv_rounded),
+              if (done)
+                const Positioned(
+                  top: 8,
+                  right: 8,
+                  child: CircleAvatar(radius: 12, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 16, color: Colors.black)),
+                )
+              else if (seen > 0)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 10,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: seen / all, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x55000000)),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+        Text(
+          show.seasonCount == 1 ? '1 season' : '${show.seasonCount} seasons',
+          style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Landscape card for the next episode to watch.
+class EpisodeCard extends StatelessWidget {
+  final EpisodeInfo episode;
+  final VoidCallback onTap;
+  const EpisodeCard({required this.episode, required this.onTap, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = episode;
+    final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
+    final done = total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : 0.0;
+    final code = 'S${e.season} · E${e.episode}';
+    return SizedBox(
+      width: 300,
+      child: Lift(
+        onTap: onTap,
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: Stack(fit: StackFit.expand, children: [
+            Art(e.stillUrl ?? e.backdropUrl, icon: Icons.tv_rounded),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.transparent, Color(0xE6000000)],
+                  stops: [0.35, 1],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.showTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                Text(e.title == null ? code : '$code  ${e.title}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                if (done > 0) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: done, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
+                  ),
+                ],
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -7,8 +7,8 @@ use std::path::Path;
 use walkdir::WalkDir;
 
 use crate::names;
-use crate::scanner::{ScanReport, SKIP_DIRS};
-use crate::{now, AppState};
+use crate::scanner::{SKIP_DIRS, ScanReport};
+use crate::{AppState, now};
 
 struct Found {
     show_dir: String,
@@ -21,7 +21,9 @@ struct Found {
 
 fn walk(root: &Path) -> Vec<Found> {
     let mut out = Vec::new();
-    let Ok(entries) = std::fs::read_dir(root) else { return out };
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return out;
+    };
     for show in entries.filter_map(Result::ok).filter(|e| e.path().is_dir()) {
         let show_name = show.file_name().to_string_lossy().to_string();
         if show_name.starts_with('.') || show_name.starts_with('@') {
@@ -32,16 +34,26 @@ fn walk(root: &Path) -> Vec<Found> {
             .into_iter()
             .filter_entry(|e| {
                 let n = e.file_name().to_string_lossy().to_lowercase();
-                !(e.file_type().is_dir() && e.depth() > 0 && (SKIP_DIRS.contains(&n.as_str()) || n.starts_with('.')))
+                !(e.file_type().is_dir()
+                    && e.depth() > 0
+                    && (SKIP_DIRS.contains(&n.as_str()) || n.starts_with('.')))
             })
             .filter_map(Result::ok)
             .filter(|e| e.file_type().is_file() && names::is_video(e.path()))
         {
-            let stem = e.path().file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let stem = e
+                .path()
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
             if stem.to_lowercase().contains("sample") {
                 continue;
             }
-            let season_dir = e.path().parent().and_then(|p| p.file_name()).and_then(|s| s.to_str());
+            let season_dir = e
+                .path()
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|s| s.to_str());
             if let Some((season, episode)) = names::episode_numbers(stem, season_dir) {
                 out.push(Found {
                     show_dir: show.path().to_string_lossy().to_string(),
@@ -79,13 +91,17 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                 Some(id) => *id,
                 None => {
                     let parsed = names::parse(&f.show_name);
-                    let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM shows WHERE path = ?")
-                        .bind(&f.show_dir)
-                        .fetch_optional(&state.db)
-                        .await?;
+                    let existing: Option<(i64,)> =
+                        sqlx::query_as("SELECT id FROM shows WHERE path = ?")
+                            .bind(&f.show_dir)
+                            .fetch_optional(&state.db)
+                            .await?;
                     let id = match existing {
                         Some((id,)) => {
-                            sqlx::query("UPDATE shows SET missing = 0 WHERE id = ?").bind(id).execute(&state.db).await?;
+                            sqlx::query("UPDATE shows SET missing = 0 WHERE id = ?")
+                                .bind(id)
+                                .execute(&state.db)
+                                .await?;
                             id
                         }
                         None => {
@@ -123,24 +139,44 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         }
     }
 
-    let known: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM episodes WHERE missing = 0").fetch_all(&state.db).await?;
+    let known: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, path FROM episodes WHERE missing = 0")
+            .fetch_all(&state.db)
+            .await?;
     for (id, path) in known {
-        if scanned_roots.iter().any(|r| Path::new(&path).starts_with(r)) && !seen_eps.contains(&path) {
-            sqlx::query("UPDATE episodes SET missing = 1 WHERE id = ?").bind(id).execute(&state.db).await?;
+        if scanned_roots
+            .iter()
+            .any(|r| Path::new(&path).starts_with(r))
+            && !seen_eps.contains(&path)
+        {
+            sqlx::query("UPDATE episodes SET missing = 1 WHERE id = ?")
+                .bind(id)
+                .execute(&state.db)
+                .await?;
         }
     }
-    let shows: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM shows WHERE missing = 0").fetch_all(&state.db).await?;
+    let shows: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM shows WHERE missing = 0")
+        .fetch_all(&state.db)
+        .await?;
     for (id, path) in shows {
-        if scanned_roots.iter().any(|r| Path::new(&path).starts_with(r)) && !seen_shows.contains(&id) {
-            sqlx::query("UPDATE shows SET missing = 1 WHERE id = ?").bind(id).execute(&state.db).await?;
+        if scanned_roots
+            .iter()
+            .any(|r| Path::new(&path).starts_with(r))
+            && !seen_shows.contains(&id)
+        {
+            sqlx::query("UPDATE shows SET missing = 1 WHERE id = ?")
+                .bind(id)
+                .execute(&state.db)
+                .await?;
         }
     }
 
     if let Some(tmdb) = &state.tmdb {
-        let todo: Vec<(i64, String, Option<i32>, Option<i64>)> =
-            sqlx::query_as("SELECT id, title, year, tmdb_id FROM shows WHERE matched = 0 AND missing = 0")
-                .fetch_all(&state.db)
-                .await?;
+        let todo: Vec<(i64, String, Option<i32>, Option<i64>)> = sqlx::query_as(
+            "SELECT id, title, year, tmdb_id FROM shows WHERE matched = 0 AND missing = 0",
+        )
+        .fetch_all(&state.db)
+        .await?;
         for (id, title, year, tmdb_id) in todo {
             if let Err(e) = match_show(state, tmdb, id, &title, year, tmdb_id).await {
                 tracing::warn!("TMDB lookup for show {title:?} failed: {e:#}");
@@ -187,7 +223,12 @@ async fn match_show(
         Some(p) => Some(tmdb.cache_image(p, "w1280", &images).await?),
         None => None,
     };
-    let genres = d.genres.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", ");
+    let genres = d
+        .genres
+        .iter()
+        .map(|g| g.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     sqlx::query(
         "UPDATE shows SET title = ?, year = COALESCE(?, year), overview = ?, tmdb_id = ?, rating = ?, genres = ?, \
          poster = ?, backdrop = ?, matched = 1 WHERE id = ?",

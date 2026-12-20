@@ -20,15 +20,21 @@ pub struct Subtitle {
 }
 
 pub fn find(video: &Path) -> Vec<Subtitle> {
-    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().and_then(|s| s.to_str())) else {
+    let (Some(dir), Some(stem)) = (video.parent(), video.file_stem().and_then(|s| s.to_str()))
+    else {
         return Vec::new();
     };
-    let Ok(entries) = std::fs::read_dir(dir) else { return Vec::new() };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
     let mut files: Vec<PathBuf> = entries
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
-            let ext = p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase());
+            let ext = p
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.to_ascii_lowercase());
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             ext.is_some_and(|e| EXTS.contains(&e.as_str())) && name.starts_with(stem)
         })
@@ -38,17 +44,32 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
         .into_iter()
         .enumerate()
         .map(|(index, path)| {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or_default();
             let middle = name[stem.len()..].trim_start_matches(['.', '_', '-', ' ']);
             let parts: Vec<&str> = middle.split('.').collect();
-            let format = parts.last().map(|e| e.to_ascii_lowercase()).unwrap_or_default();
-            let tags: Vec<String> = parts[..parts.len().saturating_sub(1)].iter().map(|t| t.to_ascii_lowercase()).collect();
+            let format = parts
+                .last()
+                .map(|e| e.to_ascii_lowercase())
+                .unwrap_or_default();
+            let tags: Vec<String> = parts[..parts.len().saturating_sub(1)]
+                .iter()
+                .map(|t| t.to_ascii_lowercase())
+                .collect();
             let forced = tags.iter().any(|t| t == "forced");
             let language = tags
                 .iter()
                 .find(|t| !matches!(t.as_str(), "forced" | "sdh" | "cc" | "hi" | "default"))
                 .cloned();
-            Subtitle { index, language, forced, format, path }
+            Subtitle {
+                index,
+                language,
+                forced,
+                format,
+                path,
+            }
         })
         .collect()
 }
@@ -69,7 +90,13 @@ mod tests {
     fn finds_side_files() {
         let d = tempfile::tempdir().unwrap();
         let v = d.path().join("Alien (1979).mkv");
-        for f in ["Alien (1979).mkv", "Alien (1979).en.srt", "Alien (1979).sv.forced.srt", "Other.srt", "Alien (1979).nfo"] {
+        for f in [
+            "Alien (1979).mkv",
+            "Alien (1979).en.srt",
+            "Alien (1979).sv.forced.srt",
+            "Other.srt",
+            "Alien (1979).nfo",
+        ] {
             std::fs::write(d.path().join(f), "x").unwrap();
         }
         let subs = find(&v);

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 545653796;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1938373197;
 
 // Section: executor
 
@@ -47,6 +47,91 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__palantiri__audio_streams_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "audio_streams",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::audio_streams(
+                            api_base_url,
+                            api_token,
+                            api_kind,
+                            api_id,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__episode_page_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "episode_page",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::episode_page(api_base_url, api_token, api_id)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__film_details_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -198,6 +283,50 @@ fn wire__crate__api__palantiri__init_app_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__play_url_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "play_url",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            let api_height = <Option<u32>>::sse_decode(&mut deserializer);
+            let api_start_secs = <f64>::sse_decode(&mut deserializer);
+            let api_audio = <Option<u32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::palantiri::play_url(
+                    api_base_url,
+                    api_token,
+                    api_kind,
+                    api_id,
+                    api_height,
+                    api_start_secs,
+                    api_audio,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__palantiri__save_progress_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -232,6 +361,55 @@ fn wire__crate__api__palantiri__save_progress_impl(
                         let output_ok = crate::api::palantiri::save_progress(
                             api_base_url,
                             api_token,
+                            api_id,
+                            api_position_secs,
+                            api_duration_secs,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__save_progress_for_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "save_progress_for",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            let api_position_secs = <f64>::sse_decode(&mut deserializer);
+            let api_duration_secs = <Option<f64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::save_progress_for(
+                            api_base_url,
+                            api_token,
+                            api_kind,
                             api_id,
                             api_position_secs,
                             api_duration_secs,
@@ -281,6 +459,51 @@ fn wire__crate__api__palantiri__server_info_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__set_show_watched_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_show_watched",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            let api_watched = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::set_show_watched(
+                            api_base_url,
+                            api_token,
+                            api_id,
+                            api_watched,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__set_watched_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -318,6 +541,132 @@ fn wire__crate__api__palantiri__set_watched_impl(
                             api_watched,
                         )
                         .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__set_watched_for_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_watched_for",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            let api_watched = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::set_watched_for(
+                            api_base_url,
+                            api_token,
+                            api_kind,
+                            api_id,
+                            api_watched,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__show_page_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "show_page",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::show_page(api_base_url, api_token, api_id)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__shows_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "shows",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_sort = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::shows(api_base_url, api_token, api_sort).await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -447,6 +796,51 @@ fn wire__crate__api__palantiri__stream_url_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__subtitles_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "subtitles",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_kind = <crate::api::palantiri::MediaKind>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::subtitles(
+                            api_base_url,
+                            api_token,
+                            api_kind,
+                            api_id,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__whoami_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -504,10 +898,76 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::palantiri::AudioInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_index = <u32>::sse_decode(deserializer);
+        let mut var_codec = <Option<String>>::sse_decode(deserializer);
+        let mut var_channels = <Option<u32>>::sse_decode(deserializer);
+        let mut var_language = <Option<String>>::sse_decode(deserializer);
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
+        return crate::api::palantiri::AudioInfo {
+            index: var_index,
+            codec: var_codec,
+            channels: var_channels,
+            language: var_language,
+            title: var_title,
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_u8().unwrap() != 0
+    }
+}
+
+impl SseDecode for crate::api::palantiri::EpisodeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <i32>::sse_decode(deserializer);
+        let mut var_showId = <i32>::sse_decode(deserializer);
+        let mut var_showTitle = <String>::sse_decode(deserializer);
+        let mut var_season = <i32>::sse_decode(deserializer);
+        let mut var_episode = <i32>::sse_decode(deserializer);
+        let mut var_title = <Option<String>>::sse_decode(deserializer);
+        let mut var_overview = <Option<String>>::sse_decode(deserializer);
+        let mut var_stillUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_backdropUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_runtimeMin = <Option<i32>>::sse_decode(deserializer);
+        let mut var_airDate = <Option<String>>::sse_decode(deserializer);
+        let mut var_positionSecs = <f64>::sse_decode(deserializer);
+        let mut var_durationSecs = <Option<f64>>::sse_decode(deserializer);
+        let mut var_watched = <bool>::sse_decode(deserializer);
+        return crate::api::palantiri::EpisodeInfo {
+            id: var_id,
+            show_id: var_showId,
+            show_title: var_showTitle,
+            season: var_season,
+            episode: var_episode,
+            title: var_title,
+            overview: var_overview,
+            still_url: var_stillUrl,
+            backdrop_url: var_backdropUrl,
+            runtime_min: var_runtimeMin,
+            air_date: var_airDate,
+            position_secs: var_positionSecs,
+            duration_secs: var_durationSecs,
+            watched: var_watched,
+        };
+    }
+}
+
+impl SseDecode for crate::api::palantiri::EpisodePageView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_episode = <crate::api::palantiri::EpisodeInfo>::sse_decode(deserializer);
+        let mut var_next = <Option<crate::api::palantiri::EpisodeInfo>>::sse_decode(deserializer);
+        return crate::api::palantiri::EpisodePageView {
+            episode: var_episode,
+            next: var_next,
+        };
     }
 }
 
@@ -555,12 +1015,18 @@ impl SseDecode for crate::api::palantiri::Film {
 impl SseDecode for crate::api::palantiri::HomeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_nextUp = <Vec<crate::api::palantiri::EpisodeInfo>>::sse_decode(deserializer);
+        let mut var_newShows = <Vec<crate::api::palantiri::ShowInfo>>::sse_decode(deserializer);
+        let mut var_showCount = <i32>::sse_decode(deserializer);
         let mut var_spotlight = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
         let mut var_continueWatching = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
         let mut var_recentlyAdded = <Vec<crate::api::palantiri::Film>>::sse_decode(deserializer);
         let mut var_shelves = <Vec<crate::api::palantiri::Shelf>>::sse_decode(deserializer);
         let mut var_filmCount = <i32>::sse_decode(deserializer);
         return crate::api::palantiri::HomeView {
+            next_up: var_nextUp,
+            new_shows: var_newShows,
+            show_count: var_showCount,
             spotlight: var_spotlight,
             continue_watching: var_continueWatching,
             recently_added: var_recentlyAdded,
@@ -574,6 +1040,32 @@ impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for Vec<crate::api::palantiri::AudioInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::AudioInfo>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::palantiri::EpisodeInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::EpisodeInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
     }
 }
 
@@ -601,6 +1093,20 @@ impl SseDecode for Vec<u8> {
     }
 }
 
+impl SseDecode for Vec<crate::api::palantiri::SeasonInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::SeasonInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<crate::api::palantiri::Shelf> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -613,11 +1119,62 @@ impl SseDecode for Vec<crate::api::palantiri::Shelf> {
     }
 }
 
+impl SseDecode for Vec<crate::api::palantiri::ShowInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::ShowInfo>::sse_decode(deserializer));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::palantiri::SubtitleInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::SubtitleInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for crate::api::palantiri::MediaKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::palantiri::MediaKind::Movie,
+            1 => crate::api::palantiri::MediaKind::Episode,
+            _ => unreachable!("Invalid variant for MediaKind: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         if (<bool>::sse_decode(deserializer)) {
             return Some(<String>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<crate::api::palantiri::EpisodeInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::palantiri::EpisodeInfo>::sse_decode(
+                deserializer,
+            ));
         } else {
             return None;
         }
@@ -643,6 +1200,29 @@ impl SseDecode for Option<i32> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<u32>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for crate::api::palantiri::SeasonInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_season = <i32>::sse_decode(deserializer);
+        let mut var_episodes = <Vec<crate::api::palantiri::EpisodeInfo>>::sse_decode(deserializer);
+        return crate::api::palantiri::SeasonInfo {
+            season: var_season,
+            episodes: var_episodes,
+        };
     }
 }
 
@@ -674,6 +1254,50 @@ impl SseDecode for crate::api::palantiri::Shelf {
     }
 }
 
+impl SseDecode for crate::api::palantiri::ShowInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <i32>::sse_decode(deserializer);
+        let mut var_title = <String>::sse_decode(deserializer);
+        let mut var_year = <Option<i32>>::sse_decode(deserializer);
+        let mut var_overview = <Option<String>>::sse_decode(deserializer);
+        let mut var_rating = <Option<f64>>::sse_decode(deserializer);
+        let mut var_genres = <Option<String>>::sse_decode(deserializer);
+        let mut var_posterUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_backdropUrl = <Option<String>>::sse_decode(deserializer);
+        let mut var_episodeCount = <i32>::sse_decode(deserializer);
+        let mut var_watchedCount = <i32>::sse_decode(deserializer);
+        let mut var_seasonCount = <i32>::sse_decode(deserializer);
+        return crate::api::palantiri::ShowInfo {
+            id: var_id,
+            title: var_title,
+            year: var_year,
+            overview: var_overview,
+            rating: var_rating,
+            genres: var_genres,
+            poster_url: var_posterUrl,
+            backdrop_url: var_backdropUrl,
+            episode_count: var_episodeCount,
+            watched_count: var_watchedCount,
+            season_count: var_seasonCount,
+        };
+    }
+}
+
+impl SseDecode for crate::api::palantiri::ShowPageView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_show_ = <crate::api::palantiri::ShowInfo>::sse_decode(deserializer);
+        let mut var_seasons = <Vec<crate::api::palantiri::SeasonInfo>>::sse_decode(deserializer);
+        let mut var_nextUp = <Option<crate::api::palantiri::EpisodeInfo>>::sse_decode(deserializer);
+        return crate::api::palantiri::ShowPageView {
+            show: var_show_,
+            seasons: var_seasons,
+            next_up: var_nextUp,
+        };
+    }
+}
+
 impl SseDecode for crate::api::palantiri::SignedIn {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -683,6 +1307,31 @@ impl SseDecode for crate::api::palantiri::SignedIn {
             token: var_token,
             user: var_user,
         };
+    }
+}
+
+impl SseDecode for crate::api::palantiri::SubtitleInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_index = <i32>::sse_decode(deserializer);
+        let mut var_language = <Option<String>>::sse_decode(deserializer);
+        let mut var_forced = <bool>::sse_decode(deserializer);
+        let mut var_format = <String>::sse_decode(deserializer);
+        let mut var_url = <String>::sse_decode(deserializer);
+        return crate::api::palantiri::SubtitleInfo {
+            index: var_index,
+            language: var_language,
+            forced: var_forced,
+            format: var_format,
+            url: var_url,
+        };
+    }
+}
+
+impl SseDecode for u32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        deserializer.cursor.read_u32::<NativeEndian>().unwrap()
     }
 }
 
@@ -721,16 +1370,24 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
-        3 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        1 => wire__crate__api__palantiri__audio_streams_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__palantiri__episode_page_impl(port, ptr, rust_vec_len, data_len),
+        3 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
+        5 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__palantiri__save_progress_for_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -743,13 +1400,92 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        10 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
 
 // Section: rust2dart
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::AudioInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.index.into_into_dart().into_dart(),
+            self.codec.into_into_dart().into_dart(),
+            self.channels.into_into_dart().into_dart(),
+            self.language.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::AudioInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::AudioInfo>
+    for crate::api::palantiri::AudioInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::AudioInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::EpisodeInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.show_id.into_into_dart().into_dart(),
+            self.show_title.into_into_dart().into_dart(),
+            self.season.into_into_dart().into_dart(),
+            self.episode.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.overview.into_into_dart().into_dart(),
+            self.still_url.into_into_dart().into_dart(),
+            self.backdrop_url.into_into_dart().into_dart(),
+            self.runtime_min.into_into_dart().into_dart(),
+            self.air_date.into_into_dart().into_dart(),
+            self.position_secs.into_into_dart().into_dart(),
+            self.duration_secs.into_into_dart().into_dart(),
+            self.watched.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::EpisodeInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::EpisodeInfo>
+    for crate::api::palantiri::EpisodeInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::EpisodeInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::EpisodePageView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.episode.into_into_dart().into_dart(),
+            self.next.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::EpisodePageView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::EpisodePageView>
+    for crate::api::palantiri::EpisodePageView
+{
+    fn into_into_dart(self) -> crate::api::palantiri::EpisodePageView {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::Film {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -783,6 +1519,9 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::Film>
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::HomeView {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.next_up.into_into_dart().into_dart(),
+            self.new_shows.into_into_dart().into_dart(),
+            self.show_count.into_into_dart().into_dart(),
             self.spotlight.into_into_dart().into_dart(),
             self.continue_watching.into_into_dart().into_dart(),
             self.recently_added.into_into_dart().into_dart(),
@@ -800,6 +1539,48 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::HomeView>
     for crate::api::palantiri::HomeView
 {
     fn into_into_dart(self) -> crate::api::palantiri::HomeView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::MediaKind {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Movie => 0.into_dart(),
+            Self::Episode => 1.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::MediaKind
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::MediaKind>
+    for crate::api::palantiri::MediaKind
+{
+    fn into_into_dart(self) -> crate::api::palantiri::MediaKind {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SeasonInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.season.into_into_dart().into_dart(),
+            self.episodes.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::SeasonInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SeasonInfo>
+    for crate::api::palantiri::SeasonInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::SeasonInfo {
         self
     }
 }
@@ -845,6 +1626,58 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::Shelf>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ShowInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.title.into_into_dart().into_dart(),
+            self.year.into_into_dart().into_dart(),
+            self.overview.into_into_dart().into_dart(),
+            self.rating.into_into_dart().into_dart(),
+            self.genres.into_into_dart().into_dart(),
+            self.poster_url.into_into_dart().into_dart(),
+            self.backdrop_url.into_into_dart().into_dart(),
+            self.episode_count.into_into_dart().into_dart(),
+            self.watched_count.into_into_dart().into_dart(),
+            self.season_count.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::ShowInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::ShowInfo>
+    for crate::api::palantiri::ShowInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::ShowInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ShowPageView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.show.into_into_dart().into_dart(),
+            self.seasons.into_into_dart().into_dart(),
+            self.next_up.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::ShowPageView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::ShowPageView>
+    for crate::api::palantiri::ShowPageView
+{
+    fn into_into_dart(self) -> crate::api::palantiri::ShowPageView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SignedIn {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -862,6 +1695,30 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SignedIn>
     for crate::api::palantiri::SignedIn
 {
     fn into_into_dart(self) -> crate::api::palantiri::SignedIn {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SubtitleInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.index.into_into_dart().into_dart(),
+            self.language.into_into_dart().into_dart(),
+            self.forced.into_into_dart().into_dart(),
+            self.format.into_into_dart().into_dart(),
+            self.url.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::SubtitleInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SubtitleInfo>
+    for crate::api::palantiri::SubtitleInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::SubtitleInfo {
         self
     }
 }
@@ -902,10 +1759,49 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::palantiri::AudioInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u32>::sse_encode(self.index, serializer);
+        <Option<String>>::sse_encode(self.codec, serializer);
+        <Option<u32>>::sse_encode(self.channels, serializer);
+        <Option<String>>::sse_encode(self.language, serializer);
+        <Option<String>>::sse_encode(self.title, serializer);
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_u8(self as _).unwrap();
+    }
+}
+
+impl SseEncode for crate::api::palantiri::EpisodeInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.id, serializer);
+        <i32>::sse_encode(self.show_id, serializer);
+        <String>::sse_encode(self.show_title, serializer);
+        <i32>::sse_encode(self.season, serializer);
+        <i32>::sse_encode(self.episode, serializer);
+        <Option<String>>::sse_encode(self.title, serializer);
+        <Option<String>>::sse_encode(self.overview, serializer);
+        <Option<String>>::sse_encode(self.still_url, serializer);
+        <Option<String>>::sse_encode(self.backdrop_url, serializer);
+        <Option<i32>>::sse_encode(self.runtime_min, serializer);
+        <Option<String>>::sse_encode(self.air_date, serializer);
+        <f64>::sse_encode(self.position_secs, serializer);
+        <Option<f64>>::sse_encode(self.duration_secs, serializer);
+        <bool>::sse_encode(self.watched, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::EpisodePageView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::palantiri::EpisodeInfo>::sse_encode(self.episode, serializer);
+        <Option<crate::api::palantiri::EpisodeInfo>>::sse_encode(self.next, serializer);
     }
 }
 
@@ -938,6 +1834,9 @@ impl SseEncode for crate::api::palantiri::Film {
 impl SseEncode for crate::api::palantiri::HomeView {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<crate::api::palantiri::EpisodeInfo>>::sse_encode(self.next_up, serializer);
+        <Vec<crate::api::palantiri::ShowInfo>>::sse_encode(self.new_shows, serializer);
+        <i32>::sse_encode(self.show_count, serializer);
         <Vec<crate::api::palantiri::Film>>::sse_encode(self.spotlight, serializer);
         <Vec<crate::api::palantiri::Film>>::sse_encode(self.continue_watching, serializer);
         <Vec<crate::api::palantiri::Film>>::sse_encode(self.recently_added, serializer);
@@ -950,6 +1849,26 @@ impl SseEncode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         serializer.cursor.write_i32::<NativeEndian>(self).unwrap();
+    }
+}
+
+impl SseEncode for Vec<crate::api::palantiri::AudioInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::AudioInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::palantiri::EpisodeInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::EpisodeInfo>::sse_encode(item, serializer);
+        }
     }
 }
 
@@ -973,6 +1892,16 @@ impl SseEncode for Vec<u8> {
     }
 }
 
+impl SseEncode for Vec<crate::api::palantiri::SeasonInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::SeasonInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::palantiri::Shelf> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -983,12 +1912,58 @@ impl SseEncode for Vec<crate::api::palantiri::Shelf> {
     }
 }
 
+impl SseEncode for Vec<crate::api::palantiri::ShowInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::ShowInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::palantiri::SubtitleInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::SubtitleInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::palantiri::MediaKind {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::palantiri::MediaKind::Movie => 0,
+                crate::api::palantiri::MediaKind::Episode => 1,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for Option<String> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <String>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<crate::api::palantiri::EpisodeInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::palantiri::EpisodeInfo>::sse_encode(value, serializer);
         }
     }
 }
@@ -1013,6 +1988,24 @@ impl SseEncode for Option<i32> {
     }
 }
 
+impl SseEncode for Option<u32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <u32>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for crate::api::palantiri::SeasonInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.season, serializer);
+        <Vec<crate::api::palantiri::EpisodeInfo>>::sse_encode(self.episodes, serializer);
+    }
+}
+
 impl SseEncode for crate::api::palantiri::ServerInfo {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -1031,11 +2024,55 @@ impl SseEncode for crate::api::palantiri::Shelf {
     }
 }
 
+impl SseEncode for crate::api::palantiri::ShowInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.title, serializer);
+        <Option<i32>>::sse_encode(self.year, serializer);
+        <Option<String>>::sse_encode(self.overview, serializer);
+        <Option<f64>>::sse_encode(self.rating, serializer);
+        <Option<String>>::sse_encode(self.genres, serializer);
+        <Option<String>>::sse_encode(self.poster_url, serializer);
+        <Option<String>>::sse_encode(self.backdrop_url, serializer);
+        <i32>::sse_encode(self.episode_count, serializer);
+        <i32>::sse_encode(self.watched_count, serializer);
+        <i32>::sse_encode(self.season_count, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::ShowPageView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <crate::api::palantiri::ShowInfo>::sse_encode(self.show, serializer);
+        <Vec<crate::api::palantiri::SeasonInfo>>::sse_encode(self.seasons, serializer);
+        <Option<crate::api::palantiri::EpisodeInfo>>::sse_encode(self.next_up, serializer);
+    }
+}
+
 impl SseEncode for crate::api::palantiri::SignedIn {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <String>::sse_encode(self.token, serializer);
         <crate::api::palantiri::UserInfo>::sse_encode(self.user, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::SubtitleInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.index, serializer);
+        <Option<String>>::sse_encode(self.language, serializer);
+        <bool>::sse_encode(self.forced, serializer);
+        <String>::sse_encode(self.format, serializer);
+        <String>::sse_encode(self.url, serializer);
+    }
+}
+
+impl SseEncode for u32 {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        serializer.cursor.write_u32::<NativeEndian>(self).unwrap();
     }
 }
 

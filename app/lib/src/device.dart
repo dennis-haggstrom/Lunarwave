@@ -1,0 +1,35 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// What this device can play. Desktops and the Pixels decode AV1 in
+/// hardware; on Android we ask the device, so a Chromecast 4K gets a
+/// converted stream automatically.
+class Device {
+  final bool av1;
+  final int channels;
+  final bool tv;
+  final String model;
+  const Device({required this.av1, required this.channels, required this.tv, required this.model});
+
+  static Device? _cached;
+  static const _channel = MethodChannel('palantiri/device');
+
+  static Future<Device> get() async {
+    if (_cached != null) return _cached!;
+    var d = Device(av1: true, channels: 2, tv: false, model: defaultTargetPlatform.name);
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final m = await _channel.invokeMapMethod<String, Object?>('capabilities');
+        if (m != null) {
+          d = Device(
+            av1: m['av1'] == true,
+            channels: (m['channels'] as int?) ?? 2,
+            tv: m['tv'] == true,
+            model: (m['model'] as String?) ?? 'Android',
+          );
+        }
+      } catch (_) {}
+    }
+    return _cached = d;
+  }
+}

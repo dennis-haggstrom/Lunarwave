@@ -6,6 +6,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'film_page.dart';
 import 'player.dart';
+import 'show_page.dart';
 import 'stone.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -20,7 +21,10 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   HomeView? _home;
   List<Film>? _all;
+  List<ShowInfo>? _shows;
   String _sort = 'title';
+  String _showSort = 'title';
+  int _section = 0; // 0 home, 1 films, 2 shows
   String? _error;
 
   @override
@@ -32,11 +36,12 @@ class _HomePageState extends State<HomePage> {
   Future<void> _load() async {
     final s = SessionScope.of(context);
     try {
-      final results = await Future.wait([s.home(), s.films(_sort)]);
+      final results = await Future.wait([s.home(), s.films(_sort), s.shows(_showSort)]);
       if (!mounted) return;
       setState(() {
         _home = results[0] as HomeView;
         _all = results[1] as List<Film>;
+        _shows = results[2] as List<ShowInfo>;
         _error = null;
       });
     } catch (e) {
@@ -50,8 +55,153 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _play(Film f) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(film: f, resume: true)));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.film(f), resume: true)));
     _load();
+  }
+
+  Future<void> _openShow(ShowInfo show) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShowPage(show: show)));
+    _load();
+  }
+
+  Future<void> _playEpisode(EpisodeInfo e) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.episode(e), resume: true)));
+    _load();
+  }
+
+  Widget _sortButtons(String value, ValueChanged<String> onChanged) => SegmentedButton<String>(
+        showSelectedIcon: false,
+        style: SegmentedButton.styleFrom(
+          backgroundColor: Pal.glass,
+          selectedBackgroundColor: Colors.white,
+          selectedForegroundColor: Colors.black,
+          side: BorderSide.none,
+        ),
+        segments: const [
+          ButtonSegment(value: 'title', label: Text('A–Z')),
+          ButtonSegment(value: 'added', label: Text('New')),
+          ButtonSegment(value: 'year', label: Text('Year')),
+        ],
+        selected: {value},
+        onSelectionChanged: (v) => onChanged(v.first),
+      );
+
+  Widget _heading(String title, int? count, double pad, Widget? trailing) => Padding(
+        padding: EdgeInsets.fromLTRB(pad, 22, pad, 16),
+        child: Row(children: [
+          Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          const SizedBox(width: 12),
+          if (count != null) Text('$count', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
+          const Spacer(),
+          ?trailing,
+        ]),
+      );
+
+  Widget _grid(int count, double pad, Widget Function(int) item) => SliverPadding(
+        padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 170,
+            mainAxisSpacing: 26,
+            crossAxisSpacing: 22,
+            childAspectRatio: 150 / (225 + 50),
+          ),
+          delegate: SliverChildBuilderDelegate((context, i) => Reveal(index: i % 12, child: item(i)), childCount: count),
+        ),
+      );
+
+  Widget _empty(String text, double pad) => SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad, vertical: 40),
+          child: Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+        ),
+      );
+
+  List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad) {
+    final session = SessionScope.of(context);
+    const posterRow = 150 * 1.5 + 56;
+    return [
+      SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
+      if (spotlight.isNotEmpty) SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
+      if (home.continueWatching.isNotEmpty)
+        _Row(
+          title: 'Continue watching',
+          pad: pad,
+          height: 300 * 9 / 16 + 12,
+          children: [
+            for (final (i, f) in home.continueWatching.indexed) Reveal(index: i, child: ResumeCard(film: f, onTap: () => _play(f))),
+          ],
+        ),
+      if (home.nextUp.isNotEmpty)
+        _Row(
+          title: 'Next up',
+          pad: pad,
+          height: 300 * 9 / 16 + 12,
+          children: [
+            for (final (i, e) in home.nextUp.indexed) Reveal(index: i, child: EpisodeCard(episode: e, onTap: () => _playEpisode(e))),
+          ],
+        ),
+      if (home.recentlyAdded.isNotEmpty)
+        _Row(
+          title: 'Recently added films',
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
+          ],
+        ),
+      if (home.newShows.isNotEmpty)
+        _Row(
+          title: 'New shows',
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, onTap: () => _openShow(s))),
+          ],
+        ),
+      for (final shelf in home.shelves)
+        _Row(
+          title: shelf.title,
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
+          ],
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 48)),
+    ];
+  }
+
+  List<Widget> _filmSlivers(double pad) {
+    final all = _all ?? const <Film>[];
+    return [
+      SliverToBoxAdapter(
+        child: _heading('Films', all.length, pad, _sortButtons(_sort, (v) {
+          setState(() => _sort = v);
+          _load();
+        })),
+      ),
+      if (all.isEmpty)
+        _empty('No films yet. The server scans your Movies folder on start and every hour.', pad)
+      else
+        _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, onTap: () => _open(all[i]))),
+    ];
+  }
+
+  List<Widget> _showSlivers(double pad) {
+    final all = _shows ?? const <ShowInfo>[];
+    return [
+      SliverToBoxAdapter(
+        child: _heading('Shows', all.length, pad, _sortButtons(_showSort, (v) {
+          setState(() => _showSort = v);
+          _load();
+        })),
+      ),
+      if (all.isEmpty)
+        _empty('No shows yet. The server scans your TV folder on start and every hour.', pad)
+      else
+        _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, onTap: () => _openShow(all[i]))),
+    ];
   }
 
   @override
@@ -89,92 +239,18 @@ class _HomePageState extends State<HomePage> {
               else if (home == null)
                 const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
               else ...[
-                SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
-                if (spotlight.isNotEmpty)
-                  SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
-                if (home.continueWatching.isNotEmpty)
-                  _Row(
-                    title: 'Continue watching',
-                    pad: pad,
-                    height: 300 * 9 / 16 + 12,
-                    children: [
-                      for (final (i, f) in home.continueWatching.indexed)
-                        Reveal(index: i, child: ResumeCard(film: f, onTap: () => _play(f))),
-                    ],
-                  ),
-                if (home.recentlyAdded.isNotEmpty)
-                  _Row(
-                    title: 'Recently added',
-                    pad: pad,
-                    height: 150 * 1.5 + 56,
-                    children: [
-                      for (final (i, f) in home.recentlyAdded.indexed)
-                        Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
-                    ],
-                  ),
-                for (final shelf in home.shelves)
-                  _Row(
-                    title: shelf.title,
-                    pad: pad,
-                    height: 150 * 1.5 + 56,
-                    children: [
-                      for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
-                    ],
-                  ),
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(pad, 28, pad, 16),
-                    child: Row(children: [
-                      const Text('All films', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-                      const SizedBox(width: 12),
-                      Text('${_all?.length ?? 0}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
-                      const Spacer(),
-                      SegmentedButton<String>(
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          backgroundColor: Pal.glass,
-                          selectedBackgroundColor: Colors.white,
-                          selectedForegroundColor: Colors.black,
-                          side: BorderSide.none,
-                        ),
-                        segments: const [
-                          ButtonSegment(value: 'title', label: Text('A–Z')),
-                          ButtonSegment(value: 'added', label: Text('New')),
-                          ButtonSegment(value: 'year', label: Text('Year')),
-                        ],
-                        selected: {_sort},
-                        onSelectionChanged: (v) {
-                          setState(() => _sort = v.first);
-                          _load();
-                        },
-                      ),
-                    ]),
+                  child: _Sections(
+                    pad: pad,
+                    selected: _section,
+                    onSelect: (i) => setState(() => _section = i),
                   ),
                 ),
-                if ((_all ?? []).isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: pad, vertical: 40),
-                      child: const Text('No films yet. The server scans your Movies folder on start and every hour.',
-                          style: TextStyle(color: Pal.quiet, fontSize: 15)),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
-                    sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 170,
-                        mainAxisSpacing: 26,
-                        crossAxisSpacing: 22,
-                        childAspectRatio: 150 / (225 + 50),
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, i) => Reveal(index: i % 12, child: PosterCard(film: _all![i], width: double.infinity, onTap: () => _open(_all![i]))),
-                        childCount: _all!.length,
-                      ),
-                    ),
-                  ),
+                ...switch (_section) {
+                  1 => _filmSlivers(pad),
+                  2 => _showSlivers(pad),
+                  _ => _homeSlivers(home, spotlight, pad),
+                },
               ],
             ],
           ),
@@ -229,8 +305,11 @@ class _Greeting extends StatelessWidget {
     final part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
     final toFinish = home.continueWatching.length;
     final line = [
-      '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} in the stone',
+      home.showCount > 0
+          ? '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} and ${home.showCount} ${home.showCount == 1 ? 'show' : 'shows'} in the stone'
+          : '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} in the stone',
       if (toFinish > 0) '$toFinish to finish',
+      if (home.nextUp.isNotEmpty) '${home.nextUp.length} ${home.nextUp.length == 1 ? 'episode' : 'episodes'} up next',
       if (home.recentlyAdded.isNotEmpty) 'newest: ${home.recentlyAdded.first.title}',
     ].join('  ·  ');
     return Padding(
@@ -445,5 +524,64 @@ class _Row extends StatelessWidget {
             ),
           ),
         ]),
+      );
+}
+
+/// Home · Films · Shows switcher under the top bar.
+class _Sections extends StatelessWidget {
+  final double pad;
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const _Sections({required this.pad, required this.selected, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = ['Home', 'Films', 'Shows'];
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
+      child: Wrap(spacing: 10, children: [
+        for (final (i, label) in labels.indexed)
+          _SectionPill(
+            label: label,
+            selected: i == selected,
+            onTap: () => onSelect(i),
+          ),
+      ]),
+    );
+  }
+}
+
+class _SectionPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _SectionPill({required this.label, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? Colors.white : Pal.glass,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: AnimatedDefaultTextStyle(
+              duration: const Duration(milliseconds: 260),
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+                color: selected ? Colors.black : Colors.white,
+              ),
+              child: Text(label),
+            ),
+          ),
+        ),
       );
 }

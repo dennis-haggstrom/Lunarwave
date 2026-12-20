@@ -52,14 +52,18 @@ impl Config {
             show_dirs,
             tmdb_key: var("TMDB_API_KEY"),
             tmdb_api: var("TMDB_API_URL").unwrap_or_else(|| "https://api.themoviedb.org/3".into()),
-            tmdb_images: var("TMDB_IMAGE_URL").unwrap_or_else(|| "https://image.tmdb.org/t/p".into()),
+            tmdb_images: var("TMDB_IMAGE_URL")
+                .unwrap_or_else(|| "https://image.tmdb.org/t/p".into()),
             admin_user: var("PALANTIRI_ADMIN_USER"),
             admin_password: var("PALANTIRI_ADMIN_PASSWORD"),
             scan_interval_min: var("PALANTIRI_SCAN_INTERVAL_MIN")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(60),
-            hwaccel: var("PALANTIRI_HWACCEL").unwrap_or_else(|| "none".into()).to_lowercase(),
-            render_device: var("PALANTIRI_RENDER_DEVICE").unwrap_or_else(|| "/dev/dri/renderD128".into()),
+            hwaccel: var("PALANTIRI_HWACCEL")
+                .unwrap_or_else(|| "none".into())
+                .to_lowercase(),
+            render_device: var("PALANTIRI_RENDER_DEVICE")
+                .unwrap_or_else(|| "/dev/dri/renderD128".into()),
         }
     }
 

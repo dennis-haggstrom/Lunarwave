@@ -26,7 +26,7 @@ class _FilmPageState extends State<FilmPage> {
   }
 
   Future<void> _play({required bool resume}) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(film: _film, resume: resume)));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.film(_film), resume: resume)));
     _reload();
   }
 

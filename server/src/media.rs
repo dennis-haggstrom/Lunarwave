@@ -18,7 +18,10 @@ use crate::error::ApiError;
 use crate::subtitles;
 
 pub async fn direct(path: String, req: Request) -> Result<Response, ApiError> {
-    let res = ServeFile::new(path).oneshot(req).await.map_err(|e| anyhow::anyhow!(e))?;
+    let res = ServeFile::new(path)
+        .oneshot(req)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
     Ok(res.into_response())
 }
 
@@ -32,7 +35,11 @@ pub struct ConvertQuery {
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
-pub async fn convert(config: &crate::Config, path: String, q: ConvertQuery) -> Result<Response, ApiError> {
+pub async fn convert(
+    config: &crate::Config,
+    path: String,
+    q: ConvertQuery,
+) -> Result<Response, ApiError> {
     let height = q.height.unwrap_or(720).clamp(240, 2160);
     let bitrate = match height {
         h if h >= 1080 => "6000k",
@@ -44,7 +51,14 @@ pub async fn convert(config: &crate::Config, path: String, q: ConvertQuery) -> R
     let hw = config.hwaccel.as_str();
     match hw {
         "vaapi" => {
-            cmd.args(["-hwaccel", "vaapi", "-hwaccel_device", &config.render_device, "-hwaccel_output_format", "vaapi"]);
+            cmd.args([
+                "-hwaccel",
+                "vaapi",
+                "-hwaccel_device",
+                &config.render_device,
+                "-hwaccel_output_format",
+                "vaapi",
+            ]);
         }
         "qsv" => {
             cmd.args(["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"]);
@@ -58,16 +72,48 @@ pub async fn convert(config: &crate::Config, path: String, q: ConvertQuery) -> R
         cmd.args(["-ss", &format!("{s:.2}")]);
     }
     cmd.arg("-i").arg(&path);
-    cmd.args(["-map", "0:v:0", "-map", &format!("0:a:{}?", q.audio.unwrap_or(0))]);
+    cmd.args([
+        "-map",
+        "0:v:0",
+        "-map",
+        &format!("0:a:{}?", q.audio.unwrap_or(0)),
+    ]);
     // Video: H.264 that every TV and phone plays. With a GPU, decoding the
     // AV1, scaling and encoding all happen on it.
     let video: Vec<String> = match hw {
-        "vaapi" => vec!["-vf".into(), format!("scale_vaapi=w=-2:h='min({height},ih)':format=nv12"), "-c:v".into(), "h264_vaapi".into()],
-        "qsv" => vec!["-vf".into(), format!("scale_qsv=w=-1:h={height}:format=nv12"), "-c:v".into(), "h264_qsv".into(), "-preset".into(), "veryfast".into()],
-        "nvenc" => vec!["-vf".into(), format!("scale_cuda=-2:{height}:format=yuv420p"), "-c:v".into(), "h264_nvenc".into(), "-preset".into(), "p4".into()],
+        "vaapi" => vec![
+            "-vf".into(),
+            format!("scale_vaapi=w=-2:h='min({height},ih)':format=nv12"),
+            "-c:v".into(),
+            "h264_vaapi".into(),
+        ],
+        "qsv" => vec![
+            "-vf".into(),
+            format!("scale_qsv=w=-1:h={height}:format=nv12"),
+            "-c:v".into(),
+            "h264_qsv".into(),
+            "-preset".into(),
+            "veryfast".into(),
+        ],
+        "nvenc" => vec![
+            "-vf".into(),
+            format!("scale_cuda=-2:{height}:format=yuv420p"),
+            "-c:v".into(),
+            "h264_nvenc".into(),
+            "-preset".into(),
+            "p4".into(),
+        ],
         _ => vec![
-            "-vf".into(), format!("scale=-2:'min({height},ih)'"), "-c:v".into(), "libx264".into(),
-            "-preset".into(), "veryfast".into(), "-crf".into(), "23".into(), "-pix_fmt".into(), "yuv420p".into(),
+            "-vf".into(),
+            format!("scale=-2:'min({height},ih)'"),
+            "-c:v".into(),
+            "libx264".into(),
+            "-preset".into(),
+            "veryfast".into(),
+            "-crf".into(),
+            "23".into(),
+            "-pix_fmt".into(),
+            "yuv420p".into(),
         ],
     };
     cmd.args(&video);
@@ -75,15 +121,29 @@ pub async fn convert(config: &crate::Config, path: String, q: ConvertQuery) -> R
     // Audio: Opus is kept as Opus (mpv plays it everywhere), only the
     // channels are kept as they are.
     cmd.args(["-c:a", "copy", "-f", "mpegts", "pipe:1"]);
-    cmd.stdout(Stdio::piped()).stderr(Stdio::inherit()).kill_on_drop(true);
-    let mut child = cmd.spawn().map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
-    let stdout = child.stdout.take().ok_or_else(|| anyhow::anyhow!("no ffmpeg output"))?;
+    cmd.stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .kill_on_drop(true);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| anyhow::anyhow!("no ffmpeg output"))?;
     // The child is moved into the stream so ffmpeg stops when the player hangs up.
-    let stream = futures_util::stream::unfold((ReaderStream::new(stdout), child), |(mut r, c)| async move {
-        use futures_util::StreamExt;
-        r.next().await.map(|chunk| (chunk, (r, c)))
-    });
-    Ok(([(header::CONTENT_TYPE, "video/mp2t")], Body::from_stream(stream)).into_response())
+    let stream = futures_util::stream::unfold(
+        (ReaderStream::new(stdout), child),
+        |(mut r, c)| async move {
+            use futures_util::StreamExt;
+            r.next().await.map(|chunk| (chunk, (r, c)))
+        },
+    );
+    Ok((
+        [(header::CONTENT_TYPE, "video/mp2t")],
+        Body::from_stream(stream),
+    )
+        .into_response())
 }
 
 pub fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
@@ -91,7 +151,73 @@ pub fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
 }
 
 pub async fn subtitle_file(path: &str, index: usize) -> Result<Response, ApiError> {
-    let sub = subtitle_list(path).into_iter().find(|s| s.index == index).ok_or(ApiError::NotFound)?;
-    let bytes = tokio::fs::read(&sub.path).await.map_err(|_| ApiError::NotFound)?;
-    Ok(([(header::CONTENT_TYPE, subtitles::content_type(&sub.format))], bytes).into_response())
+    let sub = subtitle_list(path)
+        .into_iter()
+        .find(|s| s.index == index)
+        .ok_or(ApiError::NotFound)?;
+    let bytes = tokio::fs::read(&sub.path)
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    Ok((
+        [(header::CONTENT_TYPE, subtitles::content_type(&sub.format))],
+        bytes,
+    )
+        .into_response())
+}
+
+#[derive(serde::Serialize)]
+pub struct AudioStream {
+    /// Position among the audio streams (what `audio=` in /convert takes).
+    pub index: u32,
+    pub codec: Option<String>,
+    pub channels: Option<u32>,
+    pub language: Option<String>,
+    pub title: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Probe {
+    #[serde(default)]
+    streams: Vec<ProbeStream>,
+}
+
+#[derive(Deserialize)]
+struct ProbeStream {
+    codec_name: Option<String>,
+    channels: Option<u32>,
+    #[serde(default)]
+    tags: std::collections::HashMap<String, String>,
+}
+
+/// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo
+/// before a conversion starts.
+pub async fn audio_streams(path: &str) -> Result<Vec<AudioStream>, ApiError> {
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "a",
+            "-show_entries",
+            "stream=codec_name,channels:stream_tags=language,title",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .await
+        .map_err(|e| anyhow::anyhow!("ffprobe: {e}"))?;
+    let probe: Probe = serde_json::from_slice(&out.stdout).unwrap_or(Probe { streams: vec![] });
+    Ok(probe
+        .streams
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| AudioStream {
+            index: i as u32,
+            codec: s.codec_name,
+            channels: s.channels,
+            language: s.tags.get("language").cloned(),
+            title: s.tags.get("title").cloned(),
+        })
+        .collect())
 }

@@ -49,9 +49,16 @@ pub fn parse(name: &str) -> ParsedName {
         title = title.replace(['.', '_'], " ");
     }
     let title = SPACES
-        .replace_all(title.trim_matches(|c: char| c.is_whitespace() || "-_.([".contains(c)), " ")
+        .replace_all(
+            title.trim_matches(|c: char| c.is_whitespace() || "-_.([".contains(c)),
+            " ",
+        )
         .to_string();
-    ParsedName { title, year, tmdb_id }
+    ParsedName {
+        title,
+        year,
+        tmdb_id,
+    }
 }
 
 pub fn is_video(path: &std::path::Path) -> bool {
@@ -72,7 +79,10 @@ mod tests {
 
     #[test]
     fn folder_style() {
-        assert_eq!(p("The Two Towers (2002)"), ("The Two Towers".into(), Some(2002)));
+        assert_eq!(
+            p("The Two Towers (2002)"),
+            ("The Two Towers".into(), Some(2002))
+        );
         assert_eq!(p("Alien [1979]"), ("Alien".into(), Some(1979)));
     }
 
@@ -82,12 +92,18 @@ mod tests {
             p("The.Fellowship.of.the.Ring.2001.EXTENDED.1080p.BluRay.x264"),
             ("The Fellowship of the Ring".into(), Some(2001))
         );
-        assert_eq!(p("Dune_Part_Two_2024_2160p"), ("Dune Part Two".into(), Some(2024)));
+        assert_eq!(
+            p("Dune_Part_Two_2024_2160p"),
+            ("Dune Part Two".into(), Some(2024))
+        );
     }
 
     #[test]
     fn title_with_number() {
-        assert_eq!(p("2001 A Space Odyssey (1968)"), ("2001 A Space Odyssey".into(), Some(1968)));
+        assert_eq!(
+            p("2001 A Space Odyssey (1968)"),
+            ("2001 A Space Odyssey".into(), Some(1968))
+        );
         assert_eq!(p("1917 (2019)"), ("1917".into(), Some(2019)));
     }
 
@@ -109,9 +125,12 @@ mod tests {
 static EPISODE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:^|[^a-z0-9])s(\d{1,3})[ ._-]?e(\d{1,4})(?:[ ._-]?e?(\d{1,4}))?|(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)").unwrap()
 });
-static SEASON_DIR: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)^(?:season|series|staffel|s[äa]song)[ ._-]*(\d{1,3})$|^s(\d{1,3})$").unwrap());
-static EP_ONLY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[^a-z0-9])(?:e|ep|episode)[ ._-]?(\d{1,4})(?:[^0-9]|$)").unwrap());
+static SEASON_DIR: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)^(?:season|series|staffel|s[äa]song)[ ._-]*(\d{1,3})$|^s(\d{1,3})$").unwrap()
+});
+static EP_ONLY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[^a-z0-9])(?:e|ep|episode)[ ._-]?(\d{1,4})(?:[^0-9]|$)").unwrap()
+});
 
 /// Season and episode numbers from a file name like `Show.S01E02.mkv`,
 /// `1x02` or, inside a `Season 1` folder, `Episode 2`.
@@ -143,8 +162,14 @@ mod episode_tests {
 
     #[test]
     fn numbers() {
-        assert_eq!(episode_numbers("The.Expanse.S02E05.1080p", None), Some((2, 5)));
-        assert_eq!(episode_numbers("Andor - s01e10 - One Way Out", None), Some((1, 10)));
+        assert_eq!(
+            episode_numbers("The.Expanse.S02E05.1080p", None),
+            Some((2, 5))
+        );
+        assert_eq!(
+            episode_numbers("Andor - s01e10 - One Way Out", None),
+            Some((1, 10))
+        );
         assert_eq!(episode_numbers("Rings of Power 1x03", None), Some((1, 3)));
         assert_eq!(episode_numbers("Episode 4", Some("Season 2")), Some((2, 4)));
         assert_eq!(episode_numbers("random file", Some("Season 2")), None);

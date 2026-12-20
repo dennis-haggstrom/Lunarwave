@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `err`, `film`, `user`
+// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `show_info`, `user`
 
 Future<ServerInfo> serverInfo({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerInfo(baseUrl: baseUrl);
@@ -88,6 +88,122 @@ Future<void> setWatched({
   watched: watched,
 );
 
+Future<List<ShowInfo>> shows({
+  required String baseUrl,
+  required String token,
+  required String sort,
+}) => RustLib.instance.api.crateApiPalantiriShows(
+  baseUrl: baseUrl,
+  token: token,
+  sort: sort,
+);
+
+Future<ShowPageView> showPage({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriShowPage(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+Future<EpisodePageView> episodePage({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriEpisodePage(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+Future<List<SubtitleInfo>> subtitles({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriSubtitles(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+);
+
+Future<List<AudioInfo>> audioStreams({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriAudioStreams(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+);
+
+/// Where the player should open: the file itself, or a converted stream
+/// at `height` (for devices without an AV1 decoder).
+String playUrl({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+  int? height,
+  required double startSecs,
+  int? audio,
+}) => RustLib.instance.api.crateApiPalantiriPlayUrl(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+  height: height,
+  startSecs: startSecs,
+  audio: audio,
+);
+
+Future<void> saveProgressFor({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+  required double positionSecs,
+  double? durationSecs,
+}) => RustLib.instance.api.crateApiPalantiriSaveProgressFor(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+  positionSecs: positionSecs,
+  durationSecs: durationSecs,
+);
+
+Future<void> setWatchedFor({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+  required bool watched,
+}) => RustLib.instance.api.crateApiPalantiriSetWatchedFor(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+  watched: watched,
+);
+
+Future<void> setShowWatched({
+  required String baseUrl,
+  required String token,
+  required int id,
+  required bool watched,
+}) => RustLib.instance.api.crateApiPalantiriSetShowWatched(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+  watched: watched,
+);
+
 String streamUrl({
   required String baseUrl,
   required String token,
@@ -97,6 +213,130 @@ String streamUrl({
   token: token,
   id: id,
 );
+
+class AudioInfo {
+  final int index;
+  final String? codec;
+  final int? channels;
+  final String? language;
+  final String? title;
+
+  const AudioInfo({
+    required this.index,
+    this.codec,
+    this.channels,
+    this.language,
+    this.title,
+  });
+
+  @override
+  int get hashCode =>
+      index.hashCode ^
+      codec.hashCode ^
+      channels.hashCode ^
+      language.hashCode ^
+      title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is AudioInfo &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          codec == other.codec &&
+          channels == other.channels &&
+          language == other.language &&
+          title == other.title;
+}
+
+class EpisodeInfo {
+  final int id;
+  final int showId;
+  final String showTitle;
+  final int season;
+  final int episode;
+  final String? title;
+  final String? overview;
+  final String? stillUrl;
+  final String? backdropUrl;
+  final int? runtimeMin;
+  final String? airDate;
+  final double positionSecs;
+  final double? durationSecs;
+  final bool watched;
+
+  const EpisodeInfo({
+    required this.id,
+    required this.showId,
+    required this.showTitle,
+    required this.season,
+    required this.episode,
+    this.title,
+    this.overview,
+    this.stillUrl,
+    this.backdropUrl,
+    this.runtimeMin,
+    this.airDate,
+    required this.positionSecs,
+    this.durationSecs,
+    required this.watched,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      showId.hashCode ^
+      showTitle.hashCode ^
+      season.hashCode ^
+      episode.hashCode ^
+      title.hashCode ^
+      overview.hashCode ^
+      stillUrl.hashCode ^
+      backdropUrl.hashCode ^
+      runtimeMin.hashCode ^
+      airDate.hashCode ^
+      positionSecs.hashCode ^
+      durationSecs.hashCode ^
+      watched.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpisodeInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          showId == other.showId &&
+          showTitle == other.showTitle &&
+          season == other.season &&
+          episode == other.episode &&
+          title == other.title &&
+          overview == other.overview &&
+          stillUrl == other.stillUrl &&
+          backdropUrl == other.backdropUrl &&
+          runtimeMin == other.runtimeMin &&
+          airDate == other.airDate &&
+          positionSecs == other.positionSecs &&
+          durationSecs == other.durationSecs &&
+          watched == other.watched;
+}
+
+class EpisodePageView {
+  final EpisodeInfo episode;
+  final EpisodeInfo? next;
+
+  const EpisodePageView({required this.episode, this.next});
+
+  @override
+  int get hashCode => episode.hashCode ^ next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is EpisodePageView &&
+          runtimeType == other.runtimeType &&
+          episode == other.episode &&
+          next == other.next;
+}
 
 class Film {
   final int id;
@@ -166,6 +406,9 @@ class Film {
 }
 
 class HomeView {
+  final List<EpisodeInfo> nextUp;
+  final List<ShowInfo> newShows;
+  final int showCount;
   final List<Film> spotlight;
   final List<Film> continueWatching;
   final List<Film> recentlyAdded;
@@ -173,6 +416,9 @@ class HomeView {
   final int filmCount;
 
   const HomeView({
+    required this.nextUp,
+    required this.newShows,
+    required this.showCount,
     required this.spotlight,
     required this.continueWatching,
     required this.recentlyAdded,
@@ -182,6 +428,9 @@ class HomeView {
 
   @override
   int get hashCode =>
+      nextUp.hashCode ^
+      newShows.hashCode ^
+      showCount.hashCode ^
       spotlight.hashCode ^
       continueWatching.hashCode ^
       recentlyAdded.hashCode ^
@@ -193,11 +442,34 @@ class HomeView {
       identical(this, other) ||
       other is HomeView &&
           runtimeType == other.runtimeType &&
+          nextUp == other.nextUp &&
+          newShows == other.newShows &&
+          showCount == other.showCount &&
           spotlight == other.spotlight &&
           continueWatching == other.continueWatching &&
           recentlyAdded == other.recentlyAdded &&
           shelves == other.shelves &&
           filmCount == other.filmCount;
+}
+
+enum MediaKind { movie, episode }
+
+class SeasonInfo {
+  final int season;
+  final List<EpisodeInfo> episodes;
+
+  const SeasonInfo({required this.season, required this.episodes});
+
+  @override
+  int get hashCode => season.hashCode ^ episodes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeasonInfo &&
+          runtimeType == other.runtimeType &&
+          season == other.season &&
+          episodes == other.episodes;
 }
 
 class ServerInfo {
@@ -244,6 +516,85 @@ class Shelf {
           films == other.films;
 }
 
+class ShowInfo {
+  final int id;
+  final String title;
+  final int? year;
+  final String? overview;
+  final double? rating;
+  final String? genres;
+  final String? posterUrl;
+  final String? backdropUrl;
+  final int episodeCount;
+  final int watchedCount;
+  final int seasonCount;
+
+  const ShowInfo({
+    required this.id,
+    required this.title,
+    this.year,
+    this.overview,
+    this.rating,
+    this.genres,
+    this.posterUrl,
+    this.backdropUrl,
+    required this.episodeCount,
+    required this.watchedCount,
+    required this.seasonCount,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      title.hashCode ^
+      year.hashCode ^
+      overview.hashCode ^
+      rating.hashCode ^
+      genres.hashCode ^
+      posterUrl.hashCode ^
+      backdropUrl.hashCode ^
+      episodeCount.hashCode ^
+      watchedCount.hashCode ^
+      seasonCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShowInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          title == other.title &&
+          year == other.year &&
+          overview == other.overview &&
+          rating == other.rating &&
+          genres == other.genres &&
+          posterUrl == other.posterUrl &&
+          backdropUrl == other.backdropUrl &&
+          episodeCount == other.episodeCount &&
+          watchedCount == other.watchedCount &&
+          seasonCount == other.seasonCount;
+}
+
+class ShowPageView {
+  final ShowInfo show_;
+  final List<SeasonInfo> seasons;
+  final EpisodeInfo? nextUp;
+
+  const ShowPageView({required this.show_, required this.seasons, this.nextUp});
+
+  @override
+  int get hashCode => show_.hashCode ^ seasons.hashCode ^ nextUp.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShowPageView &&
+          runtimeType == other.runtimeType &&
+          show_ == other.show_ &&
+          seasons == other.seasons &&
+          nextUp == other.nextUp;
+}
+
 class SignedIn {
   final String token;
   final UserInfo user;
@@ -260,6 +611,41 @@ class SignedIn {
           runtimeType == other.runtimeType &&
           token == other.token &&
           user == other.user;
+}
+
+class SubtitleInfo {
+  final int index;
+  final String? language;
+  final bool forced;
+  final String format;
+  final String url;
+
+  const SubtitleInfo({
+    required this.index,
+    this.language,
+    required this.forced,
+    required this.format,
+    required this.url,
+  });
+
+  @override
+  int get hashCode =>
+      index.hashCode ^
+      language.hashCode ^
+      forced.hashCode ^
+      format.hashCode ^
+      url.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SubtitleInfo &&
+          runtimeType == other.runtimeType &&
+          index == other.index &&
+          language == other.language &&
+          forced == other.forced &&
+          format == other.format &&
+          url == other.url;
 }
 
 class UserInfo {

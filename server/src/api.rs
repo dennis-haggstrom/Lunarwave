@@ -12,7 +12,7 @@ use tower_http::trace::TraceLayer;
 
 use crate::auth::{self, AdminUser, CurrentUser, User};
 use crate::error::ApiError;
-use crate::{now, scanner, AppState};
+use crate::{AppState, now, scanner};
 
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
@@ -20,8 +20,14 @@ pub fn router(state: AppState) -> Router {
     let images = ServeDir::new(state.config.images_dir());
     Router::new()
         .route("/", get(status_page))
-        .route("/icon.png", get(|| async { png(include_bytes!("icon.png")) }))
-        .route("/favicon.png", get(|| async { png(include_bytes!("favicon.png")) }))
+        .route(
+            "/icon.png",
+            get(|| async { png(include_bytes!("icon.png")) }),
+        )
+        .route(
+            "/favicon.png",
+            get(|| async { png(include_bytes!("favicon.png")) }),
+        )
         .route("/api/health", get(health))
         .route("/api/setup", post(setup))
         .route("/api/auth/login", post(login))
@@ -38,6 +44,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/users", get(list_users).post(create_user))
         .route("/api/movies/{id}/convert", get(convert_movie))
         .route("/api/movies/{id}/subtitles", get(movie_subs))
+        .route("/api/movies/{id}/audio", get(movie_audio))
         .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
         .merge(crate::api_shows::routes())
         .nest_service("/images", images)
@@ -50,7 +57,13 @@ pub fn router(state: AppState) -> Router {
 
 /// The round stone icon, e.g. for Unraid's container Icon URL.
 fn png(bytes: &'static [u8]) -> Response {
-    ([(axum::http::header::CONTENT_TYPE, "image/png"), (axum::http::header::CACHE_CONTROL, "public, max-age=86400")], bytes)
+    (
+        [
+            (axum::http::header::CONTENT_TYPE, "image/png"),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=86400"),
+        ],
+        bytes,
+    )
         .into_response()
 }
 
@@ -68,9 +81,18 @@ struct Health {
 }
 
 async fn health(State(s): State<AppState>) -> ApiResult<Health> {
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&s.db).await?;
-    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?;
-    Ok(Json(Health { name: "Palantíri", version: env!("CARGO_PKG_VERSION"), setup_needed: count == 0, film_count }))
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+        .fetch_one(&s.db)
+        .await?;
+    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
+        .fetch_one(&s.db)
+        .await?;
+    Ok(Json(Health {
+        name: "Palantíri",
+        version: env!("CARGO_PKG_VERSION"),
+        setup_needed: count == 0,
+        film_count,
+    }))
 }
 
 #[derive(Deserialize)]
@@ -103,7 +125,9 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
         return Err(ApiError::BadRequest("a name is needed".into()));
     }
     if c.password.len() < 4 {
-        return Err(ApiError::BadRequest("the password needs at least 4 characters".into()));
+        return Err(ApiError::BadRequest(
+            "the password needs at least 4 characters".into(),
+        ));
     }
     Ok(())
 }
@@ -112,19 +136,27 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
 async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
     let mut tx = s.db.begin().await?;
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&mut *tx).await?;
+    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
+        .fetch_one(&mut *tx)
+        .await?;
     if count > 0 {
         return Err(ApiError::Forbidden);
     }
-    let id = sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)")
-        .bind(c.name.trim())
-        .bind(auth::hash_password(&c.password)?)
-        .bind(now())
-        .execute(&mut *tx)
-        .await?
-        .last_insert_rowid();
+    let id = sqlx::query(
+        "INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
+    )
+    .bind(c.name.trim())
+    .bind(auth::hash_password(&c.password)?)
+    .bind(now())
+    .execute(&mut *tx)
+    .await?
+    .last_insert_rowid();
     tx.commit().await?;
-    let user = User { id, name: c.name.trim().to_string(), is_admin: true };
+    let user = User {
+        id,
+        name: c.name.trim().to_string(),
+        is_admin: true,
+    };
     new_session(&s, user, c.device).await
 }
 
@@ -146,8 +178,14 @@ async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
     }
 }
 
-async fn logout(State(s): State<AppState>, CurrentUser(_, token): CurrentUser) -> Result<StatusCode, ApiError> {
-    sqlx::query("DELETE FROM sessions WHERE token = ?").bind(token).execute(&s.db).await?;
+async fn logout(
+    State(s): State<AppState>,
+    CurrentUser(_, token): CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM sessions WHERE token = ?")
+        .bind(token)
+        .execute(&s.db)
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -171,17 +209,31 @@ struct NewUser {
     is_admin: bool,
 }
 
-async fn create_user(State(s): State<AppState>, _: AdminUser, Json(u): Json<NewUser>) -> ApiResult<User> {
-    check_new_account(&Credentials { name: u.name.clone(), password: u.password.clone(), device: None })?;
-    let res = sqlx::query("INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)")
-        .bind(u.name.trim())
-        .bind(auth::hash_password(&u.password)?)
-        .bind(u.is_admin)
-        .bind(now())
-        .execute(&s.db)
-        .await;
+async fn create_user(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(u): Json<NewUser>,
+) -> ApiResult<User> {
+    check_new_account(&Credentials {
+        name: u.name.clone(),
+        password: u.password.clone(),
+        device: None,
+    })?;
+    let res = sqlx::query(
+        "INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)",
+    )
+    .bind(u.name.trim())
+    .bind(auth::hash_password(&u.password)?)
+    .bind(u.is_admin)
+    .bind(now())
+    .execute(&s.db)
+    .await;
     match res {
-        Ok(r) => Ok(Json(User { id: r.last_insert_rowid(), name: u.name.trim().into(), is_admin: u.is_admin })),
+        Ok(r) => Ok(Json(User {
+            id: r.last_insert_rowid(),
+            name: u.name.trim().into(),
+            is_admin: u.is_admin,
+        })),
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
             Err(ApiError::BadRequest("that name is taken".into()))
         }
@@ -262,7 +314,14 @@ async fn list_movies(
     if let Some(text) = &q.q {
         query = query.bind(format!("%{}%", text.trim()));
     }
-    Ok(Json(query.fetch_all(&s.db).await?.into_iter().map(finish).collect()))
+    Ok(Json(
+        query
+            .fetch_all(&s.db)
+            .await?
+            .into_iter()
+            .map(finish)
+            .collect(),
+    ))
 }
 
 async fn find_movie(s: &AppState, user: &User, id: i64) -> Result<Movie, ApiError> {
@@ -305,7 +364,14 @@ struct Home {
     show_count: i64,
 }
 
-async fn films_where(s: &AppState, user: &User, filter: &str, order: &str, limit: i64, binds: &[String]) -> Result<Vec<Movie>, ApiError> {
+async fn films_where(
+    s: &AppState,
+    user: &User,
+    filter: &str,
+    order: &str,
+    limit: i64,
+    binds: &[String],
+) -> Result<Vec<Movie>, ApiError> {
     let sql = format!("{MOVIE_SELECT} {filter} ORDER BY {order} LIMIT {limit}");
     let mut q = sqlx::query_as::<_, Movie>(&sql).bind(user.id);
     for b in binds {
@@ -322,19 +388,33 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     let daily = format!("(m.id * {day}) % 101");
 
     let continue_watching = films_where(
-        &s, &user, "AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0", "p.updated_at DESC", 20, &[],
+        &s,
+        &user,
+        "AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0",
+        "p.updated_at DESC",
+        20,
+        &[],
     )
     .await?;
     let recently_added = films_where(&s, &user, "", "m.added_at DESC, m.id DESC", 20, &[]).await?;
     let spotlight = films_where(
-        &s, &user, &format!("{UNWATCHED} AND m.backdrop IS NOT NULL"), &daily, 5, &[],
+        &s,
+        &user,
+        &format!("{UNWATCHED} AND m.backdrop IS NOT NULL"),
+        &daily,
+        5,
+        &[],
     )
     .await?;
 
     let mut shelves = Vec::new();
     let mut add = |id: &str, title: String, films: Vec<Movie>| {
         if films.len() >= 2 {
-            shelves.push(Shelf { id: id.into(), title, films });
+            shelves.push(Shelf {
+                id: id.into(),
+                title,
+                films,
+            });
         }
     };
 
@@ -349,21 +429,42 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     if let Some((last_id, last_title, Some(genres))) = last {
         if let Some(genre) = genres.split(", ").next() {
             let films = films_where(
-                &s, &user, &format!("{UNWATCHED} AND m.id != {last_id} AND m.genres LIKE ?"), "m.rating DESC", 20,
+                &s,
+                &user,
+                &format!("{UNWATCHED} AND m.id != {last_id} AND m.genres LIKE ?"),
+                "m.rating DESC",
+                20,
                 &[format!("%{genre}%")],
             )
             .await?;
-            add("because", format!("Because you watched {last_title}"), films);
+            add(
+                "because",
+                format!("Because you watched {last_title}"),
+                films,
+            );
         }
     }
 
     let short = films_where(
-        &s, &user, &format!("{UNWATCHED} AND m.runtime_min > 0 AND m.runtime_min <= 120"), "m.rating DESC", 20, &[],
+        &s,
+        &user,
+        &format!("{UNWATCHED} AND m.runtime_min > 0 AND m.runtime_min <= 120"),
+        "m.rating DESC",
+        20,
+        &[],
     )
     .await?;
     add("tonight", "Under two hours tonight".into(), short);
 
-    let rated = films_where(&s, &user, &format!("{UNWATCHED} AND m.rating >= 7.5"), "m.rating DESC", 20, &[]).await?;
+    let rated = films_where(
+        &s,
+        &user,
+        &format!("{UNWATCHED} AND m.rating >= 7.5"),
+        "m.rating DESC",
+        20,
+        &[],
+    )
+    .await?;
     add("rated", "Highly rated, not seen yet".into(), rated);
 
     // A decade from the library, picked by the day.
@@ -374,12 +475,35 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     .await?;
     if !decades.is_empty() {
         let (d,) = decades[(day as usize) % decades.len()];
-        let films = films_where(&s, &user, &format!("AND m.year >= {d} AND m.year < {}", d + 10), &daily, 20, &[]).await?;
-        add("decade", format!("From the {}s", if d >= 2000 { d.to_string() } else { format!("'{}", d % 100) }), films);
+        let films = films_where(
+            &s,
+            &user,
+            &format!("AND m.year >= {d} AND m.year < {}", d + 10),
+            &daily,
+            20,
+            &[],
+        )
+        .await?;
+        add(
+            "decade",
+            format!(
+                "From the {}s",
+                if d >= 2000 {
+                    d.to_string()
+                } else {
+                    format!("'{}", d % 100)
+                }
+            ),
+            films,
+        );
     }
 
-    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?;
-    let (show_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shows WHERE missing = 0").fetch_one(&s.db).await?;
+    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
+        .fetch_one(&s.db)
+        .await?;
+    let (show_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shows WHERE missing = 0")
+        .fetch_one(&s.db)
+        .await?;
 
     let watching: Vec<(i64,)> = sqlx::query_as(
         "SELECT e.show_id FROM episode_progress p JOIN episodes e ON e.id = p.episode_id          WHERE p.user_id = ? AND e.missing = 0 GROUP BY e.show_id ORDER BY MAX(p.updated_at) DESC LIMIT 12",
@@ -393,8 +517,18 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
             next_up.push(e);
         }
     }
-    let new_shows = crate::api_shows::shows_where(&s, &user, "", "s.added_at DESC, s.id DESC", 20).await?;
-    Ok(Json(Home { spotlight, continue_watching, recently_added, shelves, film_count, next_up, new_shows, show_count }))
+    let new_shows =
+        crate::api_shows::shows_where(&s, &user, "", "s.added_at DESC, s.id DESC", 20).await?;
+    Ok(Json(Home {
+        spotlight,
+        continue_watching,
+        recently_added,
+        shelves,
+        film_count,
+        next_up,
+        new_shows,
+        show_count,
+    }))
 }
 
 async fn movie_path(s: &AppState, id: i64) -> Result<String, ApiError> {
@@ -407,7 +541,12 @@ async fn movie_path(s: &AppState, id: i64) -> Result<String, ApiError> {
 }
 
 /// Sends the file as it is (direct play, with seeking).
-async fn stream_movie(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>, req: Request) -> Result<Response, ApiError> {
+async fn stream_movie(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+    req: Request,
+) -> Result<Response, ApiError> {
     crate::media::direct(movie_path(&s, id).await?, req).await
 }
 
@@ -421,11 +560,31 @@ async fn convert_movie(
     crate::media::convert(&s.config, movie_path(&s, id).await?, q).await
 }
 
-async fn movie_subs(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>) -> ApiResult<Vec<crate::subtitles::Subtitle>> {
-    Ok(Json(crate::media::subtitle_list(&movie_path(&s, id).await?)))
+async fn movie_audio(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<crate::media::AudioStream>> {
+    Ok(Json(
+        crate::media::audio_streams(&movie_path(&s, id).await?).await?,
+    ))
 }
 
-async fn movie_sub_file(State(s): State<AppState>, _: CurrentUser, Path((id, index)): Path<(i64, usize)>) -> Result<Response, ApiError> {
+async fn movie_subs(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Vec<crate::subtitles::Subtitle>> {
+    Ok(Json(crate::media::subtitle_list(
+        &movie_path(&s, id).await?,
+    )))
+}
+
+async fn movie_sub_file(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path((id, index)): Path<(i64, usize)>,
+) -> Result<Response, ApiError> {
     crate::media::subtitle_file(&movie_path(&s, id).await?, index).await
 }
 
@@ -443,7 +602,9 @@ async fn save_progress(
 ) -> Result<StatusCode, ApiError> {
     find_movie(&s, &user, id).await?;
     // Past 90% counts as watched, and the film leaves Continue watching.
-    let watched = p.duration_secs.is_some_and(|d| d > 0.0 && p.position_secs / d >= 0.9);
+    let watched = p
+        .duration_secs
+        .is_some_and(|d| d > 0.0 && p.position_secs / d >= 0.9);
     sqlx::query(
         "INSERT INTO progress (user_id, movie_id, position_secs, duration_secs, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, movie_id) DO UPDATE SET \

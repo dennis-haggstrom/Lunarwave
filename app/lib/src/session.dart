@@ -82,6 +82,35 @@ class Session extends ChangeNotifier {
   Future<List<api.Film>> films([String sort = 'title']) => api.films(baseUrl: serverUrl, token: token!, sort: sort);
   Future<api.Film> film(int id) => api.filmDetails(baseUrl: serverUrl, token: token!, id: id);
   String streamUrl(int id) => api.streamUrl(baseUrl: serverUrl, token: token!, id: id);
+
+  // ---- shows and episodes ----
+  Future<List<api.ShowInfo>> shows([String sort = 'title']) => api.shows(baseUrl: serverUrl, token: token!, sort: sort);
+  Future<api.ShowPageView> show(int id) => api.showPage(baseUrl: serverUrl, token: token!, id: id);
+  Future<api.EpisodePageView> episode(int id) => api.episodePage(baseUrl: serverUrl, token: token!, id: id);
+  Future<void> setShowWatched(int id, bool watched) =>
+      api.setShowWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
+
+  // ---- playing ----
+  String playUrl(api.MediaKind kind, int id, {int? height, double start = 0, int? audio}) => api.playUrl(
+      baseUrl: serverUrl, token: token!, kind: kind, id: id, height: height, startSecs: start, audio: audio);
+  Future<List<api.SubtitleInfo>> subtitles(api.MediaKind kind, int id) =>
+      api.subtitles(baseUrl: serverUrl, token: token!, kind: kind, id: id);
+  Future<List<api.AudioInfo>> audioStreams(api.MediaKind kind, int id) =>
+      api.audioStreams(baseUrl: serverUrl, token: token!, kind: kind, id: id);
+  Future<void> saveProgressFor(api.MediaKind kind, int id, double position, double? duration) => api.saveProgressFor(
+      baseUrl: serverUrl, token: token!, kind: kind, id: id, positionSecs: position, durationSecs: duration);
+  Future<void> setWatchedFor(api.MediaKind kind, int id, bool watched) =>
+      api.setWatchedFor(baseUrl: serverUrl, token: token!, kind: kind, id: id, watched: watched);
+
+  // ---- this device's playback choices ----
+  /// auto, original, 1080, 720 or 480.
+  String get quality => _prefs.getString('quality') ?? 'auto';
+  set quality(String v) => _prefs.setString('quality', v);
+  /// auto, surround or stereo.
+  String get audioChoice => _prefs.getString('audio') ?? 'auto';
+  set audioChoice(String v) => _prefs.setString('audio', v);
+  bool get autoplayNext => _prefs.getBool('autoplay') ?? true;
+  set autoplayNext(bool v) => _prefs.setBool('autoplay', v);
   Future<void> saveProgress(int id, double position, double? duration) =>
       api.saveProgress(baseUrl: serverUrl, token: token!, id: id, positionSecs: position, durationSecs: duration);
   Future<void> setWatched(int id, bool watched) =>
