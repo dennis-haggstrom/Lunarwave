@@ -128,7 +128,7 @@ pub const OTHER: &str = "OTHER";
 fn alias(code: &str) -> Option<&'static str> {
     Some(match code {
         "UK" | "EN" | "ENG" => "GB",
-        "SW" | "SV" => "SE",
+        "SW" => "SE",
         "NOR" => "NO",
         "DAN" | "DEN" => "DK",
         "GER" => "DE",
@@ -224,6 +224,30 @@ pub fn flag(code: &str) -> String {
     }
 }
 
+/// Channel packages that get their own tab, by name or group.
+static PACKAGES: LazyLock<Vec<(&'static str, Regex)>> = LazyLock::new(|| {
+    vec![(
+        "TV4 Play",
+        Regex::new(r"(?i)(^|[^a-z0-9])TV4([^a-z0-9]|$)|TV4PLAY").unwrap(),
+    )]
+});
+
+/// The package a channel belongs to (e.g. "TV4 Play"), if any.
+pub fn package(group: Option<&str>, name: &str) -> Option<&'static str> {
+    PACKAGES
+        .iter()
+        .find(|(_, re)| re.is_match(name) || group.is_some_and(|g| re.is_match(g)))
+        .map(|(p, _)| *p)
+}
+
+/// Every known country and region, for the Keeper's group editor.
+pub fn all() -> Vec<(&'static str, &'static str)> {
+    let mut v: Vec<_> = COUNTRIES.iter().map(|(c, n, _)| (*c, *n)).collect();
+    v.sort_by_key(|(_, n)| *n);
+    v.push((OTHER, "Other"));
+    v
+}
+
 /// "Live 5", "Event 12", "PPV 3": numbered event slots.
 static EVENT_SLOT: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(LIVE|EVENT|EVENTS|PPV|MATCH|EXTRA)\s*0*\d{1,3}\b").unwrap()
@@ -268,6 +292,19 @@ pub fn is_ppv(group: Option<&str>, name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn packages() {
+        assert_eq!(
+            package(Some("SE | Sport"), "TV4 Sport Live 3"),
+            Some("TV4 Play")
+        );
+        assert_eq!(package(Some("SE | TV4 PLAY"), "Hockey 2"), Some("TV4 Play"));
+        assert_eq!(package(Some("SE"), "SE: TV4 Hockey HD"), Some("TV4 Play"));
+        assert_eq!(package(Some("SE"), "TV4"), Some("TV4 Play"));
+        assert_eq!(package(Some("SE"), "STV4X"), None);
+        assert_eq!(package(Some("SE"), "SVT1"), None);
+    }
 
     #[test]
     fn spots_ppv() {

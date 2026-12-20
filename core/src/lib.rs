@@ -249,8 +249,36 @@ pub struct Channel {
     pub country_name: String,
     #[serde(default)]
     pub ppv: bool,
+    /// A channel package such as "TV4 Play", shown as its own tab.
+    #[serde(default)]
+    pub package: Option<String>,
     pub now: Option<Programme>,
     pub next: Option<Programme>,
+}
+
+/// One provider group, as the Keeper sees it in the group editor.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TvGroup {
+    pub name: String,
+    pub count: i64,
+    pub detected_country: String,
+    pub country: Option<String>,
+    pub detected_ppv: bool,
+    pub ppv: Option<bool>,
+    pub hidden: bool,
+    pub samples: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CountryName {
+    pub code: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TvGroups {
+    pub groups: Vec<TvGroup>,
+    pub countries: Vec<CountryName>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -641,6 +669,29 @@ impl Client {
         let res = self
             .req(reqwest::Method::PUT, "/api/livetv/countries")
             .json(&serde_json::json!({ "shown": shown }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn tv_groups(&self) -> Result<TvGroups> {
+        let res = self
+            .req(reqwest::Method::GET, "/api/livetv/groups")
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn set_tv_group(
+        &self,
+        name: &str,
+        country: Option<&str>,
+        ppv: Option<bool>,
+        hidden: bool,
+    ) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::PUT, "/api/livetv/groups")
+            .json(&serde_json::json!({ "name": name, "country": country, "ppv": ppv, "hidden": hidden }))
             .send()
             .await?;
         Self::check(res).await.map(|_| ())

@@ -36,6 +36,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  bool dco_decode_box_autoadd_bool(dynamic raw);
+
+  @protected
   EpisodeInfo dco_decode_box_autoadd_episode_info(dynamic raw);
 
   @protected
@@ -58,6 +61,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChannelListView dco_decode_channel_list_view(dynamic raw);
+
+  @protected
+  CountryNameInfo dco_decode_country_name_info(dynamic raw);
 
   @protected
   DiscoverView dco_decode_discover_view(dynamic raw);
@@ -102,6 +108,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<ChannelInfo> dco_decode_list_channel_info(dynamic raw);
 
   @protected
+  List<CountryNameInfo> dco_decode_list_country_name_info(dynamic raw);
+
+  @protected
   List<EpisodeInfo> dco_decode_list_episode_info(dynamic raw);
 
   @protected
@@ -138,6 +147,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TvCountryInfo> dco_decode_list_tv_country_info(dynamic raw);
 
   @protected
+  List<TvGroupInfo> dco_decode_list_tv_group_info(dynamic raw);
+
+  @protected
   LiveTvSettingsView dco_decode_live_tv_settings_view(dynamic raw);
 
   @protected
@@ -145,6 +157,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
+
+  @protected
+  bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
   EpisodeInfo? dco_decode_opt_box_autoadd_episode_info(dynamic raw);
@@ -195,6 +210,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TvCountryInfo dco_decode_tv_country_info(dynamic raw);
 
   @protected
+  TvGroupInfo dco_decode_tv_group_info(dynamic raw);
+
+  @protected
+  TvGroupsView dco_decode_tv_groups_view(dynamic raw);
+
+  @protected
   int dco_decode_u_32(dynamic raw);
 
   @protected
@@ -217,6 +238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   EpisodeInfo sse_decode_box_autoadd_episode_info(SseDeserializer deserializer);
@@ -243,6 +267,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ChannelListView sse_decode_channel_list_view(SseDeserializer deserializer);
+
+  @protected
+  CountryNameInfo sse_decode_country_name_info(SseDeserializer deserializer);
 
   @protected
   DiscoverView sse_decode_discover_view(SseDeserializer deserializer);
@@ -285,6 +312,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<ChannelInfo> sse_decode_list_channel_info(SseDeserializer deserializer);
+
+  @protected
+  List<CountryNameInfo> sse_decode_list_country_name_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<EpisodeInfo> sse_decode_list_episode_info(SseDeserializer deserializer);
@@ -331,6 +363,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<TvGroupInfo> sse_decode_list_tv_group_info(SseDeserializer deserializer);
+
+  @protected
   LiveTvSettingsView sse_decode_live_tv_settings_view(
     SseDeserializer deserializer,
   );
@@ -340,6 +375,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   String? sse_decode_opt_String(SseDeserializer deserializer);
+
+  @protected
+  bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
   EpisodeInfo? sse_decode_opt_box_autoadd_episode_info(
@@ -394,6 +432,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   TvCountryInfo sse_decode_tv_country_info(SseDeserializer deserializer);
 
   @protected
+  TvGroupInfo sse_decode_tv_group_info(SseDeserializer deserializer);
+
+  @protected
+  TvGroupsView sse_decode_tv_groups_view(SseDeserializer deserializer);
+
+  @protected
   int sse_decode_u_32(SseDeserializer deserializer);
 
   @protected
@@ -419,6 +463,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_episode_info(
@@ -453,6 +500,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_channel_list_view(
     ChannelListView self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_country_name_info(
+    CountryNameInfo self,
     SseSerializer serializer,
   );
 
@@ -504,6 +557,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_channel_info(
     List<ChannelInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_country_name_info(
+    List<CountryNameInfo> self,
     SseSerializer serializer,
   );
 
@@ -571,6 +630,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_tv_group_info(
+    List<TvGroupInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_live_tv_settings_view(
     LiveTvSettingsView self,
     SseSerializer serializer,
@@ -581,6 +646,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_String(String? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_episode_info(
@@ -638,6 +706,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_tv_country_info(TvCountryInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tv_group_info(TvGroupInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_tv_groups_view(TvGroupsView self, SseSerializer serializer);
 
   @protected
   void sse_encode_u_32(int self, SseSerializer serializer);

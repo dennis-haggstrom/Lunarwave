@@ -332,6 +332,30 @@ Future<void> setTvCountries({
   shown: shown,
 );
 
+Future<TvGroupsView> tvGroups({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriTvGroups(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<void> setTvGroup({
+  required String baseUrl,
+  required String token,
+  required String name,
+  String? country,
+  bool? ppv,
+  required bool hidden,
+}) => RustLib.instance.api.crateApiPalantiriSetTvGroup(
+  baseUrl: baseUrl,
+  token: token,
+  name: name,
+  country: country,
+  ppv: ppv,
+  hidden: hidden,
+);
+
 String channelUrl({
   required String baseUrl,
   required String token,
@@ -433,6 +457,9 @@ class ChannelInfo {
 
   /// PPV or event channel.
   final bool ppv;
+
+  /// A channel package with its own tab, such as "TV4 Play".
+  final String? package;
   final ProgrammeInfo? now;
   final ProgrammeInfo? next;
 
@@ -446,6 +473,7 @@ class ChannelInfo {
     required this.country,
     required this.countryName,
     required this.ppv,
+    this.package,
     this.now,
     this.next,
   });
@@ -461,6 +489,7 @@ class ChannelInfo {
       country.hashCode ^
       countryName.hashCode ^
       ppv.hashCode ^
+      package.hashCode ^
       now.hashCode ^
       next.hashCode;
 
@@ -478,6 +507,7 @@ class ChannelInfo {
           country == other.country &&
           countryName == other.countryName &&
           ppv == other.ppv &&
+          package == other.package &&
           now == other.now &&
           next == other.next;
 }
@@ -517,6 +547,24 @@ class ChannelListView {
           filtered == other.filtered &&
           groups == other.groups &&
           channels == other.channels;
+}
+
+class CountryNameInfo {
+  final String code;
+  final String name;
+
+  const CountryNameInfo({required this.code, required this.name});
+
+  @override
+  int get hashCode => code.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CountryNameInfo &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          name == other.name;
 }
 
 class DiscoverView {
@@ -1275,6 +1323,74 @@ class TvCountryInfo {
           flag == other.flag &&
           count == other.count &&
           shown == other.shown;
+}
+
+/// A provider group in the Keeper's group editor.
+class TvGroupInfo {
+  final String name;
+  final int count;
+  final String detectedCountry;
+
+  /// The Keeper's choice; None = worked out automatically.
+  final String? country;
+  final bool detectedPpv;
+  final bool? ppv;
+  final bool hidden;
+  final List<String> samples;
+
+  const TvGroupInfo({
+    required this.name,
+    required this.count,
+    required this.detectedCountry,
+    this.country,
+    required this.detectedPpv,
+    this.ppv,
+    required this.hidden,
+    required this.samples,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^
+      count.hashCode ^
+      detectedCountry.hashCode ^
+      country.hashCode ^
+      detectedPpv.hashCode ^
+      ppv.hashCode ^
+      hidden.hashCode ^
+      samples.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TvGroupInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          count == other.count &&
+          detectedCountry == other.detectedCountry &&
+          country == other.country &&
+          detectedPpv == other.detectedPpv &&
+          ppv == other.ppv &&
+          hidden == other.hidden &&
+          samples == other.samples;
+}
+
+class TvGroupsView {
+  final List<TvGroupInfo> groups;
+  final List<CountryNameInfo> countries;
+
+  const TvGroupsView({required this.groups, required this.countries});
+
+  @override
+  int get hashCode => groups.hashCode ^ countries.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is TvGroupsView &&
+          runtimeType == other.runtimeType &&
+          groups == other.groups &&
+          countries == other.countries;
 }
 
 class UserInfo {

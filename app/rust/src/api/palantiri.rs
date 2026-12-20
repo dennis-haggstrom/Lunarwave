@@ -33,8 +33,33 @@ pub struct ChannelInfo {
     pub country_name: String,
     /// PPV or event channel.
     pub ppv: bool,
+    /// A channel package with its own tab, such as "TV4 Play".
+    pub package: Option<String>,
     pub now: Option<ProgrammeInfo>,
     pub next: Option<ProgrammeInfo>,
+}
+
+/// A provider group in the Keeper's group editor.
+pub struct TvGroupInfo {
+    pub name: String,
+    pub count: i32,
+    pub detected_country: String,
+    /// The Keeper's choice; None = worked out automatically.
+    pub country: Option<String>,
+    pub detected_ppv: bool,
+    pub ppv: Option<bool>,
+    pub hidden: bool,
+    pub samples: Vec<String>,
+}
+
+pub struct CountryNameInfo {
+    pub code: String,
+    pub name: String,
+}
+
+pub struct TvGroupsView {
+    pub groups: Vec<TvGroupInfo>,
+    pub countries: Vec<CountryNameInfo>,
 }
 
 pub struct TvCountryInfo {
@@ -257,7 +282,11 @@ fn err(e: core::CoreError) -> anyhow::Error {
 }
 
 fn user(u: core::User) -> UserInfo {
-    UserInfo { id: u.id as i32, name: u.name, is_admin: u.is_admin }
+    UserInfo {
+        id: u.id as i32,
+        name: u.name,
+        is_admin: u.is_admin,
+    }
 }
 
 fn show_info(c: &core::Client, s: core::Show) -> ShowInfo {
@@ -312,7 +341,14 @@ fn found(c: &core::Client, f: core::Found) -> FoundItem {
 }
 
 fn programme(p: core::Programme) -> ProgrammeInfo {
-    ProgrammeInfo { start: p.start, stop: p.stop, title: p.title, subtitle: p.subtitle, descr: p.descr, category: p.category }
+    ProgrammeInfo {
+        start: p.start,
+        stop: p.stop,
+        title: p.title,
+        subtitle: p.subtitle,
+        descr: p.descr,
+        category: p.category,
+    }
 }
 
 fn tv_settings(s: core::LiveTvSettings) -> LiveTvSettingsView {
@@ -394,7 +430,10 @@ pub async fn sign_in(
         c.login(&name, &password, &device).await
     }
     .map_err(err)?;
-    Ok(SignedIn { token: s.token, user: user(s.user) })
+    Ok(SignedIn {
+        token: s.token,
+        user: user(s.user),
+    })
 }
 
 pub async fn sign_out(base_url: String, token: String) -> anyhow::Result<()> {
@@ -402,7 +441,9 @@ pub async fn sign_out(base_url: String, token: String) -> anyhow::Result<()> {
 }
 
 pub async fn whoami(base_url: String, token: String) -> anyhow::Result<UserInfo> {
-    Ok(user(client(&base_url, Some(token)).me().await.map_err(err)?))
+    Ok(user(
+        client(&base_url, Some(token)).me().await.map_err(err)?,
+    ))
 }
 
 pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
@@ -419,7 +460,11 @@ pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
         shelves: h
             .shelves
             .into_iter()
-            .map(|s| Shelf { id: s.id, title: s.title, films: list(s.films) })
+            .map(|s| Shelf {
+                id: s.id,
+                title: s.title,
+                films: list(s.films),
+            })
             .collect(),
         film_count: h.film_count as i32,
     })
@@ -427,7 +472,12 @@ pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
 
 pub async fn films(base_url: String, token: String, sort: String) -> anyhow::Result<Vec<Film>> {
     let c = client(&base_url, Some(token));
-    Ok(c.movies(&sort).await.map_err(err)?.into_iter().map(|m| film(&c, m)).collect())
+    Ok(c.movies(&sort)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|m| film(&c, m))
+        .collect())
 }
 
 pub async fn film_details(base_url: String, token: String, id: i32) -> anyhow::Result<Film> {
@@ -443,16 +493,32 @@ pub async fn save_progress(
     position_secs: f64,
     duration_secs: Option<f64>,
 ) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).save_progress(id as i64, position_secs, duration_secs).await.map_err(err)
+    client(&base_url, Some(token))
+        .save_progress(id as i64, position_secs, duration_secs)
+        .await
+        .map_err(err)
 }
 
-pub async fn set_watched(base_url: String, token: String, id: i32, watched: bool) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).set_watched(id as i64, watched).await.map_err(err)
+pub async fn set_watched(
+    base_url: String,
+    token: String,
+    id: i32,
+    watched: bool,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_watched(id as i64, watched)
+        .await
+        .map_err(err)
 }
 
 pub async fn shows(base_url: String, token: String, sort: String) -> anyhow::Result<Vec<ShowInfo>> {
     let c = client(&base_url, Some(token));
-    Ok(c.shows(&sort).await.map_err(err)?.into_iter().map(|s| show_info(&c, s)).collect())
+    Ok(c.shows(&sort)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|s| show_info(&c, s))
+        .collect())
 }
 
 pub async fn show_page(base_url: String, token: String, id: i32) -> anyhow::Result<ShowPageView> {
@@ -463,19 +529,38 @@ pub async fn show_page(base_url: String, token: String, id: i32) -> anyhow::Resu
         seasons: p
             .seasons
             .into_iter()
-            .map(|s| SeasonInfo { season: s.season as i32, episodes: s.episodes.into_iter().map(|e| episode_info(&c, e)).collect() })
+            .map(|s| SeasonInfo {
+                season: s.season as i32,
+                episodes: s
+                    .episodes
+                    .into_iter()
+                    .map(|e| episode_info(&c, e))
+                    .collect(),
+            })
             .collect(),
         next_up: p.next_up.map(|e| episode_info(&c, e)),
     })
 }
 
-pub async fn episode_page(base_url: String, token: String, id: i32) -> anyhow::Result<EpisodePageView> {
+pub async fn episode_page(
+    base_url: String,
+    token: String,
+    id: i32,
+) -> anyhow::Result<EpisodePageView> {
     let c = client(&base_url, Some(token));
     let p = c.episode(id as i64).await.map_err(err)?;
-    Ok(EpisodePageView { episode: episode_info(&c, p.episode), next: p.next.map(|e| episode_info(&c, e)) })
+    Ok(EpisodePageView {
+        episode: episode_info(&c, p.episode),
+        next: p.next.map(|e| episode_info(&c, e)),
+    })
 }
 
-pub async fn subtitles(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<Vec<SubtitleInfo>> {
+pub async fn subtitles(
+    base_url: String,
+    token: String,
+    kind: MediaKind,
+    id: i32,
+) -> anyhow::Result<Vec<SubtitleInfo>> {
     let c = client(&base_url, Some(token));
     Ok(c.subtitles(kind.core(), id as i64)
         .await
@@ -491,20 +576,39 @@ pub async fn subtitles(base_url: String, token: String, kind: MediaKind, id: i32
         .collect())
 }
 
-pub async fn audio_streams(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<Vec<AudioInfo>> {
+pub async fn audio_streams(
+    base_url: String,
+    token: String,
+    kind: MediaKind,
+    id: i32,
+) -> anyhow::Result<Vec<AudioInfo>> {
     let c = client(&base_url, Some(token));
     Ok(c.audio_streams(kind.core(), id as i64)
         .await
         .map_err(err)?
         .into_iter()
-        .map(|a| AudioInfo { index: a.index, codec: a.codec, channels: a.channels, language: a.language, title: a.title })
+        .map(|a| AudioInfo {
+            index: a.index,
+            codec: a.codec,
+            channels: a.channels,
+            language: a.language,
+            title: a.title,
+        })
         .collect())
 }
 
 /// Where the player should open: the file itself, or a converted stream
 /// at `height` (for devices without an AV1 decoder).
 #[flutter_rust_bridge::frb(sync)]
-pub fn play_url(base_url: String, token: String, kind: MediaKind, id: i32, height: Option<u32>, start_secs: f64, audio: Option<u32>) -> String {
+pub fn play_url(
+    base_url: String,
+    token: String,
+    kind: MediaKind,
+    id: i32,
+    height: Option<u32>,
+    start_secs: f64,
+    audio: Option<u32>,
+) -> String {
     client(&base_url, Some(token)).play_url(kind.core(), id as i64, height, start_secs, audio)
 }
 
@@ -516,15 +620,35 @@ pub async fn save_progress_for(
     position_secs: f64,
     duration_secs: Option<f64>,
 ) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).save_progress_for(kind.core(), id as i64, position_secs, duration_secs).await.map_err(err)
+    client(&base_url, Some(token))
+        .save_progress_for(kind.core(), id as i64, position_secs, duration_secs)
+        .await
+        .map_err(err)
 }
 
-pub async fn set_watched_for(base_url: String, token: String, kind: MediaKind, id: i32, watched: bool) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).set_watched_for(kind.core(), id as i64, watched).await.map_err(err)
+pub async fn set_watched_for(
+    base_url: String,
+    token: String,
+    kind: MediaKind,
+    id: i32,
+    watched: bool,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_watched_for(kind.core(), id as i64, watched)
+        .await
+        .map_err(err)
 }
 
-pub async fn set_show_watched(base_url: String, token: String, id: i32, watched: bool) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).set_show_watched(id as i64, watched).await.map_err(err)
+pub async fn set_show_watched(
+    base_url: String,
+    token: String,
+    id: i32,
+    watched: bool,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_show_watched(id as i64, watched)
+        .await
+        .map_err(err)
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -546,17 +670,36 @@ pub async fn discover(base_url: String, token: String) -> anyhow::Result<Discove
     })
 }
 
-pub async fn search(base_url: String, token: String, query: String) -> anyhow::Result<Vec<FoundItem>> {
+pub async fn search(
+    base_url: String,
+    token: String,
+    query: String,
+) -> anyhow::Result<Vec<FoundItem>> {
     let c = client(&base_url, Some(token));
-    Ok(c.search(&query).await.map_err(err)?.into_iter().map(|f| found(&c, f)).collect())
+    Ok(c.search(&query)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|f| found(&c, f))
+        .collect())
 }
 
 pub async fn requests(base_url: String, token: String) -> anyhow::Result<Vec<RequestInfo>> {
     let c = client(&base_url, Some(token));
-    Ok(c.requests().await.map_err(err)?.into_iter().map(|r| request_info(&c, r)).collect())
+    Ok(c.requests()
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|r| request_info(&c, r))
+        .collect())
 }
 
-pub async fn make_request(base_url: String, token: String, is_show: bool, tmdb_id: i32) -> anyhow::Result<RequestInfo> {
+pub async fn make_request(
+    base_url: String,
+    token: String,
+    is_show: bool,
+    tmdb_id: i32,
+) -> anyhow::Result<RequestInfo> {
     let c = client(&base_url, Some(token));
     let r = c
         .request(if is_show { "show" } else { "movie" }, tmdb_id as i64)
@@ -566,10 +709,17 @@ pub async fn make_request(base_url: String, token: String, is_show: bool, tmdb_i
 }
 
 pub async fn remove_request(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).remove_request(id as i64).await.map_err(err)
+    client(&base_url, Some(token))
+        .remove_request(id as i64)
+        .await
+        .map_err(err)
 }
 
-pub async fn retry_request(base_url: String, token: String, id: i32) -> anyhow::Result<RequestInfo> {
+pub async fn retry_request(
+    base_url: String,
+    token: String,
+    id: i32,
+) -> anyhow::Result<RequestInfo> {
     let c = client(&base_url, Some(token));
     let r = c.retry_request(id as i64).await.map_err(err)?;
     Ok(request_info(&c, r))
@@ -577,21 +727,38 @@ pub async fn retry_request(base_url: String, token: String, id: i32) -> anyhow::
 
 pub async fn arrived_requests(base_url: String, token: String) -> anyhow::Result<Vec<RequestInfo>> {
     let c = client(&base_url, Some(token));
-    Ok(c.arrived().await.map_err(err)?.into_iter().map(|r| request_info(&c, r)).collect())
+    Ok(c.arrived()
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|r| request_info(&c, r))
+        .collect())
 }
 
 pub async fn mark_request_seen(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).mark_request_seen(id as i64).await.map_err(err)
+    client(&base_url, Some(token))
+        .mark_request_seen(id as i64)
+        .await
+        .map_err(err)
 }
 
 pub async fn channels(base_url: String, token: String) -> anyhow::Result<ChannelListView> {
-    let l = client(&base_url, Some(token)).channels().await.map_err(err)?;
+    let l = client(&base_url, Some(token))
+        .channels()
+        .await
+        .map_err(err)?;
     Ok(ChannelListView {
         configured: l.configured,
         countries: l
             .countries
             .into_iter()
-            .map(|c| TvCountryInfo { code: c.code, name: c.name, flag: c.flag, count: c.count as i32, shown: c.shown })
+            .map(|c| TvCountryInfo {
+                code: c.code,
+                name: c.name,
+                flag: c.flag,
+                count: c.count as i32,
+                shown: c.shown,
+            })
             .collect(),
         filtered: l.filtered,
         groups: l.groups,
@@ -608,6 +775,7 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
                 country: c.country.unwrap_or_else(|| "OTHER".into()),
                 country_name: c.country_name,
                 ppv: c.ppv,
+                package: c.package,
                 now: c.now.map(programme),
                 next: c.next.map(programme),
             })
@@ -615,25 +783,96 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
     })
 }
 
-pub async fn guide(base_url: String, token: String, from: Option<i64>, hours: i64) -> anyhow::Result<GuideView> {
-    let g = client(&base_url, Some(token)).guide(from, hours).await.map_err(err)?;
+pub async fn guide(
+    base_url: String,
+    token: String,
+    from: Option<i64>,
+    hours: i64,
+) -> anyhow::Result<GuideView> {
+    let g = client(&base_url, Some(token))
+        .guide(from, hours)
+        .await
+        .map_err(err)?;
     Ok(GuideView {
         from: g.from,
         to: g.to,
         rows: g
             .rows
             .into_iter()
-            .map(|r| GuideRowView { channel_id: r.channel_id as i32, programmes: r.programmes.into_iter().map(programme).collect() })
+            .map(|r| GuideRowView {
+                channel_id: r.channel_id as i32,
+                programmes: r.programmes.into_iter().map(programme).collect(),
+            })
             .collect(),
     })
 }
 
-pub async fn set_favourite(base_url: String, token: String, channel: i32, favourite: bool) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).set_favourite(channel as i64, favourite).await.map_err(err)
+pub async fn set_favourite(
+    base_url: String,
+    token: String,
+    channel: i32,
+    favourite: bool,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_favourite(channel as i64, favourite)
+        .await
+        .map_err(err)
 }
 
-pub async fn set_tv_countries(base_url: String, token: String, shown: Vec<String>) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).set_tv_countries(&shown).await.map_err(err)
+pub async fn set_tv_countries(
+    base_url: String,
+    token: String,
+    shown: Vec<String>,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_tv_countries(&shown)
+        .await
+        .map_err(err)
+}
+
+pub async fn tv_groups(base_url: String, token: String) -> anyhow::Result<TvGroupsView> {
+    let g = client(&base_url, Some(token))
+        .tv_groups()
+        .await
+        .map_err(err)?;
+    Ok(TvGroupsView {
+        groups: g
+            .groups
+            .into_iter()
+            .map(|g| TvGroupInfo {
+                name: g.name,
+                count: g.count as i32,
+                detected_country: g.detected_country,
+                country: g.country,
+                detected_ppv: g.detected_ppv,
+                ppv: g.ppv,
+                hidden: g.hidden,
+                samples: g.samples,
+            })
+            .collect(),
+        countries: g
+            .countries
+            .into_iter()
+            .map(|c| CountryNameInfo {
+                code: c.code,
+                name: c.name,
+            })
+            .collect(),
+    })
+}
+
+pub async fn set_tv_group(
+    base_url: String,
+    token: String,
+    name: String,
+    country: Option<String>,
+    ppv: Option<bool>,
+    hidden: bool,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_tv_group(&name, country.as_deref(), ppv, hidden)
+        .await
+        .map_err(err)
 }
 
 #[flutter_rust_bridge::frb(sync)]
@@ -641,8 +880,16 @@ pub fn channel_url(base_url: String, token: String, channel: i32) -> String {
     client(&base_url, Some(token)).channel_url(channel as i64)
 }
 
-pub async fn livetv_settings(base_url: String, token: String) -> anyhow::Result<LiveTvSettingsView> {
-    Ok(tv_settings(client(&base_url, Some(token)).livetv_settings().await.map_err(err)?))
+pub async fn livetv_settings(
+    base_url: String,
+    token: String,
+) -> anyhow::Result<LiveTvSettingsView> {
+    Ok(tv_settings(
+        client(&base_url, Some(token))
+            .livetv_settings()
+            .await
+            .map_err(err)?,
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -660,15 +907,28 @@ pub async fn save_livetv_settings(
         "mode": mode, "m3u_url": m3u_url, "xmltv_url": xmltv_url,
         "xtream_server": xtream_server, "xtream_user": xtream_user, "xtream_pass": xtream_pass,
     });
-    Ok(tv_settings(client(&base_url, Some(token)).save_livetv_settings(&body).await.map_err(err)?))
+    Ok(tv_settings(
+        client(&base_url, Some(token))
+            .save_livetv_settings(&body)
+            .await
+            .map_err(err)?,
+    ))
 }
 
 pub async fn refresh_livetv(base_url: String, token: String) -> anyhow::Result<LiveTvSettingsView> {
-    Ok(tv_settings(client(&base_url, Some(token)).refresh_livetv().await.map_err(err)?))
+    Ok(tv_settings(
+        client(&base_url, Some(token))
+            .refresh_livetv()
+            .await
+            .map_err(err)?,
+    ))
 }
 
 pub async fn remove_livetv(base_url: String, token: String) -> anyhow::Result<()> {
-    client(&base_url, Some(token)).remove_livetv().await.map_err(err)
+    client(&base_url, Some(token))
+        .remove_livetv()
+        .await
+        .map_err(err)
 }
 
 #[flutter_rust_bridge::frb(init)]

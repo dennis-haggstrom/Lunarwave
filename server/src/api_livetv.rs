@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/livetv/channels", get(channels))
         .route("/api/livetv/guide", get(guide))
         .route("/api/livetv/countries", axum::routing::put(set_countries))
+        .route("/api/livetv/groups", get(list_groups).put(set_group))
         .route("/api/livetv/channels/{id}/favourite", post(favourite))
         .route("/api/livetv/channels/{id}/stream", get(stream))
 }
@@ -218,6 +219,9 @@ pub struct Channel {
     pub country_name: String,
     /// PPV or event channel: shown on its own tab.
     pub ppv: bool,
+    /// A package with its own tab, like "TV4 Play".
+    #[sqlx(skip)]
+    pub package: Option<String>,
     #[sqlx(skip)]
     pub now: Option<Prog>,
     #[sqlx(skip)]
@@ -282,10 +286,32 @@ fn sort_key(c: &Channel) -> (bool, String, String, i64) {
     )
 }
 
-/// This person's channels: only the countries they picked, sorted by country.
-async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
+#[derive(sqlx::FromRow, Clone)]
+struct Override {
+    group_name: String,
+    country: Option<String>,
+    ppv: Option<bool>,
+    hidden: bool,
+}
+
+async fn overrides(
+    s: &AppState,
+) -> Result<std::collections::HashMap<String, Override>, sqlx::Error> {
+    Ok(sqlx::query_as::<_, Override>(
+        "SELECT group_name, country, ppv, hidden FROM tv_group_overrides",
+    )
+    .fetch_all(&s.db)
+    .await?
+    .into_iter()
+    .map(|o| (o.group_name.clone(), o))
+    .collect())
+}
+
+/// Every channel, with the Keeper's group corrections applied and hidden
+/// groups left out. Not yet filtered by country.
+async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
     iptv::backfill_countries(&s.db).await?;
-    let chosen = chosen_countries(s, user).await?;
+    let ov = overrides(s).await?;
     let mut list = sqlx::query_as::<_, Channel>(
         "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, COALESCE(c.ppv, 0) AS ppv, \
          EXISTS(SELECT 1 FROM channel_favourites f WHERE f.channel_id = c.id AND f.user_id = ?) AS favourite \
@@ -294,6 +320,33 @@ async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
     .bind(user)
     .fetch_all(&s.db)
     .await?;
+    list.retain(|c| {
+        !c.group_name
+            .as_ref()
+            .and_then(|g| ov.get(g))
+            .is_some_and(|o| o.hidden)
+    });
+    for c in &mut list {
+        if let Some(o) = c.group_name.as_ref().and_then(|g| ov.get(g)) {
+            if let Some(country) = &o.country {
+                c.country = Some(country.clone());
+            }
+            if let Some(ppv) = o.ppv {
+                c.ppv = ppv;
+            }
+        }
+        c.package = crate::countries::package(c.group_name.as_deref(), &c.name).map(str::to_owned);
+        c.country_name =
+            crate::countries::name(c.country.as_deref().unwrap_or(crate::countries::OTHER));
+    }
+    Ok(list)
+}
+
+/// This person's channels: only the countries they picked (favourites
+/// always), sorted by country.
+async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
+    let chosen = chosen_countries(s, user).await?;
+    let mut list = all_channels(s, user).await?;
     if !chosen.is_empty() {
         list.retain(|c| {
             c.favourite
@@ -302,34 +355,169 @@ async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
                     .any(|k| Some(k.as_str()) == c.country.as_deref())
         });
     }
-    for c in &mut list {
-        c.country_name =
-            crate::countries::name(c.country.as_deref().unwrap_or(crate::countries::OTHER));
-    }
     list.sort_by_key(sort_key);
     Ok(list)
 }
 
-async fn country_counts(s: &AppState, chosen: &[String]) -> Result<Vec<Country>, sqlx::Error> {
-    let rows: Vec<(Option<String>, i64)> =
-        sqlx::query_as("SELECT country, COUNT(*) FROM channels WHERE missing = 0 GROUP BY country")
-            .fetch_all(&s.db)
-            .await?;
-    let mut out: Vec<Country> = rows
+async fn country_counts(
+    s: &AppState,
+    user: i64,
+    chosen: &[String],
+) -> Result<Vec<Country>, sqlx::Error> {
+    let mut counts: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    for c in all_channels(s, user).await? {
+        *counts
+            .entry(c.country.unwrap_or_else(|| crate::countries::OTHER.into()))
+            .or_insert(0) += 1;
+    }
+    let mut out: Vec<Country> = counts
         .into_iter()
-        .map(|(code, count)| {
-            let code = code.unwrap_or_else(|| crate::countries::OTHER.into());
-            Country {
-                name: crate::countries::name(&code),
-                flag: crate::countries::flag(&code),
-                shown: chosen.is_empty() || chosen.contains(&code),
-                code,
-                count,
-            }
+        .map(|(code, count)| Country {
+            name: crate::countries::name(&code),
+            flag: crate::countries::flag(&code),
+            shown: chosen.is_empty() || chosen.contains(&code),
+            code,
+            count,
         })
         .collect();
     out.sort_by_key(|c| (c.code == crate::countries::OTHER, c.name.clone()));
     Ok(out)
+}
+
+#[derive(Serialize)]
+struct GroupInfo {
+    name: String,
+    count: i64,
+    /// What the server worked out, and the Keeper's choice (null = auto).
+    detected_country: String,
+    country: Option<String>,
+    detected_ppv: bool,
+    ppv: Option<bool>,
+    hidden: bool,
+    samples: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct CountryName {
+    code: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+struct Groups {
+    groups: Vec<GroupInfo>,
+    countries: Vec<CountryName>,
+}
+
+/// For the Keeper: every provider group, what it was sorted as, and any correction.
+async fn list_groups(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Groups> {
+    let ov = overrides(&s).await?;
+    let rows: Vec<(Option<String>, String)> = sqlx::query_as(
+        "SELECT group_name, name FROM channels WHERE missing = 0 ORDER BY number, name",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    let mut order: Vec<String> = Vec::new();
+    let mut by: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    for (g, n) in rows {
+        let g = g.unwrap_or_default();
+        if !by.contains_key(&g) {
+            order.push(g.clone());
+        }
+        by.entry(g).or_default().push(n);
+    }
+    let mut groups: Vec<GroupInfo> = order
+        .into_iter()
+        .map(|g| {
+            let names = &by[&g];
+            // Group-level guess: the group name, else the most common channel guess.
+            let detected = {
+                let mut tally: std::collections::HashMap<&str, usize> =
+                    std::collections::HashMap::new();
+                for n in names {
+                    *tally
+                        .entry(crate::countries::detect(Some(&g), n))
+                        .or_insert(0) += 1;
+                }
+                tally
+                    .into_iter()
+                    .max_by_key(|(_, k)| *k)
+                    .map(|(c, _)| c.to_string())
+                    .unwrap_or_default()
+            };
+            let detected_ppv = names
+                .iter()
+                .filter(|n| crate::countries::is_ppv(Some(&g), n))
+                .count()
+                * 2
+                > names.len();
+            let o = ov.get(&g);
+            GroupInfo {
+                count: names.len() as i64,
+                detected_country: detected,
+                country: o.and_then(|o| o.country.clone()),
+                detected_ppv,
+                ppv: o.and_then(|o| o.ppv),
+                hidden: o.is_some_and(|o| o.hidden),
+                samples: names.iter().take(4).cloned().collect(),
+                name: g,
+            }
+        })
+        .collect();
+    groups.sort_by_key(|g| {
+        let c = g
+            .country
+            .clone()
+            .unwrap_or_else(|| g.detected_country.clone());
+        (
+            c == crate::countries::OTHER,
+            crate::countries::name(&c),
+            g.name.to_lowercase(),
+        )
+    });
+    let countries = crate::countries::all()
+        .into_iter()
+        .map(|(c, n)| CountryName {
+            code: c.into(),
+            name: n.into(),
+        })
+        .collect();
+    Ok(Json(Groups { groups, countries }))
+}
+
+#[derive(Deserialize)]
+struct GroupChange {
+    name: String,
+    /// Null = work it out again.
+    country: Option<String>,
+    ppv: Option<bool>,
+    #[serde(default)]
+    hidden: bool,
+}
+
+async fn set_group(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    Json(b): Json<GroupChange>,
+) -> Result<StatusCode, ApiError> {
+    if b.country.is_none() && b.ppv.is_none() && !b.hidden {
+        sqlx::query("DELETE FROM tv_group_overrides WHERE group_name = ?")
+            .bind(&b.name)
+            .execute(&s.db)
+            .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO tv_group_overrides (group_name, country, ppv, hidden) VALUES (?, ?, ?, ?) \
+             ON CONFLICT(group_name) DO UPDATE SET country = excluded.country, ppv = excluded.ppv, hidden = excluded.hidden",
+        )
+        .bind(&b.name)
+        .bind(&b.country)
+        .bind(b.ppv)
+        .bind(b.hidden)
+        .execute(&s.db)
+        .await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Deserialize)]
@@ -373,7 +561,7 @@ async fn channels(
     let configured = iptv::source(&s.db).await?.is_some();
     let mut list = channel_rows(&s, me.id).await?;
     let chosen = chosen_countries(&s, me.id).await?;
-    let countries = country_counts(&s, &chosen).await?;
+    let countries = country_counts(&s, me.id, &chosen).await?;
     let t = unix_now();
     // Now and next for every channel in one query: programmes that end
     // after now, the first two per channel.

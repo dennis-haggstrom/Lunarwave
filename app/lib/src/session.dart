@@ -109,6 +109,9 @@ class Session extends ChangeNotifier {
       api.setFavourite(baseUrl: serverUrl, token: token!, channel: channel, favourite: favourite);
   Future<void> setTvCountries(List<String> shown) =>
       api.setTvCountries(baseUrl: serverUrl, token: token!, shown: shown);
+  Future<api.TvGroupsView> tvGroups() => api.tvGroups(baseUrl: serverUrl, token: token!);
+  Future<void> setTvGroup({required String name, String? country, bool? ppv, required bool hidden}) =>
+      api.setTvGroup(baseUrl: serverUrl, token: token!, name: name, country: country, ppv: ppv, hidden: hidden);
   String channelUrl(int channel) => api.channelUrl(baseUrl: serverUrl, token: token!, channel: channel);
   Future<api.LiveTvSettingsView> liveTvSettings() => api.livetvSettings(baseUrl: serverUrl, token: token!);
   Future<api.LiveTvSettingsView> saveLiveTvSettings({

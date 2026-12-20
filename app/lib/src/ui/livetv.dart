@@ -15,6 +15,8 @@ import 'widgets.dart';
 const _favourites = 'FAV';
 const _all = 'ALL';
 const _ppv = 'PPV';
+/// Tabs for channel packages, such as 'PKG:TV4 Play'.
+const _pkg = 'PKG:';
 
 String _when(String iso) {
   final t = DateTime.tryParse(iso)?.toLocal();
@@ -95,7 +97,8 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           final tabs = _tabs(l);
           _country = l.channels.any((c) => c.favourite)
               ? _favourites
-              : tabs.firstWhere((t) => t != _all && t != _ppv && t != _favourites, orElse: () => tabs.first);
+              : tabs.firstWhere((t) => t != _all && t != _ppv && t != _favourites && !t.startsWith(_pkg),
+                  orElse: () => tabs.first);
           _group = '';
         }
         if (_group.isNotEmpty && !_groupsIn(l).contains(_group)) _group = '';
@@ -115,14 +118,15 @@ class _LiveTvSectionState extends State<LiveTvSection> {
 
   /// Favourites, All, then each country that has channels here.
   List<String> _tabs(ChannelListView l) {
-    final present = {for (final c in l.channels) c.country};
+    final present = {for (final c in l.channels) if (!c.ppv && l.countries.any((x) => x.shown && x.code == c.country)) c.country};
     final regular = {for (final c in l.channels) if (!c.ppv) c.country};
     return [
       if (l.channels.any((c) => c.favourite)) _favourites,
       if (present.length > 1) _all,
       for (final c in l.countries)
         if (c.shown && regular.contains(c.code)) c.code,
-      if (l.channels.any((c) => c.ppv)) _ppv,
+      for (final p in {for (final c in l.channels) if (c.package != null) c.package!}) '$_pkg$p',
+      if (l.channels.any((c) => c.ppv && c.package == null)) _ppv,
     ];
   }
 
@@ -130,13 +134,15 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     if (tab == _favourites) return '\u2605 Favourites';
     if (tab == _all) return 'All';
     if (tab == _ppv) return 'PPV & events';
+    if (tab.startsWith(_pkg)) return tab.substring(_pkg.length);
     final c = l.countries.where((c) => c.code == tab).firstOrNull;
     return c == null ? tab : '${_flagOf(c)}${c.name}';
   }
 
   List<ChannelInfo> _inCountry(ChannelListView l) => switch (_country) {
         _favourites => l.channels.where((c) => c.favourite).toList(),
-        _ppv => l.channels.where((c) => c.ppv).toList(),
+        _ppv => l.channels.where((c) => c.ppv && c.package == null).toList(),
+        final p when p.startsWith(_pkg) => l.channels.where((c) => c.package == p.substring(_pkg.length)).toList(),
         _all || '' => l.channels.where((c) => !c.ppv).toList(),
         final code => l.channels.where((c) => c.country == code && !c.ppv).toList(),
       };
@@ -156,6 +162,12 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   List<ChannelInfo> _shown(ChannelListView l) {
     final list = _inCountry(l);
     return _group.isEmpty ? list : list.where((c) => c.group == _group).toList();
+  }
+
+  /// The short label, unless two groups would then look the same.
+  static String _uniqueLabel(List<String> groups, String g) {
+    final short = _groupLabel(g);
+    return groups.where((o) => _groupLabel(o) == short).length > 1 ? g : short;
   }
 
   /// "SE | Sport" → "Sport": the country is already in the tab above.
@@ -384,7 +396,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                   onPressed: () => setState(() => _group = g),
-                  child: Text(g.isEmpty ? 'All' : _groupLabel(g)),
+                  child: Text(g.isEmpty ? 'All' : _uniqueLabel(groupsIn, g)),
                 );
               },
             ),
@@ -1081,6 +1093,16 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
               FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving\u2026' : 'Save and load channels')),
               if (s != null && s.configured) ...[
                 OutlinedButton(onPressed: _busy ? null : _refresh, child: const Text('Reload now')),
+                OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          final changed = await showTvGroups(context);
+                          if (changed == true && context.mounted) Navigator.of(context).pop(true);
+                        },
+                  icon: const Icon(Icons.folder_open_rounded, size: 18),
+                  label: const Text('Groups'),
+                ),
                 TextButton(onPressed: _busy ? null : _remove, child: const Text('Remove', style: TextStyle(color: Pal.ember))),
               ],
               TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -1187,6 +1209,184 @@ class _CountryPickerState extends State<_CountryPicker> {
             ]),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+/// Keeper: every provider group, the country and PPV it was sorted as, and
+/// a way to correct it or hide it for everyone.
+Future<bool?> showTvGroups(BuildContext context) => showDialog<bool>(
+      context: context,
+      builder: (_) => const _TvGroupsDialog(),
+    );
+
+class _TvGroupsDialog extends StatefulWidget {
+  const _TvGroupsDialog();
+
+  @override
+  State<_TvGroupsDialog> createState() => _TvGroupsDialogState();
+}
+
+class _TvGroupsDialogState extends State<_TvGroupsDialog> {
+  TvGroupsView? _data;
+  String? _error;
+  String _filter = '';
+  bool _changed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final d = await SessionScope.read(context).tvGroups();
+      if (mounted) setState(() => _data = d);
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load the groups.');
+    }
+  }
+
+  String _countryName(String code) =>
+      _data?.countries.where((c) => c.code == code).firstOrNull?.name ?? code;
+
+  Future<void> _set(TvGroupInfo g, {String? country, bool? ppv, bool? hidden, bool autoCountry = false, bool autoPpv = false}) async {
+    try {
+      await SessionScope.read(context).setTvGroup(
+        name: g.name,
+        country: autoCountry ? null : (country ?? g.country),
+        ppv: autoPpv ? null : (ppv ?? g.ppv),
+        hidden: hidden ?? g.hidden,
+      );
+      _changed = true;
+      await _load();
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Could not save that change.');
+    }
+  }
+
+  Future<void> _pickCountry(TvGroupInfo g) async {
+    final d = _data;
+    if (d == null) return;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xFF1A1A20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(g.name),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(ctx, ''),
+            child: Text('Automatic (${_countryName(g.detectedCountry)})'),
+          ),
+          for (final c in d.countries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, c.code), child: Text(c.name)),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await _set(g, country: picked, autoCountry: picked.isEmpty);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    final groups = d == null
+        ? const <TvGroupInfo>[]
+        : d.groups
+            .where((g) =>
+                _filter.isEmpty ||
+                g.name.toLowerCase().contains(_filter.toLowerCase()) ||
+                _countryName(g.country ?? g.detectedCountry).toLowerCase().contains(_filter.toLowerCase()))
+            .toList();
+    return Dialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Channel groups', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            const Text('Fix a group sorted under the wrong country, mark it as PPV, or hide it for everyone.',
+                style: TextStyle(color: Pal.quiet, fontSize: 14)),
+            const SizedBox(height: 12),
+            TextField(
+              onChanged: (v) => setState(() => _filter = v),
+              decoration: InputDecoration(
+                hintText: 'Find a group or country',
+                prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
+                filled: true,
+                fillColor: Pal.glass,
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+            ],
+            const SizedBox(height: 8),
+            Flexible(
+              child: d == null
+                  ? const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: groups.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 6),
+                      itemBuilder: (_, i) => _row(groups[i]),
+                    ),
+            ),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton(onPressed: () => Navigator.of(context).pop(_changed), child: const Text('Done')),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _row(TvGroupInfo g) {
+    final country = g.country ?? g.detectedCountry;
+    final ppv = g.ppv ?? g.detectedPpv;
+    return Opacity(
+      opacity: g.hidden ? 0.5 : 1,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${g.name}  \u00b7  ${g.count}', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(g.samples.join(', '),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          ActionChip(
+            label: Text(_countryName(country) + (g.country == null ? '' : ' \u270e')),
+            onPressed: () => _pickCountry(g),
+            shape: const StadiumBorder(),
+          ),
+          const SizedBox(width: 4),
+          FilterChip(
+            label: const Text('PPV'),
+            selected: ppv,
+            onSelected: (v) => _set(g, ppv: v, autoPpv: v == g.detectedPpv),
+            shape: const StadiumBorder(),
+          ),
+          IconButton(
+            tooltip: g.hidden ? 'Show for everyone' : 'Hide for everyone',
+            icon: Icon(g.hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+            onPressed: () => _set(g, hidden: !g.hidden),
+          ),
+        ]),
       ),
     );
   }
