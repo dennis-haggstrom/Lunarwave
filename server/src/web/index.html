@@ -74,6 +74,7 @@
             background: linear-gradient(135deg, #4a4a54, #1b1b21); flex: none; }
   main { padding: 8px clamp(16px, 4vw, 48px) 60px; max-width: 1280px; margin: 0 auto; }
   .page { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+  .quiet .page, .quiet .bar i { animation: none; transition: none; }
   .title { display: flex; align-items: end; gap: 14px; margin: 18px 0 22px; flex-wrap: wrap; }
   .title h1 { font-size: 30px; }
   .title .sub { color: var(--quiet); }
@@ -248,16 +249,21 @@ async function start() {
 }
 window.addEventListener('hashchange', route);
 let refreshTimer;
-async function route() {
+// quiet: an automatic refresh, so keep what's shown until the new page is ready, without animation.
+async function route(quiet) {
   if (!me) return;
+  quiet = quiet === true;
   clearInterval(refreshTimer);
   let key = location.hash.replace(/^#\/?/, '') || (me.is_admin ? 'overview' : 'account');
   if (!pages[key] || (pages[key].keeper && !me.is_admin)) key = me.is_admin ? 'overview' : 'account';
   $('#nav').innerHTML = Object.entries(pages).filter(([, p]) => !p.keeper || me.is_admin)
     .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}">${p.name}</a>`).join('');
   const main = $('#main');
-  main.innerHTML = '<div class="page"><div class="empty">Loading…</div></div>';
-  try { await pages[key].render(main); } catch (e) { main.innerHTML = `<div class="page"><div class="empty">${esc(e.message)}</div></div>`; }
+  main.classList.toggle('quiet', quiet);
+  const y = window.scrollY;
+  if (!quiet) main.innerHTML = '<div class="page"><div class="empty">Loading…</div></div>';
+  try { await pages[key].render(main); } catch (e) { if (!quiet) main.innerHTML = `<div class="page"><div class="empty">${esc(e.message)}</div></div>`; }
+  if (quiet) window.scrollTo(0, y);
 }
 
 /* ---------- dialogs ---------- */
@@ -319,7 +325,7 @@ async function overview(main) {
   main.querySelectorAll('[data-n]').forEach(countUp);
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
-  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(); }, 30000);
+  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(true); }, 30000);
 }
 
 /* ---------- people ---------- */
@@ -469,7 +475,7 @@ async function subtitles(main) {
   </div>`;
   main.querySelectorAll('[data-f]').forEach(a => a.onclick = e => { e.preventDefault(); subFilter = a.dataset.f; route(); });
   $('#recheck').onclick = async () => { await api('/api/admin/subtitles/check', { method: 'POST' }); toast('Checking every film and episode'); setTimeout(route, 1500); };
-  if (o.running || c.waiting) refreshTimer = setInterval(() => { if (location.hash.includes('subtitles')) route(); }, 8000);
+  if (o.running || c.waiting) refreshTimer = setInterval(() => { if (location.hash.includes('subtitles')) route(true); }, 8000);
 }
 
 /* ---------- processing ---------- */
@@ -533,7 +539,7 @@ async function processing(main) {
       dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(j.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(j.path)}</div><pre class="log">${esc(j.log || 'No log yet.')}</pre>
         <div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {});
     });
-    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(); }, l ? 3000 : 15000);
+    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(true); }, l ? 3000 : 15000);
     return;
   }
   if (procTab === 'flows') {
@@ -616,7 +622,7 @@ async function processing(main) {
   main.querySelectorAll('[data-refetch]').forEach(b => b.onclick = async () => {
     if (!confirm('Radarr deletes this file and searches for the film again. Continue?')) return;
     try { await api('/api/admin/audio-checks/refetch', { method: 'POST', body: { path: b.dataset.refetch } }); toast('Radarr is looking for it again'); } catch (e) { toast(e.message); } });
-  if (a.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing')) route(); }, 8000);
+  if (a.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing')) route(true); }, 8000);
 }
 
 function flowEditor(flow, flows) {
