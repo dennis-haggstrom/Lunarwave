@@ -189,7 +189,10 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
 bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirection direction) {
   final pos = list.position;
   final room = forward ? pos.maxScrollExtent - pos.pixels : pos.pixels - pos.minScrollExtent;
-  if (room < 1) return false;
+  // Lists build what is on screen plus ~250 px around it; with less left to
+  // scroll than that, everything is already built and there is nothing to
+  // find: stay put (it used to creep into the empty space at the end).
+  if (room <= 260) return false;
   // Never scroll the item the remote is on out of sight: at the real end of
   // a list (only empty space left) this stops, and the press does nothing.
   final box = list.context.findRenderObject();
@@ -270,7 +273,9 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
       // same spot at the top, showing all of it.
       pos.ensureVisible(
         block ?? row!.context.findRenderObject()!,
-        alignment: block != null ? 0.0 : 0.12,
+        // A row's block starts with its heading, so it can go to the very
+        // top; a grid card (Films, Shows) gets some room above it.
+        alignment: block != null && row != null ? 0.0 : 0.12,
         alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         duration: glide,
         curve: Curves.easeOutCubic,

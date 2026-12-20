@@ -184,7 +184,7 @@ class TvDetails extends StatelessWidget {
                   Stack(alignment: Alignment.bottomLeft, children: [...previous, ?current]),
               child: Padding(
                 key: ValueKey(key),
-                padding: EdgeInsets.fromLTRB(pad, 4, pad, 6),
+                padding: EdgeInsets.fromLTRB(pad, 4, pad, 18),
                 child: Align(
                   alignment: Alignment.bottomLeft,
                   child: ConstrainedBox(
