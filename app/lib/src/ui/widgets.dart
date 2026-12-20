@@ -45,7 +45,8 @@ class _LiftState extends State<Lift> {
       onShowFocusHighlight: (v) {
         setState(() => _focus = v);
         if (v && widget.item != null && Device.isTv) tvFocus.value = widget.item;
-        if (v) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
+        // (Scrolling to it is done by the remote's move, smoothFocus in
+        // main.dart; a second scroll here fought it and made moves jumpy.)
       },
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
       mouseCursor: SystemMouseCursors.click,

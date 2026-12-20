@@ -127,7 +127,13 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
           .where((n) => !n.rect.isEmpty && (n.rect.center.dy - cur.center.dy).abs() <= cur.height / 2)
           .where((n) => right ? n.rect.center.dx > cur.center.dx + 1 : n.rect.center.dx < cur.center.dx - 1)
           .toList();
-      if (same.isEmpty) return false;
+      if (same.isEmpty) {
+        // The next item of a long row may not be built yet: slide the row
+        // along and try again.
+        final row = Scrollable.maybeOf(currentNode.context!);
+        if (row != null && row.position.axis == Axis.horizontal && _nudge(row, right, currentNode, direction)) return true;
+        return false;
+      }
       same.sort((a, b) => (a.rect.center.dx - cur.center.dx).abs().compareTo((b.rect.center.dx - cur.center.dx).abs()));
       requestFocusCallback(
         same.first,
@@ -143,7 +149,6 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
         // button on the same row (a channel's star) never counts.
         .where((n) => down ? n.rect.top >= cur.center.dy : n.rect.bottom <= cur.center.dy)
         .toList();
-    if (candidates.isEmpty) return false;
     // Rows in the same scrolling list come first: a row that has slid up
     // under the fixed tabs is still the one above, even if the tabs sit lower
     // on screen than its top edge.
@@ -154,8 +159,14 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
         candidates
           ..clear()
           ..addAll(inList);
+      } else if (_nudge(list, down, currentNode, direction)) {
+        // The next row isn't built yet (lists only build what is near the
+        // screen): scroll towards it and try again, rather than getting
+        // stuck or leaping to the top bar.
+        return true;
       }
     }
+    if (candidates.isEmpty) return false;
     // The nearest row…
     final edge = down
         ? candidates.map((n) => n.rect.top).reduce((a, b) => a < b ? a : b)
@@ -169,6 +180,32 @@ class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
     );
     return true;
   }
+}
+
+/// Scrolls [list] a little towards [forward] when it can go further, then
+/// repeats the move once the new items are built. False at the list's end.
+bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirection direction) {
+  final pos = list.position;
+  final room = forward ? pos.maxScrollExtent - pos.pixels : pos.pixels - pos.minScrollExtent;
+  if (room < 1) return false;
+  // Never scroll the item the remote is on out of sight: at the real end of
+  // a list (only empty space left) this stops, and the press does nothing.
+  final box = list.context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return false;
+  final view = box.localToGlobal(Offset.zero) & box.size;
+  final cur = node.rect;
+  final vertical = pos.axis == Axis.vertical;
+  final keep = forward
+      ? (vertical ? cur.top - view.top : cur.left - view.left) - 8
+      : (vertical ? view.bottom - cur.bottom : view.right - cur.right) - 8;
+  final by = [pos.viewportDimension * 0.4, room, keep].reduce((a, b) => a < b ? a : b);
+  if (by < 40) return false;
+  pos.animateTo(pos.pixels + (forward ? by : -by), duration: const Duration(milliseconds: 160), curve: Curves.easeOut).then((_) {
+    if (node.hasPrimaryFocus && node.context != null) {
+      FocusTraversalGroup.maybeOf(node.context!)?.inDirection(node, direction);
+    }
+  });
+  return true;
 }
 
 ScrollableState? _verticalList(BuildContext? ctx) {
@@ -199,17 +236,21 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
   ScrollableState? row = Scrollable.maybeOf(ctx);
   if (row != null && row.position.axis != Axis.horizontal) row = null;
   RenderObject? block;
-  if (row == null) {
-    RenderObject? r = object;
+  {
+    // For a row too: its block holds the row's heading, so sliding the
+    // block into place keeps the heading in sight above the posters.
+    RenderObject? r = row?.context.findRenderObject() ?? object;
     while (r != null && r.parent is! RenderSliver) {
       r = r.parent;
     }
     final list = _verticalList(ctx);
-    if (r is RenderBox && r.hasSize && list != null && r.size.height <= list.position.viewportDimension * 0.85) {
+    // A row's block may fill the screen; any other block must leave room.
+    if (r is RenderBox && r.hasSize && list != null && r.size.height <= list.position.viewportDimension * (row != null ? 1.0 : 0.85)) {
       block = r;
     }
   }
   final rowKey = row ?? block ?? node;
+  // (A row's identity is the row itself, not the block around it.)
   final newRow = !identical(rowKey, _lastRow);
   _lastRow = rowKey;
   var s = Scrollable.maybeOf(ctx);
@@ -223,11 +264,11 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
         curve: Curves.easeOutCubic,
       );
     } else if (newRow && (row != null || block != null)) {
-      // Slide the row or block (with its heading just above it) to the same
-      // spot a little below the top, showing all of it.
+      // Slide the row's block (heading and posters) or the block to the
+      // same spot at the top, showing all of it.
       pos.ensureVisible(
-        row?.context.findRenderObject() ?? block!,
-        alignment: 0.12,
+        block ?? row!.context.findRenderObject()!,
+        alignment: block != null ? 0.0 : 0.12,
         alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
         duration: glide,
         curve: Curves.easeOutCubic,

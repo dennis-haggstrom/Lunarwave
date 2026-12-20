@@ -180,7 +180,10 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _badge = false);
     });
     if (mounted) setState(() {});
-    if (_tv) _poke();
+    if (_tv) {
+      _poke();
+      FocusManager.instance.addListener(_keepKeys);
+    }
   }
 
   /// Surround on a surround TV, the stereo track everywhere else, unless
@@ -316,6 +319,18 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_tv) _keys.requestFocus();
   }
 
+  /// TV: the remote must always reach the player. Nothing else on this page
+  /// takes the focus, so whenever it has wandered off (and no panel is
+  /// open over the player) it comes straight back.
+  void _keepKeys() {
+    if (!mounted || _keys.hasFocus) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return; // a panel or dialog is open
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_keys.hasFocus && (ModalRoute.of(context)?.isCurrent ?? false)) _keys.requestFocus();
+    });
+  }
+
   void _poke() {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
@@ -324,24 +339,41 @@ class _PlayerPageState extends State<PlayerPage> {
     });
   }
 
+  /// The remote's left/right: each press moves a target on the bar, and
+  /// the player jumps there once, when the presses stop. (Sending mpv a
+  /// seek for every press, or for a held button's repeats, piled them up
+  /// and froze the picture on 4K.)
   void _seekBy(double by) {
     _poke();
-    if (_height == null) {
-      _jump(by);
-      return;
-    }
     final len = _duration;
     var t = (_seekTarget ?? _position) + by;
-    t = t.clamp(0, len == null ? double.infinity : len - 5);
+    t = t.clamp(0, len == null ? double.infinity : (len - 5).clamp(0, double.infinity)).toDouble();
     setState(() => _seekTarget = t);
     _seekCommit?.cancel();
-    _seekCommit = Timer(const Duration(milliseconds: 800), () async {
-      final target = _seekTarget;
-      if (target == null) return;
-      await _open(target);
-      if (mounted) setState(() => _seekTarget = null);
-      _poke();
-    });
+    _seekCommit = Timer(Duration(milliseconds: _height == null ? 450 : 800), _commitSeek);
+  }
+
+  Future<void>? _seeking;
+  DateTime _lastRepeat = DateTime(2000);
+
+  Future<void> _commitSeek() async {
+    // One jump at a time; a newer target waits for the one under way.
+    while (_seeking != null) {
+      await _seeking;
+    }
+    final target = _seekTarget;
+    if (target == null || !mounted) return;
+    final f = _height == null
+        ? _player.seek(Duration(milliseconds: (target * 1000).round()))
+        : _open(target);
+    _seeking = f;
+    try {
+      await f;
+    } catch (_) {}
+    _seeking = null;
+    // Another press came in meanwhile: that one commits by itself.
+    if (mounted && _seekTarget == target) setState(() => _seekTarget = null);
+    _poke();
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
@@ -351,7 +383,11 @@ class _PlayerPageState extends State<PlayerPage> {
     if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space ||
         k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.gameButtonA) {
       if (repeat) return KeyEventResult.handled;
-      if (_nextShown) return KeyEventResult.ignored; // the Next card's button has focus
+      if (_nextShown) {
+        // The Next episode card: OK plays it.
+        _playNext();
+        return KeyEventResult.handled;
+      }
       if (_inIntro && k != LogicalKeyboardKey.mediaPlayPause) {
         _skipIntro();
         return KeyEventResult.handled;
@@ -370,15 +406,27 @@ class _PlayerPageState extends State<PlayerPage> {
       _poke();
       return KeyEventResult.handled;
     }
+    // A held button repeats ~30 times a second; take a step every 150 ms
+    // so the target moves at a pace you can follow and stop on.
+    if (repeat && (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight ||
+        k == LogicalKeyboardKey.mediaRewind || k == LogicalKeyboardKey.mediaFastForward)) {
+      final now = DateTime.now();
+      if (now.difference(_lastRepeat) < const Duration(milliseconds: 150)) return KeyEventResult.handled;
+      _lastRepeat = now;
+    }
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
       _seekBy(repeat ? -30 : -10);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) {
-      _seekBy(repeat ? 60 : 30);
+      _seekBy(30);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowUp) {
+      if (_nextShown && !repeat) {
+        _closeNext();
+        return KeyEventResult.handled;
+      }
       _poke();
       return KeyEventResult.handled;
     }
@@ -467,7 +515,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 Text(
                   [
                     'OK  play / pause',
-                    '◀ ▶  back 10 s / forward 30 s (hold to go faster)',
+                    '◀ ▶  back 10 s / forward 30 s (hold to keep going)',
                     '▼  audio and subtitles',
                     if (_next != null) '⏭  next episode',
                   ].join('      '),
@@ -520,6 +568,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _hideOverlay?.cancel();
     _seekCommit?.cancel();
+    FocusManager.instance.removeListener(_keepKeys);
     _keys.dispose();
     _saver?.cancel();
     _countdownTimer?.cancel();
@@ -665,13 +714,16 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(children: [
             Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
             Positioned.fill(child: _tvControls()),
-            if (_inIntro && !_nextShown)
-              Positioned(right: 64, bottom: 120, child: _SkipIntro(tv: true, onSkip: _skipIntro)),
+            if (_inIntro && !_nextShown && _seekTarget == null)
+              // Pressed with OK; it never takes the focus itself.
+              Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: true, onSkip: _skipIntro))),
             if (_nextShown && _next != null)
               Positioned(
                 right: 64,
                 bottom: 120,
-                child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
+                // The remote drives it (OK / up), so its buttons never take
+                // the focus away from the player.
+                child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: true, onPlay: _playNext, onCancel: _closeNext)),
               ),
           ]),
         ),
@@ -727,7 +779,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
           ),
         ),
-        if (_inIntro && !_nextShown)
+        if (_inIntro && !_nextShown && _seekTarget == null)
           Positioned(right: 32, bottom: 110, child: _SkipIntro(tv: false, onSkip: _skipIntro)),
         if (_nextShown && _next != null)
           Positioned(
@@ -769,9 +821,10 @@ class _NextCard extends StatelessWidget {
   final EpisodeInfo next;
   /// Counting down to play on by itself; null = waits for the person.
   final int? seconds;
+  final bool tv;
   final VoidCallback onPlay;
   final VoidCallback onCancel;
-  const _NextCard({required this.next, required this.seconds, required this.onPlay, required this.onCancel});
+  const _NextCard({required this.next, required this.seconds, this.tv = false, required this.onPlay, required this.onCancel});
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -789,9 +842,9 @@ class _NextCard extends StatelessWidget {
             Text('S${next.season} · E${next.episode}  ${next.title ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 14),
             Row(children: [
-              FilledButton(autofocus: true, onPressed: onPlay, child: const Text('Play now')),
+              FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? 'OK  Play now' : 'Play now')),
               const SizedBox(width: 10),
-              OutlinedButton(onPressed: onCancel, child: Text(seconds == null ? 'Close' : 'Cancel')),
+              OutlinedButton(onPressed: onCancel, child: Text(tv ? '▲  ${seconds == null ? 'Close' : 'Cancel'}' : (seconds == null ? 'Close' : 'Cancel'))),
             ]),
           ]),
         ),

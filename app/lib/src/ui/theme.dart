@@ -103,3 +103,11 @@ WidgetStateProperty<T> _whenFocused<T>(T focused, T other) =>
 
 /// The white ring every control shows when a TV remote or keyboard is on it.
 final _ring = _whenFocused<BorderSide?>(const BorderSide(color: Colors.white, width: 2.5), BorderSide.none);
+
+/// For segmented buttons (sort order, TV list choices): the segment the
+/// remote is on is shaded, even when it is the selected white one.
+ButtonStyle withFocusRing(ButtonStyle style) => style.copyWith(
+      // (A border per segment outlines its neighbours too, so a strong
+      // shade marks the segment instead; grey shows on white and on dark.)
+      overlayColor: _whenFocused<Color?>(const Color(0x99808088), null),
+    );

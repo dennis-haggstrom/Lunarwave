@@ -123,12 +123,12 @@ class _HomePageState extends State<HomePage> {
 
   Widget _sortButtons(String value, ValueChanged<String> onChanged) => SegmentedButton<String>(
         showSelectedIcon: false,
-        style: SegmentedButton.styleFrom(
+        style: withFocusRing(SegmentedButton.styleFrom(
           backgroundColor: Pal.glass,
           selectedBackgroundColor: Colors.white,
           selectedForegroundColor: Colors.black,
           side: BorderSide.none,
-        ),
+        )),
         segments: const [
           ButtonSegment(value: 'title', label: Text('A–Z')),
           ButtonSegment(value: 'added', label: Text('New')),
@@ -172,7 +172,10 @@ class _HomePageState extends State<HomePage> {
 
   List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad) {
     final session = SessionScope.of(context);
-    final posterRow = 150 * 1.5 + (Device.isTv ? 4 : 56);
+    // On a TV the posters are a little smaller, so a whole row with its
+    // heading fits below the details (a 1080p TV is 960x540 for the app).
+    final pw = Device.isTv ? 128.0 : 150.0;
+    final posterRow = pw * 1.5 + (Device.isTv ? 4 : 56);
     return [
       for (final r in _arrived)
         SliverToBoxAdapter(
@@ -211,7 +214,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: posterRow,
           children: [
-            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
+            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, onTap: () => _open(f))),
           ],
         ),
       if (home.newShows.isNotEmpty)
@@ -220,7 +223,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: posterRow,
           children: [
-            for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, onTap: () => _openShow(s))),
+            for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, width: pw, onTap: () => _openShow(s))),
           ],
         ),
       for (final shelf in home.shelves)
@@ -229,7 +232,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: posterRow,
           children: [
-            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, onTap: () => _open(f))),
+            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, onTap: () => _open(f))),
           ],
         ),
       const SliverToBoxAdapter(child: SizedBox(height: 48)),
@@ -363,7 +366,7 @@ class _HomePageState extends State<HomePage> {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: [Colors.transparent, Colors.black],
-                              stops: [0, 0.1],
+                              stops: [0, 0.04],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,
@@ -562,6 +565,9 @@ class _SpotlightState extends State<_Spotlight> {
                 right: 40,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 600),
+                  // Keep the text at the left (the default centred it on wide screens).
+                  layoutBuilder: (current, previous) =>
+                      Stack(alignment: Alignment.bottomLeft, children: [...previous, ?current]),
                   transitionBuilder: (c, a) => FadeTransition(
                     opacity: a,
                     child: SlideTransition(position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(a), child: c),
@@ -599,9 +605,11 @@ class _SpotlightState extends State<_Spotlight> {
                 ),
               ),
               if (widget.films.length > 1)
+                // On a phone the dots sit at the top, clear of the buttons.
                 Positioned(
                   right: 32,
-                  bottom: 36,
+                  bottom: MediaQuery.sizeOf(context).width < 600 ? null : 36,
+                  top: MediaQuery.sizeOf(context).width < 600 ? 24 : null,
                   child: Row(children: [
                     for (var j = 0; j < widget.films.length; j++)
                       GestureDetector(
@@ -690,7 +698,7 @@ class _Sections extends StatelessWidget {
   }
 }
 
-class _SectionPill extends StatelessWidget {
+class _SectionPill extends StatefulWidget {
   final String label;
   final bool selected;
   final bool compact;
@@ -698,18 +706,31 @@ class _SectionPill extends StatelessWidget {
   const _SectionPill({required this.label, required this.selected, required this.onTap, this.compact = false});
 
   @override
-  Widget build(BuildContext context) => Material(
+  State<_SectionPill> createState() => _SectionPillState();
+}
+
+class _SectionPillState extends State<_SectionPill> {
+  // The remote's place: a white ring (the pill's own colour hid the
+  // usual focus shade, so on a TV you couldn't see where you were).
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = widget.selected, compact = widget.compact, label = widget.label;
+    return Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: onTap,
+          onTap: widget.onTap,
+          onFocusChange: (f) => setState(() => _focus = f),
           borderRadius: BorderRadius.circular(999),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
             padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 20, vertical: 10),
             decoration: BoxDecoration(
-              color: selected ? Colors.white : Pal.glass,
+              color: selected ? Colors.white : (_focus ? Pal.glassHigh : Pal.glass),
               borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: _focus ? (selected ? const Color(0xFF8A8A92) : Colors.white) : Colors.transparent, width: 2.5),
             ),
             child: AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 260),
@@ -724,6 +745,7 @@ class _SectionPill extends StatelessWidget {
           ),
         ),
       );
+  }
 }
 
 /// "Your request is here", shown once to the person who asked.

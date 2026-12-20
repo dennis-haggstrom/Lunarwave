@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
@@ -230,12 +231,12 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           if (l != null && l.configured && l.channels.isNotEmpty)
             SegmentedButton<bool>(
               showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
+              style: withFocusRing(SegmentedButton.styleFrom(
                 backgroundColor: Pal.glass,
                 selectedBackgroundColor: Colors.white,
                 selectedForegroundColor: Colors.black,
                 side: BorderSide.none,
-              ),
+              )),
               segments: const [
                 ButtonSegment(value: false, label: Text('Channels'), icon: Icon(Icons.list_rounded)),
                 ButtonSegment(value: true, label: Text('Guide'), icon: Icon(Icons.grid_view_rounded)),
@@ -794,7 +795,10 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       _step(1);
       return KeyEventResult.handled;
     }
-    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) {
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space ||
+        k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight) {
+      // Left/right only show the info: letting them through moved the focus
+      // onto the hidden on-screen buttons, and then up/down stopped zapping.
       _showInfo();
       return KeyEventResult.handled;
     }
@@ -815,7 +819,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
-        child: GestureDetector(
+        // On a TV the remote does everything, so the on-screen buttons (for
+        // touch and mouse) never take the focus.
+        child: ExcludeFocus(
+          excluding: Device.isTv,
+          child: GestureDetector(
           onTap: _showInfo,
           onVerticalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
@@ -919,6 +927,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
               ),
             ),
           ]),
+        ),
         ),
       ),
     );
@@ -1044,12 +1053,12 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
             const SizedBox(height: 20),
             SegmentedButton<String>(
               showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
+              style: withFocusRing(SegmentedButton.styleFrom(
                 backgroundColor: Pal.glass,
                 selectedBackgroundColor: Colors.white,
                 selectedForegroundColor: Colors.black,
                 side: BorderSide.none,
-              ),
+              )),
               segments: const [
                 ButtonSegment(value: 'xtream', label: Text('Xtream login')),
                 ButtonSegment(value: 'm3u', label: Text('M3U link')),
