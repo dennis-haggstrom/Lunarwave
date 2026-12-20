@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
+import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -36,6 +37,20 @@ String? _kind() {
   }
   if (Platform.isWindows) return 'windows';
   return null;
+}
+
+/// Where the Windows update script writes what it did.
+String get windowsUpdateLog => '${Directory.systemTemp.path}\\palantiri-update.log';
+
+/// When the last Windows update didn't go through: the end of its log.
+String? lastWindowsUpdateFailure() {
+  if (!Platform.isWindows) return null;
+  final f = File(windowsUpdateLog);
+  if (!f.existsSync()) return null;
+  final text = f.readAsStringSync();
+  if (!text.contains('FAILED')) return null;
+  final lines = text.trim().split(RegExp(r'\r?\n')).where((l) => l.trim().isNotEmpty).toList();
+  return lines.skip(lines.length > 8 ? lines.length - 8 : 0).join('\n');
 }
 
 bool get updatesSupported => _kind() != null && appBuild > 0;
@@ -110,25 +125,30 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     final dir = Directory('${Directory.systemTemp.path}\\palantiri-update');
     if (await dir.exists()) await dir.delete(recursive: true);
     final zip = await _download(s, u, dir, progress);
+    // Unpack here, while the app still runs, so the script only has to copy.
+    final stage = '${dir.path}\\new';
+    await extractFileToDisk(zip.path, stage);
+    if (!File('$stage\\${File(Platform.resolvedExecutable).uri.pathSegments.last}').existsSync()) {
+      return 'The download doesn’t look like the Windows app. Nothing was changed.';
+    }
     final exe = Platform.resolvedExecutable;
     final home = File(exe).parent.path;
-    final script = File('${dir.path}\\update.ps1');
-    String q(String v) => "'${v.replaceAll("'", "''")}'";
-    // Wait for this app to close, unpack over the old files, start again.
-    await script.writeAsString('''
-\$ErrorActionPreference = 'Stop'
-Wait-Process -Id $pid -ErrorAction SilentlyContinue
-Start-Sleep -Milliseconds 500
-\$stage = Join-Path ${q(dir.path)} 'new'
-Expand-Archive -Force -Path ${q(zip.path)} -DestinationPath \$stage
-Copy-Item -Path (Join-Path \$stage '*') -Destination ${q(home)} -Recurse -Force
-Start-Process -FilePath ${q(exe)}
-''');
-    await Process.start(
-      'powershell',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
-      mode: ProcessStartMode.detached,
-    );
+    final log = windowsUpdateLog;
+    // Wait for this app to close, copy the new files over the old ones
+    // (robocopy retries files that are still locked), start again.
+    final script = File('${dir.path}\\update.cmd');
+    await script.writeAsString([
+      '@echo off',
+      'chcp 65001 >nul',
+      'echo Updating to ${u.build} > "$log"',
+      ':wait',
+      'tasklist /FI "PID eq $pid" 2>nul | find " $pid " >nul && (ping -n 2 127.0.0.1 >nul & goto wait)',
+      'robocopy "$stage" "$home" /E /R:15 /W:1 /NP /NJH >> "$log"',
+      'if %ERRORLEVEL% GEQ 8 (echo FAILED >> "$log") else (echo DONE >> "$log")',
+      'start "" "$exe"',
+      '',
+    ].join('\r\n'));
+    await Process.start('cmd.exe', ['/c', script.path], mode: ProcessStartMode.detached);
     exit(0);
   }
   return 'Updates aren’t available on this device.';
@@ -170,7 +190,10 @@ class _UpdateDialog extends StatefulWidget {
 
 class _UpdateDialogState extends State<_UpdateDialog> {
   double? _progress;
-  String? _message;
+  String? _message = lastWindowsUpdateFailure() == null
+      ? null
+      : 'The last update couldn’t copy its files:\n${lastWindowsUpdateFailure()}\n\n'
+          'If the app is in Program Files, move its folder to your user folder (e.g. Documents) and try again.';
 
   Future<void> _go() async {
     setState(() {
