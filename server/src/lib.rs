@@ -5,6 +5,7 @@ pub mod api_hooks;
 pub mod api_livetv;
 pub mod api_requests;
 pub mod api_shows;
+pub mod app_updates;
 pub mod arr;
 pub mod auth;
 pub mod config;

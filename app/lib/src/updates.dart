@@ -1,0 +1,234 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi' show Abi;
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'device.dart';
+import 'session.dart';
+import 'ui/theme.dart';
+
+/// This build's number (CI run number); 0 for a build made by hand, which
+/// never offers updates.
+const appBuild = int.fromEnvironment('PALANTIRI_BUILD');
+
+class AppUpdate {
+  final int build;
+  final String name;
+  final int size;
+  const AppUpdate(this.build, this.name, this.size);
+}
+
+const _channel = MethodChannel('palantiri/device');
+
+/// Which of the server's files fits this device.
+String? _kind() {
+  if (Platform.isAndroid) {
+    if (Device.lite) return 'android-arm32-lite';
+    return switch (Abi.current()) {
+      Abi.androidArm64 => 'android-arm64',
+      Abi.androidArm => 'android-arm32',
+      Abi.androidX64 => 'android-x86_64',
+      _ => null,
+    };
+  }
+  if (Platform.isWindows) return 'windows';
+  return null;
+}
+
+bool get updatesSupported => _kind() != null && appBuild > 0;
+
+HttpClient _client() => HttpClient()..connectionTimeout = const Duration(seconds: 10);
+
+/// A newer app on the server for this device, or null.
+Future<AppUpdate?> checkForUpdate(Session s) async {
+  final kind = _kind();
+  if (kind == null || appBuild == 0 || s.token == null) return null;
+  final c = _client();
+  try {
+    final req = await c.getUrl(Uri.parse('${s.serverUrl}/api/app/latest'));
+    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${s.token}');
+    final res = await req.close();
+    if (res.statusCode != 200) return null;
+    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    final build = (body['build'] as num?)?.toInt() ?? 0;
+    if (build <= appBuild) return null;
+    for (final f in (body['files'] as List? ?? const [])) {
+      final m = f as Map<String, dynamic>;
+      if (m['kind'] == kind) return AppUpdate(build, m['name'] as String, (m['size'] as num?)?.toInt() ?? 0);
+    }
+    return null;
+  } catch (_) {
+    return null;
+  } finally {
+    c.close(force: true);
+  }
+}
+
+Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(double) progress) async {
+  await dir.create(recursive: true);
+  final file = File('${dir.path}${Platform.pathSeparator}${u.name}');
+  final c = _client();
+  try {
+    final req = await c.getUrl(Uri.parse('${s.serverUrl}/api/app/download/${Uri.encodeComponent(u.name)}'));
+    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${s.token}');
+    final res = await req.close();
+    if (res.statusCode != 200) throw 'The server answered ${res.statusCode}.';
+    final total = res.contentLength > 0 ? res.contentLength : u.size;
+    final sink = file.openWrite();
+    var got = 0;
+    await for (final chunk in res) {
+      sink.add(chunk);
+      got += chunk.length;
+      if (total > 0) progress(got / total);
+    }
+    await sink.close();
+    return file;
+  } finally {
+    c.close(force: true);
+  }
+}
+
+/// Downloads the update and starts installing it. Returns a message to show,
+/// or null when the installer (Android) or the restart (Windows) took over.
+Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) progress) async {
+  if (Platform.isAndroid) {
+    final cache = await _channel.invokeMethod<String>('cacheDir');
+    final dir = Directory('$cache/updates');
+    if (await dir.exists()) await dir.delete(recursive: true);
+    final apk = await _download(s, u, dir, progress);
+    final r = await _channel.invokeMethod<String>('install', {'path': apk.path});
+    if (r == 'permission') {
+      return 'Android needs to allow Palantíri to install apps. Turn it on in the page that opened '
+          '(on a TV: Settings > Apps > Security & restrictions > Unknown sources > Palantíri), then choose Update again.';
+    }
+    return null;
+  }
+  if (Platform.isWindows) {
+    final dir = Directory('${Directory.systemTemp.path}\\palantiri-update');
+    if (await dir.exists()) await dir.delete(recursive: true);
+    final zip = await _download(s, u, dir, progress);
+    final exe = Platform.resolvedExecutable;
+    final home = File(exe).parent.path;
+    final script = File('${dir.path}\\update.ps1');
+    String q(String v) => "'${v.replaceAll("'", "''")}'";
+    // Wait for this app to close, unpack over the old files, start again.
+    await script.writeAsString('''
+\$ErrorActionPreference = 'Stop'
+Wait-Process -Id $pid -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+\$stage = Join-Path ${q(dir.path)} 'new'
+Expand-Archive -Force -Path ${q(zip.path)} -DestinationPath \$stage
+Copy-Item -Path (Join-Path \$stage '*') -Destination ${q(home)} -Recurse -Force
+Start-Process -FilePath ${q(exe)}
+''');
+    await Process.start(
+      'powershell',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script.path],
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
+  }
+  return 'Updates aren’t available on this device.';
+}
+
+bool _offered = false;
+
+/// Once per start: if the server has a newer app, ask.
+Future<void> offerUpdateOnce(BuildContext context, Session s) async {
+  if (_offered || !updatesSupported) return;
+  _offered = true;
+  final u = await checkForUpdate(s);
+  if (u == null || !context.mounted) return;
+  await showUpdateDialog(context, s, u);
+}
+
+/// From the account page: look now and say what was found.
+Future<void> checkNow(BuildContext context, Session s) async {
+  final u = await checkForUpdate(s);
+  if (!context.mounted) return;
+  if (u == null) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You have the newest version.')));
+    return;
+  }
+  await showUpdateDialog(context, s, u);
+}
+
+Future<void> showUpdateDialog(BuildContext context, Session s, AppUpdate u) =>
+    showDialog<void>(context: context, builder: (_) => _UpdateDialog(session: s, update: u));
+
+class _UpdateDialog extends StatefulWidget {
+  final Session session;
+  final AppUpdate update;
+  const _UpdateDialog({required this.session, required this.update});
+
+  @override
+  State<_UpdateDialog> createState() => _UpdateDialogState();
+}
+
+class _UpdateDialogState extends State<_UpdateDialog> {
+  double? _progress;
+  String? _message;
+
+  Future<void> _go() async {
+    setState(() {
+      _progress = 0;
+      _message = null;
+    });
+    try {
+      final m = await installUpdate(widget.session, widget.update, (p) {
+        if (mounted) setState(() => _progress = p);
+      });
+      if (!mounted) return;
+      if (m == null) {
+        Navigator.pop(context);
+      } else {
+        setState(() {
+          _progress = null;
+          _message = m;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _progress = null;
+          _message = 'The update didn’t download: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mb = widget.update.size > 0 ? ' (${(widget.update.size / 1e6).round()} MB)' : '';
+    final p = _progress;
+    return AlertDialog(
+      title: const Text('A new Palantíri is ready'),
+      content: SizedBox(
+        width: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Version ${widget.update.build} is on your server$mb. You have $appBuild.',
+              style: const TextStyle(color: Pal.quiet)),
+          if (p != null) ...[
+            const SizedBox(height: 18),
+            ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: p, minHeight: 8)),
+            const SizedBox(height: 8),
+            Text('Downloading… ${(p * 100).round()}%', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+          ],
+          if (_message != null) ...[
+            const SizedBox(height: 14),
+            Text(_message!, style: const TextStyle(fontSize: 14, height: 1.4)),
+          ],
+        ]),
+      ),
+      actions: p != null
+          ? const []
+          : [
+              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Later')),
+              FilledButton(autofocus: true, onPressed: _go, child: const Text('Update')),
+            ],
+    );
+  }
+}

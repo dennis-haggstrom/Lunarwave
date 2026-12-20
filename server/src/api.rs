@@ -48,6 +48,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/movies/{id}/audio", get(movie_audio))
         .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
         .merge(crate::api_shows::routes())
+        .merge(crate::app_updates::routes())
         .merge(crate::api_requests::routes())
         .merge(crate::api_livetv::routes())
         .merge(crate::api_accounts::routes())

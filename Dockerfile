@@ -27,6 +27,9 @@ RUN apt-get update \
  && apt-get purge -y gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/palantiri-server /usr/local/bin/palantiri-server
+# The apps for phones, TVs and Windows (filled in by CI), offered to the apps
+# as updates.
+COPY apps /opt/palantiri/apps
 ENV PALANTIRI_DATA=/data \
     PALANTIRI_MOVIES=/media/movies \
     PALANTIRI_LISTEN=0.0.0.0:8420 \

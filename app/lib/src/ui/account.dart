@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../updates.dart';
 import 'theme.dart';
 
 /// Your account: sign in a TV, change your password, and (for the Keeper)
@@ -93,6 +94,13 @@ class AccountPage extends StatelessWidget {
                   title: 'People',
                   text: 'Add your family, reset a password, choose who is Keeper.',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PeoplePage())),
+                ),
+              if (updatesSupported)
+                _Tile(
+                  icon: Icons.system_update_rounded,
+                  title: 'Update the app',
+                  text: 'This is version $appBuild. Newer versions come from your server.',
+                  onTap: () => checkNow(context, s),
                 ),
               _Tile(
                 icon: Icons.logout_rounded,

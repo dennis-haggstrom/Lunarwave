@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../updates.dart';
 import 'account.dart';
 import 'discover.dart';
 import 'film_page.dart';
@@ -134,6 +135,8 @@ class _HomePageState extends State<HomePage> {
       final arrived = await s.arrived();
       if (mounted) setState(() => _arrived = arrived);
     } catch (_) {}
+    // A newer app on the server: offer it once per start.
+    if (mounted && _error == null) unawaited(offerUpdateOnce(context, s));
   }
 
   Future<void> _openLibrary(bool isShow, int id) async {

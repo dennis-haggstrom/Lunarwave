@@ -20,7 +20,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: "3.50.3"
-  DEFINES: --dart-define=PALANTIRI_SERVER=${{ vars.PALANTIRI_SERVER }}
+  DEFINES: --dart-define=PALANTIRI_SERVER=${{ vars.PALANTIRI_SERVER }} --dart-define=PALANTIRI_BUILD=${{ github.run_number }}
 
 defaults:
   run:
@@ -54,6 +54,19 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
+      # The release key (repository secrets, the same four as the other
+      # Palantíri app). Every build must be signed with the same key, or
+      # Android won't install an update over the app already there.
+      - name: Android signing key
+        env:
+          KEYSTORE_BASE_64: ${{ secrets.KEYSTORE_BASE_64 }}
+          STORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEYSTORE_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        if: env.KEYSTORE_BASE_64 != ''
+        run: |
+          echo "$KEYSTORE_BASE_64" | base64 -d > android/app/palantiri.jks
+          printf 'storeFile=palantiri.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
       - run: flutter build apk --release --split-per-abi --build-number=${{ github.run_number }} $DEFINES
       - name: Collect
         run: |
