@@ -240,6 +240,11 @@ Object? _lastRow;
 /// - up/down to another row slides that row to the same spot near the top,
 /// - left/right stays in the row and only scrolls the row sideways,
 /// and every move glides instead of jumping.
+/// Room kept above a row's heading / a grid card under the fixed TV bar
+/// (more than the list's fade at the top, so nothing sits in it).
+const _rowGap = 34.0;
+const _cardGap = 48.0;
+
 void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
   node.requestFocus();
   final ctx = node.context;
@@ -282,16 +287,18 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
       );
     } else if (newRow && (row != null || block != null)) {
       // Slide the row's block (heading and posters) or the block to the
-      // same spot at the top, showing all of it.
-      pos.ensureVisible(
-        block ?? row!.context.findRenderObject()!,
-        // A row's block starts with its heading, so it can go to the very
-        // top; a grid card (Films, Shows) gets some room above it.
-        alignment: block != null && row != null ? 0.0 : 0.12,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
-        duration: glide,
-        curve: Curves.easeOutCubic,
-      );
+      // same spot near the top, showing all of it, with room under the fixed
+      // bar for the heading. Near the start of the page, go all the way up so
+      // the page's own top (headings, tabs) comes back too.
+      final target = block ?? row!.context.findRenderObject()!;
+      final viewport = RenderAbstractViewport.maybeOf(target);
+      if (viewport != null) {
+        final reveal = viewport.getOffsetToReveal(target, 0.0).offset;
+        var to = reveal - (block != null && row != null ? _rowGap : _cardGap);
+        if (to < pos.viewportDimension * 0.35) to = pos.minScrollExtent;
+        to = to.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+        if ((to - pos.pixels).abs() > 1) pos.animateTo(to, duration: glide, curve: Curves.easeOutCubic);
+      }
     } else if (row == null && block == null) {
       // Something inside a block taller than the screen: just keep it in view.
       pos.ensureVisible(

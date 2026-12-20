@@ -455,11 +455,12 @@ class _HomePageState extends State<HomePage> {
                     child: Device.lite
                         ? list
                         : ShaderMask(
-                            shaderCallback: (r) => const LinearGradient(
+                            // A short fade (24 px) under the bar.
+                            shaderCallback: (r) => LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.black],
-                              stops: [0.01, 0.1],
+                              colors: const [Colors.transparent, Colors.black],
+                              stops: [0, (24 / r.height).clamp(0.0, 1.0)],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,
