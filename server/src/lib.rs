@@ -1,10 +1,12 @@
 pub mod api;
+pub mod api_livetv;
 pub mod api_requests;
 pub mod api_shows;
 pub mod arr;
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod iptv;
 pub mod media;
 pub mod names;
 pub mod scanner;
@@ -28,6 +30,7 @@ pub struct AppState {
     pub radarr: Option<arr::ArrClient>,
     pub sonarr: Option<arr::ArrClient>,
     pub scan_lock: Arc<Mutex<()>>,
+    pub iptv_lock: Arc<Mutex<()>>,
     pub last_scan: Arc<Mutex<Option<(String, scanner::ScanReport)>>>,
 }
 
@@ -64,6 +67,7 @@ impl AppState {
             config: Arc::new(config),
             tmdb,
             scan_lock: Arc::new(Mutex::new(())),
+            iptv_lock: Arc::new(Mutex::new(())),
             last_scan: Arc::new(Mutex::new(None)),
         };
         state.ensure_admin().await?;

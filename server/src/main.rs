@@ -48,6 +48,19 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Live TV: load channels and guide on start, then every 12 hours.
+    let bg = state.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Ok(Some(_)) = palantiri_server::iptv::source(&bg.db).await {
+                if let Err(e) = palantiri_server::iptv::refresh(&bg).await {
+                    tracing::warn!("live TV refresh: {e:#}");
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(12 * 3600)).await;
+        }
+    });
+
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("listening on http://{listen}");
     axum::serve(listener, api::router(state))

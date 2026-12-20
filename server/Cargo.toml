@@ -15,7 +15,7 @@ tower = "0.5"
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "migrate"] }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
 argon2 = "0.5"
 rand = "0.8"
 hex = "0.4"
@@ -28,6 +28,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 time = { version = "0.3", features = ["formatting"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 futures-util = "0.3.34"
+quick-xml = "0.37"
+flate2 = "1.1.11"
 
 [dev-dependencies]
 tempfile = "3"
