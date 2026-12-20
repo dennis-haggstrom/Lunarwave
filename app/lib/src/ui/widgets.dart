@@ -469,10 +469,14 @@ class _TvFieldState extends State<TvField> {
   Future<void> _edit() async {
     final temp = TextEditingController(text: _c.text);
     final label = widget.decoration?.labelText ?? widget.decoration?.hintText ?? '';
-    var v = await showDialog<Object>(
-      context: context,
-      builder: (ctx) => TvKeyboard(label: label, initial: _c.text, obscure: widget.obscureText),
-    );
+    // The Streamer's own keyboard works fine; the Chromecast 4K (the lite
+    // build) shows it but never gives it the remote, so it gets ours.
+    Object? v = Device.lite
+        ? await showDialog<Object>(
+            context: context,
+            builder: (ctx) => TvKeyboard(label: label, initial: _c.text, obscure: widget.obscureText),
+          )
+        : TvKeyboard.system;
     if (v == TvKeyboard.system && mounted) {
       v = await _systemKeyboard(temp, label);
     }
