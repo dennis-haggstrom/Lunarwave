@@ -20,6 +20,7 @@ pub fn router(state: AppState) -> Router {
     let images = ServeDir::new(state.config.images_dir());
     Router::new()
         .route("/", get(status_page))
+        .route("/web/fonts/{name}", get(web_font))
         .route(
             "/icon.png",
             get(|| async { png(include_bytes!("icon.png")) }),
@@ -50,6 +51,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_requests::routes())
         .merge(crate::api_livetv::routes())
         .merge(crate::api_accounts::routes())
+        .merge(crate::api_admin::routes())
         .nest_service("/images", images)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -70,9 +72,34 @@ fn png(bytes: &'static [u8]) -> Response {
         .into_response()
 }
 
-/// What you see when you open the server's address in a browser.
-async fn status_page() -> axum::response::Html<&'static str> {
-    axum::response::Html(include_str!("status.html"))
+/// What you see when you open the server's address in a browser: the
+/// web page (sign in, Keeper overview, people, requests, live TV).
+async fn status_page() -> Response {
+    (
+        [(axum::http::header::CACHE_CONTROL, "no-cache")],
+        axum::response::Html(include_str!("web/index.html")),
+    )
+        .into_response()
+}
+
+async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
+    let (bytes, kind): (&'static [u8], &str) = match name.as_str() {
+        "Inter-Regular.otf" => (include_bytes!("web/fonts/Inter-Regular.otf"), "font/otf"),
+        "Inter-SemiBold.otf" => (include_bytes!("web/fonts/Inter-SemiBold.otf"), "font/otf"),
+        "Marcellus-Regular.ttf" => (
+            include_bytes!("web/fonts/Marcellus-Regular.ttf"),
+            "font/ttf",
+        ),
+        _ => return Err(ApiError::NotFound),
+    };
+    Ok((
+        [
+            (axum::http::header::CONTENT_TYPE, kind),
+            (axum::http::header::CACHE_CONTROL, "public, max-age=604800"),
+        ],
+        bytes,
+    )
+        .into_response())
 }
 
 #[derive(Serialize)]
@@ -624,6 +651,7 @@ async fn save_progress(
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
     find_movie(&s, &user, id).await?;
+    crate::api_admin::note_playing(&user, "movie", id, p.position_secs, p.duration_secs);
     // Past 90% counts as watched, and the film leaves Continue watching.
     let watched = p
         .duration_secs

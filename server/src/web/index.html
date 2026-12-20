@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palantíri</title>
+<link rel="icon" href="/favicon.png">
+<style>
+  @font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Inter; src: url(/web/fonts/Inter-SemiBold.otf); font-weight: 600 700; font-display: swap; }
+  @font-face { font-family: Marcellus; src: url(/web/fonts/Marcellus-Regular.ttf); font-display: swap; }
+  :root {
+    color-scheme: dark;
+    --bg: #050506; --ink: #0d0d10; --glass: rgba(255,255,255,.055); --glass2: rgba(255,255,255,.09); --glass3: rgba(255,255,255,.14);
+    --line: rgba(255,255,255,.08); --text: #f2f2f4; --quiet: #9a9aa3; --faint: #5c5c66; --ember: #f25c0f; --good: #5fd17a;
+    --r: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { min-height: 100vh; }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: -1;
+    background: radial-gradient(900px 500px at 85% -10%, rgba(242,92,15,.07), transparent 70%),
+                radial-gradient(700px 500px at 0% 110%, rgba(125,139,176,.08), transparent 70%); }
+  a { color: inherit; }
+  button, input, select { font: inherit; color: inherit; }
+  h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
+  .hidden { display: none !important; }
+
+  /* Sign in */
+  .signin { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+  .signin .wrap { display: flex; gap: 8vw; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .stone { width: 220px; height: 220px; border-radius: 50%; background: url(/icon.png) center/cover; animation: float 6s ease-in-out infinite;
+           box-shadow: 0 0 120px rgba(242,92,15,.14), 0 30px 60px rgba(0,0,0,.6); }
+  .brand { text-align: center; }
+  .word { font: 400 30px/1.2 Marcellus, Georgia, serif; letter-spacing: .32em; padding-left: .32em; margin-top: 26px;
+          background: linear-gradient(#fff, #b9bac4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tag { color: var(--quiet); margin-top: 6px; letter-spacing: .03em; }
+  .card { background: var(--glass); border-radius: 28px; padding: 32px; width: min(420px, 92vw); animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
+  .card h2 { font-size: 24px; font-weight: 600; }
+  .card p { color: var(--quiet); margin: 6px 0 22px; font-size: 14px; }
+  label { display: block; }
+  input[type=text], input[type=password], input[type=url], select {
+    width: 100%; padding: 15px 18px; border-radius: 16px; border: 1px solid transparent; background: var(--glass); outline: none; transition: border-color .2s, background .2s; }
+  input:focus, select:focus { border-color: rgba(255,255,255,.35); background: var(--glass2); }
+  select option { background: #18181d; }
+  .field { margin-bottom: 12px; }
+  .field span { display: block; font-size: 12.5px; color: var(--quiet); margin: 0 0 6px 4px; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px;
+         background: var(--glass2); cursor: pointer; font-weight: 600; transition: transform .15s, background .2s, box-shadow .2s; white-space: nowrap; }
+  .btn:hover { background: var(--glass3); }
+  .btn:active { transform: scale(.97); }
+  .btn:focus-visible { outline: 2.5px solid #fff; outline-offset: 2px; }
+  .btn.primary { background: #fff; color: #000; }
+  .btn.primary:hover { box-shadow: 0 8px 30px rgba(255,255,255,.18); }
+  .btn.small { min-height: 34px; padding: 0 14px; font-size: 13.5px; }
+  .btn.danger { color: #ff9e80; }
+  .btn[disabled] { opacity: .5; pointer-events: none; }
+  .wide { width: 100%; }
+  .err { color: #ff9e80; font-size: 14px; min-height: 22px; margin: 6px 0 8px; }
+
+  /* Shell */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 16px clamp(16px, 4vw, 48px);
+           background: linear-gradient(var(--bg) 60%, transparent); }
+  header .logo { width: 34px; height: 34px; border-radius: 50%; background: url(/icon.png) center/cover; }
+  header .wm { font: 400 17px Marcellus, Georgia, serif; letter-spacing: .32em; }
+  nav { display: flex; gap: 6px; margin-left: 22px; flex-wrap: wrap; }
+  nav a { text-decoration: none; padding: 8px 16px; border-radius: 999px; background: var(--glass); font-weight: 600; font-size: 14px; transition: background .2s, color .2s; }
+  nav a:hover { background: var(--glass2); }
+  nav a.on { background: #fff; color: #000; }
+  .me { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--quiet); font-size: 14px; }
+  .avatar { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 600; color: #fff;
+            background: linear-gradient(135deg, #4a4a54, #1b1b21); flex: none; }
+  main { padding: 8px clamp(16px, 4vw, 48px) 60px; max-width: 1280px; margin: 0 auto; }
+  .page { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
+  .title { display: flex; align-items: end; gap: 14px; margin: 18px 0 22px; flex-wrap: wrap; }
+  .title h1 { font-size: 30px; }
+  .title .sub { color: var(--quiet); }
+  .title .actions { margin-left: auto; display: flex; gap: 8px; }
+
+  .grid { display: grid; gap: 14px; }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .panel { background: var(--glass); border-radius: var(--r); padding: 20px 22px; transition: transform .25s, background .25s; }
+  .panel h3 { font-size: 15px; color: var(--quiet); font-weight: 600; letter-spacing: .02em; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  .tile { background: var(--glass); border-radius: var(--r); padding: 18px 20px; transition: transform .25s cubic-bezier(.2,.8,.2,1), background .25s; }
+  .tile:hover { transform: translateY(-3px); background: var(--glass2); }
+  .tile b { display: block; font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
+  .tile span { color: var(--quiet); font-size: 13.5px; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; background: var(--glass2); font-size: 12.5px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good); }
+  .dot.off { background: var(--faint); box-shadow: none; }
+  .bar { height: 8px; border-radius: 99px; background: var(--glass2); overflow: hidden; margin: 8px 0 4px; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #d8d8de, #fff); width: 0; transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .muted { color: var(--quiet); }
+  .small { font-size: 13px; }
+  .row { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-top: 1px solid var(--line); }
+  .row:first-of-type { border-top: 0; }
+  .row .grow { flex: 1; min-width: 0; }
+  .row .name { font-weight: 600; }
+  .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list .item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: var(--glass); margin-bottom: 8px; transition: background .2s, transform .2s; }
+  .list .item:hover { background: var(--glass2); }
+  .poster { width: 46px; height: 69px; border-radius: 10px; background: var(--glass2) center/cover; flex: none; }
+  .empty { padding: 40px; text-align: center; color: var(--quiet); background: var(--glass); border-radius: var(--r); }
+  .seg { display: inline-flex; background: var(--glass); border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 7px 14px; border-radius: 999px; cursor: pointer; font-weight: 600; font-size: 13.5px; color: var(--quiet); }
+  .seg button.on { background: #fff; color: #000; }
+  .toggle { appearance: none; width: 42px; height: 24px; border-radius: 99px; background: var(--glass3); position: relative; cursor: pointer; transition: background .2s; flex: none; }
+  .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #bbb; transition: transform .2s, background .2s; }
+  .toggle:checked { background: #fff; }
+  .toggle:checked::after { transform: translateX(18px); background: #000; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { text-align: left; padding: 10px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+  th { color: var(--quiet); font-weight: 600; font-size: 12.5px; letter-spacing: .04em; border-top: 0; }
+  tr.dim td { opacity: .45; }
+  td select { padding: 8px 12px; border-radius: 12px; width: auto; }
+  .code { font-size: 34px; font-weight: 700; letter-spacing: .25em; text-align: center; text-transform: uppercase; }
+
+  /* Dialog */
+  dialog { border: 0; padding: 0; border-radius: 28px; background: #141418; color: var(--text); width: min(460px, 92vw); box-shadow: 0 40px 120px rgba(0,0,0,.7); }
+  dialog::backdrop { background: rgba(0,0,0,.6); backdrop-filter: blur(6px); }
+  dialog[open] { animation: pop .3s cubic-bezier(.2,.8,.2,1); }
+  dialog form { padding: 26px; }
+  dialog h2 { font-size: 21px; margin-bottom: 6px; }
+  dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; padding: 12px 20px; border-radius: 999px;
+           background: #fff; color: #000; font-weight: 600; transition: all .35s cubic-bezier(.2,.8,.2,1); z-index: 50; pointer-events: none; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+
+  @keyframes float { 50% { transform: translateY(-10px); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(10px); } }
+  @media (max-width: 700px) { nav { margin-left: 0; order: 3; width: 100%; } header { flex-wrap: wrap; } .me span { display: none; } }
+</style>
+</head>
+<body>
+
+<section id="signin" class="signin hidden">
+  <div class="wrap">
+    <div class="brand"><div class="stone" style="margin:0 auto"></div><div class="word">PALANTÍRI</div><div class="tag">Films, shows and live TV</div></div>
+    <form class="card" id="signin-form">
+      <h2 id="signin-title">Look into the stone</h2>
+      <p id="signin-text">Sign in to this Palantíri server.</p>
+      <label class="field"><input type="text" name="name" placeholder="Name" autocomplete="username" required></label>
+      <label class="field"><input type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
+      <div class="err" id="signin-err"></div>
+      <button class="btn primary wide" id="signin-btn">Sign in</button>
+      <p class="small" style="margin:18px 0 0;text-align:center">Watch in the Palantíri app on your TV, phone or computer.</p>
+    </form>
+  </div>
+</section>
+
+<section id="app" class="hidden">
+  <header>
+    <div class="logo"></div><div class="wm">PALANTÍRI</div>
+    <nav id="nav"></nav>
+    <div class="me"><span id="me-name"></span><div class="avatar" id="me-avatar"></div></div>
+  </header>
+  <main id="main"></main>
+</section>
+
+<dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = localStorage.getItem('palantiri-token');
+let me = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    method: opts.method || 'GET',
+    headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (res.status === 401) { signOut(false); throw new Error('Sign in again.'); }
+  if (!res.ok) {
+    let msg = res.statusText;
+    try { const j = await res.json(); msg = j.error || j.message || msg; } catch {}
+    throw new Error(msg.charAt(0).toUpperCase() + msg.slice(1));
+  }
+  return res.status === 204 || res.status === 202 ? null : res.json();
+}
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+const bytes = b => { const u = ['B','KB','MB','GB','TB','PB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i > 2 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
+const clock = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
+const ago = t => { if (!t) return 'never'; const d = (Date.now() - new Date(t)) / 1000; if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; return Math.floor(d / 86400) + ' days ago'; };
+const countUp = el => { const to = +el.dataset.n; const t0 = performance.now(); const f = n => { const p = Math.min(1, (n - t0) / 700); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
+
+/* ---------- sign in ---------- */
+let setupNeeded = false;
+async function showSignIn() {
+  $('#app').classList.add('hidden'); $('#signin').classList.remove('hidden');
+  try { const h = await api('/api/health'); setupNeeded = h.setup_needed; } catch {}
+  $('#signin-title').textContent = setupNeeded ? 'Create the Keeper account' : 'Look into the stone';
+  $('#signin-text').textContent = setupNeeded ? 'This server is new. The first account looks after it.' : 'Sign in to this Palantíri server.';
+  $('#signin-btn').textContent = setupNeeded ? 'Create and sign in' : 'Sign in';
+  $('#signin-form [name=name]').focus();
+}
+$('#signin-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  $('#signin-err').textContent = ''; $('#signin-btn').disabled = true;
+  try {
+    const r = await api(setupNeeded ? '/api/setup' : '/api/auth/login', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), device: 'Web browser' } });
+    token = r.token; localStorage.setItem('palantiri-token', token);
+    await start();
+  } catch (err) { $('#signin-err').textContent = err.message; }
+  $('#signin-btn').disabled = false;
+});
+async function signOut(tell = true) {
+  if (tell && token) { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} }
+  token = null; me = null; localStorage.removeItem('palantiri-token'); showSignIn();
+}
+
+/* ---------- shell ---------- */
+const pages = {
+  overview: { name: 'Overview', keeper: true, render: overview },
+  people: { name: 'People', keeper: true, render: people },
+  requests: { name: 'Requests', render: requests },
+  livetv: { name: 'Live TV', keeper: true, render: livetv },
+  account: { name: 'Account', render: account },
+};
+async function start() {
+  if (!token) return showSignIn();
+  try { me = await api('/api/me'); } catch { return showSignIn(); }
+  $('#signin').classList.add('hidden'); $('#app').classList.remove('hidden');
+  $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
+  route();
+}
+window.addEventListener('hashchange', route);
+let refreshTimer;
+async function route() {
+  if (!me) return;
+  clearInterval(refreshTimer);
+  let key = location.hash.replace(/^#\/?/, '') || (me.is_admin ? 'overview' : 'account');
+  if (!pages[key] || (pages[key].keeper && !me.is_admin)) key = me.is_admin ? 'overview' : 'account';
+  $('#nav').innerHTML = Object.entries(pages).filter(([, p]) => !p.keeper || me.is_admin)
+    .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}">${p.name}</a>`).join('');
+  const main = $('#main');
+  main.innerHTML = '<div class="page"><div class="empty">Loading…</div></div>';
+  try { await pages[key].render(main); } catch (e) { main.innerHTML = `<div class="page"><div class="empty">${esc(e.message)}</div></div>`; }
+}
+
+/* ---------- dialogs ---------- */
+function dialog(html, onSubmit) {
+  const d = $('#dlg'), f = $('#dlg-form');
+  f.innerHTML = html + '<div class="err" id="dlg-err"></div>';
+  f.onsubmit = async e => {
+    const btn = e.submitter;
+    if (!btn || btn.value === 'cancel') return;
+    e.preventDefault();
+    $('#dlg-err').textContent = '';
+    try { await onSubmit(new FormData(f), btn.value); d.close(); } catch (err) { $('#dlg-err').textContent = err.message; }
+  };
+  d.showModal();
+  const first = f.querySelector('input:not([type=checkbox]), select'); if (first) first.focus();
+}
+
+/* ---------- overview ---------- */
+async function overview(main) {
+  const [o, scan, tv] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'), api('/api/livetv/settings').catch(() => null)]);
+  const c = o.counts;
+  const services = [['Posters (TMDB)', o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], ['Live TV', tv && tv.configured]];
+  const rep = scan.last_report;
+  main.innerHTML = `<div class="page">
+    <div class="title"><h1>Overview</h1><span class="pill"><i class="dot"></i>Running · ${esc(clock(o.uptime_secs))}</span>
+      <div class="actions"><button class="btn small" id="scan">${scan.scanning ? 'Scanning…' : 'Scan library'}</button></div></div>
+    <div class="grid tiles">
+      ${[['Films', c.films], ['Shows', c.shows], ['Episodes', c.episodes], ['Channels', c.channels], ['People', c.people], ['Waiting requests', c.requests_waiting]]
+        .map(([n, v]) => `<div class="tile"><b data-n="${v}">0</b><span>${n}</span></div>`).join('')}
+    </div>
+    <div class="grid two" style="margin-top:14px">
+      <div class="panel"><h3>Watching now</h3>
+        ${o.watching.length ? o.watching.map(w => `<div class="row"><div class="avatar">${esc(w.user[0] || '?')}</div><div class="grow">
+          <div class="name ellipsis">${esc(w.title)}</div><div class="muted small">${esc(w.user)}${w.duration ? ' · ' + Math.round(100 * w.position / w.duration) + '%' : ''}</div>
+          ${w.duration ? `<div class="bar"><i style="width:${Math.min(100, 100 * w.position / w.duration)}%"></i></div>` : ''}</div></div>`).join('')
+          : '<div class="muted">Nobody is watching right now.</div>'}
+      </div>
+      <div class="panel"><h3>Disk space</h3>
+        ${o.disks.map(d => { const used = d.total_bytes - d.free_bytes; const p = d.total_bytes ? 100 * used / d.total_bytes : 0;
+          return `<div style="margin-bottom:14px"><div style="display:flex"><b>${esc(d.name)}</b><span class="muted small" style="margin-left:auto">${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}</span></div>
+          <div class="bar"><i data-w="${p.toFixed(1)}"></i></div></div>`; }).join('') || '<div class="muted">Not known.</div>'}
+      </div>
+      <div class="panel"><h3>Server</h3>
+        <div class="row"><div class="grow">Video conversion</div><span class="pill">${esc(o.converter)}</span></div>
+        <div class="row"><div class="grow">Version</div><span class="muted">${esc(o.version)}</span></div>
+        <div class="row"><div class="grow">Address for the apps</div><span class="muted">${esc(location.origin)}</span></div>
+        ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
+      </div>
+      <div class="panel"><h3>Last library scan</h3>
+        ${rep ? `<div class="row"><div class="grow">When</div><span class="muted">${esc(ago(scan.last_scan_at))}</span></div>
+          <div class="row"><div class="grow">Films found</div><span>${rep.found} (${rep.added} new, ${rep.removed} gone)</span></div>
+          <div class="row"><div class="grow">Matched on TMDB</div><span>${rep.matched}${rep.unmatched ? `, <span style="color:#ff9e80">${rep.unmatched} not matched</span>` : ''}</span></div>
+          <div class="row"><div class="grow">Episodes</div><span>${rep.episodes_found} (${rep.shows_added} new shows)</span></div>
+          ${rep.skipped_folders.length ? `<div class="row"><div class="grow muted small">Skipped: ${rep.skipped_folders.map(esc).join(', ')}</div></div>` : ''}`
+          : '<div class="muted">No scan since the server started.</div>'}
+      </div>
+    </div></div>`;
+  main.querySelectorAll('[data-n]').forEach(countUp);
+  requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
+  $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
+  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(); }, 30000);
+}
+
+/* ---------- people ---------- */
+async function people(main) {
+  const list = await api('/api/people');
+  main.innerHTML = `<div class="page">
+    <div class="title"><h1>People</h1><span class="sub">Everyone who can sign in</span><div class="actions"><button class="btn primary small" id="add">Add someone</button></div></div>
+    <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
+      <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}</div>
+      <div class="muted small ellipsis">${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
+      <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
+  $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
+      <label class="field"><span>Name</span><input type="text" name="name" required></label>
+      <label class="field"><span>Password</span><input type="password" name="password" required minlength="4"></label>
+      <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper<div class="muted small">Can add people and set up Live TV</div></div><input type="checkbox" class="toggle" name="keeper"></label>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add</button></div>`,
+    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on' } }); toast(f.get('name') + ' can sign in now'); route(); });
+  main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+    const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
+    dialog(`<h2>${esc(p.name)}</h2>
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p.name)}" required></label>
+      ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="4"></label>'}
+      <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
+      <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
+      async (f, action) => {
+        if (action === 'remove') {
+          if (!confirm(`Remove ${p.name}? Their progress, favourites and requests go with them.`)) throw new Error('Kept.');
+          await api('/api/users/' + p.id, { method: 'DELETE' }); toast(p.name + ' was removed'); return route();
+        }
+        const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on' };
+        if (f.get('password')) body.password = f.get('password');
+        await api('/api/users/' + p.id, { method: 'PATCH', body }); toast('Saved'); route();
+      });
+  });
+}
+
+/* ---------- requests ---------- */
+async function requests(main) {
+  const list = await api('/api/requests');
+  const label = { requested: 'Asked for', sent: 'Being found', available: 'Here', failed: 'Problem' };
+  main.innerHTML = `<div class="page"><div class="title"><h1>Requests</h1><span class="sub">${me.is_admin ? 'Everything the family asked for' : 'What has been asked for'}</span></div>
+    ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}')` : ''}"></div>
+      <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? 'Film' : 'Show'}</span>
+        <div class="muted small">${esc(r.requested_by)} · ${ago(r.created_at)}${r.error ? ` · <span style="color:#ff9e80">${esc(r.error)}</span>` : ''}</div></div>
+      <span class="pill"><i class="dot ${r.status === 'available' ? '' : 'off'}" ${r.status === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${label[r.status] || esc(r.status)}</span>
+      ${r.status === 'failed' && (r.mine || me.is_admin) ? `<button class="btn small" data-retry="${r.id}">Try again</button>` : ''}
+      ${r.mine || me.is_admin ? `<button class="btn small danger" data-del="${r.id}">Remove</button>` : ''}</div>`).join('')}</div>`
+      : '<div class="empty">Nothing asked for yet. Ask for films and shows in the app, under Discover.</div>'}</div>`;
+  main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Sent again'); route(); });
+  main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.del}`, { method: 'DELETE' }); toast('Removed'); route(); });
+}
+
+/* ---------- live TV ---------- */
+async function livetv(main) {
+  const [s, g] = await Promise.all([api('/api/livetv/settings'), api('/api/livetv/groups').catch(() => ({ groups: [], countries: [] }))]);
+  let filter = '';
+  const countryName = code => (g.countries.find(c => c.code === code) || {}).name || code;
+  main.innerHTML = `<div class="page"><div class="title"><h1>Live TV</h1>
+      <span class="pill"><i class="dot ${s.configured && !s.last_error ? '' : 'off'}"></i>${s.configured ? s.channel_count + ' channels · ' + s.programme_count + ' guide entries' : 'Not set up'}</span>
+      <div class="actions">${s.configured ? '<button class="btn small" id="reload">Reload now</button>' : ''}<button class="btn small primary" id="provider">${s.configured ? 'Provider' : 'Set up'}</button></div></div>
+    ${s.last_error ? `<div class="panel" style="margin-bottom:14px;color:#ff9e80">${esc(s.last_error)}</div>` : ''}
+    ${s.configured ? `<div class="muted small" style="margin:-10px 0 16px">Updated ${ago(s.last_refresh)} · ${s.mode === 'xtream' ? 'Xtream login' : 'M3U link'}</div>` : ''}
+    <div class="panel"><h3 style="justify-content:space-between">Channel groups <input type="text" id="gf" placeholder="Find a group or country" style="max-width:280px;padding:10px 16px"></h3>
+      <table><thead><tr><th>Group</th><th>Channels</th><th>Country</th><th>PPV</th><th>Shown</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
+  const draw = () => {
+    const f = filter.toLowerCase();
+    $('#gt').innerHTML = g.groups.filter(x => !f || x.name.toLowerCase().includes(f) || countryName(x.country || x.detected_country).toLowerCase().includes(f)).map(x => `
+      <tr class="${x.hidden ? 'dim' : ''}" data-g="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small ellipsis" style="max-width:420px">${esc(x.samples.join(', '))}</div></td>
+      <td>${x.count}</td>
+      <td><select data-k="country"><option value="">Automatic (${esc(countryName(x.detected_country))})</option>${g.countries.map(c => `<option value="${esc(c.code)}" ${x.country === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td>
+      <td><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>
+      <td><input type="checkbox" class="toggle" data-k="shown" ${x.hidden ? '' : 'checked'}></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No groups.</td></tr>';
+    $('#gt').querySelectorAll('tr[data-g]').forEach(tr => tr.querySelectorAll('[data-k]').forEach(el => el.onchange = async () => {
+      const x = g.groups.find(y => y.name === tr.dataset.g);
+      const country = $('[data-k=country]', tr).value || null;
+      const ppvOn = $('[data-k=ppv]', tr).checked;
+      const body = { name: x.name, country, ppv: ppvOn === x.detected_ppv ? null : ppvOn, hidden: !$('[data-k=shown]', tr).checked };
+      try { await api('/api/livetv/groups', { method: 'PUT', body }); Object.assign(x, body); tr.classList.toggle('dim', body.hidden); toast('Saved'); } catch (e) { toast(e.message); }
+    }));
+  };
+  draw();
+  $('#gf').oninput = e => { filter = e.target.value; draw(); };
+  if ($('#reload')) $('#reload').onclick = async () => { await api('/api/livetv/refresh', { method: 'POST' }); toast('Loading channels and guide'); setTimeout(route, 5000); };
+  $('#provider').onclick = () => dialog(`<h2>Live TV provider</h2><p class="muted small">Saved on this server. The apps never see the login.</p>
+      <div class="seg" style="margin-bottom:14px"><button type="button" data-m="xtream">Xtream login</button><button type="button" data-m="m3u">M3U link</button></div>
+      <input type="hidden" name="mode" value="${s.mode || 'xtream'}">
+      <div data-show="xtream"><label class="field"><span>Server</span><input type="text" name="xtream_server" value="${esc(s.xtream_server || '')}" placeholder="http://provider.example:8080"></label>
+        <label class="field"><span>Username</span><input type="text" name="xtream_user" value="${esc(s.xtream_user || '')}"></label>
+        <label class="field"><span>Password</span><input type="password" name="xtream_pass" placeholder="${s.has_password ? 'Saved, leave empty to keep it' : ''}"></label></div>
+      <div data-show="m3u"><label class="field"><span>Playlist link (M3U)</span><input type="text" name="m3u_url" value="${esc(s.m3u_url || '')}"></label>
+        <label class="field"><span>Guide link (XMLTV), optional</span><input type="text" name="xmltv_url" value="${esc(s.xmltv_url || '')}"></label></div>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save and load channels</button></div>`,
+    async f => {
+      const body = Object.fromEntries([...f.entries()].filter(([, v]) => v !== ''));
+      await api('/api/livetv/settings', { method: 'PUT', body }); toast('Loading channels'); setTimeout(route, 4000);
+    });
+  const seg = () => { const m = $('#dlg [name=mode]').value; document.querySelectorAll('#dlg [data-m]').forEach(b => b.classList.toggle('on', b.dataset.m === m)); document.querySelectorAll('#dlg [data-show]').forEach(d => d.classList.toggle('hidden', d.dataset.show !== m)); };
+  $('#provider').addEventListener('click', () => { seg(); document.querySelectorAll('#dlg [data-m]').forEach(b => b.onclick = () => { $('#dlg [name=mode]').value = b.dataset.m; seg(); }); });
+}
+
+/* ---------- account ---------- */
+async function account(main) {
+  main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
+      <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? 'Keeper of this server' : 'Family'}</div></div>
+      <div class="actions"><button class="btn small" id="out">Sign out</button></div></div>
+    <div class="grid two">
+      <form class="panel" id="tvf"><h3>Sign in a TV</h3><p class="muted small" style="margin-top:-6px">On the TV choose "Sign in with a code", then type the code it shows.</p>
+        <input type="text" name="code" class="code" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
+        <div class="err" id="tv-err"></div><button class="btn primary wide">Sign it in</button></form>
+      <form class="panel" id="pwf"><h3>Change your password</h3>
+        <label class="field"><input type="password" name="current" placeholder="Current password" autocomplete="current-password" required></label>
+        <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="4"></label>
+        <label class="field"><input type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
+        <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
+    </div></div>`;
+  $('#out').onclick = () => signOut();
+  const code = $('#tvf [name=code]');
+  code.oninput = () => { let v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); code.value = v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v; };
+  $('#tvf').onsubmit = async e => {
+    e.preventDefault(); $('#tv-err').textContent = '';
+    try { const r = await api('/api/auth/code/approve', { method: 'POST', body: { code: code.value } }); code.value = ''; toast((r && r.device ? r.device.replace('Palantíri for ', '') : 'The TV') + ' is signing in'); }
+    catch (err) { $('#tv-err').textContent = err.message; }
+  };
+  $('#pwf').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target); $('#pw-err').textContent = '';
+    if (f.get('next') !== f.get('again')) { $('#pw-err').textContent = 'The new passwords are not the same.'; return; }
+    try { await api('/api/me/password', { method: 'PUT', body: { current: f.get('current'), new: f.get('next') } }); e.target.reset(); toast('Password changed'); }
+    catch (err) { $('#pw-err').textContent = err.message; }
+  };
+}
+
+start();
+</script>
+</body>
+</html>

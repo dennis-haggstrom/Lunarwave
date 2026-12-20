@@ -9,6 +9,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
+    palantiri_server::api_admin::mark_started();
     let config = Config::from_env();
     tracing::info!(
         "Palantíri server {} starting; movies in {:?}, data in {}",

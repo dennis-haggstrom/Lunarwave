@@ -1,5 +1,6 @@
 pub mod api;
 pub mod api_accounts;
+pub mod api_admin;
 pub mod api_livetv;
 pub mod api_requests;
 pub mod api_shows;
