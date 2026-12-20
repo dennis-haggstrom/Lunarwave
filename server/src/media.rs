@@ -292,6 +292,8 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
             language: s.tags.get("language").cloned(),
             forced: s.disposition.forced == 1
                 || title.as_deref().is_some_and(|t| t.contains("forced")),
+            sdh: s.disposition.hearing_impaired == 1
+                || title.as_deref().is_some_and(crate::subcheck::sdh_title),
             format: "vtt".into(),
             embedded: true,
             path: PathBuf::from(path),
@@ -302,7 +304,7 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
     list
 }
 
-async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
+pub(crate) async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
     let Ok(out) = Command::new("ffprobe")
         .args([
             "-v",
@@ -310,7 +312,7 @@ async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
             "-select_streams",
             "s",
             "-show_entries",
-            "stream=codec_name:stream_disposition=forced:stream_tags=language,title",
+            "stream=codec_name:stream_disposition=forced,hearing_impaired:stream_tags=language,title",
             "-of",
             "json",
         ])
@@ -394,25 +396,27 @@ pub struct AudioStream {
 }
 
 #[derive(Deserialize)]
-struct Probe {
+pub(crate) struct Probe {
     #[serde(default)]
-    streams: Vec<ProbeStream>,
+    pub streams: Vec<ProbeStream>,
 }
 
 #[derive(Deserialize)]
-struct ProbeStream {
-    codec_name: Option<String>,
-    channels: Option<u32>,
+pub(crate) struct ProbeStream {
+    pub codec_name: Option<String>,
+    pub channels: Option<u32>,
     #[serde(default)]
-    tags: std::collections::HashMap<String, String>,
+    pub tags: std::collections::HashMap<String, String>,
     #[serde(default)]
-    disposition: Disposition,
+    pub disposition: Disposition,
 }
 
 #[derive(Deserialize, Default)]
-struct Disposition {
+pub(crate) struct Disposition {
     #[serde(default)]
-    forced: i32,
+    pub forced: i32,
+    #[serde(default)]
+    pub hearing_impaired: i32,
 }
 
 /// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo

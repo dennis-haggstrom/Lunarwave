@@ -13,6 +13,11 @@ use crate::{AppState, media, now, subtitles};
 
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
+/// Shows ordered by their newest episode's air date (or when it was
+/// added, if TMDB has no date), like Jellyfin with DateCreated = PremiereDate.
+pub const NEWEST_EPISODE: &str = "(SELECT MAX(COALESCE(NULLIF(e.air_date, ''), e.added_at)) FROM episodes e \
+     WHERE e.show_id = s.id AND e.missing = 0) DESC, s.id DESC";
+
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/shows", get(list_shows))
@@ -110,7 +115,7 @@ async fn list_shows(
     Query(q): Query<ShowQuery>,
 ) -> ApiResult<Vec<Show>> {
     let order = match q.sort.as_deref() {
-        Some("added") => "s.added_at DESC, s.id DESC",
+        Some("added") => NEWEST_EPISODE,
         Some("year") => "s.year DESC",
         _ => "s.title COLLATE NOCASE",
     };

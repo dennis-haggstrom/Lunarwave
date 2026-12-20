@@ -226,6 +226,7 @@ const pages = {
   overview: { name: 'Overview', keeper: true, render: overview },
   people: { name: 'People', keeper: true, render: people },
   requests: { name: 'Requests', render: requests },
+  subtitles: { name: 'Subtitles', keeper: true, render: subtitles },
   livetv: { name: 'Live TV', keeper: true, render: livetv },
   account: { name: 'Account', render: account },
 };
@@ -362,6 +363,7 @@ async function people(main) {
 /* ---------- requests ---------- */
 async function requests(main) {
   const list = await api('/api/requests');
+  const hook = me.is_admin ? await api('/api/admin/hooks').catch(() => null) : null;
   const label = { requested: 'Asked for', sent: 'Being found', available: 'Here', failed: 'Problem' };
   main.innerHTML = `<div class="page"><div class="title"><h1>Requests</h1><span class="sub">${me.is_admin ? 'Everything the family asked for' : 'What has been asked for'}</span></div>
     ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}')` : ''}"></div>
@@ -371,6 +373,14 @@ async function requests(main) {
       ${r.status === 'failed' && (r.mine || me.is_admin) ? `<button class="btn small" data-retry="${r.id}">Try again</button>` : ''}
       ${r.mine || me.is_admin ? `<button class="btn small danger" data-del="${r.id}">Remove</button>` : ''}</div>`).join('')}</div>`
       : '<div class="empty">Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.</div>'}</div>`;
+  if (hook) {
+    const url = 'http://' + location.hostname + ':' + (location.port || '8420') + hook.path;
+    main.querySelector('.page').insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:14px"><h3>Tell Palantíri when Radarr and Sonarr import</h3>
+      <p class="muted small" style="margin-top:-6px">In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.</p>
+      <div class="row" style="border:0;gap:10px"><input type="text" readonly value="${esc(url)}" id="hook-url" style="flex:1"><button class="btn small" id="hook-copy">Copy</button></div>
+      <div class="muted small">${hook.last ? (([at, ...rest]) => 'Last heard ' + esc(ago(at)) + ' from ' + esc(rest.join(' · ')))(hook.last.split(' · ')) : 'Nothing heard yet. Press Test in Radarr or Sonarr to check.'}</div></div>`);
+    $('#hook-copy').onclick = () => { $('#hook-url').select(); navigator.clipboard?.writeText($('#hook-url').value); toast('Copied'); };
+  }
   main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Sent again'); route(); });
   main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.del}`, { method: 'DELETE' }); toast('Removed'); route(); });
 }
@@ -424,6 +434,34 @@ async function livetv(main) {
 }
 
 /* ---------- account ---------- */
+/* ---------- subtitles ---------- */
+let subFilter = 'attention';
+async function subtitles(main) {
+  const o = await api('/api/admin/subtitles?status=' + subFilter);
+  const c = o.counts;
+  const names = { missing: 'Missing', problem: 'Problem', embed: 'To embed', ok: 'Done' };
+  const chips = [['attention', 'Needs attention', c.missing + c.problem + c.embed], ['missing', 'Missing', c.missing], ['problem', 'Problems', c.problem], ['embed', 'To embed', c.embed], ['ok', 'Done', c.ok]];
+  const track = t => `<span class="pill" title="${esc(t.file || t.title || '')}" style="margin:2px 4px 2px 0">${esc((t.language || '?').toUpperCase())}${t.forced ? ' forced' : ''}${t.sdh ? ' SDH' : ''}${t.image ? ' picture' : ''} · ${t.embedded ? 'inside' : 'file'}</span>`;
+  main.innerHTML = `<div class="page">
+    <div class="title"><h1>Subtitles</h1><span class="sub">1 English + 1 Swedish, no SDH, embedded and named right</span>
+      <div class="actions"><button class="btn small" id="recheck">${o.running ? 'Checking…' : 'Check everything again'}</button></div></div>
+    <div class="grid tiles">
+      ${[['Done', c.ok], ['To embed', c.embed], ['Missing', c.missing], ['Problems', c.problem], ['Not checked yet', c.waiting]]
+        .map(([n, v]) => `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
+    </div>
+    <nav style="margin:18px 0 12px">${chips.map(([k, n, v]) => `<a href="#/subtitles" data-f="${k}" class="${k === subFilter ? 'on' : ''}">${n} ${v}</a>`).join('')}</nav>
+    ${o.items.length ? `<div class="list">${o.items.map(x => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0">
+        <div><b>${esc(x.title || '?')}</b> <span class="pill" style="margin-left:6px">${names[x.status] || esc(x.status)}</span></div>
+        ${x.problems.length ? `<div class="muted small" style="margin:4px 0">${x.problems.map(esc).join(' · ')}</div>` : ''}
+        <div>${x.tracks.length ? x.tracks.map(track).join('') : '<span class="muted small">No subtitles at all</span>'}</div></div></div>`).join('')}</div>
+      ${o.items.length >= 500 ? '<div class="muted small" style="margin-top:8px">Showing the first 500.</div>' : ''}`
+      : `<div class="empty">${c.waiting ? 'Still checking the library…' : 'Nothing here.'}</div>`}
+  </div>`;
+  main.querySelectorAll('[data-f]').forEach(a => a.onclick = e => { e.preventDefault(); subFilter = a.dataset.f; route(); });
+  $('#recheck').onclick = async () => { await api('/api/admin/subtitles/check', { method: 'POST' }); toast('Checking every film and episode'); setTimeout(route, 1500); };
+  if (o.running || c.waiting) refreshTimer = setInterval(() => { if (location.hash.includes('subtitles')) route(); }, 8000);
+}
+
 async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? 'Keeper of this server' : 'Family'}</div></div>

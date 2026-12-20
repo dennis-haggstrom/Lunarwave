@@ -52,6 +52,8 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_livetv::routes())
         .merge(crate::api_accounts::routes())
         .merge(crate::api_admin::routes())
+        .merge(crate::api_hooks::routes())
+        .merge(crate::subcheck::routes())
         .nest_service("/images", images)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -421,7 +423,7 @@ async fn list_movies(
     Query(q): Query<MovieQuery>,
 ) -> ApiResult<Vec<Movie>> {
     let order = match q.sort.as_deref() {
-        Some("added") => "m.added_at DESC, m.id DESC",
+        Some("added") => "COALESCE(NULLIF(m.release_date, ''), m.added_at) DESC, m.id DESC",
         Some("year") => "m.year DESC, m.title COLLATE NOCASE",
         Some("rating") => "m.rating DESC",
         _ => "m.title COLLATE NOCASE",
@@ -517,7 +519,15 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         &[],
     )
     .await?;
-    let recently_added = films_where(&s, &user, "", "m.added_at DESC, m.id DESC", 20, &[]).await?;
+    let recently_added = films_where(
+        &s,
+        &user,
+        "",
+        "COALESCE(NULLIF(m.release_date, ''), m.added_at) DESC, m.id DESC",
+        20,
+        &[],
+    )
+    .await?;
     let spotlight = films_where(
         &s,
         &user,
@@ -639,7 +649,7 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         }
     }
     let new_shows =
-        crate::api_shows::shows_where(&s, &user, "", "s.added_at DESC, s.id DESC", 20).await?;
+        crate::api_shows::shows_where(&s, &user, "", crate::api_shows::NEWEST_EPISODE, 20).await?;
     // Only what this person may use.
     let films = user.can_films;
     let shows = user.can_shows;

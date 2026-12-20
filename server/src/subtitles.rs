@@ -14,6 +14,9 @@ pub struct Subtitle {
     /// Language code or name from the file name, e.g. "en", "Swedish".
     pub language: Option<String>,
     pub forced: bool,
+    /// For the deaf and hard of hearing (SDH / HI / CC).
+    #[serde(default)]
+    pub sdh: bool,
     pub format: String,
     /// Inside the video file rather than next to it. The apps read these
     /// themselves when playing the original file; the server only hands
@@ -67,6 +70,9 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 .map(|t| t.to_ascii_lowercase())
                 .collect();
             let forced = tags.iter().any(|t| t == "forced");
+            let sdh = tags
+                .iter()
+                .any(|t| matches!(t.as_str(), "sdh" | "cc" | "hi"));
             let language = tags
                 .iter()
                 .find(|t| !matches!(t.as_str(), "forced" | "sdh" | "cc" | "hi" | "default"))
@@ -75,6 +81,7 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 index,
                 language,
                 forced,
+                sdh,
                 format,
                 embedded: false,
                 path,

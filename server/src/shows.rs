@@ -85,6 +85,7 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         let r = root.clone();
         let found = tokio::task::spawn_blocking(move || walk(&r)).await?;
         let mut show_ids: HashMap<String, i64> = HashMap::new();
+        let on_disk: HashSet<String> = found.iter().map(|f| f.path.clone()).collect();
         for f in found {
             report.episodes_found += 1;
             let show_id = match show_ids.get(&f.show_dir) {
@@ -123,6 +124,28 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                 }
             };
             seen_eps.insert(f.path.clone());
+            // An upgraded episode (new file name): move the old row over,
+            // so progress and "watched" stay.
+            let old: Option<(i64, String)> = sqlx::query_as(
+                "SELECT id, path FROM episodes WHERE show_id = ? AND season = ? AND episode = ? AND path != ? \
+                 AND NOT EXISTS (SELECT 1 FROM episodes x WHERE x.path = ?)",
+            )
+            .bind(show_id)
+            .bind(f.season)
+            .bind(f.episode)
+            .bind(&f.path)
+            .bind(&f.path)
+            .fetch_optional(&state.db)
+            .await?;
+            if let Some((id, old_path)) = old {
+                if !on_disk.contains(&old_path) {
+                    sqlx::query("UPDATE episodes SET path = ?, missing = 0 WHERE id = ?")
+                        .bind(&f.path)
+                        .bind(id)
+                        .execute(&state.db)
+                        .await?;
+                }
+            }
             sqlx::query(
                 "INSERT INTO episodes (show_id, path, season, episode, size_bytes, added_at) VALUES (?, ?, ?, ?, ?, ?) \
                  ON CONFLICT(path) DO UPDATE SET size_bytes = excluded.size_bytes, missing = 0, \

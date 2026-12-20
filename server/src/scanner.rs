@@ -101,13 +101,29 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         })
         .await?;
 
+        let on_disk: HashSet<String> = files.iter().map(|f| f.0.clone()).collect();
         for (path, size, parsed) in files {
             report.found += 1;
             seen.insert(path.clone());
-            let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM movies WHERE path = ?")
-                .bind(&path)
-                .fetch_optional(&state.db)
-                .await?;
+            let mut existing: Option<(i64,)> =
+                sqlx::query_as("SELECT id FROM movies WHERE path = ?")
+                    .bind(&path)
+                    .fetch_optional(&state.db)
+                    .await?;
+            if existing.is_none() {
+                // An upgrade (Radarr swaps the file for a better one with a
+                // new name): keep the film, its progress and its date, and
+                // point it at the new file.
+                if let Some(id) = replaced_film(state, &path, &on_disk).await? {
+                    sqlx::query("UPDATE movies SET path = ? WHERE id = ?")
+                        .bind(&path)
+                        .bind(id)
+                        .execute(&state.db)
+                        .await?;
+                    tracing::info!("film {id} now plays {path}");
+                    existing = Some((id,));
+                }
+            }
             if existing.is_some() {
                 sqlx::query("UPDATE movies SET size_bytes = ?, missing = 0 WHERE path = ?")
                     .bind(size as i64)
@@ -166,10 +182,35 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         }
     }
 
+    if let Some(tmdb) = &state.tmdb {
+        // Films matched before release dates were kept.
+        let todo: Vec<(i64, i64)> = sqlx::query_as(
+            "SELECT id, tmdb_id FROM movies WHERE matched = 1 AND release_date IS NULL AND tmdb_id IS NOT NULL AND missing = 0",
+        )
+        .fetch_all(&state.db)
+        .await?;
+        for (id, tmdb_id) in todo {
+            match tmdb.details(tmdb_id).await {
+                Ok(d) => {
+                    sqlx::query("UPDATE movies SET release_date = ? WHERE id = ?")
+                        .bind(d.release_date.unwrap_or_default())
+                        .bind(id)
+                        .execute(&state.db)
+                        .await?;
+                }
+                Err(e) => {
+                    tracing::warn!("TMDB release date for film {id}: {e:#}");
+                    break;
+                }
+            }
+        }
+    }
+
     crate::shows::scan(state, &mut report).await?;
     if let Err(e) = crate::api_requests::mark_arrived(state).await {
         tracing::warn!("marking arrived requests: {e:#}");
     }
+    crate::subcheck::spawn(state, false);
 
     tracing::info!(?report, "library scan finished");
     *state.last_scan.lock().await = Some((now(), report.clone()));
@@ -209,7 +250,7 @@ async fn match_movie(
         .join(", ");
     sqlx::query(
         "UPDATE movies SET title = ?, year = COALESCE(?, year), overview = ?, tagline = ?, tmdb_id = ?, \
-         runtime_min = ?, rating = ?, genres = ?, poster = ?, backdrop = ?, matched = 1 WHERE id = ?",
+         runtime_min = ?, rating = ?, genres = ?, poster = ?, backdrop = ?, release_date = ?, matched = 1 WHERE id = ?",
     )
     .bind(&d.title)
     .bind(d.year())
@@ -221,8 +262,43 @@ async fn match_movie(
     .bind(genres)
     .bind(poster)
     .bind(backdrop)
+    .bind(d.release_date.clone().unwrap_or_default())
     .bind(id)
     .execute(&state.db)
     .await?;
     Ok(true)
+}
+
+/// A film in the same folder whose file is gone: the file was replaced.
+async fn replaced_film(
+    state: &AppState,
+    path: &str,
+    on_disk: &HashSet<String>,
+) -> anyhow::Result<Option<i64>> {
+    let Some(dir) = Path::new(path).parent() else {
+        return Ok(None);
+    };
+    let dir_s = dir.to_string_lossy();
+    let prefix = format!("{}/", dir_s.trim_end_matches('/'));
+    let rows: Vec<(i64, String)> =
+        sqlx::query_as("SELECT id, path FROM movies WHERE substr(path, 1, ?) = ?")
+            .bind(prefix.len() as i64)
+            .bind(&prefix)
+            .fetch_all(&state.db)
+            .await?;
+    // Only when it is clear: one film in that folder, and its file is gone.
+    let gone: Vec<i64> = rows
+        .iter()
+        .filter(|(_, p)| Path::new(p).parent() == Some(dir) && !on_disk.contains(p))
+        .map(|r| r.0)
+        .collect();
+    let in_dir = rows
+        .iter()
+        .filter(|(_, p)| Path::new(p).parent() == Some(dir))
+        .count();
+    Ok(if gone.len() == 1 && in_dir == 1 && dir != Path::new("/") {
+        Some(gone[0])
+    } else {
+        None
+    })
 }

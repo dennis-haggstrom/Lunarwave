@@ -1,6 +1,7 @@
 pub mod api;
 pub mod api_accounts;
 pub mod api_admin;
+pub mod api_hooks;
 pub mod api_livetv;
 pub mod api_requests;
 pub mod api_shows;
@@ -14,6 +15,7 @@ pub mod media;
 pub mod names;
 pub mod scanner;
 pub mod shows;
+pub mod subcheck;
 pub mod subtitles;
 pub mod tmdb;
 
@@ -35,6 +37,9 @@ pub struct AppState {
     pub scan_lock: Arc<Mutex<()>>,
     pub iptv_lock: Arc<Mutex<()>>,
     pub last_scan: Arc<Mutex<Option<(String, scanner::ScanReport)>>>,
+    pub subcheck_lock: Arc<Mutex<()>>,
+    /// Woken by Radarr/Sonarr webhooks: something was imported or changed.
+    pub rescan: Arc<tokio::sync::Notify>,
 }
 
 pub fn now() -> String {
@@ -74,6 +79,8 @@ impl AppState {
             scan_lock: Arc::new(Mutex::new(())),
             iptv_lock: Arc::new(Mutex::new(())),
             last_scan: Arc::new(Mutex::new(None)),
+            subcheck_lock: Arc::new(Mutex::new(())),
+            rescan: Arc::new(tokio::sync::Notify::new()),
         };
         state.ensure_admin().await?;
         Ok(state)

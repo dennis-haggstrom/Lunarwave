@@ -39,6 +39,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Radarr/Sonarr webhooks: scan right after an import.
+    tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));
+
     // Requests: every 5 minutes, see whether anything asked for has arrived.
     let bg = state.clone();
     tokio::spawn(async move {
