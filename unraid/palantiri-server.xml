@@ -14,6 +14,8 @@
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
   <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
   <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="ro" Description="Your TV shows folder (read-only)" Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
+  <Config Name="Graphics card" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Intel Arc / Intel / AMD GPU for converting AV1 (e.g. for a Chromecast 4K)" Type="Device" Display="always" Required="false">/dev/dri</Config>
+  <Config Name="Video conversion" Target="PALANTIRI_HWACCEL" Default="auto" Mode="" Description="auto = use the GPU if it works, none = CPU only" Type="Variable" Display="advanced" Required="false">auto</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Radarr address" Target="RADARR_URL" Default="http://192.168.68.57:7878" Mode="" Description="Where film requests are sent" Type="Variable" Display="always" Required="false">http://192.168.68.57:7878</Config>
   <Config Name="Radarr API key" Target="RADARR_API_KEY" Default="" Mode="" Description="Radarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>

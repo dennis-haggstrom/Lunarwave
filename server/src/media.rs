@@ -17,6 +17,108 @@ use tower_http::services::ServeFile;
 use crate::error::ApiError;
 use crate::subtitles;
 
+/// How conversions are done on this server, worked out once at start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Hw {
+    Cpu,
+    /// Intel (incl. Arc) or AMD through VA-API. Arc only has the
+    /// low-power encoder.
+    Vaapi {
+        low_power: bool,
+    },
+    Qsv,
+    Nvenc,
+}
+
+impl Hw {
+    pub fn label(self) -> &'static str {
+        match self {
+            Hw::Cpu => "CPU",
+            Hw::Vaapi { .. } => "GPU (VA-API)",
+            Hw::Qsv => "Intel Quick Sync",
+            Hw::Nvenc => "NVIDIA NVENC",
+        }
+    }
+}
+
+static HW: std::sync::OnceLock<Hw> = std::sync::OnceLock::new();
+
+pub fn hardware(config: &crate::Config) -> Hw {
+    *HW.get().unwrap_or(&match config.hwaccel.as_str() {
+        "qsv" => Hw::Qsv,
+        "nvenc" | "nvidia" | "cuda" => Hw::Nvenc,
+        "vaapi" => Hw::Vaapi { low_power: false },
+        _ => Hw::Cpu,
+    })
+}
+
+/// Tries the GPU with a one-second test encode. PALANTIRI_HWACCEL:
+/// "auto" (default) uses VA-API when the render device is there,
+/// "vaapi"/"qsv"/"nvenc" force one, "none" always uses the CPU.
+pub async fn detect_hardware(config: &crate::Config) -> Hw {
+    let want = config.hwaccel.as_str();
+    let hw = match want {
+        "none" | "cpu" | "off" => Hw::Cpu,
+        "qsv" => Hw::Qsv,
+        "nvenc" | "nvidia" | "cuda" => Hw::Nvenc,
+        _ => {
+            let dev = std::path::Path::new(&config.render_device);
+            if !dev.exists() {
+                if want == "vaapi" {
+                    tracing::warn!(
+                        "PALANTIRI_HWACCEL=vaapi but {} is missing: pass the GPU to the container (--device=/dev/dri)",
+                        config.render_device
+                    );
+                }
+                Hw::Cpu
+            } else if vaapi_works(&config.render_device, false).await {
+                Hw::Vaapi { low_power: false }
+            } else if vaapi_works(&config.render_device, true).await {
+                Hw::Vaapi { low_power: true }
+            } else {
+                tracing::warn!(
+                    "{} is there but VA-API encoding failed; converting on the CPU",
+                    config.render_device
+                );
+                Hw::Cpu
+            }
+        }
+    };
+    tracing::info!("converting video with: {}", hw.label());
+    let _ = HW.set(hw);
+    hw
+}
+
+async fn vaapi_works(device: &str, low_power: bool) -> bool {
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"])
+        .args([
+            "-init_hw_device",
+            &format!("vaapi=va:{device}"),
+            "-filter_hw_device",
+            "va",
+        ])
+        .args([
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=640x360:rate=25",
+            "-t",
+            "1",
+        ])
+        .args(["-vf", "format=nv12,hwupload", "-c:v", "h264_vaapi"]);
+    if low_power {
+        cmd.args(["-low_power", "1"]);
+    }
+    cmd.args(["-f", "null", "-"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    matches!(
+        tokio::time::timeout(std::time::Duration::from_secs(20), cmd.status()).await,
+        Ok(Ok(s)) if s.success()
+    )
+}
+
 pub async fn direct(path: String, req: Request) -> Result<Response, ApiError> {
     let res = ServeFile::new(path)
         .oneshot(req)
@@ -48,25 +150,32 @@ pub async fn convert(
     };
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
-    let hw = config.hwaccel.as_str();
+    let hw = hardware(config);
     match hw {
-        "vaapi" => {
+        Hw::Vaapi { .. } => {
+            // Decode on the GPU when it can (AV1 on Intel Arc, newer AMD);
+            // if it can't, ffmpeg decodes on the CPU and the frames are
+            // uploaded for scaling and encoding.
             cmd.args([
+                "-init_hw_device",
+                &format!("vaapi=va:{}", config.render_device),
                 "-hwaccel",
                 "vaapi",
                 "-hwaccel_device",
-                &config.render_device,
+                "va",
                 "-hwaccel_output_format",
                 "vaapi",
+                "-filter_hw_device",
+                "va",
             ]);
         }
-        "qsv" => {
+        Hw::Qsv => {
             cmd.args(["-hwaccel", "qsv", "-hwaccel_output_format", "qsv"]);
         }
-        "nvenc" => {
+        Hw::Nvenc => {
             cmd.args(["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]);
         }
-        _ => {}
+        Hw::Cpu => {}
     }
     if let Some(s) = q.start.filter(|s| *s > 0.0) {
         cmd.args(["-ss", &format!("{s:.2}")]);
@@ -80,30 +189,46 @@ pub async fn convert(
     ]);
     // Video: H.264 that every TV and phone plays. With a GPU, decoding the
     // AV1, scaling and encoding all happen on it.
-    let video: Vec<String> = match hw {
-        "vaapi" => vec![
-            "-vf".into(),
-            format!("scale_vaapi=w=-2:h='min({height},ih)':format=nv12"),
-            "-c:v".into(),
-            "h264_vaapi".into(),
-        ],
-        "qsv" => vec![
+    let mut video: Vec<String> = match hw {
+        Hw::Vaapi { low_power } => {
+            let mut v = vec![
+                "-vf".into(),
+                format!(
+                    "format=nv12|vaapi,hwupload,scale_vaapi=w=-2:h='min({height},ih)':format=nv12"
+                ),
+                "-c:v".into(),
+                "h264_vaapi".into(),
+                "-rc_mode".into(),
+                "VBR".into(),
+                "-b:v".into(),
+                bitrate.into(),
+            ];
+            if low_power {
+                v.extend(["-low_power".into(), "1".into()]);
+            }
+            v
+        }
+        Hw::Qsv => vec![
             "-vf".into(),
             format!("scale_qsv=w=-1:h={height}:format=nv12"),
             "-c:v".into(),
             "h264_qsv".into(),
             "-preset".into(),
             "veryfast".into(),
+            "-b:v".into(),
+            bitrate.into(),
         ],
-        "nvenc" => vec![
+        Hw::Nvenc => vec![
             "-vf".into(),
             format!("scale_cuda=-2:{height}:format=yuv420p"),
             "-c:v".into(),
             "h264_nvenc".into(),
             "-preset".into(),
             "p4".into(),
+            "-b:v".into(),
+            bitrate.into(),
         ],
-        _ => vec![
+        Hw::Cpu => vec![
             "-vf".into(),
             format!("scale=-2:'min({height},ih)'"),
             "-c:v".into(),
@@ -116,6 +241,8 @@ pub async fn convert(
             "yuv420p".into(),
         ],
     };
+    // A keyframe every 2 seconds, so playback starts quickly.
+    video.extend(["-g".into(), "48".into()]);
     cmd.args(&video);
     cmd.args(["-maxrate", bitrate, "-bufsize", "8000k"]);
     // Audio: Opus is kept as Opus (mpv plays it everywhere), only the

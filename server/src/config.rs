@@ -86,7 +86,7 @@ impl Config {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(60),
             hwaccel: var("PALANTIRI_HWACCEL")
-                .unwrap_or_else(|| "none".into())
+                .unwrap_or_else(|| "auto".into())
                 .to_lowercase(),
             render_device: var("PALANTIRI_RENDER_DEVICE")
                 .unwrap_or_else(|| "/dev/dri/renderD128".into()),

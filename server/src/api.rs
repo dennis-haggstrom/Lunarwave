@@ -83,6 +83,8 @@ struct Health {
     film_count: i64,
     can_request_movies: bool,
     can_request_shows: bool,
+    /// What converts video for devices that can't play AV1.
+    converter: &'static str,
 }
 
 async fn health(State(s): State<AppState>) -> ApiResult<Health> {
@@ -99,6 +101,7 @@ async fn health(State(s): State<AppState>) -> ApiResult<Health> {
         film_count,
         can_request_movies: s.radarr.is_some(),
         can_request_shows: s.sonarr.is_some(),
+        converter: crate::media::hardware(&s.config).label(),
     }))
 }
 

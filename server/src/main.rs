@@ -19,6 +19,7 @@ async fn main() -> anyhow::Result<()> {
     if config.tmdb_key.is_none() {
         tracing::warn!("TMDB_API_KEY is not set: films will have no posters or details");
     }
+    palantiri_server::media::detect_hardware(&config).await;
     let listen = config.listen.clone();
     let state = AppState::new(config).await?;
 
