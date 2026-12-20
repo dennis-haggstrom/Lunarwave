@@ -543,7 +543,35 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         for c in &plan.changes {
             log.line(format!("  will {c}"));
         }
-        output = convert(s, job, &probe, &plan, log).await?;
+        let mut plan = plan.clone();
+        output = loop {
+            match convert(s, job, &probe, &plan, log).await {
+                Ok(o) => break o,
+                Err(e) => {
+                    let msg = format!("{e:#}");
+                    let next = match &plan.video {
+                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Keeper") => {
+                            match encoder.as_str() {
+                                "qsv" => Some("vaapi"),
+                                "vaapi" => Some("cpu"),
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    let Some(next) = next else { return Err(e) };
+                    log.line(format!("{msg}"));
+                    log.line(format!(
+                        "Trying again with the {} encoder",
+                        if next == "cpu" { "CPU" } else { "VA-API" }
+                    ));
+                    save_log(s, job.id, log).await;
+                    if let VideoOut::Av1 { encoder, .. } = &mut plan.video {
+                        *encoder = next.to_string();
+                    }
+                }
+            }
+        };
         note = plan.changes.join("; ");
     }
 
@@ -793,6 +821,9 @@ async fn convert(
     let duration = p.duration().unwrap_or(0.0);
     save_log(s, job.id, log).await;
     let mut raw_logged = 0;
+    let mut last_out = -1.0f64;
+    let mut last_change = std::time::Instant::now();
+    let mut stalled = false;
     let mut frame: Option<u64> = None;
     let mut child = Command::new("ffmpeg")
         .args(&args)
@@ -827,6 +858,10 @@ async fn convert(
                             save_log(s, job.id, log).await;
                         }
                         if let Ok(us) = v.trim().parse::<f64>() {
+                            if us != last_out {
+                                last_out = us;
+                                last_change = std::time::Instant::now();
+                            }
                             let done = us / 1e6;
                             let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
                             let el = started.elapsed().as_secs_f64();
@@ -849,14 +884,26 @@ async fn convert(
             let _ = tokio::fs::remove_file(&tmp).await;
             anyhow::bail!("stopped by the Keeper");
         }
+        // ffmpeg that hasn't moved for 3 minutes is stuck (a GPU hang, say).
+        if last_change.elapsed().as_secs() > 180 {
+            log.line("ffmpeg made no progress for 3 minutes, stopping it");
+            let _ = child.kill().await;
+            stalled = true;
+            break;
+        }
     }
     let status = child.wait().await?;
     let errors = err_task.await.unwrap_or_default();
     for l in errors.lines().filter(|l| !l.trim().is_empty()).take(60) {
         log.line(format!("ffmpeg: {l}"));
     }
-    if !status.success() {
+    if stalled || !status.success() {
         let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::ensure!(
+            !stalled,
+            "ffmpeg got stuck: {}",
+            errors.lines().last().unwrap_or("no message")
+        );
         anyhow::bail!(
             "ffmpeg failed: {}",
             errors.lines().last().unwrap_or("no message")
