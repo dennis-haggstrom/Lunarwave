@@ -347,7 +347,8 @@ class _HomePageState extends State<HomePage> {
     final pad = width > 900 ? 56.0 : 22.0;
 
     final tv = Device.isTv;
-    final topBar = _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad);
+    final topBar = _TopBar(
+        name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600);
     final sections = home == null || _error != null
         ? null
         : _Sections(
@@ -381,7 +382,18 @@ class _HomePageState extends State<HomePage> {
         else if (home == null)
           const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
         else ...[
-          if (!tv) SliverToBoxAdapter(child: sections),
+          // The account button sits on the same line as the tabs (phones:
+          // the tabs need the whole width, so it stays in the top corner).
+          if (!tv && width < 600)
+            SliverToBoxAdapter(child: sections)
+          else if (!tv)
+            SliverToBoxAdapter(
+              child: Row(children: [
+                Expanded(child: sections ?? const SizedBox()),
+                _AccountButton(name: session.user?.name ?? ''),
+                SizedBox(width: pad),
+              ]),
+            ),
           ...switch (_shownSection(session)) {
             1 => _filmSlivers(pad),
             2 => _showSlivers(pad),
@@ -471,7 +483,10 @@ class _TopBar extends StatelessWidget {
   final String name;
   final VoidCallback onSignOut;
   final double pad;
-  const _TopBar({required this.name, required this.onSignOut, required this.pad});
+  /// Only while the tabs aren't there yet (loading, error); otherwise the
+  /// account button is on the tabs line.
+  final bool account;
+  const _TopBar({required this.name, required this.onSignOut, required this.pad, this.account = false});
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -483,7 +498,7 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
-            _AccountButton(name: name),
+            if (account) _AccountButton(name: name) else const SizedBox(height: 40),
           ]),
         ),
       );
