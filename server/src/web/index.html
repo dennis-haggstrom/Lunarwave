@@ -75,6 +75,11 @@
   main { padding: 8px clamp(16px, 4vw, 48px) 60px; max-width: 1280px; margin: 0 auto; }
   .page { animation: rise .45s cubic-bezier(.2,.8,.2,1) both; }
   .quiet .page, .quiet .bar i { animation: none; transition: none; }
+  .stages { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 12px; }
+  .stages span { padding: 4px 10px; border-radius: 99px; background: var(--glass); color: var(--quiet, #8a8a93); }
+  .stages span.done { color: #cfcfd6; }
+  .stages span.now { background: #fff; color: #000; font-weight: 600; }
+  .stages i { font-style: normal; color: #55555e; }
   .title { display: flex; align-items: end; gap: 14px; margin: 18px 0 22px; flex-wrap: wrap; }
   .title h1 { font-size: 30px; }
   .title .sub { color: var(--quiet); }
@@ -517,12 +522,14 @@ async function processing(main) {
       <div class="grid tiles">${[['Waiting', o.queued_count], ['Done', c.done], ['Skipped', c.skipped], ['Failed', c.failed]].map(([n, v]) => `<div class="tile"><b>${v}</b><span>${n}</span></div>`).join('')}
         <div class="tile"><b>${c.saved_bytes >= 0 ? bytes(c.saved_bytes) : '+' + bytes(-c.saved_bytes)}</b><span>${c.saved_bytes >= 0 ? 'Space saved' : 'Space used'}</span></div></div>
       ${procTab === 'queue' ? `
-      <div class="panel" style="margin-top:14px"><h3>Now</h3>
-        ${l ? `<div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${esc(fname(l.path))}</b>
-            <div class="muted small">${esc(l.step)}${l.fps ? ' · ' + Math.round(l.fps) + ' fps' : ''}${l.speed ? ' · ' + l.speed.toFixed(2) + '×' : ''}${l.eta_secs ? ' · ' + dur(l.eta_secs) + ' left' : ''}</div></div>
-            <b style="font-size:22px">${l.percent.toFixed(1)}%</b><button class="btn small" data-log="${l.job_id}">Log</button><button class="btn small danger" data-cancel="${l.job_id}">Stop</button></div>
-          <div class="bar"><i style="width:${l.percent}%"></i></div>`
-          : `<div class="muted">${o.paused ? 'Paused.' : 'Nothing is being converted.'}</div>`}</div>
+      <div class="panel" style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px"><h3 style="margin:0">Now</h3>
+          <span class="muted small" style="margin-left:auto">At once</span>${[1, 2, 3, 4].map(n => `<button class="btn small ${o.workers === n ? 'primary' : ''}" data-workers="${n}">${n}</button>`).join('')}</div>
+        ${l.length ? l.map(x => `<div style="margin-top:14px"><div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${esc(fname(x.path))}</b>
+            <div class="muted small">${esc(x.step)}${x.fps ? ' · ' + Math.round(x.fps) + ' fps' : ''}${x.speed ? ' · ' + x.speed.toFixed(2) + '×' : ''}${x.eta_secs ? ' · ' + dur(x.eta_secs) + ' left' : ''}</div></div>
+            <b style="font-size:22px">${x.percent.toFixed(1)}%</b><button class="btn small" data-log="${x.job_id}">Log</button><button class="btn small danger" data-cancel="${x.job_id}">Stop</button></div>
+          <div class="bar"><i style="width:${x.percent}%"></i></div>
+          <div class="stages">${(x.stages || []).map((st, i) => `<span class="${i < x.stage ? 'done' : i === x.stage ? 'now' : ''}">${i < x.stage ? '✓ ' : ''}${esc(st)}</span>`).join('<i>›</i>')}</div></div>`).join('')
+          : `<div class="muted" style="margin-top:10px">${o.paused ? 'Paused.' : 'Nothing is being converted.'}</div>`}</div>
       <h3 style="margin:22px 0 8px">Waiting</h3>
       ${o.queued.length ? `<div class="list">${o.queued.map(row).join('')}</div>${o.queued_count > o.queued.length ? `<div class="muted small">and ${o.queued_count - o.queued.length} more</div>` : ''}` : '<div class="empty">Nothing waiting. Turn on a library under Libraries, and new files show up here.</div>'}`
       : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">History</h3><button class="btn small" id="pclear" style="margin-left:auto">Clear</button></div>
@@ -539,7 +546,8 @@ async function processing(main) {
       dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(j.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(j.path)}</div><pre class="log">${esc(j.log || 'No log yet.')}</pre>
         <div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {});
     });
-    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(true); }, l ? 3000 : 15000);
+    main.querySelectorAll('[data-workers]').forEach(b => b.onclick = async () => { await api('/api/admin/processing/workers', { method: 'POST', body: { workers: +b.dataset.workers } }); toast(b.dataset.workers === '1' ? 'One file at a time' : b.dataset.workers + ' files at the same time'); route(true); });
+    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(true); }, l.length ? 3000 : 15000);
     return;
   }
   if (procTab === 'flows') {

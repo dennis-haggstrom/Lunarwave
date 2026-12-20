@@ -6,7 +6,6 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::Ordering;
 
 use super::flows::{Flow, Step};
 use super::{Library, Live};
@@ -20,6 +19,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/admin/processing", get(overview))
         .route("/api/admin/processing/pause", post(pause))
+        .route("/api/admin/processing/workers", post(set_workers))
         .route("/api/admin/processing/scan", post(scan))
         .route(
             "/api/admin/processing/history",
@@ -68,7 +68,8 @@ const JOB_COLS: &str = "j.id, j.path, j.status, j.note, j.flows_used, j.size_bef
 #[derive(Serialize)]
 struct Overview {
     paused: bool,
-    live: Option<Live>,
+    live: Vec<Live>,
+    workers: usize,
     queued: Vec<JobRow>,
     queued_count: i64,
     history: Vec<JobRow>,
@@ -121,6 +122,7 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
     Ok(Json(Overview {
         paused: super::paused(&s).await,
         live: s.processing.live.lock().await.clone(),
+        workers: super::workers(&s).await,
         queued,
         queued_count,
         history,
@@ -145,6 +147,25 @@ async fn pause(
 ) -> Result<StatusCode, ApiError> {
     sqlx::query("INSERT INTO settings (key, value) VALUES ('processing_paused', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
         .bind(if p.paused { "1" } else { "0" })
+        .execute(&s.db)
+        .await?;
+    s.processing.wake.notify_one();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(serde::Deserialize)]
+struct Workers {
+    workers: usize,
+}
+
+/// How many files to convert at the same time.
+async fn set_workers(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(w): Json<Workers>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('processing_workers', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(w.workers.clamp(1, 4).to_string())
         .execute(&s.db)
         .await?;
     s.processing.wake.notify_one();
@@ -198,10 +219,10 @@ async fn cancel(
         .live
         .lock()
         .await
-        .as_ref()
-        .is_some_and(|l| l.job_id == id);
+        .iter()
+        .any(|l| l.job_id == id);
     if running {
-        s.processing.cancel.store(true, Ordering::SeqCst);
+        s.processing.stop(id);
     } else {
         sqlx::query("UPDATE jobs SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'queued'")
             .bind(now())

@@ -12,7 +12,7 @@ pub mod probe;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
@@ -32,13 +32,41 @@ pub struct Live {
     pub speed: Option<f64>,
     pub eta_secs: Option<f64>,
     pub step: String,
+    /// The steps of this job in order (the flows it goes through, then
+    /// convert, check, replace and import), and which one it is on.
+    pub stages: Vec<String>,
+    pub stage: usize,
 }
 
 #[derive(Default)]
 pub struct Engine {
-    pub live: Mutex<Option<Live>>,
+    /// The jobs running now (as many as the "at once" setting allows).
+    pub live: Mutex<Vec<Live>>,
     pub wake: Notify,
-    pub cancel: AtomicBool,
+    /// Running jobs the Keeper has asked to stop.
+    pub cancel: std::sync::Mutex<std::collections::HashSet<i64>>,
+}
+
+impl Engine {
+    pub fn stop(&self, id: i64) {
+        self.cancel.lock().unwrap().insert(id);
+    }
+    fn stopping(&self, id: i64) -> bool {
+        self.cancel.lock().unwrap().contains(&id)
+    }
+}
+
+/// How many files are converted at the same time (setting, 1 to 4; 2 if unset).
+pub async fn workers(s: &AppState) -> usize {
+    let v: Option<(String,)> =
+        sqlx::query_as("SELECT value FROM settings WHERE key = 'processing_workers'")
+            .fetch_optional(&s.db)
+            .await
+            .ok()
+            .flatten();
+    v.and_then(|(v,)| v.parse::<usize>().ok())
+        .unwrap_or(2)
+        .clamp(1, 4)
 }
 
 pub type Shared = Arc<Engine>;
@@ -288,7 +316,10 @@ pub async fn run_forever(s: AppState) {
             tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
         }
     });
+    let mut running = tokio::task::JoinSet::new();
     loop {
+        // Collect finished workers.
+        while running.try_join_next().is_some() {}
         if paused(&s).await {
             tokio::select! {
                 _ = s.processing.wake.notified() => {}
@@ -296,20 +327,28 @@ pub async fn run_forever(s: AppState) {
             }
             continue;
         }
-        let next: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1")
-                .fetch_optional(&s.db)
-                .await
-                .ok()
-                .flatten();
-        let Some((id,)) = next else {
-            tokio::select! {
-                _ = s.processing.wake.notified() => {}
-                _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+        if running.len() < workers(&s).await {
+            // Take the next waiting job; marking it running here means two
+            // workers never pick the same file.
+            let next: Option<(i64,)> = sqlx::query_as(
+                "UPDATE jobs SET status = 'running' WHERE id = \
+                 (SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1) RETURNING id",
+            )
+            .fetch_optional(&s.db)
+            .await
+            .ok()
+            .flatten();
+            if let Some((id,)) = next {
+                let st = s.clone();
+                running.spawn(async move { run_job(&st, id).await });
+                continue;
             }
-            continue;
-        };
-        run_job(&s, id).await;
+        }
+        tokio::select! {
+            _ = s.processing.wake.notified() => {}
+            Some(_) = running.join_next(), if !running.is_empty() => {}
+            _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+        }
     }
 }
 
@@ -355,15 +394,32 @@ async fn save_log(s: &AppState, id: i64, log: &Log) {
         .await;
 }
 
-async fn set_live(s: &AppState, f: impl FnOnce(&mut Live)) {
-    if let Some(l) = s.processing.live.lock().await.as_mut() {
+/// Moves the job to the named step of its step list.
+async fn set_stage(s: &AppState, id: i64, name: &str) {
+    set_live(s, id, |l| {
+        if let Some(i) = l.stages.iter().position(|x| x == name) {
+            l.stage = i;
+        }
+    })
+    .await;
+}
+
+async fn set_live(s: &AppState, id: i64, f: impl FnOnce(&mut Live)) {
+    if let Some(l) = s
+        .processing
+        .live
+        .lock()
+        .await
+        .iter_mut()
+        .find(|l| l.job_id == id)
+    {
         f(l);
     }
 }
 
 pub async fn run_job(s: &AppState, id: i64) {
     let row: Option<(i64, String, String, Option<i64>, Option<i64>)> = sqlx::query_as(
-        "SELECT id, path, action, flow_id, library_id FROM jobs WHERE id = ? AND status = 'queued'",
+        "SELECT id, path, action, flow_id, library_id FROM jobs WHERE id = ? AND status IN ('queued', 'running')",
     )
     .bind(id)
     .fetch_optional(&s.db)
@@ -399,11 +455,12 @@ pub async fn run_job(s: &AppState, id: i64) {
     .bind(id)
     .execute(&s.db)
     .await;
-    s.processing.cancel.store(false, Ordering::SeqCst);
-    *s.processing.live.lock().await = Some(Live {
+    s.processing.cancel.lock().unwrap().remove(&id);
+    s.processing.live.lock().await.push(Live {
         job_id: id,
         path: path.clone(),
         step: "Reading the file".into(),
+        stages: vec!["Read the file".into()],
         ..Live::default()
     });
     let mut log = Log(String::new());
@@ -412,7 +469,7 @@ pub async fn run_job(s: &AppState, id: i64) {
     let (status, note, output, flows_used) = match result {
         Ok(o) => (o.status, o.note, o.output, o.flows_used),
         Err(e) => {
-            let cancelled = s.processing.cancel.load(Ordering::SeqCst);
+            let cancelled = s.processing.stopping(id);
             log.line(format!(
                 "{}: {e:#}",
                 if cancelled { "Stopped" } else { "Failed" }
@@ -450,7 +507,8 @@ pub async fn run_job(s: &AppState, id: i64) {
             mark_processed(s, &path).await;
         }
     }
-    *s.processing.live.lock().await = None;
+    s.processing.live.lock().await.retain(|l| l.job_id != id);
+    s.processing.cancel.lock().unwrap().remove(&id);
 }
 
 struct Outcome {
@@ -526,6 +584,30 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
     };
     let flows_used = Some(plan.flows_used.join(" → "));
     log.line(format!("Flow: {}", plan.flows_used.join(" → ")));
+    {
+        let mut stages = vec!["Read the file".to_string()];
+        stages.extend(plan.flows_used.iter().cloned());
+        if plan.skipped.is_none() && !plan.nothing_to_do() {
+            stages.extend(
+                ["Convert", "Check the new file", "Replace the original"].map(String::from),
+            );
+        }
+        if plan.arr_import {
+            if let Some(arr) = job.library.as_ref().and_then(|l| l.arr.clone()) {
+                stages.push(format!(
+                    "{} import",
+                    if arr == "sonarr" { "Sonarr" } else { "Radarr" }
+                ));
+            }
+        }
+        stages.push("Done".into());
+        let at = plan.flows_used.len();
+        set_live(s, job.id, |l| {
+            l.stages = stages;
+            l.stage = at;
+        })
+        .await;
+    }
     if let Some(reason) = &plan.skipped {
         log.line(format!("Skipped: {reason}"));
         return Ok(Outcome {
@@ -602,7 +684,17 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 } else {
                     &s.sonarr
                 };
-                set_live(s, |l| l.step = format!("Asking {arr} to import")).await;
+                set_live(s, job.id, |l| l.step = format!("Asking {arr} to import")).await;
+                set_stage(
+                    s,
+                    job.id,
+                    if arr == "sonarr" {
+                        "Sonarr import"
+                    } else {
+                        "Radarr import"
+                    },
+                )
+                .await;
                 match client {
                     Some(c) => match c.import_path(arr == "radarr", &arr_path).await {
                         Ok(()) => {
@@ -830,7 +922,8 @@ async fn convert(
     let tmp = temp_path(src);
     let args = ffmpeg_args(s, &job.path, &tmp, p, plan);
     log.line(format!("ffmpeg {}", args.join(" ")));
-    set_live(s, |l| l.step = "Converting".into()).await;
+    set_live(s, job.id, |l| l.step = "Converting".into()).await;
+    set_stage(s, job.id, "Convert").await;
     let duration = p.duration().unwrap_or(0.0);
     save_log(s, job.id, log).await;
     let mut raw_logged = 0;
@@ -901,7 +994,7 @@ async fn convert(
                             let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
                             let el = started.elapsed().as_secs_f64();
                             let eta = (pct > 0.5).then(|| el * (100.0 - pct) / pct);
-                            set_live(s, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
+                            set_live(s, job.id, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
                             if last_save.elapsed().as_secs() > 60 {
                                 last_save = std::time::Instant::now();
                                 log.line(format!("{pct:.1}%{}{}", speed.map(|x| format!(", {x:.2}x")).unwrap_or_default(), frame.map(|f| format!(", frame {f}")).unwrap_or_default()));
@@ -914,7 +1007,7 @@ async fn convert(
             }
             _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
         }
-        if s.processing.cancel.load(Ordering::SeqCst) {
+        if s.processing.stopping(job.id) {
             let _ = child.kill().await;
             let _ = tokio::fs::remove_file(&tmp).await;
             anyhow::bail!("stopped by the Keeper");
@@ -955,7 +1048,8 @@ async fn convert(
     }
 
     // Check the result before anything is replaced.
-    set_live(s, |l| {
+    set_stage(s, job.id, "Check the new file").await;
+    set_live(s, job.id, |l| {
         l.step = "Checking the new file".into();
         l.percent = 100.0;
     })
@@ -984,6 +1078,8 @@ async fn convert(
 
     // Swap it in: the original goes to the recycle bin (or away).
     let final_path = src.with_extension("mkv");
+    set_stage(s, job.id, "Replace the original").await;
+    set_live(s, job.id, |l| l.step = "Replacing the original".into()).await;
     retire(s, src, log).await?;
     tokio::fs::rename(&tmp, &final_path).await?;
     if final_path != src && tokio::fs::metadata(src).await.is_ok() {
