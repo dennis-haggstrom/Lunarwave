@@ -6,6 +6,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'discover.dart';
 import 'film_page.dart';
+import 'livetv.dart';
 import 'player.dart';
 import 'show_page.dart';
 import 'stone.dart';
@@ -25,7 +26,7 @@ class _HomePageState extends State<HomePage> {
   List<ShowInfo>? _shows;
   String _sort = 'title';
   String _showSort = 'title';
-  int _section = 0; // 0 home, 1 films, 2 shows, 3 discover
+  int _section = 0; // 0 home, 1 films, 2 shows, 3 live TV, 4 discover
   List<RequestInfo> _arrived = const [];
   String? _error;
 
@@ -283,7 +284,8 @@ class _HomePageState extends State<HomePage> {
                 ...switch (_section) {
                   1 => _filmSlivers(pad),
                   2 => _showSlivers(pad),
-                  3 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
+                  3 => [LiveTvSection(pad: pad)],
+                  4 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
                   _ => _homeSlivers(home, spotlight, pad),
                 },
               ],
@@ -571,7 +573,7 @@ class _Sections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['Home', 'Films', 'Shows', 'Discover'];
+    final labels = ['Home', 'Films', 'Shows', 'Live TV', 'Discover'];
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
       child: Wrap(spacing: 10, children: [

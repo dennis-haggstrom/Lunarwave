@@ -224,6 +224,64 @@ pub struct MediaRequest {
     pub library_id: Option<i64>,
 }
 
+/// What is on a channel.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Programme {
+    pub start: i64,
+    pub stop: i64,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub descr: Option<String>,
+    pub category: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Channel {
+    pub id: i64,
+    pub number: i64,
+    pub name: String,
+    pub group_name: Option<String>,
+    pub logo: Option<String>,
+    pub favourite: bool,
+    pub now: Option<Programme>,
+    pub next: Option<Programme>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChannelList {
+    pub configured: bool,
+    pub groups: Vec<String>,
+    pub channels: Vec<Channel>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GuideRow {
+    pub channel_id: i64,
+    pub programmes: Vec<Programme>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Guide {
+    pub from: i64,
+    pub to: i64,
+    pub rows: Vec<GuideRow>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct LiveTvSettings {
+    pub configured: bool,
+    pub mode: Option<String>,
+    pub m3u_url: Option<String>,
+    pub xmltv_url: Option<String>,
+    pub xtream_server: Option<String>,
+    pub xtream_user: Option<String>,
+    pub has_password: bool,
+    pub last_refresh: Option<String>,
+    pub last_error: Option<String>,
+    pub channel_count: i64,
+    pub programme_count: i64,
+}
+
 #[derive(Clone)]
 pub struct Client {
     base: String,
@@ -525,6 +583,73 @@ impl Client {
     pub async fn mark_request_seen(&self, id: i64) -> Result<()> {
         let res = self
             .req(reqwest::Method::POST, &format!("/api/requests/{id}/seen"))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn channels(&self) -> Result<ChannelList> {
+        self.get("/api/livetv/channels").await
+    }
+
+    pub async fn guide(&self, from: Option<i64>, hours: i64) -> Result<Guide> {
+        let mut q = vec![("hours", hours.to_string())];
+        if let Some(f) = from {
+            q.push(("from", f.to_string()));
+        }
+        let res = self
+            .req(reqwest::Method::GET, "/api/livetv/guide")
+            .query(&q)
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn set_favourite(&self, channel: i64, favourite: bool) -> Result<()> {
+        let res = self
+            .req(
+                reqwest::Method::POST,
+                &format!("/api/livetv/channels/{channel}/favourite"),
+            )
+            .json(&serde_json::json!({ "favourite": favourite }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub fn channel_url(&self, channel: i64) -> String {
+        format!(
+            "{}/api/livetv/channels/{channel}/stream?token={}",
+            self.base,
+            self.token.as_deref().unwrap_or_default()
+        )
+    }
+
+    pub async fn livetv_settings(&self) -> Result<LiveTvSettings> {
+        self.get("/api/livetv/settings").await
+    }
+
+    /// Saves the IPTV provider. An empty password keeps the saved one.
+    pub async fn save_livetv_settings(&self, body: &serde_json::Value) -> Result<LiveTvSettings> {
+        let res = self
+            .req(reqwest::Method::PUT, "/api/livetv/settings")
+            .json(body)
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn refresh_livetv(&self) -> Result<LiveTvSettings> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/livetv/refresh")
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn remove_livetv(&self) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::DELETE, "/api/livetv/settings")
             .send()
             .await?;
         Self::check(res).await.map(|_| ())

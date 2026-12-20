@@ -45,7 +45,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_i_32(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ProgrammeInfo dco_decode_box_autoadd_programme_info(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  ChannelInfo dco_decode_channel_info(dynamic raw);
+
+  @protected
+  ChannelListView dco_decode_channel_list_view(dynamic raw);
 
   @protected
   DiscoverView dco_decode_discover_view(dynamic raw);
@@ -66,13 +78,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundItem dco_decode_found_item(dynamic raw);
 
   @protected
+  GuideRowView dco_decode_guide_row_view(dynamic raw);
+
+  @protected
+  GuideView dco_decode_guide_view(dynamic raw);
+
+  @protected
   HomeView dco_decode_home_view(dynamic raw);
 
   @protected
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw);
+
+  @protected
+  List<String> dco_decode_list_String(dynamic raw);
+
+  @protected
   List<AudioInfo> dco_decode_list_audio_info(dynamic raw);
+
+  @protected
+  List<ChannelInfo> dco_decode_list_channel_info(dynamic raw);
 
   @protected
   List<EpisodeInfo> dco_decode_list_episode_info(dynamic raw);
@@ -84,7 +111,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundItem> dco_decode_list_found_item(dynamic raw);
 
   @protected
+  List<GuideRowView> dco_decode_list_guide_row_view(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
+
+  @protected
+  List<ProgrammeInfo> dco_decode_list_programme_info(dynamic raw);
 
   @protected
   List<RequestInfo> dco_decode_list_request_info(dynamic raw);
@@ -102,6 +135,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<SubtitleInfo> dco_decode_list_subtitle_info(dynamic raw);
 
   @protected
+  LiveTvSettingsView dco_decode_live_tv_settings_view(dynamic raw);
+
+  @protected
   MediaKind dco_decode_media_kind(dynamic raw);
 
   @protected
@@ -117,7 +153,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? dco_decode_opt_box_autoadd_i_32(dynamic raw);
 
   @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
+
+  @protected
+  ProgrammeInfo? dco_decode_opt_box_autoadd_programme_info(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  ProgrammeInfo dco_decode_programme_info(dynamic raw);
 
   @protected
   RequestInfo dco_decode_request_info(dynamic raw);
@@ -177,7 +222,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ProgrammeInfo sse_decode_box_autoadd_programme_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  ChannelInfo sse_decode_channel_info(SseDeserializer deserializer);
+
+  @protected
+  ChannelListView sse_decode_channel_list_view(SseDeserializer deserializer);
 
   @protected
   DiscoverView sse_decode_discover_view(SseDeserializer deserializer);
@@ -198,13 +257,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FoundItem sse_decode_found_item(SseDeserializer deserializer);
 
   @protected
+  GuideRowView sse_decode_guide_row_view(SseDeserializer deserializer);
+
+  @protected
+  GuideView sse_decode_guide_view(SseDeserializer deserializer);
+
+  @protected
   HomeView sse_decode_home_view(SseDeserializer deserializer);
 
   @protected
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer);
+
+  @protected
+  List<String> sse_decode_list_String(SseDeserializer deserializer);
+
+  @protected
   List<AudioInfo> sse_decode_list_audio_info(SseDeserializer deserializer);
+
+  @protected
+  List<ChannelInfo> sse_decode_list_channel_info(SseDeserializer deserializer);
 
   @protected
   List<EpisodeInfo> sse_decode_list_episode_info(SseDeserializer deserializer);
@@ -216,7 +290,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundItem> sse_decode_list_found_item(SseDeserializer deserializer);
 
   @protected
+  List<GuideRowView> sse_decode_list_guide_row_view(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<ProgrammeInfo> sse_decode_list_programme_info(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<RequestInfo> sse_decode_list_request_info(SseDeserializer deserializer);
@@ -232,6 +316,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<SubtitleInfo> sse_decode_list_subtitle_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LiveTvSettingsView sse_decode_live_tv_settings_view(
     SseDeserializer deserializer,
   );
 
@@ -253,7 +342,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer);
 
   @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
+
+  @protected
+  ProgrammeInfo? sse_decode_opt_box_autoadd_programme_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  ProgrammeInfo sse_decode_programme_info(SseDeserializer deserializer);
 
   @protected
   RequestInfo sse_decode_request_info(SseDeserializer deserializer);
@@ -319,7 +419,28 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_programme_info(
+    ProgrammeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_channel_info(ChannelInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_channel_list_view(
+    ChannelListView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_discover_view(DiscoverView self, SseSerializer serializer);
@@ -343,14 +464,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_found_item(FoundItem self, SseSerializer serializer);
 
   @protected
+  void sse_encode_guide_row_view(GuideRowView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_guide_view(GuideView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_home_view(HomeView self, SseSerializer serializer);
 
   @protected
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_String(List<String> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_audio_info(
     List<AudioInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_channel_info(
+    List<ChannelInfo> self,
     SseSerializer serializer,
   );
 
@@ -370,8 +509,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_guide_row_view(
+    List<GuideRowView> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_programme_info(
+    List<ProgrammeInfo> self,
     SseSerializer serializer,
   );
 
@@ -400,6 +551,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_live_tv_settings_view(
+    LiveTvSettingsView self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_media_kind(MediaKind self, SseSerializer serializer);
 
   @protected
@@ -418,7 +575,22 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_programme_info(
+    ProgrammeInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_programme_info(ProgrammeInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_request_info(RequestInfo self, SseSerializer serializer);

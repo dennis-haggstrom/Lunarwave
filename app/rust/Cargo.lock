@@ -778,6 +778,7 @@ dependencies = [
  "anyhow",
  "flutter_rust_bridge",
  "palantiri-core",
+ "serde_json",
 ]
 
 [[package]]

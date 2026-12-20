@@ -101,6 +101,37 @@ class Session extends ChangeNotifier {
   Future<List<api.RequestInfo>> arrived() => api.arrivedRequests(baseUrl: serverUrl, token: token!);
   Future<void> markRequestSeen(int id) => api.markRequestSeen(baseUrl: serverUrl, token: token!, id: id);
 
+  // ---- live TV ----
+  Future<api.ChannelListView> channels() => api.channels(baseUrl: serverUrl, token: token!);
+  Future<api.GuideView> guide({int? from, int hours = 6}) =>
+      api.guide(baseUrl: serverUrl, token: token!, from: from, hours: hours);
+  Future<void> setFavourite(int channel, bool favourite) =>
+      api.setFavourite(baseUrl: serverUrl, token: token!, channel: channel, favourite: favourite);
+  String channelUrl(int channel) => api.channelUrl(baseUrl: serverUrl, token: token!, channel: channel);
+  Future<api.LiveTvSettingsView> liveTvSettings() => api.livetvSettings(baseUrl: serverUrl, token: token!);
+  Future<api.LiveTvSettingsView> saveLiveTvSettings({
+    required String mode,
+    String? m3uUrl,
+    String? xmltvUrl,
+    String? xtreamServer,
+    String? xtreamUser,
+    String? xtreamPass,
+  }) =>
+      api.saveLivetvSettings(
+          baseUrl: serverUrl,
+          token: token!,
+          mode: mode,
+          m3UUrl: m3uUrl,
+          xmltvUrl: xmltvUrl,
+          xtreamServer: xtreamServer,
+          xtreamUser: xtreamUser,
+          xtreamPass: xtreamPass);
+  Future<api.LiveTvSettingsView> refreshLiveTv() => api.refreshLivetv(baseUrl: serverUrl, token: token!);
+  Future<void> removeLiveTv() => api.removeLivetv(baseUrl: serverUrl, token: token!);
+  /// Last group picked on the TV tab, per device.
+  String get tvGroup => _prefs.getString('tv_group') ?? '';
+  set tvGroup(String v) => _prefs.setString('tv_group', v);
+
   // ---- playing ----
   String playUrl(api.MediaKind kind, int id, {int? height, double start = 0, int? audio}) => api.playUrl(
       baseUrl: serverUrl, token: token!, kind: kind, id: id, height: height, startSecs: start, audio: audio);
@@ -134,6 +165,10 @@ class SessionScope extends InheritedWidget {
 
   static Session of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SessionScope>()!.session;
+
+  /// Without listening, for use in initState and callbacks.
+  static Session read(BuildContext context) =>
+      (context.getElementForInheritedWidgetOfExactType<SessionScope>()!.widget as SessionScope).session;
 
   @override
   bool updateShouldNotify(SessionScope old) => old.session != session;

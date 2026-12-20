@@ -1,0 +1,963 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart';
+
+import '../rust/api/palantiri.dart';
+import '../session.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+const _favourites = '\u2605 Favourites';
+const _all = 'All channels';
+
+String _when(String iso) {
+  final t = DateTime.tryParse(iso)?.toLocal();
+  if (t == null) return iso;
+  final two = (int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+}
+
+int _nowSecs() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+String _clock(int unix) {
+  final t = DateTime.fromMillisecondsSinceEpoch(unix * 1000);
+  return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+}
+
+/// Live TV, like TiviMate: channel list with now and next, a guide grid,
+/// favourites and groups. Built as slivers for the home scroll view.
+class LiveTvSection extends StatefulWidget {
+  final double pad;
+  const LiveTvSection({required this.pad, super.key});
+
+  @override
+  State<LiveTvSection> createState() => _LiveTvSectionState();
+}
+
+class _LiveTvSectionState extends State<LiveTvSection> {
+  ChannelListView? _list;
+  GuideView? _guide;
+  String? _error;
+  String _group = '';
+  bool _guideMode = false;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep the "now" bars moving, and roll over to the next programme.
+    _tick = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!mounted) return;
+      final l = _list;
+      if (l != null && l.channels.any((c) => c.now != null && c.now!.stop <= _nowSecs())) {
+        _load();
+      } else {
+        setState(() {});
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_list == null && _error == null) {
+      _group = SessionScope.of(context).tvGroup;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final s = SessionScope.of(context);
+    try {
+      final l = await s.channels();
+      if (!mounted) return;
+      setState(() {
+        _list = l;
+        _error = null;
+        if (_group.isEmpty || !_groups(l).contains(_group)) {
+          _group = l.channels.any((c) => c.favourite) ? _favourites : _all;
+        }
+      });
+      if (_guideMode) _loadGuide();
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load channels.');
+    }
+  }
+
+  Future<void> _loadGuide() async {
+    try {
+      final g = await SessionScope.of(context).guide(hours: 6);
+      if (mounted) setState(() => _guide = g);
+    } catch (_) {}
+  }
+
+  List<String> _groups(ChannelListView l) => [
+        if (l.channels.any((c) => c.favourite)) _favourites,
+        _all,
+        ...l.groups,
+      ];
+
+  List<ChannelInfo> _shown(ChannelListView l) => switch (_group) {
+        _favourites => l.channels.where((c) => c.favourite).toList(),
+        _all || '' => l.channels,
+        final g => l.channels.where((c) => c.group == g).toList(),
+      };
+
+  Future<void> _toggleFav(ChannelInfo c) async {
+    await SessionScope.of(context).setFavourite(c.id, !c.favourite);
+    await _load();
+  }
+
+  void _play(List<ChannelInfo> list, int index) {
+    Navigator.of(context).push(PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 250),
+      pageBuilder: (_, _, _) => TvPlayerPage(channels: list, index: index),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+    ));
+  }
+
+  Future<void> _settings() async {
+    final changed = await showLiveTvSettings(context);
+    if (changed == true) {
+      // The server loads the playlist in the background; give it a moment.
+      setState(() => _list = null);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pad = widget.pad;
+    final l = _list;
+    final admin = SessionScope.of(context).user?.isAdmin ?? false;
+
+    final header = SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
+        child: Row(children: [
+          const Text('Live TV', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          const SizedBox(width: 12),
+          if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
+          const Spacer(),
+          if (l != null && l.configured && l.channels.isNotEmpty)
+            SegmentedButton<bool>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                backgroundColor: Pal.glass,
+                selectedBackgroundColor: Colors.white,
+                selectedForegroundColor: Colors.black,
+                side: BorderSide.none,
+              ),
+              segments: const [
+                ButtonSegment(value: false, label: Text('Channels'), icon: Icon(Icons.list_rounded)),
+                ButtonSegment(value: true, label: Text('Guide'), icon: Icon(Icons.grid_view_rounded)),
+              ],
+              selected: {_guideMode},
+              onSelectionChanged: (v) {
+                setState(() => _guideMode = v.first);
+                if (_guideMode && _guide == null) _loadGuide();
+              },
+            ),
+          if (admin) ...[
+            const SizedBox(width: 8),
+            IconButton(tooltip: 'Live TV settings', onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
+          ],
+        ]),
+      ),
+    );
+
+    if (_error != null && l == null) {
+      return SliverMainAxisGroup(slivers: [header, _note(pad, _error!)]);
+    }
+    if (l == null) {
+      return SliverMainAxisGroup(slivers: [
+        header,
+        const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white)))),
+      ]);
+    }
+    if (!l.configured || l.channels.isEmpty) {
+      return SliverMainAxisGroup(slivers: [
+        header,
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(pad, 20, pad, 40),
+            child: Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(24)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.live_tv_rounded, size: 36, color: Pal.quiet),
+                const SizedBox(height: 14),
+                Text(
+                  !l.configured ? 'Live TV isn\u2019t set up yet' : 'No channels yet',
+                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  admin
+                      ? (!l.configured
+                          ? 'Add your IPTV provider: an M3U playlist link or an Xtream login. It stays on the server.'
+                          : 'The channels are still loading, or the provider didn\u2019t send any. Open the settings to check.')
+                      : 'Ask the Keeper to add the IPTV provider.',
+                  style: const TextStyle(color: Pal.quiet, fontSize: 14.5),
+                ),
+                if (admin) ...[
+                  const SizedBox(height: 18),
+                  FilledButton.icon(
+                    onPressed: _settings,
+                    icon: const Icon(Icons.add_rounded),
+                    label: Text(!l.configured ? 'Set up live TV' : 'Open settings'),
+                  ),
+                  if (l.configured) ...[
+                    const SizedBox(height: 8),
+                    TextButton(onPressed: _load, child: const Text('Check again')),
+                  ],
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ]);
+    }
+
+    final groups = _groups(l);
+    final shown = _shown(l);
+    final pills = SliverToBoxAdapter(
+      child: SizedBox(
+        height: 58,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.fromLTRB(pad, 10, pad, 8),
+          itemCount: groups.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, i) {
+            final g = groups[i];
+            final on = g == _group;
+            return ChoiceChip(
+              label: Text(g),
+              selected: on,
+              showCheckmark: false,
+              selectedColor: Colors.white,
+              backgroundColor: Pal.glass,
+              side: BorderSide.none,
+              shape: const StadiumBorder(),
+              labelStyle: TextStyle(color: on ? Colors.black : Colors.white, fontWeight: FontWeight.w600),
+              onSelected: (_) {
+                setState(() => _group = g);
+                SessionScope.of(context).tvGroup = g;
+              },
+            );
+          },
+        ),
+      ),
+    );
+
+    if (_guideMode) {
+      return SliverMainAxisGroup(slivers: [
+        header,
+        pills,
+        SliverToBoxAdapter(
+          child: _guide == null
+              ? const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white)))
+              : GuideGrid(
+                  guide: _guide!,
+                  channels: shown.take(200).toList(),
+                  pad: pad,
+                  onPlay: (i) => _play(shown, i),
+                ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 48)),
+      ]);
+    }
+
+    return SliverMainAxisGroup(slivers: [
+      header,
+      pills,
+      if (shown.isEmpty)
+        _note(pad, 'No channels here yet. Tap the star on a channel to add it to your favourites.')
+      else
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(pad, 6, pad, 48),
+          sliver: SliverList.separated(
+            itemCount: shown.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 8),
+            itemBuilder: (_, i) => ChannelRow(
+              channel: shown[i],
+              autofocus: i == 0,
+              onTap: () => _play(shown, i),
+              onFavourite: () => _toggleFav(shown[i]),
+            ),
+          ),
+        ),
+    ]);
+  }
+
+  Widget _note(double pad, String text) => SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad, vertical: 30),
+          child: Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+        ),
+      );
+}
+
+class ChannelLogo extends StatelessWidget {
+  final ChannelInfo channel;
+  final double size;
+  const ChannelLogo(this.channel, {this.size = 56, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Center(
+      child: Text('${channel.number}', style: TextStyle(fontSize: size * 0.32, fontWeight: FontWeight.w700, color: Pal.quiet)),
+    );
+    return Container(
+      width: size * 1.5,
+      height: size,
+      decoration: BoxDecoration(color: const Color(0xFF1A1A1F), borderRadius: BorderRadius.circular(14)),
+      padding: const EdgeInsets.all(8),
+      child: channel.logo == null
+          ? fallback
+          : CachedNetworkImage(
+              imageUrl: channel.logo!,
+              fit: BoxFit.contain,
+              placeholder: (_, _) => fallback,
+              errorWidget: (_, _, _) => fallback,
+            ),
+    );
+  }
+}
+
+/// One channel: logo, name, what's on now (with a progress line) and next.
+class ChannelRow extends StatelessWidget {
+  final ChannelInfo channel;
+  final VoidCallback onTap;
+  final VoidCallback onFavourite;
+  final bool autofocus;
+  const ChannelRow({required this.channel, required this.onTap, required this.onFavourite, this.autofocus = false, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = channel;
+    final t = _nowSecs();
+    final now = c.now;
+    final done = now == null ? null : ((t - now.start) / (now.stop - now.start)).clamp(0.0, 1.0);
+    return Lift(
+      onTap: onTap,
+      autofocus: autofocus,
+      radius: 20,
+      child: Container(
+        color: Pal.glass,
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          ChannelLogo(c),
+          const SizedBox(width: 16),
+          if (c.logo != null) SizedBox(
+            width: 34,
+            child: Text('${c.number}', style: const TextStyle(color: Pal.faint, fontSize: 14, fontWeight: FontWeight.w600)),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 3),
+              if (now != null) ...[
+                Text('${_clock(now.start)}  ${now.title}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontSize: 13.5)),
+                const SizedBox(height: 6),
+                Row(children: [
+                  SizedBox(
+                    width: 140,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(value: done, minHeight: 3, color: Colors.white, backgroundColor: const Color(0x26FFFFFF)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text('${((now.stop - t) / 60).ceil()} min left', style: const TextStyle(color: Pal.quiet, fontSize: 12)),
+                ]),
+              ] else
+                Text(c.group ?? 'No guide', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+            ]),
+          ),
+          if (c.next != null && MediaQuery.sizeOf(context).width > 700)
+            SizedBox(
+              width: 260,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('NEXT', style: TextStyle(color: Pal.faint, fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                Text('${_clock(c.next!.start)}  ${c.next!.title}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
+              ]),
+            ),
+          IconButton(
+            tooltip: c.favourite ? 'Remove from favourites' : 'Add to favourites',
+            onPressed: onFavourite,
+            icon: Icon(c.favourite ? Icons.star_rounded : Icons.star_outline_rounded, color: c.favourite ? Colors.white : Pal.faint),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The guide: channels down the side, time across, programmes as
+/// rounded blocks. The current time is a thin line.
+class GuideGrid extends StatelessWidget {
+  final GuideView guide;
+  final List<ChannelInfo> channels;
+  final double pad;
+  final void Function(int index) onPlay;
+  const GuideGrid({required this.guide, required this.channels, required this.pad, required this.onPlay, super.key});
+
+  static const _pxPerMin = 5.0;
+  static const _rowH = 64.0;
+  static const _side = 210.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = {for (final r in guide.rows) r.channelId: r.programmes};
+    final from = guide.from;
+    final width = (guide.to - from) / 60 * _pxPerMin;
+    final t = _nowSecs();
+    final nowX = (t - from) / 60 * _pxPerMin;
+    final ticks = [for (var x = from; x < guide.to; x += 1800) x];
+
+    final timeline = SizedBox(
+      width: width,
+      child: Stack(children: [
+        Column(children: [
+          SizedBox(
+            height: 34,
+            child: Stack(children: [
+              for (final x in ticks)
+                Positioned(
+                  left: (x - from) / 60 * _pxPerMin,
+                  top: 8,
+                  child: Text(_clock(x), style: const TextStyle(color: Pal.quiet, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                ),
+            ]),
+          ),
+          for (final (i, c) in channels.indexed)
+            SizedBox(
+              height: _rowH,
+              child: Stack(children: [
+                for (final p in rows[c.id] ?? const <ProgrammeInfo>[])
+                  Positioned(
+                    left: ((p.start < from ? from : p.start) - from) / 60 * _pxPerMin,
+                    width: (((p.stop > guide.to ? guide.to : p.stop) - (p.start < from ? from : p.start)) / 60 * _pxPerMin - 4)
+                        .clamp(8.0, double.infinity),
+                    top: 4,
+                    bottom: 4,
+                    child: _ProgBlock(p: p, live: p.start <= t && p.stop > t, onTap: () => onPlay(i)),
+                  ),
+                if ((rows[c.id] ?? const []).isEmpty)
+                  Positioned.fill(
+                    child: Container(
+                      margin: const EdgeInsets.fromLTRB(0, 4, 4, 4),
+                      decoration: BoxDecoration(color: const Color(0x0AFFFFFF), borderRadius: BorderRadius.circular(12)),
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.only(left: 14),
+                      child: Text(c.name, style: const TextStyle(color: Pal.faint, fontSize: 13)),
+                    ),
+                  ),
+              ]),
+            ),
+        ]),
+        if (nowX > 0 && nowX < width)
+          Positioned(left: nowX, top: 26, bottom: 0, child: Container(width: 2, color: Pal.ember)),
+      ]),
+    );
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 8, 0, 0),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          width: _side,
+          child: Column(children: [
+            const SizedBox(height: 34),
+            for (final (i, c) in channels.indexed)
+              SizedBox(
+                height: _rowH,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 10, top: 4, bottom: 4),
+                  child: Lift(
+                    onTap: () => onPlay(i),
+                    radius: 12,
+                    child: Container(
+                      color: Pal.glass,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(children: [
+                        ChannelLogo(c, size: 36),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.only(right: pad),
+            child: timeline,
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ProgBlock extends StatelessWidget {
+  final ProgrammeInfo p;
+  final bool live;
+  final VoidCallback onTap;
+  const _ProgBlock({required this.p, required this.live, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: p.descr ?? p.title,
+        waitDuration: const Duration(milliseconds: 600),
+        child: Material(
+          color: live ? Pal.glassHigh : const Color(0x0FFFFFFF),
+          borderRadius: BorderRadius.circular(12),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(p.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, fontWeight: live ? FontWeight.w600 : FontWeight.w500, color: live ? Colors.white : Pal.text)),
+                Text('${_clock(p.start)} \u2013 ${_clock(p.stop)}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 11.5)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Full-screen live TV. Up/down (or channel up/down on a remote) zaps,
+/// OK or a tap shows what's on, Back leaves.
+class TvPlayerPage extends StatefulWidget {
+  final List<ChannelInfo> channels;
+  final int index;
+  const TvPlayerPage({required this.channels, required this.index, super.key});
+
+  @override
+  State<TvPlayerPage> createState() => _TvPlayerPageState();
+}
+
+class _TvPlayerPageState extends State<TvPlayerPage> {
+  late final Player _player = Player();
+  late final VideoController _video = VideoController(_player);
+  late int _index = widget.index;
+  bool _info = true;
+  bool _buffering = true;
+  String? _error;
+  Timer? _hide;
+  Timer? _zap;
+  final _subs = <StreamSubscription<dynamic>>[];
+
+  ChannelInfo get _channel => widget.channels[_index];
+
+  @override
+  void initState() {
+    super.initState();
+    _subs.add(_player.stream.buffering.listen((b) {
+      if (mounted) setState(() => _buffering = b);
+    }));
+    // mpv reports harmless errors too (a missing hardware decoder, say),
+    // so only show one when the picture hasn't started a few seconds on.
+    _subs.add(_player.stream.error.listen((e) {
+      final key = _index;
+      Future<void>.delayed(const Duration(seconds: 4), () {
+        if (mounted && key == _index && _player.state.position == Duration.zero) {
+          setState(() => _error = 'This channel didn\u2019t start. Try another one.');
+        }
+      });
+    }));
+    _subs.add(_player.stream.position.listen((p) {
+      if (p > Duration.zero && mounted && _error != null) setState(() => _error = null);
+    }));
+    _subs.add(_player.stream.playing.listen((p) {
+      if (p && mounted && _error != null) setState(() => _error = null);
+    }));
+    _open();
+  }
+
+  void _open() {
+    final url = SessionScope.read(context).channelUrl(_channel.id);
+    setState(() {
+      _error = null;
+      _buffering = true;
+    });
+    _player.open(Media(url));
+    _showInfo();
+  }
+
+  void _showInfo() {
+    setState(() => _info = true);
+    _hide?.cancel();
+    _hide = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _info = false);
+    });
+  }
+
+  /// Zapping: the overlay moves at once, the stream follows after a
+  /// short pause so holding the key flicks through channels smoothly.
+  void _step(int by) {
+    final n = widget.channels.length;
+    setState(() => _index = (_index + by) % n < 0 ? (_index + by) % n + n : (_index + by) % n);
+    _showInfo();
+    _zap?.cancel();
+    _zap = Timer(const Duration(milliseconds: 450), _open);
+  }
+
+  @override
+  void dispose() {
+    _hide?.cancel();
+    _zap?.cancel();
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _player.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
+      _step(-1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.channelDown || k == LogicalKeyboardKey.pageDown) {
+      _step(1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space) {
+      _showInfo();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _channel;
+    final t = _nowSecs();
+    final now = c.now != null && c.now!.stop > t ? c.now : null;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: GestureDetector(
+          onTap: _showInfo,
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v.abs() > 300) _step(v < 0 ? 1 : -1);
+          },
+          child: Stack(fit: StackFit.expand, children: [
+            Video(controller: _video, controls: NoVideoControls),
+            if (_buffering && _error == null)
+              const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
+            if (_error != null)
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(18)),
+                  child: Text(_error!, style: const TextStyle(fontSize: 15)),
+                ),
+              ),
+            Positioned(
+              top: 0,
+              left: 0,
+              child: SafeArea(
+                child: AnimatedOpacity(
+                  opacity: _info ? 1 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: IconButton.filledTonal(
+                      tooltip: 'Back',
+                      onPressed: () => Navigator.of(context).maybePop(),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                ignoring: !_info,
+                child: AnimatedSlide(
+                  offset: _info ? Offset.zero : const Offset(0, 0.3),
+                  duration: const Duration(milliseconds: 320),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedOpacity(
+                    opacity: _info ? 1 : 0,
+                    duration: const Duration(milliseconds: 320),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(36, 60, 36, 30),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0xE6000000)],
+                        ),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          ChannelLogo(c, size: 64),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              Text('${c.number}  ${c.name}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 6),
+                              if (now != null) ...[
+                                Text('${_clock(now.start)} \u2013 ${_clock(now.stop)}  ${now.title}',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: 320,
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(3),
+                                    child: LinearProgressIndicator(
+                                      value: ((t - now.start) / (now.stop - now.start)).clamp(0.0, 1.0),
+                                      minHeight: 4,
+                                      color: Colors.white,
+                                      backgroundColor: const Color(0x33FFFFFF),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              if (c.next != null) ...[
+                                const SizedBox(height: 8),
+                                Text('Next  ${_clock(c.next!.start)}  ${c.next!.title}',
+                                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
+                              ],
+                            ]),
+                          ),
+                          Column(mainAxisSize: MainAxisSize.min, children: [
+                            IconButton.filledTonal(tooltip: 'Previous channel', onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+                            const SizedBox(height: 8),
+                            IconButton.filledTonal(tooltip: 'Next channel', onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+                          ]),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Keeper only: the IPTV provider. Returns true when saved or removed.
+Future<bool?> showLiveTvSettings(BuildContext context) => showDialog<bool>(
+      context: context,
+      builder: (_) => const _LiveTvSettingsDialog(),
+    );
+
+class _LiveTvSettingsDialog extends StatefulWidget {
+  const _LiveTvSettingsDialog();
+
+  @override
+  State<_LiveTvSettingsDialog> createState() => _LiveTvSettingsDialogState();
+}
+
+class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
+  LiveTvSettingsView? _s;
+  String _mode = 'xtream';
+  final _m3u = TextEditingController();
+  final _xmltv = TextEditingController();
+  final _server = TextEditingController();
+  final _user = TextEditingController();
+  final _pass = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_s == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await SessionScope.of(context).liveTvSettings();
+      if (!mounted) return;
+      setState(() {
+        _s = s;
+        _mode = s.mode ?? 'xtream';
+        _m3u.text = s.m3UUrl ?? '';
+        _xmltv.text = s.xmltvUrl ?? '';
+        _server.text = s.xtreamServer ?? '';
+        _user.text = s.xtreamUser ?? '';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not load the settings.');
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final c in [_m3u, _xmltv, _server, _user, _pass]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await SessionScope.of(context).saveLiveTvSettings(
+        mode: _mode,
+        m3uUrl: _m3u.text,
+        xmltvUrl: _xmltv.text,
+        xtreamServer: _server.text,
+        xtreamUser: _user.text,
+        xtreamPass: _pass.text,
+      );
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.toString().replaceAll(RegExp(r'^\w*Exception\(?|\)$'), '');
+        });
+      }
+    }
+  }
+
+  Future<void> _refresh() async {
+    setState(() => _busy = true);
+    try {
+      final s = await SessionScope.of(context).refreshLiveTv();
+      if (mounted) setState(() => _s = s);
+    } catch (_) {}
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _remove() async {
+    await SessionScope.of(context).removeLiveTv();
+    if (mounted) Navigator.of(context).pop(true);
+  }
+
+  InputDecoration _dec(String label, {String? hint}) => InputDecoration(
+        labelText: label,
+        hintText: hint,
+        filled: true,
+        fillColor: Pal.glass,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _s;
+    return Dialog(
+      backgroundColor: const Color(0xFF141418),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(28),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('Live TV provider', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const Text('Saved on your server. The apps never see the login.', style: TextStyle(color: Pal.quiet, fontSize: 14)),
+            const SizedBox(height: 20),
+            SegmentedButton<String>(
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                backgroundColor: Pal.glass,
+                selectedBackgroundColor: Colors.white,
+                selectedForegroundColor: Colors.black,
+                side: BorderSide.none,
+              ),
+              segments: const [
+                ButtonSegment(value: 'xtream', label: Text('Xtream login')),
+                ButtonSegment(value: 'm3u', label: Text('M3U link')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (v) => setState(() => _mode = v.first),
+            ),
+            const SizedBox(height: 18),
+            if (_mode == 'xtream') ...[
+              TextField(controller: _server, decoration: _dec('Server', hint: 'http://line.provider.com:8080')),
+              const SizedBox(height: 12),
+              TextField(controller: _user, decoration: _dec('Username'), autocorrect: false),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _pass,
+                obscureText: true,
+                decoration: _dec(s?.hasPassword == true ? 'Password (saved, leave empty to keep it)' : 'Password'),
+              ),
+            ] else ...[
+              TextField(controller: _m3u, decoration: _dec('Playlist link (M3U)', hint: 'http://\u2026/playlist.m3u')),
+              const SizedBox(height: 12),
+              TextField(controller: _xmltv, decoration: _dec('Guide link (XMLTV), optional', hint: 'http://\u2026/epg.xml.gz')),
+            ],
+            if (s != null && s.configured) ...[
+              const SizedBox(height: 16),
+              Text(
+                '${s.channelCount} channels \u00b7 ${s.programmeCount} guide entries'
+                '${s.lastRefresh != null ? ' \u00b7 updated ${_when(s.lastRefresh!)}' : ''}',
+                style: const TextStyle(color: Pal.quiet, fontSize: 13),
+              ),
+              if (s.lastError != null) ...[
+                const SizedBox(height: 6),
+                Text(s.lastError!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+              ],
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+            ],
+            const SizedBox(height: 22),
+            Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving\u2026' : 'Save and load channels')),
+              if (s != null && s.configured) ...[
+                OutlinedButton(onPressed: _busy ? null : _refresh, child: const Text('Reload now')),
+                TextButton(onPressed: _busy ? null : _remove, child: const Text('Remove', style: TextStyle(color: Pal.ember))),
+              ],
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}

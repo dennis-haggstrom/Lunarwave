@@ -11,6 +11,59 @@ pub struct ServerInfo {
     pub can_request_shows: bool,
 }
 
+pub struct ProgrammeInfo {
+    /// Unix seconds.
+    pub start: i64,
+    pub stop: i64,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub descr: Option<String>,
+    pub category: Option<String>,
+}
+
+pub struct ChannelInfo {
+    pub id: i32,
+    pub number: i32,
+    pub name: String,
+    pub group: Option<String>,
+    pub logo: Option<String>,
+    pub favourite: bool,
+    pub now: Option<ProgrammeInfo>,
+    pub next: Option<ProgrammeInfo>,
+}
+
+pub struct ChannelListView {
+    pub configured: bool,
+    pub groups: Vec<String>,
+    pub channels: Vec<ChannelInfo>,
+}
+
+pub struct GuideRowView {
+    pub channel_id: i32,
+    pub programmes: Vec<ProgrammeInfo>,
+}
+
+pub struct GuideView {
+    pub from: i64,
+    pub to: i64,
+    pub rows: Vec<GuideRowView>,
+}
+
+pub struct LiveTvSettingsView {
+    pub configured: bool,
+    /// m3u or xtream.
+    pub mode: Option<String>,
+    pub m3u_url: Option<String>,
+    pub xmltv_url: Option<String>,
+    pub xtream_server: Option<String>,
+    pub xtream_user: Option<String>,
+    pub has_password: bool,
+    pub last_refresh: Option<String>,
+    pub last_error: Option<String>,
+    pub channel_count: i32,
+    pub programme_count: i32,
+}
+
 /// A film or show from TMDB search or discover.
 pub struct FoundItem {
     pub is_show: bool,
@@ -239,6 +292,26 @@ fn found(c: &core::Client, f: core::Found) -> FoundItem {
         library_id: f.library_id.map(|i| i as i32),
         request_id: f.request_id.map(|i| i as i32),
         request_status: f.request_status,
+    }
+}
+
+fn programme(p: core::Programme) -> ProgrammeInfo {
+    ProgrammeInfo { start: p.start, stop: p.stop, title: p.title, subtitle: p.subtitle, descr: p.descr, category: p.category }
+}
+
+fn tv_settings(s: core::LiveTvSettings) -> LiveTvSettingsView {
+    LiveTvSettingsView {
+        configured: s.configured,
+        mode: s.mode,
+        m3u_url: s.m3u_url,
+        xmltv_url: s.xmltv_url,
+        xtream_server: s.xtream_server,
+        xtream_user: s.xtream_user,
+        has_password: s.has_password,
+        last_refresh: s.last_refresh,
+        last_error: s.last_error,
+        channel_count: s.channel_count as i32,
+        programme_count: s.programme_count as i32,
     }
 }
 
@@ -493,6 +566,80 @@ pub async fn arrived_requests(base_url: String, token: String) -> anyhow::Result
 
 pub async fn mark_request_seen(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
     client(&base_url, Some(token)).mark_request_seen(id as i64).await.map_err(err)
+}
+
+pub async fn channels(base_url: String, token: String) -> anyhow::Result<ChannelListView> {
+    let l = client(&base_url, Some(token)).channels().await.map_err(err)?;
+    Ok(ChannelListView {
+        configured: l.configured,
+        groups: l.groups,
+        channels: l
+            .channels
+            .into_iter()
+            .map(|c| ChannelInfo {
+                id: c.id as i32,
+                number: c.number as i32,
+                name: c.name,
+                group: c.group_name,
+                logo: c.logo.filter(|l| !l.is_empty()),
+                favourite: c.favourite,
+                now: c.now.map(programme),
+                next: c.next.map(programme),
+            })
+            .collect(),
+    })
+}
+
+pub async fn guide(base_url: String, token: String, from: Option<i64>, hours: i64) -> anyhow::Result<GuideView> {
+    let g = client(&base_url, Some(token)).guide(from, hours).await.map_err(err)?;
+    Ok(GuideView {
+        from: g.from,
+        to: g.to,
+        rows: g
+            .rows
+            .into_iter()
+            .map(|r| GuideRowView { channel_id: r.channel_id as i32, programmes: r.programmes.into_iter().map(programme).collect() })
+            .collect(),
+    })
+}
+
+pub async fn set_favourite(base_url: String, token: String, channel: i32, favourite: bool) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).set_favourite(channel as i64, favourite).await.map_err(err)
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn channel_url(base_url: String, token: String, channel: i32) -> String {
+    client(&base_url, Some(token)).channel_url(channel as i64)
+}
+
+pub async fn livetv_settings(base_url: String, token: String) -> anyhow::Result<LiveTvSettingsView> {
+    Ok(tv_settings(client(&base_url, Some(token)).livetv_settings().await.map_err(err)?))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub async fn save_livetv_settings(
+    base_url: String,
+    token: String,
+    mode: String,
+    m3u_url: Option<String>,
+    xmltv_url: Option<String>,
+    xtream_server: Option<String>,
+    xtream_user: Option<String>,
+    xtream_pass: Option<String>,
+) -> anyhow::Result<LiveTvSettingsView> {
+    let body = serde_json::json!({
+        "mode": mode, "m3u_url": m3u_url, "xmltv_url": xmltv_url,
+        "xtream_server": xtream_server, "xtream_user": xtream_user, "xtream_pass": xtream_pass,
+    });
+    Ok(tv_settings(client(&base_url, Some(token)).save_livetv_settings(&body).await.map_err(err)?))
+}
+
+pub async fn refresh_livetv(base_url: String, token: String) -> anyhow::Result<LiveTvSettingsView> {
+    Ok(tv_settings(client(&base_url, Some(token)).refresh_livetv().await.map_err(err)?))
+}
+
+pub async fn remove_livetv(base_url: String, token: String) -> anyhow::Result<()> {
+    client(&base_url, Some(token)).remove_livetv().await.map_err(err)
 }
 
 #[flutter_rust_bridge::frb(init)]

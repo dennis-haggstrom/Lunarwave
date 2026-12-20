@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `found`, `request_info`, `show_info`, `user`
+// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `found`, `programme`, `request_info`, `show_info`, `tv_settings`, `user`
 
 Future<ServerInfo> serverInfo({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerInfo(baseUrl: baseUrl);
@@ -290,6 +290,90 @@ Future<void> markRequestSeen({
   id: id,
 );
 
+Future<ChannelListView> channels({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriChannels(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<GuideView> guide({
+  required String baseUrl,
+  required String token,
+  PlatformInt64? from,
+  required PlatformInt64 hours,
+}) => RustLib.instance.api.crateApiPalantiriGuide(
+  baseUrl: baseUrl,
+  token: token,
+  from: from,
+  hours: hours,
+);
+
+Future<void> setFavourite({
+  required String baseUrl,
+  required String token,
+  required int channel,
+  required bool favourite,
+}) => RustLib.instance.api.crateApiPalantiriSetFavourite(
+  baseUrl: baseUrl,
+  token: token,
+  channel: channel,
+  favourite: favourite,
+);
+
+String channelUrl({
+  required String baseUrl,
+  required String token,
+  required int channel,
+}) => RustLib.instance.api.crateApiPalantiriChannelUrl(
+  baseUrl: baseUrl,
+  token: token,
+  channel: channel,
+);
+
+Future<LiveTvSettingsView> livetvSettings({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriLivetvSettings(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<LiveTvSettingsView> saveLivetvSettings({
+  required String baseUrl,
+  required String token,
+  required String mode,
+  String? m3UUrl,
+  String? xmltvUrl,
+  String? xtreamServer,
+  String? xtreamUser,
+  String? xtreamPass,
+}) => RustLib.instance.api.crateApiPalantiriSaveLivetvSettings(
+  baseUrl: baseUrl,
+  token: token,
+  mode: mode,
+  m3UUrl: m3UUrl,
+  xmltvUrl: xmltvUrl,
+  xtreamServer: xtreamServer,
+  xtreamUser: xtreamUser,
+  xtreamPass: xtreamPass,
+);
+
+Future<LiveTvSettingsView> refreshLivetv({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriRefreshLivetv(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<void> removeLivetv({required String baseUrl, required String token}) =>
+    RustLib.instance.api.crateApiPalantiriRemoveLivetv(
+      baseUrl: baseUrl,
+      token: token,
+    );
+
 class AudioInfo {
   final int index;
   final String? codec;
@@ -323,6 +407,77 @@ class AudioInfo {
           channels == other.channels &&
           language == other.language &&
           title == other.title;
+}
+
+class ChannelInfo {
+  final int id;
+  final int number;
+  final String name;
+  final String? group;
+  final String? logo;
+  final bool favourite;
+  final ProgrammeInfo? now;
+  final ProgrammeInfo? next;
+
+  const ChannelInfo({
+    required this.id,
+    required this.number,
+    required this.name,
+    this.group,
+    this.logo,
+    required this.favourite,
+    this.now,
+    this.next,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      number.hashCode ^
+      name.hashCode ^
+      group.hashCode ^
+      logo.hashCode ^
+      favourite.hashCode ^
+      now.hashCode ^
+      next.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChannelInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          number == other.number &&
+          name == other.name &&
+          group == other.group &&
+          logo == other.logo &&
+          favourite == other.favourite &&
+          now == other.now &&
+          next == other.next;
+}
+
+class ChannelListView {
+  final bool configured;
+  final List<String> groups;
+  final List<ChannelInfo> channels;
+
+  const ChannelListView({
+    required this.configured,
+    required this.groups,
+    required this.channels,
+  });
+
+  @override
+  int get hashCode => configured.hashCode ^ groups.hashCode ^ channels.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChannelListView &&
+          runtimeType == other.runtimeType &&
+          configured == other.configured &&
+          groups == other.groups &&
+          channels == other.channels;
 }
 
 class DiscoverView {
@@ -582,6 +737,44 @@ class FoundItem {
           requestStatus == other.requestStatus;
 }
 
+class GuideRowView {
+  final int channelId;
+  final List<ProgrammeInfo> programmes;
+
+  const GuideRowView({required this.channelId, required this.programmes});
+
+  @override
+  int get hashCode => channelId.hashCode ^ programmes.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuideRowView &&
+          runtimeType == other.runtimeType &&
+          channelId == other.channelId &&
+          programmes == other.programmes;
+}
+
+class GuideView {
+  final PlatformInt64 from;
+  final PlatformInt64 to;
+  final List<GuideRowView> rows;
+
+  const GuideView({required this.from, required this.to, required this.rows});
+
+  @override
+  int get hashCode => from.hashCode ^ to.hashCode ^ rows.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GuideView &&
+          runtimeType == other.runtimeType &&
+          from == other.from &&
+          to == other.to &&
+          rows == other.rows;
+}
+
 class HomeView {
   final List<EpisodeInfo> nextUp;
   final List<ShowInfo> newShows;
@@ -629,7 +822,108 @@ class HomeView {
           filmCount == other.filmCount;
 }
 
+class LiveTvSettingsView {
+  final bool configured;
+
+  /// m3u or xtream.
+  final String? mode;
+  final String? m3UUrl;
+  final String? xmltvUrl;
+  final String? xtreamServer;
+  final String? xtreamUser;
+  final bool hasPassword;
+  final String? lastRefresh;
+  final String? lastError;
+  final int channelCount;
+  final int programmeCount;
+
+  const LiveTvSettingsView({
+    required this.configured,
+    this.mode,
+    this.m3UUrl,
+    this.xmltvUrl,
+    this.xtreamServer,
+    this.xtreamUser,
+    required this.hasPassword,
+    this.lastRefresh,
+    this.lastError,
+    required this.channelCount,
+    required this.programmeCount,
+  });
+
+  @override
+  int get hashCode =>
+      configured.hashCode ^
+      mode.hashCode ^
+      m3UUrl.hashCode ^
+      xmltvUrl.hashCode ^
+      xtreamServer.hashCode ^
+      xtreamUser.hashCode ^
+      hasPassword.hashCode ^
+      lastRefresh.hashCode ^
+      lastError.hashCode ^
+      channelCount.hashCode ^
+      programmeCount.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is LiveTvSettingsView &&
+          runtimeType == other.runtimeType &&
+          configured == other.configured &&
+          mode == other.mode &&
+          m3UUrl == other.m3UUrl &&
+          xmltvUrl == other.xmltvUrl &&
+          xtreamServer == other.xtreamServer &&
+          xtreamUser == other.xtreamUser &&
+          hasPassword == other.hasPassword &&
+          lastRefresh == other.lastRefresh &&
+          lastError == other.lastError &&
+          channelCount == other.channelCount &&
+          programmeCount == other.programmeCount;
+}
+
 enum MediaKind { movie, episode }
+
+class ProgrammeInfo {
+  /// Unix seconds.
+  final PlatformInt64 start;
+  final PlatformInt64 stop;
+  final String title;
+  final String? subtitle;
+  final String? descr;
+  final String? category;
+
+  const ProgrammeInfo({
+    required this.start,
+    required this.stop,
+    required this.title,
+    this.subtitle,
+    this.descr,
+    this.category,
+  });
+
+  @override
+  int get hashCode =>
+      start.hashCode ^
+      stop.hashCode ^
+      title.hashCode ^
+      subtitle.hashCode ^
+      descr.hashCode ^
+      category.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ProgrammeInfo &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          stop == other.stop &&
+          title == other.title &&
+          subtitle == other.subtitle &&
+          descr == other.descr &&
+          category == other.category;
+}
 
 class RequestInfo {
   final int id;
