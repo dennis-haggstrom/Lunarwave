@@ -69,4 +69,6 @@ flutter {
 dependencies {
     // FileProvider, to hand a downloaded update to Android's installer.
     implementation("androidx.core:core:1.13.1")
+    // Checks for requests that arrived while the app is closed.
+    implementation("androidx.work:work-runtime:2.9.1")
 }

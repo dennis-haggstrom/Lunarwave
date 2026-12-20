@@ -568,6 +568,10 @@ Future<ThumbsInfo> thumbs({
   id: id,
 );
 
+/// The server's address as the app talks to it (https added, name in punycode).
+String serverBase({required String baseUrl}) =>
+    RustLib.instance.api.crateApiPalantiriServerBase(baseUrl: baseUrl);
+
 class AudioInfo {
   final int index;
   final String? codec;

@@ -135,7 +135,9 @@ class _HomePageState extends State<HomePage> {
     try {
       final arrived = await s.arrived();
       if (mounted) setState(() => _arrived = arrived);
+      unawaited(Device.toldRequests([for (final r in arrived) r.id]));
     } catch (_) {}
+    if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) unawaited(offerUpdateOnce(context, s));
   }

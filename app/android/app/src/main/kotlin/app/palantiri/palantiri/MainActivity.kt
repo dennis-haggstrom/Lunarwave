@@ -32,6 +32,22 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "pipReady" -> { setPipReady(call.argument<Boolean>("ready") == true); result.success(null) }
                 "pipNow" -> result.success(enterPip())
+                "watchRequests" -> {
+                    ArrivedWorker.start(this, call.argument<String>("server")!!, call.argument<String>("token")!!)
+                    result.success(null)
+                }
+                "stopRequests" -> { ArrivedWorker.stop(this); result.success(null) }
+                "toldRequests" -> {
+                    ArrivedWorker.alreadyTold(this, call.argument<List<String>>("ids") ?: emptyList())
+                    result.success(null)
+                }
+                "askNotifications" -> {
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
+                    }
+                    result.success(null)
+                }
                 "capabilities" -> result.success(capabilities())
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "install" -> result.success(install(call.argument<String>("path")!!))

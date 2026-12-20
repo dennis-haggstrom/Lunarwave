@@ -55,6 +55,35 @@ class Device {
 
   static bool get canPip => _android && !isTv;
 
+  static bool _watching = false;
+
+  /// Phones: check every 15 minutes or so, also with the app closed, for
+  /// requests that arrived, and tell with a notification.
+  static Future<void> watchRequests(String server, String token) async {
+    if (!_android || isTv) return;
+    try {
+      if (!_watching) await _channel.invokeMethod('askNotifications');
+      await _channel.invokeMethod('watchRequests', {'server': server, 'token': token});
+      _watching = true;
+    } catch (_) {}
+  }
+
+  static Future<void> stopRequests() async {
+    if (!_android) return;
+    _watching = false;
+    try {
+      await _channel.invokeMethod('stopRequests');
+    } catch (_) {}
+  }
+
+  /// Requests the app already showed, so the phone doesn't tell again.
+  static Future<void> toldRequests(List<int> ids) async {
+    if (!_android || isTv || ids.isEmpty) return;
+    try {
+      await _channel.invokeMethod('toldRequests', {'ids': [for (final i in ids) '$i']});
+    } catch (_) {}
+  }
+
   static Future<Device> get() async {
     if (_cached != null) return _cached!;
     // --dart-define=PALANTIRI_FORCE_TV=true tries the TV layout on a computer.

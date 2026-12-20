@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'device.dart';
 import 'rust/api/palantiri.dart' as api;
 
 /// Who is signed in to which Palantíri server. All server calls go
@@ -138,6 +141,7 @@ class Session extends ChangeNotifier {
   Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
 
   Future<void> signOut() async {
+    unawaited(Device.stopRequests());
     final t = token;
     token = null;
     user = null;

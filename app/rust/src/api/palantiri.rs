@@ -1222,3 +1222,9 @@ pub async fn thumbs(base_url: String, token: String, kind: MediaKind, id: i32) -
         sheet_urls: (0..t.sheets).map(|n| c.thumb_sheet_url(k, id as i64, n)).collect(),
     })
 }
+
+/// The server's address as the app talks to it (https added, name in punycode).
+#[flutter_rust_bridge::frb(sync)]
+pub fn server_base(base_url: String) -> String {
+    client(&base_url, None).image_url("")
+}
