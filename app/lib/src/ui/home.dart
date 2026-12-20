@@ -8,6 +8,7 @@ import '../session.dart';
 import '../updates.dart';
 import 'account.dart';
 import 'discover.dart';
+import 'collection_page.dart';
 import 'film_page.dart';
 import 'livetv.dart';
 import 'player.dart';
@@ -163,6 +164,11 @@ class _HomePageState extends State<HomePage> {
     _load();
   }
 
+  Future<void> _openCollection(CollectionInfo c) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollectionPage(id: c.id, name: c.name)));
+    _load();
+  }
+
   Future<void> _play(Film f) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.film(f), resume: true)));
     _load();
@@ -281,6 +287,16 @@ class _HomePageState extends State<HomePage> {
           height: posterRow,
           children: [
             for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, width: pw, onTap: () => _openShow(s))),
+          ],
+        ),
+      if (home.collections.isNotEmpty)
+        _Row(
+          title: 'Collections',
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, c) in home.collections.indexed)
+              Reveal(index: i, child: CollectionCard(collection: c, width: pw, onTap: () => _openCollection(c))),
           ],
         ),
       for (final shelf in home.shelves)

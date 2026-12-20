@@ -100,6 +100,29 @@ impl Tmdb {
             .await?)
     }
 
+    /// Collection, videos and age ratings of a film (extras.rs).
+    pub async fn movie_extras(&self, id: i64) -> Result<crate::extras::MovieExtras> {
+        Ok(self
+            .get(format!("{}/movie/{id}", self.api))
+            .query(&[("append_to_response", "videos,release_dates")])
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?)
+    }
+
+    pub async fn show_extras(&self, id: i64) -> Result<crate::extras::ShowExtras> {
+        Ok(self
+            .get(format!("{}/tv/{id}", self.api))
+            .query(&[("append_to_response", "videos,content_ratings")])
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?)
+    }
+
     /// Downloads an image once into `dir` and returns its file name.
     pub async fn cache_image(&self, path: &str, size: &str, dir: &Path) -> Result<String> {
         let name = format!("{size}-{}", path.trim_start_matches('/'));

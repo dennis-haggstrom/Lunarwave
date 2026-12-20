@@ -7,7 +7,25 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `core`, `episode_info`, `err`, `film`, `found`, `programme`, `request_info`, `show_info`, `tv_settings`, `user`
+// These functions are ignored because they are not marked as `pub`: `client`, `collection_info`, `core`, `episode_info`, `err`, `film`, `found`, `programme`, `request_info`, `show_info`, `tv_settings`, `user`
+
+Future<List<CollectionInfo>> collections({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriCollections(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<CollectionInfo> collection({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriCollection(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
 
 Future<ServerInfo> serverInfo({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerInfo(baseUrl: baseUrl);
@@ -666,6 +684,52 @@ class ChannelListView {
           channels == other.channels;
 }
 
+/// A film series (two or more films).
+class CollectionInfo {
+  final int id;
+  final String name;
+  final String? posterUrl;
+  final String? backdropUrl;
+  final int filmCount;
+  final int watchedCount;
+
+  /// Filled in only by `collection`.
+  final List<Film> films;
+
+  const CollectionInfo({
+    required this.id,
+    required this.name,
+    this.posterUrl,
+    this.backdropUrl,
+    required this.filmCount,
+    required this.watchedCount,
+    required this.films,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      posterUrl.hashCode ^
+      backdropUrl.hashCode ^
+      filmCount.hashCode ^
+      watchedCount.hashCode ^
+      films.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CollectionInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          posterUrl == other.posterUrl &&
+          backdropUrl == other.backdropUrl &&
+          filmCount == other.filmCount &&
+          watchedCount == other.watchedCount &&
+          films == other.films;
+}
+
 class CountryNameInfo {
   final String code;
   final String name;
@@ -840,6 +904,14 @@ class Film {
   final double positionSecs;
   final double? durationSecs;
   final bool watched;
+  final int? collectionId;
+  final String? collectionName;
+
+  /// YouTube key of the trailer.
+  final String? trailer;
+
+  /// Age rating, e.g. "11" or "PG-13".
+  final String? certification;
 
   const Film({
     required this.id,
@@ -855,6 +927,10 @@ class Film {
     required this.positionSecs,
     this.durationSecs,
     required this.watched,
+    this.collectionId,
+    this.collectionName,
+    this.trailer,
+    this.certification,
   });
 
   @override
@@ -871,7 +947,11 @@ class Film {
       backdropUrl.hashCode ^
       positionSecs.hashCode ^
       durationSecs.hashCode ^
-      watched.hashCode;
+      watched.hashCode ^
+      collectionId.hashCode ^
+      collectionName.hashCode ^
+      trailer.hashCode ^
+      certification.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -890,7 +970,11 @@ class Film {
           backdropUrl == other.backdropUrl &&
           positionSecs == other.positionSecs &&
           durationSecs == other.durationSecs &&
-          watched == other.watched;
+          watched == other.watched &&
+          collectionId == other.collectionId &&
+          collectionName == other.collectionName &&
+          trailer == other.trailer &&
+          certification == other.certification;
 }
 
 /// A film or show from TMDB search or discover.
@@ -1002,6 +1086,7 @@ class HomeView {
   final List<Film> recentlyAdded;
   final List<Shelf> shelves;
   final int filmCount;
+  final List<CollectionInfo> collections;
 
   const HomeView({
     required this.nextUp,
@@ -1012,6 +1097,7 @@ class HomeView {
     required this.recentlyAdded,
     required this.shelves,
     required this.filmCount,
+    required this.collections,
   });
 
   @override
@@ -1023,7 +1109,8 @@ class HomeView {
       continueWatching.hashCode ^
       recentlyAdded.hashCode ^
       shelves.hashCode ^
-      filmCount.hashCode;
+      filmCount.hashCode ^
+      collections.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1037,7 +1124,8 @@ class HomeView {
           continueWatching == other.continueWatching &&
           recentlyAdded == other.recentlyAdded &&
           shelves == other.shelves &&
-          filmCount == other.filmCount;
+          filmCount == other.filmCount &&
+          collections == other.collections;
 }
 
 class LiveTvSettingsView {
@@ -1358,6 +1446,8 @@ class ShowInfo {
   final int episodeCount;
   final int watchedCount;
   final int seasonCount;
+  final String? trailer;
+  final String? certification;
 
   const ShowInfo({
     required this.id,
@@ -1371,6 +1461,8 @@ class ShowInfo {
     required this.episodeCount,
     required this.watchedCount,
     required this.seasonCount,
+    this.trailer,
+    this.certification,
   });
 
   @override
@@ -1385,7 +1477,9 @@ class ShowInfo {
       backdropUrl.hashCode ^
       episodeCount.hashCode ^
       watchedCount.hashCode ^
-      seasonCount.hashCode;
+      seasonCount.hashCode ^
+      trailer.hashCode ^
+      certification.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1402,7 +1496,9 @@ class ShowInfo {
           backdropUrl == other.backdropUrl &&
           episodeCount == other.episodeCount &&
           watchedCount == other.watchedCount &&
-          seasonCount == other.seasonCount;
+          seasonCount == other.seasonCount &&
+          trailer == other.trailer &&
+          certification == other.certification;
 }
 
 class ShowPageView {

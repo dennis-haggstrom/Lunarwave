@@ -53,6 +53,9 @@ pub struct Show {
     pub episode_count: i64,
     pub watched_count: i64,
     pub season_count: i64,
+    /// YouTube key of the trailer.
+    pub trailer: Option<String>,
+    pub certification: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -85,18 +88,21 @@ pub struct Episode {
 }
 
 const SHOW_SELECT: &str = "SELECT s.id, s.title, s.year, s.overview, s.rating, s.genres, s.poster, s.backdrop, s.added_at, \
+    s.trailer, s.certification, \
     (SELECT COUNT(*) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0) AS episode_count, \
-    (SELECT COUNT(*) FROM episodes e JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = ? \
+    (SELECT COUNT(*) FROM episodes e JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = u.id \
        WHERE e.show_id = s.id AND e.missing = 0 AND p.watched = 1) AS watched_count, \
     (SELECT COUNT(DISTINCT e.season) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0 AND e.season > 0) AS season_count \
-    FROM shows s WHERE s.missing = 0";
+    FROM shows s JOIN users u ON u.id = ? WHERE s.missing = 0 \
+    AND (u.max_age IS NULL OR (s.age IS NOT NULL AND s.age <= u.max_age))";
 
 pub const EPISODE_SELECT: &str = "SELECT e.id, e.show_id, s.title AS show_title, e.season, e.episode, e.title, e.overview, \
     e.still, s.backdrop AS show_backdrop, e.runtime_min, e.air_date, e.added_at, p.position_secs, p.duration_secs, p.watched, \
     m.intro_start, m.intro_end, m.credits_start \
-    FROM episodes e JOIN shows s ON s.id = e.show_id \
-    LEFT JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = ? \
-    LEFT JOIN episode_markers m ON m.episode_id = e.id WHERE e.missing = 0";
+    FROM episodes e JOIN shows s ON s.id = e.show_id JOIN users u ON u.id = ? \
+    LEFT JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = u.id \
+    LEFT JOIN episode_markers m ON m.episode_id = e.id WHERE e.missing = 0 \
+    AND (u.max_age IS NULL OR (s.age IS NOT NULL AND s.age <= u.max_age))";
 
 fn show_urls(mut s: Show) -> Show {
     s.poster_url = s.poster.as_ref().map(|p| format!("/images/{p}"));

@@ -12,6 +12,7 @@ pub mod backup;
 pub mod config;
 pub mod countries;
 pub mod error;
+pub mod extras;
 pub mod iptv;
 pub mod markers;
 pub mod media;

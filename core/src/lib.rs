@@ -111,6 +111,28 @@ pub struct Movie {
     pub position_secs: Option<f64>,
     pub duration_secs: Option<f64>,
     pub watched: Option<bool>,
+    #[serde(default)]
+    pub collection_id: Option<i64>,
+    #[serde(default)]
+    pub collection_name: Option<String>,
+    /// YouTube key of the trailer.
+    #[serde(default)]
+    pub trailer: Option<String>,
+    #[serde(default)]
+    pub certification: Option<String>,
+}
+
+/// A film series (two or more films).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Collection {
+    pub id: i64,
+    pub name: String,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub film_count: i64,
+    pub watched_count: i64,
+    #[serde(default)]
+    pub films: Vec<Movie>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -127,6 +149,10 @@ pub struct Show {
     pub episode_count: i64,
     pub watched_count: i64,
     pub season_count: i64,
+    #[serde(default)]
+    pub trailer: Option<String>,
+    #[serde(default)]
+    pub certification: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -233,6 +259,8 @@ pub struct Home {
     pub new_shows: Vec<Show>,
     #[serde(default)]
     pub show_count: i64,
+    #[serde(default)]
+    pub collections: Vec<Collection>,
 }
 
 /// A connection to one Palantíri server.
@@ -632,6 +660,14 @@ impl Client {
 
     pub async fn movie(&self, id: i64) -> Result<Movie> {
         self.get(&format!("/api/movies/{id}")).await
+    }
+
+    pub async fn collections(&self) -> Result<Vec<Collection>> {
+        self.get("/api/collections").await
+    }
+
+    pub async fn collection(&self, id: i64) -> Result<Collection> {
+        self.get(&format!("/api/collections/{id}")).await
     }
 
     pub async fn shows(&self, sort: &str) -> Result<Vec<Show>> {

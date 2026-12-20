@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../rust/api/palantiri.dart';
 import '../device.dart';
@@ -273,6 +274,86 @@ class Art extends StatelessWidget {
 }
 
 /// Poster card for a show, with how much of it has been watched.
+/// A film series on a row: its poster with the number of films on it.
+class CollectionCard extends StatelessWidget {
+  final CollectionInfo collection;
+  final VoidCallback onTap;
+  final double width;
+  const CollectionCard({required this.collection, required this.onTap, this.width = 150, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = collection;
+    final done = c.watchedCount >= c.filmCount;
+    return SizedBox(
+      width: width,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(
+          aspectRatio: 2 / 3,
+          child: Lift(
+            onTap: onTap,
+            item: c,
+            child: Stack(fit: StackFit.expand, children: [
+              Art(c.posterUrl ?? c.backdropUrl, label: c.name, icon: Icons.collections_bookmark_outlined),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: done ? Colors.white : const Color(0xCC0B0B0E),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    done ? '✓ ${c.filmCount}' : '${c.filmCount} films',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: done ? Colors.black : Colors.white),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+        if (!Device.isTv) ...[
+          const SizedBox(height: 10),
+          Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
+          Text(
+            c.watchedCount == 0 ? '${c.filmCount} films' : '${c.watchedCount} of ${c.filmCount} watched',
+            style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
+/// Opens a trailer (a YouTube key) in the YouTube app, or the browser.
+Future<void> openTrailer(BuildContext context, String key) async {
+  final ok = await launchUrl(Uri.parse('https://www.youtube.com/watch?v=$key'), mode: LaunchMode.externalApplication)
+      .catchError((_) => false);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No app here can play the trailer (YouTube).')));
+  }
+}
+
+/// The age rating as a small outlined badge, e.g. "11" or "PG-13".
+class RatingBadge extends StatelessWidget {
+  final String text;
+  const RatingBadge(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0x80FFFFFF)),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          RegExp(r'^\d+$').hasMatch(text) ? '$text+' : text,
+          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFE0E0E6)),
+        ),
+      );
+}
+
 class ShowCard extends StatelessWidget {
   final ShowInfo show;
   final VoidCallback onTap;

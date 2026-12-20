@@ -37,6 +37,8 @@ pub fn router(state: AppState) -> Router {
         .route("/api/home", get(home))
         .route("/api/movies", get(list_movies))
         .route("/api/movies/{id}", get(get_movie))
+        .route("/api/collections", get(list_collections))
+        .route("/api/collections/{id}", get(get_collection))
         .route("/api/movies/{id}/stream", get(stream_movie))
         .route("/api/movies/{id}/progress", put(save_progress))
         .route("/api/movies/{id}/watched", post(set_watched))
@@ -388,6 +390,11 @@ pub struct Movie {
     pub backdrop: Option<String>,
     pub added_at: String,
     pub size_bytes: i64,
+    pub collection_id: Option<i64>,
+    pub collection_name: Option<String>,
+    /// YouTube key of the trailer.
+    pub trailer: Option<String>,
+    pub certification: Option<String>,
     #[sqlx(flatten)]
     #[serde(flatten)]
     pub progress: Progress,
@@ -404,8 +411,11 @@ pub struct Progress {
 }
 
 const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview, m.tagline, m.runtime_min, m.rating, \
-    m.genres, m.poster, m.backdrop, m.added_at, m.size_bytes, p.position_secs, p.duration_secs, p.watched \
-    FROM movies m LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = ? WHERE m.missing = 0";
+    m.genres, m.poster, m.backdrop, m.added_at, m.size_bytes, m.collection_id, m.collection_name, \
+    m.trailer, m.certification, p.position_secs, p.duration_secs, p.watched \
+    FROM movies m JOIN users u ON u.id = ? \
+    LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = u.id \
+    WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
 
 fn finish(mut m: Movie) -> Movie {
     m.poster_url = m.poster.as_ref().map(|p| format!("/images/{p}"));
@@ -467,6 +477,83 @@ async fn get_movie(
     Ok(Json(find_movie(&s, &user, id).await?))
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct Collection {
+    pub id: i64,
+    pub name: String,
+    #[serde(skip)]
+    pub poster: Option<String>,
+    #[serde(skip)]
+    pub backdrop: Option<String>,
+    #[sqlx(skip)]
+    pub poster_url: Option<String>,
+    #[sqlx(skip)]
+    pub backdrop_url: Option<String>,
+    pub film_count: i64,
+    pub watched_count: i64,
+    #[sqlx(skip)]
+    pub films: Vec<Movie>,
+}
+
+/// Collections that have at least two films this person may see.
+async fn collections_for(
+    s: &AppState,
+    user: &User,
+    id: Option<i64>,
+) -> Result<Vec<Collection>, ApiError> {
+    let sql = format!(
+        "SELECT m.collection_id AS id, MAX(m.collection_name) AS name, MAX(m.collection_poster) AS poster, \
+         MAX(m.collection_backdrop) AS backdrop, COUNT(*) AS film_count, \
+         SUM(COALESCE(p.watched, 0)) AS watched_count \
+         FROM ({MOVIE_SELECT} AND m.collection_id IS NOT NULL {}) x \
+         JOIN movies m ON m.id = x.id LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = ? \
+         GROUP BY m.collection_id HAVING COUNT(*) >= 2 ORDER BY name COLLATE NOCASE",
+        if id.is_some() {
+            "AND m.collection_id = ?"
+        } else {
+            ""
+        }
+    );
+    let mut q = sqlx::query_as::<_, Collection>(&sql).bind(user.id);
+    if let Some(id) = id {
+        q = q.bind(id);
+    }
+    let mut list = q.bind(user.id).fetch_all(&s.db).await?;
+    for c in &mut list {
+        c.poster_url = c.poster.as_ref().map(|p| format!("/images/{p}"));
+        c.backdrop_url = c.backdrop.as_ref().map(|p| format!("/images/{p}"));
+    }
+    Ok(list)
+}
+
+async fn list_collections(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+) -> ApiResult<Vec<Collection>> {
+    Ok(Json(collections_for(&s, &user, None).await?))
+}
+
+async fn get_collection(
+    State(s): State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<Collection> {
+    let mut c = collections_for(&s, &user, Some(id))
+        .await?
+        .pop()
+        .ok_or(ApiError::NotFound)?;
+    c.films = films_where(
+        &s,
+        &user,
+        "AND m.collection_id = ?",
+        "COALESCE(NULLIF(m.release_date, ''), m.year) , m.title",
+        100,
+        &[id.to_string()],
+    )
+    .await?;
+    Ok(Json(c))
+}
+
 #[derive(Serialize)]
 struct Shelf {
     id: String,
@@ -487,6 +574,8 @@ struct Home {
     next_up: Vec<crate::api_shows::Episode>,
     new_shows: Vec<crate::api_shows::Show>,
     show_count: i64,
+    /// Film series (two or more films), unwatched ones first.
+    collections: Vec<Collection>,
 }
 
 async fn films_where(
@@ -652,6 +741,9 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     }
     let new_shows =
         crate::api_shows::shows_where(&s, &user, "", crate::api_shows::NEWEST_EPISODE, 20).await?;
+    let mut collections = collections_for(&s, &user, None).await?;
+    collections.sort_by_key(|c| (c.watched_count >= c.film_count, (c.id * day) % 101));
+    collections.truncate(20);
     // Only what this person may use.
     let films = user.can_films;
     let shows = user.can_shows;
@@ -664,6 +756,7 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         next_up: if shows { next_up } else { vec![] },
         new_shows: if shows { new_shows } else { vec![] },
         show_count: if shows { show_count } else { 0 },
+        collections: if films { collections } else { vec![] },
     }))
 }
 

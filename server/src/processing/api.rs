@@ -299,7 +299,11 @@ impl FlowIn {
 
 fn check_graph(g: &Graph) -> Result<(), ApiError> {
     let bad = |m: String| Err(ApiError::BadRequest(m));
-    let inputs = g.nodes.iter().filter(|n| matches!(n.kind, Kind::Input {})).count();
+    let inputs = g
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.kind, Kind::Input {}))
+        .count();
     if inputs != 1 {
         return bad("a flow needs exactly one Input file box".into());
     }
@@ -432,7 +436,11 @@ async fn test_flow(
     all.retain(|f| f.id != id);
     all.push(Flow {
         id,
-        name: if t.name.trim().is_empty() { "This flow".into() } else { t.name.trim().into() },
+        name: if t.name.trim().is_empty() {
+            "This flow".into()
+        } else {
+            t.name.trim().into()
+        },
         description: String::new(),
         steps: Vec::new(),
         graph: t.graph,

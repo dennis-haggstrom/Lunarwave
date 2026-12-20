@@ -232,6 +232,9 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
 }
 
 /// "Back up now" on the web overview.
-async fn backup_now(State(s): State<AppState>, _: AdminUser) -> ApiResult<Option<crate::backup::BackupInfo>> {
+async fn backup_now(
+    State(s): State<AppState>,
+    _: AdminUser,
+) -> ApiResult<Option<crate::backup::BackupInfo>> {
     Ok(Json(crate::backup::make(&s).await?))
 }

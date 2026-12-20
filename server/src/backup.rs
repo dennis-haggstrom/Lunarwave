@@ -39,7 +39,11 @@ pub fn list(s: &AppState) -> Vec<BackupInfo> {
                     .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                     .map(|d| d.as_secs())
                     .unwrap_or(0);
-                out.push(BackupInfo { name, bytes: m.len(), made });
+                out.push(BackupInfo {
+                    name,
+                    bytes: m.len(),
+                    made,
+                });
             }
         }
     }
@@ -49,7 +53,12 @@ pub fn list(s: &AppState) -> Vec<BackupInfo> {
 
 fn today() -> String {
     let now = time::OffsetDateTime::now_utc();
-    format!("{:04}-{:02}-{:02}", now.year(), u8::from(now.month()), now.day())
+    format!(
+        "{:04}-{:02}-{:02}",
+        now.year(),
+        u8::from(now.month()),
+        now.day()
+    )
 }
 
 /// Makes today's backup (unless there is one) and drops the oldest.

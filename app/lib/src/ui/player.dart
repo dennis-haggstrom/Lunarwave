@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -124,6 +125,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
+    // Phones: the film fills the screen, without the clock and battery bar.
+    if (Platform.isAndroid || Platform.isIOS) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
     _start();
   }
 
@@ -576,6 +581,9 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     screensaverHold.value = false;
+    if (Platform.isAndroid || Platform.isIOS) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     _save().whenComplete(_player.dispose);
     super.dispose();
   }

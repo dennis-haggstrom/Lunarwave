@@ -178,6 +178,24 @@ pub struct Film {
     pub position_secs: f64,
     pub duration_secs: Option<f64>,
     pub watched: bool,
+    pub collection_id: Option<i32>,
+    pub collection_name: Option<String>,
+    /// YouTube key of the trailer.
+    pub trailer: Option<String>,
+    /// Age rating, e.g. "11" or "PG-13".
+    pub certification: Option<String>,
+}
+
+/// A film series (two or more films).
+pub struct CollectionInfo {
+    pub id: i32,
+    pub name: String,
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
+    pub film_count: i32,
+    pub watched_count: i32,
+    /// Filled in only by `collection`.
+    pub films: Vec<Film>,
 }
 
 pub struct Shelf {
@@ -212,6 +230,8 @@ pub struct ShowInfo {
     pub episode_count: i32,
     pub watched_count: i32,
     pub season_count: i32,
+    pub trailer: Option<String>,
+    pub certification: Option<String>,
 }
 
 pub struct EpisodeInfo {
@@ -278,6 +298,7 @@ pub struct HomeView {
     pub recently_added: Vec<Film>,
     pub shelves: Vec<Shelf>,
     pub film_count: i32,
+    pub collections: Vec<CollectionInfo>,
 }
 
 fn client(base_url: &str, token: Option<String>) -> core::Client {
@@ -317,6 +338,8 @@ fn show_info(c: &core::Client, s: core::Show) -> ShowInfo {
         episode_count: s.episode_count as i32,
         watched_count: s.watched_count as i32,
         season_count: s.season_count as i32,
+        trailer: s.trailer,
+        certification: s.certification,
     }
 }
 
@@ -419,7 +442,35 @@ fn film(c: &core::Client, m: core::Movie) -> Film {
         position_secs: m.position_secs.unwrap_or(0.0),
         duration_secs: m.duration_secs,
         watched: m.watched.unwrap_or(false),
+        collection_id: m.collection_id.map(|i| i as i32),
+        collection_name: m.collection_name,
+        trailer: m.trailer,
+        certification: m.certification,
     }
+}
+
+fn collection_info(c: &core::Client, k: core::Collection) -> CollectionInfo {
+    CollectionInfo {
+        id: k.id as i32,
+        name: k.name,
+        poster_url: k.poster_url.map(|p| c.image_url(&p)),
+        backdrop_url: k.backdrop_url.map(|p| c.image_url(&p)),
+        film_count: k.film_count as i32,
+        watched_count: k.watched_count as i32,
+        films: k.films.into_iter().map(|m| film(c, m)).collect(),
+    }
+}
+
+pub async fn collections(base_url: String, token: String) -> anyhow::Result<Vec<CollectionInfo>> {
+    let c = client(&base_url, Some(token));
+    let list = c.collections().await.map_err(err)?;
+    Ok(list.into_iter().map(|k| collection_info(&c, k)).collect())
+}
+
+pub async fn collection(base_url: String, token: String, id: i32) -> anyhow::Result<CollectionInfo> {
+    let c = client(&base_url, Some(token));
+    let k = c.collection(id as i64).await.map_err(err)?;
+    Ok(collection_info(&c, k))
 }
 
 pub async fn server_info(base_url: String) -> anyhow::Result<ServerInfo> {
@@ -661,6 +712,7 @@ pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
             })
             .collect(),
         film_count: h.film_count as i32,
+        collections: h.collections.into_iter().map(|k| collection_info(&c, k)).collect(),
     })
 }
 

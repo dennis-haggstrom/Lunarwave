@@ -190,7 +190,10 @@ pub enum AudioOut {
 pub enum VideoOut {
     #[default]
     Copy,
-    Av1 { encoder: String, kbps: u32 },
+    Av1 {
+        encoder: String,
+        kbps: u32,
+    },
 }
 
 /// What the ffmpeg run will do.
@@ -278,25 +281,42 @@ pub enum Kind {
     Input {},
     // --- checks ---
     /// Height / codec rules (the old "only when"): yes / no.
-    Check { when: When },
+    Check {
+        when: When,
+    },
     /// 4K / 1080p / 720p / SD.
     Resolution {},
     /// The video codec is one of these: yes / no.
-    VideoCodec { codecs: Vec<String> },
+    VideoCodec {
+        codecs: Vec<String>,
+    },
     /// The picture is HDR (PQ or HLG): yes / no.
     Hdr {},
     /// There is an audio track in this language: yes / no.
-    AudioLanguage { language: String },
+    AudioLanguage {
+        language: String,
+    },
     /// There is an audio track in one of these codecs: yes / no.
-    AudioCodec { codecs: Vec<String> },
+    AudioCodec {
+        codecs: Vec<String>,
+    },
     /// There is a subtitle in this language: yes / no.
-    SubtitleLanguage { language: String },
+    SubtitleLanguage {
+        language: String,
+    },
     /// The file is bigger than this: yes / no.
-    FileSize { min_mb: u64 },
+    FileSize {
+        min_mb: u64,
+    },
     /// The file's path matches this pattern: yes / no.
-    PathMatches { pattern: String },
+    PathMatches {
+        pattern: String,
+    },
     // --- changes (gathered into one ffmpeg run) ---
-    VideoAv1 { encoder: String, max_kbps: u32 },
+    VideoAv1 {
+        encoder: String,
+        max_kbps: u32,
+    },
     AudioOpus {
         surround_kbps: u32,
         stereo_kbps: u32,
@@ -304,11 +324,17 @@ pub enum Kind {
         title: String,
         drop_codecs: Vec<String>,
     },
-    SubtitlesKeep { languages: Vec<String> },
-    SubtitlesRemove { pattern: String },
+    SubtitlesKeep {
+        languages: Vec<String>,
+    },
+    SubtitlesRemove {
+        pattern: String,
+    },
     ArrImport {},
     // --- endings ---
-    GotoFlow { flow: i64 },
+    GotoFlow {
+        flow: i64,
+    },
     Skip {
         #[serde(default)]
         reason: String,
@@ -414,8 +440,12 @@ impl Graph {
                     },
                     When::default(),
                 ),
-                Step::SubtitlesKeep { languages } => (Kind::SubtitlesKeep { languages }, When::default()),
-                Step::SubtitlesRemove { pattern } => (Kind::SubtitlesRemove { pattern }, When::default()),
+                Step::SubtitlesKeep { languages } => {
+                    (Kind::SubtitlesKeep { languages }, When::default())
+                }
+                Step::SubtitlesRemove { pattern } => {
+                    (Kind::SubtitlesRemove { pattern }, When::default())
+                }
                 Step::ArrImport {} => (Kind::ArrImport {}, When::default()),
             };
             if open.is_empty() {
@@ -475,11 +505,7 @@ pub fn resolution(p: &Probe) -> usize {
 }
 
 fn yes(b: bool) -> usize {
-    if b {
-        0
-    } else {
-        1
-    }
+    if b { 0 } else { 1 }
 }
 
 fn in_list(list: &[String], v: Option<&str>) -> bool {
@@ -528,19 +554,23 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                     p.video().and_then(|v| v.codec_name.as_deref()),
                 )),
                 Kind::Hdr {} => yes(p.video().is_some_and(|v| {
-                    matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"))
+                    matches!(
+                        v.color_transfer.as_deref(),
+                        Some("smpte2084" | "arib-std-b67")
+                    )
                 })),
-                Kind::AudioLanguage { language } => yes(p
+                Kind::AudioLanguage { language } => yes(p.audio().iter().any(|s| {
+                    s.language()
+                        .is_some_and(|l| l.eq_ignore_ascii_case(language))
+                })),
+                Kind::AudioCodec { codecs } => yes(p
                     .audio()
                     .iter()
-                    .any(|s| s.language().is_some_and(|l| l.eq_ignore_ascii_case(language)))),
-                Kind::AudioCodec { codecs } => {
-                    yes(p.audio().iter().any(|s| in_list(codecs, s.codec_name.as_deref())))
-                }
-                Kind::SubtitleLanguage { language } => yes(p
-                    .subtitles()
-                    .iter()
-                    .any(|s| s.language().is_some_and(|l| l.eq_ignore_ascii_case(language)))),
+                    .any(|s| in_list(codecs, s.codec_name.as_deref()))),
+                Kind::SubtitleLanguage { language } => yes(p.subtitles().iter().any(|s| {
+                    s.language()
+                        .is_some_and(|l| l.eq_ignore_ascii_case(language))
+                })),
                 Kind::FileSize { min_mb } => yes(p
                     .format
                     .size
@@ -559,7 +589,15 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                     title,
                     drop_codecs,
                 } => {
-                    audio_opus(&mut plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs);
+                    audio_opus(
+                        &mut plan,
+                        p,
+                        *surround_kbps,
+                        *stereo_kbps,
+                        language,
+                        title,
+                        drop_codecs,
+                    );
                     0
                 }
                 Kind::SubtitlesKeep { languages } => {
@@ -582,7 +620,8 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                             continue 'flows;
                         }
                         _ => {
-                            plan.skipped = Some("a Go to flow box points to a flow that is gone".into());
+                            plan.skipped =
+                                Some("a Go to flow box points to a flow that is gone".into());
                             return plan;
                         }
                     }
@@ -710,7 +749,11 @@ fn subtitles_keep(plan: &mut Plan, p: &Probe, languages: &[String]) {
             .language()
             .is_some_and(|l| languages.iter().any(|w| w.eq_ignore_ascii_case(l)));
         if !keep {
-            changes.push(format!("remove subtitle {} ({})", i + 1, subs[*i].describe()));
+            changes.push(format!(
+                "remove subtitle {} ({})",
+                i + 1,
+                subs[*i].describe()
+            ));
         }
         keep
     });
@@ -725,13 +768,16 @@ fn subtitles_remove(plan: &mut Plan, p: &Probe, pattern: &str) {
         let hit = subs[*i].title().is_some_and(|t| r.is_match(t))
             || subs[*i].disposition.hearing_impaired == 1;
         if hit {
-            changes.push(format!("remove subtitle {} ({})", i + 1, subs[*i].describe()));
+            changes.push(format!(
+                "remove subtitle {} ({})",
+                i + 1,
+                subs[*i].describe()
+            ));
         }
         !hit
     });
     plan.changes.extend(changes);
 }
-
 
 pub fn layout_name(ch: u32) -> &'static str {
     match ch {

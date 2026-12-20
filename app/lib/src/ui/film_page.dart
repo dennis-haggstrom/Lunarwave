@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'collection_page.dart';
 import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
@@ -52,7 +53,11 @@ class _FilmPageState extends State<FilmPage> {
       children: [
         Text(f.title, style: TextStyle(fontSize: wide ? 48 : 34, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
         const SizedBox(height: 12),
-        if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+        if (facts.isNotEmpty || f.certification != null)
+          Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            if (f.certification != null) RatingBadge(f.certification!),
+            if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+          ]),
         if (f.genres != null) ...[
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -89,6 +94,19 @@ class _FilmPageState extends State<FilmPage> {
             icon: Icon(f.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
             label: Text(f.watched ? 'Watched' : 'Mark watched'),
           ),
+          if (f.trailer != null)
+            OutlinedButton.icon(
+              onPressed: () => openTrailer(context, f.trailer!),
+              icon: const Icon(Icons.smart_display_outlined),
+              label: const Text('Trailer'),
+            ),
+          if (f.collectionId != null)
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => CollectionPage(id: f.collectionId!, name: f.collectionName ?? 'Collection'))),
+              icon: const Icon(Icons.collections_bookmark_outlined),
+              label: Text(f.collectionName ?? 'Collection', overflow: TextOverflow.ellipsis),
+            ),
         ]),
       ],
     );

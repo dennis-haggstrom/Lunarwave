@@ -191,7 +191,14 @@ fn old_lists_are_drawn_as_boxes() {
     }
     // A step with "only when": both sides of its check go on to the next step.
     let steps = vec![
-        flows::Step::VideoAv1 { encoder: "qsv".into(), max_kbps: 5000, when: flows::When { codec_not: Some("av1".into()), ..Default::default() } },
+        flows::Step::VideoAv1 {
+            encoder: "qsv".into(),
+            max_kbps: 5000,
+            when: flows::When {
+                codec_not: Some("av1".into()),
+                ..Default::default()
+            },
+        },
         flows::Step::ArrImport {},
     ];
     let g = flows::Graph::from_steps(&steps);
@@ -206,14 +213,49 @@ fn drawn_flow_follows_the_wires() {
     let g = flows::Graph {
         nodes: vec![
             node("in", Kind::Input {}, &[Some("res")]),
-            node("res", Kind::Resolution {}, &[Some("av1"), Some("skip"), Some("skip"), Some("fail")]),
-            node("av1", Kind::VideoAv1 { encoder: "qsv".into(), max_kbps: 15000 }, &[Some("subs")]),
-            node("subs", Kind::SubtitlesKeep { languages: vec!["eng".into(), "swe".into()] }, &[None]),
-            node("skip", Kind::Skip { reason: "not 4K".into() }, &[]),
-            node("fail", Kind::Fail { reason: "too small".into() }, &[]),
+            node(
+                "res",
+                Kind::Resolution {},
+                &[Some("av1"), Some("skip"), Some("skip"), Some("fail")],
+            ),
+            node(
+                "av1",
+                Kind::VideoAv1 {
+                    encoder: "qsv".into(),
+                    max_kbps: 15000,
+                },
+                &[Some("subs")],
+            ),
+            node(
+                "subs",
+                Kind::SubtitlesKeep {
+                    languages: vec!["eng".into(), "swe".into()],
+                },
+                &[None],
+            ),
+            node(
+                "skip",
+                Kind::Skip {
+                    reason: "not 4K".into(),
+                },
+                &[],
+            ),
+            node(
+                "fail",
+                Kind::Fail {
+                    reason: "too small".into(),
+                },
+                &[],
+            ),
         ],
     };
-    let f = flows::Flow { id: 9, name: "Drawn".into(), description: String::new(), steps: vec![], graph: g };
+    let f = flows::Flow {
+        id: 9,
+        name: "Drawn".into(),
+        description: String::new(),
+        steps: vec![],
+        graph: g,
+    };
     let all = vec![f.clone()];
     let plan = flows::plan(&f, &all, &release());
     let trail: Vec<_> = plan.trail.iter().map(|(_, n)| n.as_str()).collect();

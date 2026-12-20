@@ -52,9 +52,17 @@ async fn fingerprint(path: &str, secs: f64, from_end: bool) -> anyhow::Result<Ve
         .kill_on_drop(true)
         .spawn()?;
     let mut raw = Vec::new();
-    child.stdout.take().expect("stdout").read_to_end(&mut raw).await?;
+    child
+        .stdout
+        .take()
+        .expect("stdout")
+        .read_to_end(&mut raw)
+        .await?;
     child.wait().await?;
-    Ok(raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect())
+    Ok(raw
+        .chunks_exact(4)
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect())
 }
 
 /// The longest stretch two fingerprints share: (start in a, start in b,
@@ -130,7 +138,9 @@ fn compare(eps: &[Ep]) -> Vec<Found> {
                 }
             }
             if found[k].credits_start.is_none() {
-                if let (Some(dur), Some((s, _, len))) = (eps[k].duration, shared(&eps[k].tail, &eps[o].tail)) {
+                if let (Some(dur), Some((s, _, len))) =
+                    (eps[k].duration, shared(&eps[k].tail, &eps[o].tail))
+                {
                     if len >= MIN_CREDITS {
                         let window = eps[k].tail.len() as f64 * POINT;
                         found[k].credits_start = Some(dur - window + s);
@@ -173,20 +183,42 @@ pub async fn run(s: &AppState) -> anyhow::Result<usize> {
             continue;
         }
         // The episodes to (re)do, plus their neighbours to compare with.
-        let todo: Vec<usize> = (0..rows.len()).filter(|&i| rows[i].2.is_none_or(|v| v < VERSION)).collect();
-        let mut need: Vec<usize> = todo.iter().flat_map(|&i| [i.saturating_sub(1), i, (i + 1).min(rows.len() - 1), (i + 2).min(rows.len() - 1)]).collect();
+        let todo: Vec<usize> = (0..rows.len())
+            .filter(|&i| rows[i].2.is_none_or(|v| v < VERSION))
+            .collect();
+        let mut need: Vec<usize> = todo
+            .iter()
+            .flat_map(|&i| {
+                [
+                    i.saturating_sub(1),
+                    i,
+                    (i + 1).min(rows.len() - 1),
+                    (i + 2).min(rows.len() - 1),
+                ]
+            })
+            .collect();
         need.sort();
         need.dedup();
         let mut eps = Vec::new();
         for &i in &need {
             let (id, path, _) = &rows[i];
             let duration = probe::probe(path).await.ok().and_then(|p| p.duration());
-            let head = fingerprint(path, INTRO_WINDOW, false).await.unwrap_or_default();
+            let head = fingerprint(path, INTRO_WINDOW, false)
+                .await
+                .unwrap_or_default();
             let tail = match duration {
-                Some(d) if d > CREDITS_WINDOW * 2.0 => fingerprint(path, CREDITS_WINDOW, true).await.unwrap_or_default(),
+                Some(d) if d > CREDITS_WINDOW * 2.0 => fingerprint(path, CREDITS_WINDOW, true)
+                    .await
+                    .unwrap_or_default(),
                 _ => Vec::new(),
             };
-            eps.push(Ep { id: *id, path: path.clone(), duration, head, tail });
+            eps.push(Ep {
+                id: *id,
+                path: path.clone(),
+                duration,
+                head,
+                tail,
+            });
         }
         let found = compare(&eps);
         for (ep, f) in eps.iter().zip(found) {
@@ -248,7 +280,12 @@ mod tests {
         // Episode A: 20 s of its own, then a 40 s intro, then its own story.
         // Episode B: 5 s cold open, the same intro, then its own story.
         let intro = noise(7, (40.0 / POINT) as usize);
-        let a: Vec<u32> = [noise(1, (20.0 / POINT) as usize), intro.clone(), noise(2, 2000)].concat();
+        let a: Vec<u32> = [
+            noise(1, (20.0 / POINT) as usize),
+            intro.clone(),
+            noise(2, 2000),
+        ]
+        .concat();
         let b: Vec<u32> = [noise(3, (5.0 / POINT) as usize), intro, noise(4, 2000)].concat();
         let (sa, sb, len) = shared(&a, &b).unwrap();
         assert!((sa - 20.0).abs() < 0.5, "{sa}");
@@ -259,7 +296,13 @@ mod tests {
     #[test]
     fn nothing_shared_is_no_intro() {
         let eps: Vec<Ep> = (0..3)
-            .map(|i| Ep { id: i, path: String::new(), duration: Some(2400.0), head: noise(10 + i as u32, 4000), tail: noise(20 + i as u32, 2000) })
+            .map(|i| Ep {
+                id: i,
+                path: String::new(),
+                duration: Some(2400.0),
+                head: noise(10 + i as u32, 4000),
+                tail: noise(20 + i as u32, 2000),
+            })
             .collect();
         assert!(compare(&eps).iter().all(|f| *f == Found::default()));
     }

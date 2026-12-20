@@ -128,7 +128,10 @@ class _ShowPageState extends State<ShowPage> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
                             const SizedBox(height: 12),
-                            Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                            Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                              if (show.certification != null) RatingBadge(show.certification!),
+                              Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                            ]),
                             if (show.overview != null) ...[
                               const SizedBox(height: 14),
                               ConstrainedBox(
@@ -172,6 +175,12 @@ class _ShowPageState extends State<ShowPage> {
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
                                 label: Text(show.watchedCount == show.episodeCount ? 'All watched' : 'Mark all watched'),
                               ),
+                              if (show.trailer != null)
+                                OutlinedButton.icon(
+                                  onPressed: () => openTrailer(context, show.trailer!),
+                                  icon: const Icon(Icons.smart_display_outlined),
+                                  label: const Text('Trailer'),
+                                ),
                             ]),
                           ]),
                         ),

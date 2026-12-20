@@ -103,7 +103,11 @@ async fn download(
     req: Request,
 ) -> Result<Response, ApiError> {
     // Only the files listed above, never a path.
-    if name.contains('/') || name.contains('\\') || name.starts_with('.') || kind_of(&name).is_none() {
+    if name.contains('/')
+        || name.contains('\\')
+        || name.starts_with('.')
+        || kind_of(&name).is_none()
+    {
         return Err(ApiError::NotFound);
     }
     let path = dir().join(&name);
@@ -118,9 +122,18 @@ mod tests {
     #[test]
     fn kinds() {
         use super::kind_of;
-        assert_eq!(kind_of("Palantiri-android-arm32-Chromecast4K-lite.apk"), Some("android-arm32-lite"));
-        assert_eq!(kind_of("Palantiri-android-arm32-GoogleTVStreamer.apk"), Some("android-arm32"));
-        assert_eq!(kind_of("Palantiri-android-arm64.apk"), Some("android-arm64"));
+        assert_eq!(
+            kind_of("Palantiri-android-arm32-Chromecast4K-lite.apk"),
+            Some("android-arm32-lite")
+        );
+        assert_eq!(
+            kind_of("Palantiri-android-arm32-GoogleTVStreamer.apk"),
+            Some("android-arm32")
+        );
+        assert_eq!(
+            kind_of("Palantiri-android-arm64.apk"),
+            Some("android-arm64")
+        );
         assert_eq!(kind_of("Palantiri-windows.zip"), Some("windows"));
         assert_eq!(kind_of("version.json"), None);
     }

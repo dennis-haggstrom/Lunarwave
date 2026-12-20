@@ -15,6 +15,7 @@ String? _backdropOf(Object? item) => switch (item) {
       Film f => f.backdropUrl ?? f.posterUrl,
       ShowInfo s => s.backdropUrl ?? s.posterUrl,
       EpisodeInfo e => e.backdropUrl ?? e.stillUrl,
+      CollectionInfo c => c.backdropUrl ?? c.posterUrl,
       _ => null,
     };
 
@@ -149,6 +150,7 @@ class TvDetails extends StatelessWidget {
                   f.title,
                   [
                     if (f.year != null) '${f.year}',
+                    if (f.certification != null) RegExp(r'^\d+$').hasMatch(f.certification!) ? '${f.certification}+' : f.certification!,
                     if (f.runtimeMin != null) _runtime(f.runtimeMin!),
                     if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
                     if (f.genres != null) f.genres!.split(', ').take(3).join(', '),
@@ -166,6 +168,15 @@ class TvDetails extends StatelessWidget {
                   ],
                   s.overview,
                   's${s.id}',
+                ),
+              CollectionInfo c => (
+                  c.name,
+                  [
+                    '${c.filmCount} films',
+                    if (c.watchedCount > 0) c.watchedCount >= c.filmCount ? 'all watched' : '${c.watchedCount} watched',
+                  ],
+                  null,
+                  'c${c.id}',
                 ),
               EpisodeInfo e => (
                   e.showTitle,
