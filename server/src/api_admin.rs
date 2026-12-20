@@ -17,7 +17,9 @@ use crate::error::ApiError;
 type ApiResult<T> = Result<Json<T>, ApiError>;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/api/admin/overview", get(overview))
+    Router::new()
+        .route("/api/admin/overview", get(overview))
+        .route("/api/admin/backup", axum::routing::post(backup_now))
 }
 
 static STARTED: LazyLock<Instant> = LazyLock::new(Instant::now);
@@ -99,6 +101,17 @@ struct Overview {
     radarr: bool,
     sonarr: bool,
     tmdb: bool,
+    health: Health,
+}
+
+#[derive(Serialize)]
+struct Health {
+    /// Processing jobs that failed in the last 24 hours.
+    failed_24h: i64,
+    waiting: i64,
+    running: i64,
+    last_backup: Option<crate::backup::BackupInfo>,
+    backups: usize,
 }
 
 async fn count(s: &AppState, sql: &str) -> i64 {
@@ -201,5 +214,24 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
         radarr: s.radarr.is_some(),
         sonarr: s.sonarr.is_some(),
         tmdb: s.tmdb.is_some(),
+        health: {
+            let backups = crate::backup::list(&s);
+            Health {
+                failed_24h: count(
+                    &s,
+                    "SELECT COUNT(*) FROM jobs WHERE status = 'failed' AND finished_at >= strftime('%Y-%m-%dT%H:%M:%S', 'now', '-1 day')",
+                )
+                .await,
+                waiting: count(&s, "SELECT COUNT(*) FROM jobs WHERE status = 'queued'").await,
+                running: count(&s, "SELECT COUNT(*) FROM jobs WHERE status = 'running'").await,
+                last_backup: backups.first().cloned(),
+                backups: backups.len(),
+            }
+        },
     }))
+}
+
+/// "Back up now" on the web overview.
+async fn backup_now(State(s): State<AppState>, _: AdminUser) -> ApiResult<Option<crate::backup::BackupInfo>> {
+    Ok(Json(crate::backup::make(&s).await?))
 }

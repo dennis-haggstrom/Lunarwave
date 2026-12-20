@@ -366,6 +366,12 @@ async function overview(main) {
         <div class="row"><div class="grow">Address for the apps</div><span class="muted">${esc(location.origin)}</span></div>
         ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
       </div>
+      <div class="panel"><h3>Health</h3>
+        <div class="row"><div class="grow">Processing</div><span class="muted">${o.health.running} running · ${o.health.waiting} waiting</span></div>
+        <div class="row"><div class="grow">Failed in the last day</div><span class="pill"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${o.health.failed_24h}</span></div>
+        <div class="row"><div class="grow">Database backup<div class="muted small">${o.health.last_backup ? esc(o.health.last_backup.name) + ' · ' + bytes(o.health.last_backup.bytes) + ' · ' + o.health.backups + ' kept (two weeks), in the data folder under backups' : 'None yet; one is made every night.'}</div></div>
+          <button class="btn small" id="bnow">Back up now</button></div>
+      </div>
       <div class="panel"><h3>Last library scan</h3>
         ${rep ? `<div class="row"><div class="grow">When</div><span class="muted">${esc(ago(scan.last_scan_at))}</span></div>
           <div class="row"><div class="grow">Films found</div><span>${rep.found} (${rep.added} new, ${rep.removed} gone)</span></div>
@@ -377,6 +383,7 @@ async function overview(main) {
     </div></div>`;
   main.querySelectorAll('[data-n]').forEach(countUp);
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
+  $('#bnow').onclick = async () => { const r = await api('/api/admin/backup', { method: 'POST' }); toast(r ? 'Backed up' : 'Today\'s backup is already there'); route(true); };
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
   refreshTimer = setInterval(() => { if (!$('#dlg').open) route(true); }, 30000);
 }

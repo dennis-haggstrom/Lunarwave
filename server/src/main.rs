@@ -44,6 +44,7 @@ async fn main() -> anyhow::Result<()> {
 
     // Shows: find intros and end credits for "Skip intro" / "Next episode".
     tokio::spawn(palantiri_server::markers::run_forever(state.clone()));
+    tokio::spawn(palantiri_server::backup::run_forever(state.clone()));
 
     // Radarr/Sonarr webhooks: scan right after an import.
     tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));

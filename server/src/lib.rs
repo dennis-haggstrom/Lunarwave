@@ -8,6 +8,7 @@ pub mod api_shows;
 pub mod app_updates;
 pub mod arr;
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod countries;
 pub mod error;
