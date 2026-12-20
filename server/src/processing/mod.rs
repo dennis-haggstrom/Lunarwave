@@ -837,6 +837,8 @@ async fn convert(
     let mut last_out = -1.0f64;
     let mut last_change = std::time::Instant::now();
     let mut stalled = false;
+    let mut last_frame = 0u64;
+    let src_fps = p.video().and_then(|v| v.fps()).unwrap_or(0.0);
     let mut frame: Option<u64> = None;
     let mut child = Command::new("ffmpeg")
         .args(&args)
@@ -862,7 +864,15 @@ async fn convert(
                 let Some((k, v)) = line.split_once('=') else { continue };
                 match k {
                     "fps" => fps = v.trim().parse::<f64>().ok(),
-                    "frame" => frame = v.trim().parse::<u64>().ok(),
+                    "frame" => {
+                        frame = v.trim().parse::<u64>().ok();
+                        if let Some(f) = frame {
+                            if f != last_frame {
+                                last_frame = f;
+                                last_change = std::time::Instant::now();
+                            }
+                        }
+                    }
                     "speed" => speed = v.trim().trim_end_matches('x').parse::<f64>().ok(),
                     "out_time_us" | "out_time_ms" => {
                         if raw_logged < 3 && started.elapsed().as_secs() >= 5 {
@@ -870,7 +880,16 @@ async fn convert(
                             log.line(format!("progress: frame {} {k}={} speed {:?} (film is {duration:.0} s)", frame.map(|f| f.to_string()).unwrap_or_else(|| "?".into()), v.trim(), speed));
                             save_log(s, job.id, log).await;
                         }
-                        if let Ok(us) = v.trim().parse::<f64>() {
+                        // ffmpeg 7 says N/A until every output stream has
+                        // written something (a subtitle may come late): then
+                        // count frames instead.
+                        let us = v.trim().parse::<f64>().ok().or_else(|| {
+                            frame.filter(|_| src_fps > 0.0).map(|f| f as f64 / src_fps * 1e6)
+                        });
+                        if speed.is_none() && src_fps > 0.0 {
+                            if let Some(f) = fps { speed = Some(f / src_fps); }
+                        }
+                        if let Some(us) = us {
                             if us != last_out {
                                 last_out = us;
                                 last_change = std::time::Instant::now();

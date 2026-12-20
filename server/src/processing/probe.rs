@@ -30,6 +30,7 @@ pub struct Stream {
     pub color_primaries: Option<String>,
     pub color_transfer: Option<String>,
     pub color_space: Option<String>,
+    pub avg_frame_rate: Option<String>,
     #[serde(default)]
     pub tags: HashMap<String, String>,
     #[serde(default)]
@@ -48,6 +49,13 @@ impl Stream {
     }
     pub fn language(&self) -> Option<&str> {
         self.tag("language").filter(|l| *l != "und")
+    }
+    /// Frames per second, from "24000/1001".
+    pub fn fps(&self) -> Option<f64> {
+        let r = self.avg_frame_rate.as_deref()?;
+        let (n, d) = r.split_once('/').unwrap_or((r, "1"));
+        let (n, d) = (n.parse::<f64>().ok()?, d.parse::<f64>().ok()?);
+        (n > 0.0 && d > 0.0).then(|| n / d)
     }
     pub fn is_codec(&self, c: &str) -> bool {
         self.codec_name
@@ -144,7 +152,7 @@ pub async fn probe(path: &str) -> anyhow::Result<Probe> {
             "-v",
             "error",
             "-show_entries",
-            "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space:stream_tags:stream_disposition",
+            "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition",
             "-of",
             "json",
         ])
