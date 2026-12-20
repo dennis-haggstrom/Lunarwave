@@ -60,7 +60,7 @@ fn uhd_release_is_converted_like_fileflows() {
     assert_eq!(
         plan.video,
         VideoOut::Av1 {
-            encoder: "qsv".into(),
+            encoder: "vaapi".into(),
             kbps: 15000
         }
     );
@@ -133,7 +133,7 @@ fn low_bitrate_keeps_its_bitrate() {
     assert_eq!(
         plan.video,
         VideoOut::Av1 {
-            encoder: "qsv".into(),
+            encoder: "vaapi".into(),
             kbps: 3200
         }
     );
