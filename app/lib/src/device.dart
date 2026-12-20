@@ -21,6 +21,40 @@ class Device {
   static const lite = bool.fromEnvironment('PALANTIRI_LITE');
   static const _channel = MethodChannel('palantiri/device');
 
+  /// True while the app shows as a small picture-in-picture window.
+  static final pip = ValueNotifier(false);
+
+  /// Counts up each time the small window is swiped away.
+  static final pipClosed = ValueNotifier(0);
+
+  static bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// While a film plays on a phone, leaving the app keeps it playing in a
+  /// small window.
+  static Future<void> pipReady(bool ready) async {
+    if (!_android || isTv) return;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'pip') pip.value = call.arguments == true;
+      if (call.method == 'pipClosed') pipClosed.value++;
+    });
+    try {
+      await _channel.invokeMethod('pipReady', {'ready': ready});
+    } catch (_) {}
+    if (!ready) pip.value = false;
+  }
+
+  /// Shrinks the app into the small window now.
+  static Future<bool> pipNow() async {
+    if (!_android || isTv) return false;
+    try {
+      return await _channel.invokeMethod<bool>('pipNow') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static bool get canPip => _android && !isTv;
+
   static Future<Device> get() async {
     if (_cached != null) return _cached!;
     // --dart-define=PALANTIRI_FORCE_TV=true tries the TV layout on a computer.

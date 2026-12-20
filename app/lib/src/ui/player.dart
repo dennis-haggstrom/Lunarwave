@@ -129,6 +129,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
+    Device.pipReady(true);
+    Device.pipClosed.addListener(_pipClosed);
     _start();
   }
 
@@ -569,6 +571,12 @@ class _PlayerPageState extends State<PlayerPage> {
     ));
   }
 
+  /// The small window was swiped away: pause, so it doesn't play on unseen.
+  void _pipClosed() {
+    _player.pause();
+    _save();
+  }
+
   @override
   void dispose() {
     _hideOverlay?.cancel();
@@ -584,6 +592,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
+    Device.pipReady(false);
+    Device.pipClosed.removeListener(_pipClosed);
     _save().whenComplete(_player.dispose);
     super.dispose();
   }
@@ -700,6 +710,8 @@ class _PlayerPageState extends State<PlayerPage> {
       IconButton(tooltip: 'Audio and subtitles', onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
       if (_next != null)
         IconButton(tooltip: 'Next episode', onPressed: _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white)),
+      if (Device.canPip)
+        IconButton(tooltip: 'Small window', onPressed: Device.pipNow, icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white)),
     ];
     final top = <Widget>[
       const BackButton(color: Colors.white),
@@ -737,6 +749,17 @@ class _PlayerPageState extends State<PlayerPage> {
         ),
       );
     }
+    return ValueListenableBuilder<bool>(
+      valueListenable: Device.pip,
+      // In the small window: only the picture.
+      builder: (context, pip, child) => pip
+          ? ColoredBox(color: Colors.black, child: Video(controller: _video, controls: NoVideoControls))
+          : child!,
+      child: _phoneAndDesktop(top, buttons, converted),
+    );
+  }
+
+  Widget _phoneAndDesktop(List<Widget> top, List<Widget> buttons, bool converted) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [

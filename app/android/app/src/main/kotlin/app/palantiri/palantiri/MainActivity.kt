@@ -13,20 +13,71 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaCodecList
 import android.os.Build
+import android.app.PictureInPictureParams
+import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var channel: MethodChannel? = null
+    /** True while a film plays on a phone: leaving the app shrinks it into a small window. */
+    private var pipReady = false
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "palantiri/device").setMethodCallHandler { call, result ->
+        val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "palantiri/device")
+        channel = ch
+        ch.setMethodCallHandler { call, result ->
             when (call.method) {
+                "pipReady" -> { setPipReady(call.argument<Boolean>("ready") == true); result.success(null) }
+                "pipNow" -> result.success(enterPip())
                 "capabilities" -> result.success(capabilities())
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "install" -> result.success(install(call.argument<String>("path")!!))
                 else -> result.notImplemented()
             }
+        }
+    }
+
+    private fun pipSupported(): Boolean =
+        Build.VERSION.SDK_INT >= 26 && packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun pipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= 31) {
+            b.setAutoEnterEnabled(pipReady)
+            b.setSeamlessResizeEnabled(true)
+        }
+        return b.build()
+    }
+
+    private fun setPipReady(ready: Boolean) {
+        pipReady = ready
+        if (pipSupported()) {
+            try { setPictureInPictureParams(pipParams()!!) } catch (_: Exception) { }
+        }
+    }
+
+    private fun enterPip(): Boolean {
+        if (!pipSupported()) return false
+        return try { enterPictureInPictureMode(pipParams()!!) } catch (_: Exception) { false }
+    }
+
+    // Before Android 12 the window doesn't shrink on its own: do it when
+    // the person presses Home while a film plays.
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipReady && Build.VERSION.SDK_INT in 26..30) enterPip()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        channel?.invokeMethod("pip", isInPictureInPictureMode)
+        // Swiping the small window away stops the activity: stop the film too.
+        if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) {
+            channel?.invokeMethod("pipClosed", null)
         }
     }
 
