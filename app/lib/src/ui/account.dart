@@ -1,0 +1,644 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../rust/api/palantiri.dart';
+import '../session.dart';
+import 'theme.dart';
+
+/// Your account: sign in a TV, change your password, and (for the Keeper)
+/// the people who use this server.
+class AccountPage extends StatelessWidget {
+  const AccountPage({super.key});
+
+  static Future<void> open(BuildContext context) => Navigator.of(context).push(PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 280),
+        pageBuilder: (_, _, _) => const AccountPage(),
+        transitionsBuilder: (_, a, _, child) => FadeTransition(
+          opacity: a,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.03), end: Offset.zero)
+                .animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
+            child: child,
+          ),
+        ),
+      ));
+
+  @override
+  Widget build(BuildContext context) {
+    final s = SessionScope.of(context);
+    final u = s.user;
+    final keeper = u?.isAdmin ?? false;
+    final wide = MediaQuery.sizeOf(context).width > 760;
+    return Scaffold(
+      backgroundColor: Pal.black,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 16, wide ? 32 : 20, 32), children: [
+              Row(children: [
+                IconButton(
+                  autofocus: true,
+                  tooltip: 'Back',
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              Row(children: [
+                _Avatar(name: u?.name ?? '?', size: 64),
+                const SizedBox(width: 18),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(u?.name ?? '', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                    const SizedBox(height: 4),
+                    Text(keeper ? 'Keeper of this server' : 'Family', style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                  ]),
+                ),
+              ]),
+              const SizedBox(height: 28),
+              _Tile(
+                icon: Icons.tv_rounded,
+                title: 'Sign in a TV',
+                text: 'Type the code the TV shows, and it signs in as you.',
+                onTap: () => showDialog<void>(context: context, builder: (_) => const _ApproveCodeDialog()),
+              ),
+              _Tile(
+                icon: Icons.key_rounded,
+                title: 'Change your password',
+                text: 'Your other devices are signed out afterwards.',
+                onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
+              ),
+              if (keeper)
+                _Tile(
+                  icon: Icons.group_rounded,
+                  title: 'People',
+                  text: 'Add your family, reset a password, choose who is Keeper.',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PeoplePage())),
+                ),
+              _Tile(
+                icon: Icons.logout_rounded,
+                title: 'Sign out',
+                text: 'Of this device only.',
+                onTap: () async {
+                  Navigator.of(context).popUntil((r) => r.isFirst);
+                  await s.signOut();
+                },
+              ),
+              const SizedBox(height: 18),
+              Text(s.serverUrl, style: const TextStyle(color: Pal.faint, fontSize: 13)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Avatar extends StatelessWidget {
+  final String name;
+  final double size;
+  const _Avatar({required this.name, this.size = 44});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF4A4A54), Color(0xFF1B1B21)],
+          ),
+        ),
+        child: Text(
+          name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+          style: TextStyle(fontSize: size * 0.42, fontWeight: FontWeight.w600, color: Colors.white),
+        ),
+      );
+}
+
+/// A rounded row that lifts on hover and rings when reached with a remote.
+class _Tile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String text;
+  final VoidCallback onTap;
+  const _Tile({required this.icon, required this.title, required this.text, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: Pal.glass,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Pal.radius)),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            focusColor: Pal.glassHigh,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+              child: Row(children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(14)),
+                  child: Icon(icon, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 3),
+                    Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
+                  ]),
+                ),
+                const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+String _message(Object e) {
+  final m = e.toString().replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
+  return m.isEmpty ? 'Something went wrong.' : m[0].toUpperCase() + m.substring(1);
+}
+
+class _DialogShell extends StatelessWidget {
+  final String title;
+  final String? text;
+  final List<Widget> children;
+  const _DialogShell({required this.title, this.text, required this.children});
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: const Color(0xFF141418),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(26, 26, 26, 20),
+            child: SingleChildScrollView(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                if (text != null) ...[
+                  const SizedBox(height: 6),
+                  Text(text!, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
+                ],
+                const SizedBox(height: 18),
+                ...children,
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Turns "k7qm3x" into "K7Q-M3X" while typing.
+class _CodeFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    final raw = newValue.text.toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+    final cut = raw.length > 6 ? raw.substring(0, 6) : raw;
+    final out = cut.length > 3 ? '${cut.substring(0, 3)}-${cut.substring(3)}' : cut;
+    return TextEditingValue(text: out, selection: TextSelection.collapsed(offset: out.length));
+  }
+}
+
+class _ApproveCodeDialog extends StatefulWidget {
+  const _ApproveCodeDialog();
+
+  @override
+  State<_ApproveCodeDialog> createState() => _ApproveCodeDialogState();
+}
+
+class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
+  final _code = TextEditingController();
+  bool _busy = false;
+  String? _error;
+  String? _done;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final device = await SessionScope.read(context).approveSignInCode(_code.text);
+      if (mounted) setState(() => _done = device == null ? 'The TV is signing in.' : '${device.replaceFirst('Palantíri for ', '')} is signing in.');
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _DialogShell(
+        title: 'Sign in a TV',
+        text: _done == null ? 'On the TV choose "Sign in with a code", then type the code it shows.' : null,
+        children: _done != null
+            ? [
+                const Icon(Icons.check_circle_rounded, size: 52, color: Colors.white),
+                const SizedBox(height: 12),
+                Text(_done!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
+                const SizedBox(height: 18),
+                FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+              ]
+            : [
+                TextField(
+                  controller: _code,
+                  autofocus: true,
+                  textAlign: TextAlign.center,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [_CodeFormatter()],
+                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 6),
+                  decoration: const InputDecoration(hintText: 'ABC-123'),
+                  onSubmitted: (_) => _go(),
+                ),
+                if (_error != null) ...[
+                  const SizedBox(height: 12),
+                  Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),
+                ],
+                const SizedBox(height: 18),
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                  const SizedBox(width: 8),
+                  FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Checking…' : 'Sign it in')),
+                ]),
+              ],
+      );
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog();
+
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final _current = TextEditingController();
+  final _next = TextEditingController();
+  final _again = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _current.dispose();
+    _next.dispose();
+    _again.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    if (_next.text != _again.text) {
+      setState(() => _error = 'The new passwords are not the same.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await SessionScope.read(context).changeMyPassword(_current.text, _next.text);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password changed')));
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => _DialogShell(
+        title: 'Change your password',
+        children: [
+          TextField(controller: _current, obscureText: true, autofocus: true, decoration: const InputDecoration(labelText: 'Current password')),
+          const SizedBox(height: 12),
+          TextField(controller: _next, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _again,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'New password again'),
+            onSubmitted: (_) => _go(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 12),
+            Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),
+          ],
+          const SizedBox(height: 18),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Saving…' : 'Change')),
+          ]),
+        ],
+      );
+}
+
+// ---------- People (Keeper) ----------
+
+class PeoplePage extends StatefulWidget {
+  const PeoplePage({super.key});
+
+  @override
+  State<PeoplePage> createState() => _PeoplePageState();
+}
+
+class _PeoplePageState extends State<PeoplePage> {
+  List<PersonInfo>? _people;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await SessionScope.read(context).people();
+      if (mounted) setState(() => _people = p);
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    }
+  }
+
+  Future<void> _run(Future<void> Function() f, String done) async {
+    try {
+      await f();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+      _load();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
+    }
+  }
+
+  Future<void> _add() async {
+    final r = await showDialog<_PersonForm>(context: context, builder: (_) => const _PersonDialog());
+    if (r == null || !mounted) return;
+    final s = SessionScope.read(context);
+    await _run(() => s.addPerson(r.name, r.password, r.keeper), '${r.name} can sign in now');
+  }
+
+  Future<void> _edit(PersonInfo p) async {
+    final s = SessionScope.read(context);
+    final me = s.user?.id == p.id;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF141418),
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const SizedBox(height: 10),
+          Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          ListTile(leading: const Icon(Icons.edit_rounded), title: const Text('Rename'), onTap: () => Navigator.pop(ctx, 'name')),
+          if (!me)
+            ListTile(leading: const Icon(Icons.key_rounded), title: const Text('Set a new password'), onTap: () => Navigator.pop(ctx, 'password')),
+          ListTile(
+            leading: Icon(p.isAdmin ? Icons.shield_outlined : Icons.shield_rounded),
+            title: Text(p.isAdmin ? 'No longer Keeper' : 'Make Keeper'),
+            subtitle: Text(p.isAdmin ? 'Can still watch and ask for things' : 'Can add people and set up Live TV',
+                style: const TextStyle(color: Pal.quiet)),
+            onTap: () => Navigator.pop(ctx, 'keeper'),
+          ),
+          if (!me)
+            ListTile(
+              leading: const Icon(Icons.person_remove_rounded, color: Pal.ember),
+              title: const Text('Remove', style: TextStyle(color: Pal.ember)),
+              onTap: () => Navigator.pop(ctx, 'remove'),
+            ),
+          const SizedBox(height: 10),
+        ]),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case 'name':
+        final n = await _ask('Rename ${p.name}', 'Name', p.name);
+        if (n != null && n.trim().isNotEmpty) await _run(() => s.changePerson(p.id, name: n.trim()), 'Renamed to ${n.trim()}');
+      case 'password':
+        final pw = await _ask('New password for ${p.name}', 'Password', '', secret: true);
+        if (pw != null && pw.isNotEmpty) {
+          await _run(() => s.changePerson(p.id, password: pw), '${p.name} has a new password and was signed out everywhere');
+        }
+      case 'keeper':
+        await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? '${p.name} is no longer Keeper' : '${p.name} is Keeper now');
+      case 'remove':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            backgroundColor: const Color(0xFF141418),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            title: Text('Remove ${p.name}?'),
+            content: const Text('Their progress, favourites and requests go with them.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove', style: TextStyle(color: Pal.ember))),
+            ],
+          ),
+        );
+        if (ok == true) await _run(() => s.removePerson(p.id), '${p.name} was removed');
+    }
+  }
+
+  Future<String?> _ask(String title, String label, String value, {bool secret = false}) {
+    final c = TextEditingController(text: value);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => _DialogShell(title: title, children: [
+        TextField(
+          controller: c,
+          autofocus: true,
+          obscureText: secret,
+          decoration: InputDecoration(labelText: label),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        const SizedBox(height: 18),
+        Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          const SizedBox(width: 8),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ]),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = _people;
+    final wide = MediaQuery.sizeOf(context).width > 760;
+    return Scaffold(
+      backgroundColor: Pal.black,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _add,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+        shape: const StadiumBorder(),
+        icon: const Icon(Icons.person_add_rounded),
+        label: const Text('Add someone', style: TextStyle(fontWeight: FontWeight.w600)),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 760),
+            child: ListView(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 16, wide ? 32 : 20, 100), children: [
+              Row(children: [
+                IconButton(autofocus: true, tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+              ]),
+              const SizedBox(height: 12),
+              const Text('People', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              const SizedBox(height: 4),
+              const Text('Everyone who can sign in to this server.', style: TextStyle(color: Pal.quiet, fontSize: 15)),
+              const SizedBox(height: 22),
+              if (_error != null) Text(_error!, style: const TextStyle(color: Pal.ember)),
+              if (people == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())),
+              for (final p in people ?? const <PersonInfo>[])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Material(
+                    color: Pal.glass,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Pal.radius)),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _edit(p),
+                      focusColor: Pal.glassHigh,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                        child: Row(children: [
+                          _Avatar(name: p.name),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Row(children: [
+                                Flexible(child: Text(p.name, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600))),
+                                if (p.isAdmin) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(999)),
+                                    child: const Text('Keeper', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                  ),
+                                ],
+                              ]),
+                              const SizedBox(height: 3),
+                              Text(
+                                [
+                                  p.devices == 0 ? 'Not signed in anywhere' : '${p.devices} device${p.devices == 1 ? '' : 's'}',
+                                  if (p.lastWatched != null) 'last watched ${p.lastWatched}${_ago(p.lastWatchedAt)}',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Pal.quiet, fontSize: 13.5),
+                              ),
+                            ]),
+                          ),
+                          const Icon(Icons.more_horiz_rounded, color: Pal.quiet),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _ago(String? at) {
+    final t = at == null ? null : DateTime.tryParse(at);
+    if (t == null) return '';
+    final d = DateTime.now().difference(t);
+    if (d.inMinutes < 60) return ', just now';
+    if (d.inHours < 24) return ', ${d.inHours} h ago';
+    if (d.inDays == 1) return ', yesterday';
+    return ', ${d.inDays} days ago';
+  }
+}
+
+class _PersonForm {
+  final String name;
+  final String password;
+  final bool keeper;
+  const _PersonForm(this.name, this.password, this.keeper);
+}
+
+class _PersonDialog extends StatefulWidget {
+  const _PersonDialog();
+
+  @override
+  State<_PersonDialog> createState() => _PersonDialogState();
+}
+
+class _PersonDialogState extends State<_PersonDialog> {
+  final _name = TextEditingController();
+  final _password = TextEditingController();
+  bool _keeper = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    if (_name.text.trim().isEmpty) {
+      setState(() => _error = 'A name is needed.');
+      return;
+    }
+    if (_password.text.length < 4) {
+      setState(() => _error = 'The password needs at least 4 characters.');
+      return;
+    }
+    Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper));
+  }
+
+  @override
+  Widget build(BuildContext context) => _DialogShell(
+        title: 'Add someone',
+        text: 'They sign in with this name and password, or with a code on a TV.',
+        children: [
+          TextField(controller: _name, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+          const SizedBox(height: 12),
+          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            value: _keeper,
+            onChanged: (v) => setState(() => _keeper = v),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Keeper'),
+            subtitle: const Text('Can add people and set up Live TV', style: TextStyle(color: Pal.quiet)),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 6),
+            Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),
+          ],
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _go, child: const Text('Add')),
+          ]),
+        ],
+      );
+}

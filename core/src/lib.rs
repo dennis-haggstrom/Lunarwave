@@ -39,6 +39,26 @@ pub struct User {
     pub is_admin: bool,
 }
 
+/// A family member as the Keeper sees them.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Person {
+    pub id: i64,
+    pub name: String,
+    pub is_admin: bool,
+    pub created_at: String,
+    pub devices: i64,
+    pub last_watched: Option<String>,
+    pub last_watched_at: Option<String>,
+}
+
+/// A sign-in code shown on a TV.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SignInCode {
+    pub code: String,
+    pub secret: String,
+    pub expires_in: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Session {
     pub token: String,
@@ -426,6 +446,90 @@ impl Client {
     /// First run: creates the Keeper account.
     pub async fn setup(&mut self, name: &str, password: &str, device: &str) -> Result<Session> {
         self.sign_in_at("/api/setup", name, password, device).await
+    }
+
+    /// Asks for a code to show on a TV.
+    pub async fn start_code(&self, device: &str) -> Result<SignInCode> {
+        let res = self
+            .http
+            .post(format!("{}/api/auth/code", self.base))
+            .json(&serde_json::json!({ "device": device }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    /// Has someone typed the code in yet? Some(session) once they have;
+    /// Err(NotFound-ish) once the code has run out.
+    pub async fn poll_code(&mut self, secret: &str) -> Result<Option<Session>> {
+        let res = self
+            .http
+            .post(format!("{}/api/auth/code/poll", self.base))
+            .json(&serde_json::json!({ "secret": secret }))
+            .send()
+            .await?;
+        if res.status() == reqwest::StatusCode::ACCEPTED {
+            return Ok(None);
+        }
+        let session: Session = Self::check(res).await?.json().await?;
+        self.token = Some(session.token.clone());
+        Ok(Some(session))
+    }
+
+    /// Signs a TV in as me: the code it shows. Returns the TV's name.
+    pub async fn approve_code(&self, code: &str) -> Result<Option<String>> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/auth/code/approve")
+            .json(&serde_json::json!({ "code": code }))
+            .send()
+            .await?;
+        let v: serde_json::Value = Self::check(res).await?.json().await?;
+        Ok(v["device"].as_str().map(str::to_owned))
+    }
+
+    pub async fn change_password(&self, current: &str, new: &str) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::PUT, "/api/me/password")
+            .json(&serde_json::json!({ "current": current, "new": new }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
+    }
+
+    pub async fn people(&self) -> Result<Vec<Person>> {
+        self.get("/api/people").await
+    }
+
+    pub async fn add_person(&self, name: &str, password: &str, is_admin: bool) -> Result<User> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/users")
+            .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn change_person(
+        &self,
+        id: i64,
+        name: Option<&str>,
+        password: Option<&str>,
+        is_admin: Option<bool>,
+    ) -> Result<User> {
+        let res = self
+            .req(reqwest::Method::PATCH, &format!("/api/users/{id}"))
+            .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
+    pub async fn remove_person(&self, id: i64) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::DELETE, &format!("/api/users/{id}"))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
     }
 
     pub async fn logout(&mut self) -> Result<()> {

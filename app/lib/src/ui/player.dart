@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
@@ -17,10 +18,19 @@ class Playable {
   final String? subtitle;
   final double positionSecs;
   final bool watched;
-  const Playable({required this.kind, required this.id, required this.title, this.subtitle, this.positionSecs = 0, this.watched = false});
+  /// How long it runs, when known (a converted stream doesn't say).
+  final double? lengthSecs;
+  const Playable({required this.kind, required this.id, required this.title, this.subtitle, this.positionSecs = 0, this.watched = false, this.lengthSecs});
 
-  factory Playable.film(Film f) =>
-      Playable(kind: MediaKind.movie, id: f.id, title: f.title, subtitle: f.year?.toString(), positionSecs: f.positionSecs, watched: f.watched);
+  factory Playable.film(Film f) => Playable(
+        kind: MediaKind.movie,
+        id: f.id,
+        title: f.title,
+        subtitle: f.year?.toString(),
+        positionSecs: f.positionSecs,
+        watched: f.watched,
+        lengthSecs: f.durationSecs ?? (f.runtimeMin == null ? null : f.runtimeMin! * 60.0),
+      );
 
   factory Playable.episode(EpisodeInfo e) => Playable(
         kind: MediaKind.episode,
@@ -29,6 +39,7 @@ class Playable {
         subtitle: 'S${e.season} · E${e.episode}${e.title == null ? '' : '  ${e.title}'}',
         positionSecs: e.positionSecs,
         watched: e.watched,
+        lengthSecs: e.durationSecs ?? (e.runtimeMin == null ? null : e.runtimeMin! * 60.0),
       );
 }
 
@@ -66,6 +77,16 @@ class _PlayerPageState extends State<PlayerPage> {
   int? _countdown;
   Timer? _countdownTimer;
   bool _started = false;
+
+  // TV remote: our own controls, since the touch ones don't work with a D-pad.
+  bool get _tv => _device?.tv ?? false;
+  bool _overlay = true;
+  Timer? _hideOverlay;
+  /// Where a held left/right is heading on a converted stream; the
+  /// conversion restarts there once the button is let go.
+  double? _seekTarget;
+  Timer? _seekCommit;
+  final FocusNode _keys = FocusNode();
 
   @override
   void didChangeDependencies() {
@@ -117,6 +138,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _badge = false);
     });
     if (mounted) setState(() {});
+    if (_tv) _poke();
   }
 
   /// Surround on a surround TV, the stereo track everywhere else, unless
@@ -149,7 +171,170 @@ class _PlayerPageState extends State<PlayerPage> {
   double get _position => _offset + _player.state.position.inMilliseconds / 1000;
   double? get _duration {
     final d = _player.state.duration.inMilliseconds / 1000;
-    return d > 0 ? d + _offset : null;
+    // A converted stream grows as it plays, so its length means nothing.
+    if (_height != null) return widget.item.lengthSecs;
+    return d > 0 ? d + _offset : widget.item.lengthSecs;
+  }
+
+  void _poke() {
+    _hideOverlay?.cancel();
+    if (!_overlay) setState(() => _overlay = true);
+    _hideOverlay = Timer(const Duration(seconds: 4), () {
+      if (mounted && _player.state.playing && _seekTarget == null) setState(() => _overlay = false);
+    });
+  }
+
+  void _seekBy(double by) {
+    _poke();
+    if (_height == null) {
+      _jump(by);
+      return;
+    }
+    final len = _duration;
+    var t = (_seekTarget ?? _position) + by;
+    t = t.clamp(0, len == null ? double.infinity : len - 5);
+    setState(() => _seekTarget = t);
+    _seekCommit?.cancel();
+    _seekCommit = Timer(const Duration(milliseconds: 800), () async {
+      final target = _seekTarget;
+      if (target == null) return;
+      await _open(target);
+      if (mounted) setState(() => _seekTarget = null);
+      _poke();
+    });
+  }
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (!_tv || e is KeyUpEvent) return KeyEventResult.ignored;
+    final k = e.logicalKey;
+    final repeat = e is KeyRepeatEvent;
+    if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space ||
+        k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.gameButtonA) {
+      if (repeat) return KeyEventResult.handled;
+      if (_countdown != null) return KeyEventResult.ignored; // the Next card's button has focus
+      _player.playOrPause();
+      _poke();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaPlay) {
+      _player.play();
+      _poke();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaPause) {
+      _player.pause();
+      _poke();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
+      _seekBy(repeat ? -30 : -10);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.mediaFastForward) {
+      _seekBy(repeat ? 60 : 30);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowUp) {
+      _poke();
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.info || k == LogicalKeyboardKey.contextMenu) {
+      if (!repeat) _tracks().then((_) => _keys.requestFocus());
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.mediaTrackNext && _next != null) {
+      _playNext();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  static String _clock(double secs) {
+    final s = secs.round();
+    final h = s ~/ 3600, m = (s % 3600) ~/ 60, x = s % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return h > 0 ? '$h:${two(m)}:${two(x)}' : '$m:${two(x)}';
+  }
+
+  Widget _tvControls() {
+    final item = widget.item;
+    return StreamBuilder<Duration>(
+      stream: _player.stream.position,
+      builder: (context, _) {
+        final pos = _seekTarget ?? _position;
+        final len = _duration;
+        final playing = _player.state.playing;
+        final show = _overlay || !playing || _seekTarget != null;
+        return IgnorePointer(
+          child: AnimatedOpacity(
+            opacity: show ? 1 : 0,
+            duration: const Duration(milliseconds: 300),
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
+                  stops: [0, 0.25, 0.6, 1],
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(64, 40, 64, 40),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
+                if (item.subtitle != null)
+                  Text(item.subtitle!, style: const TextStyle(fontSize: 17, color: Pal.quiet)),
+                const Spacer(),
+                Center(
+                  child: AnimatedScale(
+                    scale: playing && _seekTarget == null ? 0.6 : 1,
+                    duration: const Duration(milliseconds: 250),
+                    child: AnimatedOpacity(
+                      opacity: playing && _seekTarget == null ? 0 : 1,
+                      duration: const Duration(milliseconds: 250),
+                      child: Container(
+                        width: 96,
+                        height: 96,
+                        decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
+                        child: Icon(_seekTarget != null ? Icons.fast_forward_rounded : Icons.pause_rounded, size: 52, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                Row(children: [
+                  Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: len == null || len <= 0 ? null : (pos / len).clamp(0, 1),
+                        minHeight: 6,
+                        backgroundColor: const Color(0x33FFFFFF),
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Text(len == null ? '' : '-${_clock((len - pos).clamp(0, len))}',
+                      style: const TextStyle(color: Pal.quiet, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
+                ]),
+                const SizedBox(height: 14),
+                Text(
+                  [
+                    'OK  play / pause',
+                    '◀ ▶  back 10 s / forward 30 s (hold to go faster)',
+                    '▼  audio and subtitles',
+                    if (_next != null) '⏭  next episode',
+                  ].join('      '),
+                  style: const TextStyle(color: Pal.quiet, fontSize: 13.5),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _save() async {
@@ -197,6 +382,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _hideOverlay?.cancel();
+    _seekCommit?.cancel();
+    _keys.dispose();
     _saver?.cancel();
     _countdownTimer?.cancel();
     for (final s in _subs) {
@@ -291,6 +479,30 @@ class _PlayerPageState extends State<PlayerPage> {
         ]),
       ),
     ];
+    if (_tv) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Focus(
+          focusNode: _keys,
+          autofocus: true,
+          onKeyEvent: _onKey,
+          child: Stack(children: [
+            Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+            Positioned.fill(child: _tvControls()),
+            if (_countdown != null && _next != null)
+              Positioned(
+                right: 64,
+                bottom: 120,
+                child: _NextCard(next: _next!, seconds: _countdown!, onPlay: _playNext, onCancel: () {
+                  _countdownTimer?.cancel();
+                  setState(() => _countdown = null);
+                  _keys.requestFocus();
+                }),
+              ),
+          ]),
+        ),
+      );
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [

@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 81976427;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1541365848;
 
 // Section: executor
 
@@ -47,6 +47,96 @@ flutter_rust_bridge::frb_generated_default_handler!();
 
 // Section: wire_funcs
 
+fn wire__crate__api__palantiri__add_person_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "add_person",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_name = <String>::sse_decode(&mut deserializer);
+            let api_password = <String>::sse_decode(&mut deserializer);
+            let api_is_admin = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::add_person(
+                            api_base_url,
+                            api_token,
+                            api_name,
+                            api_password,
+                            api_is_admin,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__approve_sign_in_code_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "approve_sign_in_code",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_code = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::approve_sign_in_code(
+                            api_base_url,
+                            api_token,
+                            api_code,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__arrived_requests_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -121,6 +211,100 @@ fn wire__crate__api__palantiri__audio_streams_impl(
                             api_token,
                             api_kind,
                             api_id,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__change_my_password_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "change_my_password",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_current = <String>::sse_decode(&mut deserializer);
+            let api_new_password = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::change_my_password(
+                            api_base_url,
+                            api_token,
+                            api_current,
+                            api_new_password,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__change_person_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "change_person",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            let api_name = <Option<String>>::sse_decode(&mut deserializer);
+            let api_password = <Option<String>>::sse_decode(&mut deserializer);
+            let api_is_admin = <Option<bool>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::change_person(
+                            api_base_url,
+                            api_token,
+                            api_id,
+                            api_name,
+                            api_password,
+                            api_is_admin,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -605,6 +789,44 @@ fn wire__crate__api__palantiri__mark_request_seen_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__people_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "people",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::people(api_base_url, api_token).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__play_url_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -646,6 +868,45 @@ fn wire__crate__api__palantiri__play_url_impl(
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
+        },
+    )
+}
+fn wire__crate__api__palantiri__poll_sign_in_code_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "poll_sign_in_code",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_secret = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::poll_sign_in_code(api_base_url, api_secret)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
         },
     )
 }
@@ -717,6 +978,46 @@ fn wire__crate__api__palantiri__remove_livetv_impl(
                     (move || async move {
                         let output_ok =
                             crate::api::palantiri::remove_livetv(api_base_url, api_token).await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__remove_person_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "remove_person",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_id = <i32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::remove_person(api_base_url, api_token, api_id)
+                                .await?;
                         std::result::Result::Ok(output_ok)
                     })()
                     .await,
@@ -1506,6 +1807,45 @@ fn wire__crate__api__palantiri__sign_out_impl(
         },
     )
 }
+fn wire__crate__api__palantiri__start_sign_in_code_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "start_sign_in_code",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_device = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok =
+                            crate::api::palantiri::start_sign_in_code(api_base_url, api_device)
+                                .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
 fn wire__crate__api__palantiri__stream_url_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -2080,6 +2420,20 @@ impl SseDecode for Vec<crate::api::palantiri::GuideRowView> {
     }
 }
 
+impl SseDecode for Vec<crate::api::palantiri::PersonInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::palantiri::PersonInfo>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
 impl SseDecode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2323,6 +2677,17 @@ impl SseDecode for Option<crate::api::palantiri::ProgrammeInfo> {
     }
 }
 
+impl SseDecode for Option<crate::api::palantiri::SignedIn> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::palantiri::SignedIn>::sse_decode(deserializer));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2331,6 +2696,26 @@ impl SseDecode for Option<u32> {
         } else {
             return None;
         }
+    }
+}
+
+impl SseDecode for crate::api::palantiri::PersonInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <i32>::sse_decode(deserializer);
+        let mut var_name = <String>::sse_decode(deserializer);
+        let mut var_isAdmin = <bool>::sse_decode(deserializer);
+        let mut var_devices = <i32>::sse_decode(deserializer);
+        let mut var_lastWatched = <Option<String>>::sse_decode(deserializer);
+        let mut var_lastWatchedAt = <Option<String>>::sse_decode(deserializer);
+        return crate::api::palantiri::PersonInfo {
+            id: var_id,
+            name: var_name,
+            is_admin: var_isAdmin,
+            devices: var_devices,
+            last_watched: var_lastWatched,
+            last_watched_at: var_lastWatchedAt,
+        };
     }
 }
 
@@ -2478,6 +2863,20 @@ impl SseDecode for crate::api::palantiri::ShowPageView {
     }
 }
 
+impl SseDecode for crate::api::palantiri::SignInCodeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_code = <String>::sse_decode(deserializer);
+        let mut var_secret = <String>::sse_decode(deserializer);
+        let mut var_expiresIn = <i32>::sse_decode(deserializer);
+        return crate::api::palantiri::SignInCodeView {
+            code: var_code,
+            secret: var_secret,
+            expires_in: var_expiresIn,
+        };
+    }
+}
+
 impl SseDecode for crate::api::palantiri::SignedIn {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2605,51 +3004,70 @@ fn pde_ffi_dispatcher_primary_impl(
 ) {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        1 => wire__crate__api__palantiri__arrived_requests_impl(port, ptr, rust_vec_len, data_len),
-        2 => wire__crate__api__palantiri__audio_streams_impl(port, ptr, rust_vec_len, data_len),
-        4 => wire__crate__api__palantiri__channels_impl(port, ptr, rust_vec_len, data_len),
-        5 => wire__crate__api__palantiri__discover_impl(port, ptr, rust_vec_len, data_len),
-        6 => wire__crate__api__palantiri__episode_page_impl(port, ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__palantiri__guide_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__palantiri__livetv_settings_impl(port, ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__palantiri__make_request_impl(port, ptr, rust_vec_len, data_len),
-        14 => {
-            wire__crate__api__palantiri__mark_request_seen_impl(port, ptr, rust_vec_len, data_len)
-        }
-        16 => wire__crate__api__palantiri__refresh_livetv_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__palantiri__remove_livetv_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__palantiri__remove_request_impl(port, ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__palantiri__requests_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__palantiri__retry_request_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__palantiri__save_livetv_settings_impl(
+        1 => wire__crate__api__palantiri__add_person_impl(port, ptr, rust_vec_len, data_len),
+        2 => wire__crate__api__palantiri__approve_sign_in_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        22 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
-        23 => {
+        3 => wire__crate__api__palantiri__arrived_requests_impl(port, ptr, rust_vec_len, data_len),
+        4 => wire__crate__api__palantiri__audio_streams_impl(port, ptr, rust_vec_len, data_len),
+        5 => {
+            wire__crate__api__palantiri__change_my_password_impl(port, ptr, rust_vec_len, data_len)
+        }
+        6 => wire__crate__api__palantiri__change_person_impl(port, ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__palantiri__channels_impl(port, ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__palantiri__discover_impl(port, ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__palantiri__episode_page_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__palantiri__film_details_impl(port, ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__palantiri__films_impl(port, ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__palantiri__guide_impl(port, ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__palantiri__home_impl(port, ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__palantiri__init_app_impl(port, ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__palantiri__livetv_settings_impl(port, ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__palantiri__make_request_impl(port, ptr, rust_vec_len, data_len),
+        18 => {
+            wire__crate__api__palantiri__mark_request_seen_impl(port, ptr, rust_vec_len, data_len)
+        }
+        19 => wire__crate__api__palantiri__people_impl(port, ptr, rust_vec_len, data_len),
+        21 => {
+            wire__crate__api__palantiri__poll_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
+        }
+        22 => wire__crate__api__palantiri__refresh_livetv_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__palantiri__remove_livetv_impl(port, ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__palantiri__remove_person_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__palantiri__remove_request_impl(port, ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__palantiri__requests_impl(port, ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__palantiri__retry_request_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__palantiri__save_livetv_settings_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        29 => wire__crate__api__palantiri__save_progress_impl(port, ptr, rust_vec_len, data_len),
+        30 => {
             wire__crate__api__palantiri__save_progress_for_impl(port, ptr, rust_vec_len, data_len)
         }
-        24 => wire__crate__api__palantiri__search_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__palantiri__search_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
+        43 => {
+            wire__crate__api__palantiri__start_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
+        }
+        45 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -2662,9 +3080,9 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        3 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3031,6 +3449,31 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::MediaKind>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::PersonInfo {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.name.into_into_dart().into_dart(),
+            self.is_admin.into_into_dart().into_dart(),
+            self.devices.into_into_dart().into_dart(),
+            self.last_watched.into_into_dart().into_dart(),
+            self.last_watched_at.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::PersonInfo
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::PersonInfo>
+    for crate::api::palantiri::PersonInfo
+{
+    fn into_into_dart(self) -> crate::api::palantiri::PersonInfo {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ProgrammeInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -3201,6 +3644,28 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::ShowPageView>
     for crate::api::palantiri::ShowPageView
 {
     fn into_into_dart(self) -> crate::api::palantiri::ShowPageView {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SignInCodeView {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.code.into_into_dart().into_dart(),
+            self.secret.into_into_dart().into_dart(),
+            self.expires_in.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::palantiri::SignInCodeView
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::palantiri::SignInCodeView>
+    for crate::api::palantiri::SignInCodeView
+{
+    fn into_into_dart(self) -> crate::api::palantiri::SignInCodeView {
         self
     }
 }
@@ -3621,6 +4086,16 @@ impl SseEncode for Vec<crate::api::palantiri::GuideRowView> {
     }
 }
 
+impl SseEncode for Vec<crate::api::palantiri::PersonInfo> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::palantiri::PersonInfo>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<u8> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3814,6 +4289,16 @@ impl SseEncode for Option<crate::api::palantiri::ProgrammeInfo> {
     }
 }
 
+impl SseEncode for Option<crate::api::palantiri::SignedIn> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::palantiri::SignedIn>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<u32> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3821,6 +4306,18 @@ impl SseEncode for Option<u32> {
         if let Some(value) = self {
             <u32>::sse_encode(value, serializer);
         }
+    }
+}
+
+impl SseEncode for crate::api::palantiri::PersonInfo {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.name, serializer);
+        <bool>::sse_encode(self.is_admin, serializer);
+        <i32>::sse_encode(self.devices, serializer);
+        <Option<String>>::sse_encode(self.last_watched, serializer);
+        <Option<String>>::sse_encode(self.last_watched_at, serializer);
     }
 }
 
@@ -3907,6 +4404,15 @@ impl SseEncode for crate::api::palantiri::ShowPageView {
         <crate::api::palantiri::ShowInfo>::sse_encode(self.show, serializer);
         <Vec<crate::api::palantiri::SeasonInfo>>::sse_encode(self.seasons, serializer);
         <Option<crate::api::palantiri::EpisodeInfo>>::sse_encode(self.next_up, serializer);
+    }
+}
+
+impl SseEncode for crate::api::palantiri::SignInCodeView {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.code, serializer);
+        <String>::sse_encode(self.secret, serializer);
+        <i32>::sse_encode(self.expires_in, serializer);
     }
 }
 

@@ -52,6 +52,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgrammeInfo dco_decode_box_autoadd_programme_info(dynamic raw);
 
   @protected
+  SignedIn dco_decode_box_autoadd_signed_in(dynamic raw);
+
+  @protected
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
@@ -121,6 +124,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<GuideRowView> dco_decode_list_guide_row_view(dynamic raw);
 
   @protected
+  List<PersonInfo> dco_decode_list_person_info(dynamic raw);
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
@@ -175,7 +181,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgrammeInfo? dco_decode_opt_box_autoadd_programme_info(dynamic raw);
 
   @protected
+  SignedIn? dco_decode_opt_box_autoadd_signed_in(dynamic raw);
+
+  @protected
   int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
+  PersonInfo dco_decode_person_info(dynamic raw);
 
   @protected
   ProgrammeInfo dco_decode_programme_info(dynamic raw);
@@ -197,6 +209,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShowPageView dco_decode_show_page_view(dynamic raw);
+
+  @protected
+  SignInCodeView dco_decode_sign_in_code_view(dynamic raw);
 
   @protected
   SignedIn dco_decode_signed_in(dynamic raw);
@@ -256,6 +271,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ProgrammeInfo sse_decode_box_autoadd_programme_info(
     SseDeserializer deserializer,
   );
+
+  @protected
+  SignedIn sse_decode_box_autoadd_signed_in(SseDeserializer deserializer);
 
   @protected
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
@@ -331,6 +349,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<PersonInfo> sse_decode_list_person_info(SseDeserializer deserializer);
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
 
   @protected
@@ -397,7 +418,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  SignedIn? sse_decode_opt_box_autoadd_signed_in(SseDeserializer deserializer);
+
+  @protected
   int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
+  PersonInfo sse_decode_person_info(SseDeserializer deserializer);
 
   @protected
   ProgrammeInfo sse_decode_programme_info(SseDeserializer deserializer);
@@ -419,6 +446,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShowPageView sse_decode_show_page_view(SseDeserializer deserializer);
+
+  @protected
+  SignInCodeView sse_decode_sign_in_code_view(SseDeserializer deserializer);
 
   @protected
   SignedIn sse_decode_signed_in(SseDeserializer deserializer);
@@ -486,6 +516,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_programme_info(
     ProgrammeInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_signed_in(
+    SignedIn self,
     SseSerializer serializer,
   );
 
@@ -586,6 +622,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_person_info(
+    List<PersonInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -673,7 +715,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_signed_in(
+    SignedIn? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_person_info(PersonInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_programme_info(ProgrammeInfo self, SseSerializer serializer);
@@ -695,6 +746,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_show_page_view(ShowPageView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_sign_in_code_view(
+    SignInCodeView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_signed_in(SignedIn self, SseSerializer serializer);

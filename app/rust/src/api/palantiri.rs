@@ -436,6 +436,128 @@ pub async fn sign_in(
     })
 }
 
+pub struct SignInCodeView {
+    /// Shown on the TV, e.g. "K7Q-M3X".
+    pub code: String,
+    pub secret: String,
+    pub expires_in: i32,
+}
+
+/// A TV asks for a code to show.
+pub async fn start_sign_in_code(
+    base_url: String,
+    device: String,
+) -> anyhow::Result<SignInCodeView> {
+    let c = client(&base_url, None)
+        .start_code(&device)
+        .await
+        .map_err(err)?;
+    Ok(SignInCodeView {
+        code: c.code,
+        secret: c.secret,
+        expires_in: c.expires_in as i32,
+    })
+}
+
+/// None while nobody has typed the code in yet.
+pub async fn poll_sign_in_code(
+    base_url: String,
+    secret: String,
+) -> anyhow::Result<Option<SignedIn>> {
+    let mut c = client(&base_url, None);
+    Ok(c.poll_code(&secret).await.map_err(err)?.map(|s| SignedIn {
+        token: s.token,
+        user: user(s.user),
+    }))
+}
+
+/// Signs a TV in as me. Returns the TV's name, if it gave one.
+pub async fn approve_sign_in_code(
+    base_url: String,
+    token: String,
+    code: String,
+) -> anyhow::Result<Option<String>> {
+    client(&base_url, Some(token))
+        .approve_code(&code)
+        .await
+        .map_err(err)
+}
+
+pub async fn change_my_password(
+    base_url: String,
+    token: String,
+    current: String,
+    new_password: String,
+) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .change_password(&current, &new_password)
+        .await
+        .map_err(err)
+}
+
+pub struct PersonInfo {
+    pub id: i32,
+    pub name: String,
+    pub is_admin: bool,
+    pub devices: i32,
+    pub last_watched: Option<String>,
+    /// RFC 3339 time.
+    pub last_watched_at: Option<String>,
+}
+
+pub async fn people(base_url: String, token: String) -> anyhow::Result<Vec<PersonInfo>> {
+    let list = client(&base_url, Some(token)).people().await.map_err(err)?;
+    Ok(list
+        .into_iter()
+        .map(|p| PersonInfo {
+            id: p.id as i32,
+            name: p.name,
+            is_admin: p.is_admin,
+            devices: p.devices as i32,
+            last_watched: p.last_watched,
+            last_watched_at: p.last_watched_at,
+        })
+        .collect())
+}
+
+pub async fn add_person(
+    base_url: String,
+    token: String,
+    name: String,
+    password: String,
+    is_admin: bool,
+) -> anyhow::Result<UserInfo> {
+    Ok(user(
+        client(&base_url, Some(token))
+            .add_person(&name, &password, is_admin)
+            .await
+            .map_err(err)?,
+    ))
+}
+
+pub async fn change_person(
+    base_url: String,
+    token: String,
+    id: i32,
+    name: Option<String>,
+    password: Option<String>,
+    is_admin: Option<bool>,
+) -> anyhow::Result<UserInfo> {
+    Ok(user(
+        client(&base_url, Some(token))
+            .change_person(id as i64, name.as_deref(), password.as_deref(), is_admin)
+            .await
+            .map_err(err)?,
+    ))
+}
+
+pub async fn remove_person(base_url: String, token: String, id: i32) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .remove_person(id as i64)
+        .await
+        .map_err(err)
+}
+
 pub async fn sign_out(base_url: String, token: String) -> anyhow::Result<()> {
     client(&base_url, Some(token)).logout().await.map_err(err)
 }

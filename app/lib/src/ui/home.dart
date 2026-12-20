@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'account.dart';
 import 'discover.dart';
 import 'film_page.dart';
 import 'livetv.dart';
@@ -313,16 +314,24 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
-            PopupMenuButton<String>(
-              tooltip: name,
-              color: const Color(0xFF1A1A1F),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              onSelected: (_) => onSignOut(),
-              itemBuilder: (_) => [const PopupMenuItem(value: 'out', child: Text('Sign out'))],
-              child: CircleAvatar(
-                radius: 19,
-                backgroundColor: Pal.glassHigh,
-                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+            Tooltip(
+              message: 'Your account',
+              child: Material(
+                color: Pal.glassHigh,
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => AccountPage.open(context),
+                  focusColor: const Color(0x55FFFFFF),
+                  child: SizedBox(
+                    width: 40,
+                    height: 40,
+                    child: Center(
+                      child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
+                          style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                    ),
+                  ),
+                ),
               ),
             ),
           ]),

@@ -1,4 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+
+import '../device.dart';
+import '../rust/api/palantiri.dart' show SignInCodeView;
 
 import '../session.dart';
 import 'stone.dart';
@@ -21,14 +26,75 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   bool _firstRun = false;
   String? _error;
 
+  /// Signing in with a code typed on another device (easiest on a TV).
+  bool _codeMode = false;
+  SignInCodeView? _code;
+  DateTime? _codeEnds;
+  Timer? _poll;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _checkServer());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _checkServer();
+      final d = await Device.get();
+      if (mounted && d.tv && !_firstRun && _server.text.trim().isNotEmpty) _startCode();
+    });
+  }
+
+  Future<void> _startCode() async {
+    final session = SessionScope.read(context);
+    if (_server.text.trim().isEmpty) {
+      setState(() => _error = 'Fill in the server first.');
+      return;
+    }
+    _poll?.cancel();
+    setState(() {
+      _codeMode = true;
+      _code = null;
+      _error = null;
+    });
+    try {
+      final c = await session.startSignInCode(_server.text);
+      if (!mounted) return;
+      setState(() {
+        _code = c;
+        _codeEnds = DateTime.now().add(Duration(seconds: c.expiresIn));
+      });
+      _poll = Timer.periodic(const Duration(seconds: 2), (_) => _checkCode());
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not reach that server.');
+    }
+  }
+
+  Future<void> _checkCode() async {
+    final c = _code;
+    if (c == null) return;
+    if (_codeEnds != null && DateTime.now().isAfter(_codeEnds!)) {
+      _startCode();
+      return;
+    }
+    try {
+      final done = await SessionScope.read(context).pollSignInCode(_server.text, c.secret);
+      if (done) _poll?.cancel();
+    } catch (_) {
+      // Ran out or the server restarted: get a fresh code.
+      if (mounted && _codeMode) _startCode();
+    }
+  }
+
+  void _stopCode() {
+    _poll?.cancel();
+    setState(() {
+      _codeMode = false;
+      _code = null;
+      _error = null;
+    });
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _intro.dispose();
     _server.dispose();
     _name.dispose();
@@ -83,6 +149,48 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
     );
   }
 
+  Widget _codeCard() {
+    final c = _code;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text('Sign in with a code', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        const SizedBox(height: 6),
+        const Text(
+          'On your phone or computer, open Palantíri, tap your name and choose "Sign in a TV". Then type this code.',
+          style: TextStyle(color: Pal.quiet, fontSize: 14, height: 1.4),
+        ),
+        const SizedBox(height: 26),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          child: c == null
+              ? (_error != null
+                  ? Text(_error!, key: const ValueKey('e'), style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14))
+                  : const SizedBox(key: ValueKey('w'), height: 64, child: Center(child: CircularProgressIndicator(strokeWidth: 2.4))))
+              : Container(
+                  key: ValueKey(c.code),
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(20)),
+                  child: Text(
+                    c.code,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 8, fontFeatures: [FontFeature.tabularFigures()]),
+                  ),
+                ),
+        ),
+        const SizedBox(height: 14),
+        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.8, color: Pal.quiet)),
+          SizedBox(width: 10),
+          Text('Waiting for the code…', style: TextStyle(color: Pal.quiet, fontSize: 13.5)),
+        ]),
+        const SizedBox(height: 22),
+        OutlinedButton(autofocus: true, onPressed: _stopCode, child: const Text('Use name and password')),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -109,7 +217,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
             color: const Color(0x0FFFFFFF),
             borderRadius: BorderRadius.circular(28),
           ),
-          child: AutofillGroup(
+          child: _codeMode ? _codeCard() : AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
@@ -170,6 +278,14 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                         : Text(_firstRun ? 'Create and sign in' : 'Sign in'),
                   ),
                 )),
+                if (!_firstRun) ...[
+                  const SizedBox(height: 10),
+                  _rise(0.55, OutlinedButton.icon(
+                    onPressed: _busy ? null : _startCode,
+                    icon: const Icon(Icons.tv_rounded, size: 20),
+                    label: const Text('Sign in with a code'),
+                  )),
+                ],
               ],
             ),
           ),

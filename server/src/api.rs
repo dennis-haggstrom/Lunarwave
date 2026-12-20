@@ -49,6 +49,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_shows::routes())
         .merge(crate::api_requests::routes())
         .merge(crate::api_livetv::routes())
+        .merge(crate::api_accounts::routes())
         .nest_service("/images", images)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -109,12 +110,16 @@ struct Credentials {
 }
 
 #[derive(Serialize)]
-struct LoginResponse {
-    token: String,
-    user: User,
+pub(crate) struct LoginResponse {
+    pub(crate) token: String,
+    pub(crate) user: User,
 }
 
-async fn new_session(s: &AppState, user: User, device: Option<String>) -> ApiResult<LoginResponse> {
+pub(crate) async fn new_session(
+    s: &AppState,
+    user: User,
+    device: Option<String>,
+) -> ApiResult<LoginResponse> {
     let token = auth::new_token();
     sqlx::query("INSERT INTO sessions (token, user_id, device, created_at) VALUES (?, ?, ?, ?)")
         .bind(&token)
@@ -124,6 +129,15 @@ async fn new_session(s: &AppState, user: User, device: Option<String>) -> ApiRes
         .execute(&s.db)
         .await?;
     Ok(Json(LoginResponse { token, user }))
+}
+
+pub(crate) fn check_password(p: &str) -> Result<(), ApiError> {
+    if p.chars().count() < 4 {
+        return Err(ApiError::BadRequest(
+            "the password needs at least 4 characters".into(),
+        ));
+    }
+    Ok(())
 }
 
 fn check_new_account(c: &Credentials) -> Result<(), ApiError> {

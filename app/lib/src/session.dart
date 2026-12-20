@@ -65,6 +65,34 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// A TV shows a code; someone signed in elsewhere types it in.
+  Future<api.SignInCodeView> startSignInCode(String url) =>
+      api.startSignInCode(baseUrl: normalise(url), device: 'Palantíri for ${defaultTargetPlatform.name}');
+
+  /// True once the code was approved and this device is signed in.
+  Future<bool> pollSignInCode(String url, String secret) async {
+    final base = normalise(url);
+    final res = await api.pollSignInCode(baseUrl: base, secret: secret);
+    if (res == null) return false;
+    serverUrl = base;
+    token = res.token;
+    user = res.user;
+    await _prefs.setString('server', base);
+    await _prefs.setString('token', res.token);
+    notifyListeners();
+    return true;
+  }
+
+  Future<String?> approveSignInCode(String code) => api.approveSignInCode(baseUrl: serverUrl, token: token!, code: code);
+  Future<void> changeMyPassword(String current, String next) =>
+      api.changeMyPassword(baseUrl: serverUrl, token: token!, current: current, newPassword: next);
+  Future<List<api.PersonInfo>> people() => api.people(baseUrl: serverUrl, token: token!);
+  Future<void> addPerson(String name, String password, bool keeper) =>
+      api.addPerson(baseUrl: serverUrl, token: token!, name: name, password: password, isAdmin: keeper);
+  Future<void> changePerson(int id, {String? name, String? password, bool? keeper}) =>
+      api.changePerson(baseUrl: serverUrl, token: token!, id: id, name: name, password: password, isAdmin: keeper);
+  Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
+
   Future<void> signOut() async {
     final t = token;
     token = null;

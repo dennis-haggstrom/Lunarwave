@@ -16,7 +16,8 @@ class Device {
 
   static Future<Device> get() async {
     if (_cached != null) return _cached!;
-    var d = Device(av1: true, channels: 2, tv: false, model: defaultTargetPlatform.name);
+    // --dart-define=PALANTIRI_FORCE_TV=true tries the TV layout on a computer.
+    var d = Device(av1: true, channels: 2, tv: const bool.fromEnvironment('PALANTIRI_FORCE_TV'), model: defaultTargetPlatform.name);
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
         final m = await _channel.invokeMapMethod<String, Object?>('capabilities');

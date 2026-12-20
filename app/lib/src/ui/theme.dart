@@ -48,6 +48,11 @@ ThemeData palantiriTheme() {
         padding: const EdgeInsets.symmetric(horizontal: 28),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFamily: 'Inter'),
+      ).copyWith(
+        // Reached with a TV remote or keyboard: a white glow around the pill.
+        elevation: _whenFocused(14.0, 0.0),
+        shadowColor: const WidgetStatePropertyAll(Colors.white),
+        side: _whenFocused(const BorderSide(color: Color(0xFFDADAE0), width: 3), BorderSide.none),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -59,6 +64,13 @@ ThemeData palantiriTheme() {
         padding: const EdgeInsets.symmetric(horizontal: 24),
         shape: const StadiumBorder(),
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, fontFamily: 'Inter'),
+      ).copyWith(side: _ring, backgroundColor: _whenFocused(Pal.glassHigh, Pal.glass)),
+    ),
+    textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring)),
+    iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring)),
+    chipTheme: base.chipTheme.copyWith(
+      side: WidgetStateBorderSide.resolveWith(
+        (s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : const BorderSide(color: Pal.line),
       ),
     ),
     pageTransitionsTheme: PageTransitionsTheme(
@@ -85,3 +97,9 @@ class Wordmark extends StatelessWidget {
         ),
       );
 }
+
+WidgetStateProperty<T> _whenFocused<T>(T focused, T other) =>
+    WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.focused) ? focused : other);
+
+/// The white ring every control shows when a TV remote or keyboard is on it.
+final _ring = _whenFocused<BorderSide?>(const BorderSide(color: Colors.white, width: 2.5), BorderSide.none);

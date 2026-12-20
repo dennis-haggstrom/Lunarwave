@@ -27,6 +27,95 @@ Future<SignedIn> signIn({
   firstRun: firstRun,
 );
 
+/// A TV asks for a code to show.
+Future<SignInCodeView> startSignInCode({
+  required String baseUrl,
+  required String device,
+}) => RustLib.instance.api.crateApiPalantiriStartSignInCode(
+  baseUrl: baseUrl,
+  device: device,
+);
+
+/// None while nobody has typed the code in yet.
+Future<SignedIn?> pollSignInCode({
+  required String baseUrl,
+  required String secret,
+}) => RustLib.instance.api.crateApiPalantiriPollSignInCode(
+  baseUrl: baseUrl,
+  secret: secret,
+);
+
+/// Signs a TV in as me. Returns the TV's name, if it gave one.
+Future<String?> approveSignInCode({
+  required String baseUrl,
+  required String token,
+  required String code,
+}) => RustLib.instance.api.crateApiPalantiriApproveSignInCode(
+  baseUrl: baseUrl,
+  token: token,
+  code: code,
+);
+
+Future<void> changeMyPassword({
+  required String baseUrl,
+  required String token,
+  required String current,
+  required String newPassword,
+}) => RustLib.instance.api.crateApiPalantiriChangeMyPassword(
+  baseUrl: baseUrl,
+  token: token,
+  current: current,
+  newPassword: newPassword,
+);
+
+Future<List<PersonInfo>> people({
+  required String baseUrl,
+  required String token,
+}) => RustLib.instance.api.crateApiPalantiriPeople(
+  baseUrl: baseUrl,
+  token: token,
+);
+
+Future<UserInfo> addPerson({
+  required String baseUrl,
+  required String token,
+  required String name,
+  required String password,
+  required bool isAdmin,
+}) => RustLib.instance.api.crateApiPalantiriAddPerson(
+  baseUrl: baseUrl,
+  token: token,
+  name: name,
+  password: password,
+  isAdmin: isAdmin,
+);
+
+Future<UserInfo> changePerson({
+  required String baseUrl,
+  required String token,
+  required int id,
+  String? name,
+  String? password,
+  bool? isAdmin,
+}) => RustLib.instance.api.crateApiPalantiriChangePerson(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+  name: name,
+  password: password,
+  isAdmin: isAdmin,
+);
+
+Future<void> removePerson({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriRemovePerson(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
 Future<void> signOut({required String baseUrl, required String token}) =>
     RustLib.instance.api.crateApiPalantiriSignOut(
       baseUrl: baseUrl,
@@ -972,6 +1061,47 @@ class LiveTvSettingsView {
 
 enum MediaKind { movie, episode }
 
+class PersonInfo {
+  final int id;
+  final String name;
+  final bool isAdmin;
+  final int devices;
+  final String? lastWatched;
+
+  /// RFC 3339 time.
+  final String? lastWatchedAt;
+
+  const PersonInfo({
+    required this.id,
+    required this.name,
+    required this.isAdmin,
+    required this.devices,
+    this.lastWatched,
+    this.lastWatchedAt,
+  });
+
+  @override
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      isAdmin.hashCode ^
+      devices.hashCode ^
+      lastWatched.hashCode ^
+      lastWatchedAt.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PersonInfo &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name &&
+          isAdmin == other.isAdmin &&
+          devices == other.devices &&
+          lastWatched == other.lastWatched &&
+          lastWatchedAt == other.lastWatchedAt;
+}
+
 class ProgrammeInfo {
   /// Unix seconds.
   final PlatformInt64 start;
@@ -1235,6 +1365,31 @@ class ShowPageView {
           show_ == other.show_ &&
           seasons == other.seasons &&
           nextUp == other.nextUp;
+}
+
+class SignInCodeView {
+  /// Shown on the TV, e.g. "K7Q-M3X".
+  final String code;
+  final String secret;
+  final int expiresIn;
+
+  const SignInCodeView({
+    required this.code,
+    required this.secret,
+    required this.expiresIn,
+  });
+
+  @override
+  int get hashCode => code.hashCode ^ secret.hashCode ^ expiresIn.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SignInCodeView &&
+          runtimeType == other.runtimeType &&
+          code == other.code &&
+          secret == other.secret &&
+          expiresIn == other.expiresIn;
 }
 
 class SignedIn {
