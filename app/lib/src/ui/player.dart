@@ -749,7 +749,20 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
           fullscreen: const MaterialDesktopVideoControlsThemeData(),
           child: MaterialVideoControlsTheme(
+            // Phones: the timeline away from the rounded screen edges and the
+            // gesture bar, with a thicker line and a bigger area to grab.
             normal: MaterialVideoControlsThemeData(
+              padding: EdgeInsets.fromLTRB(
+                MediaQuery.paddingOf(context).left + 12,
+                MediaQuery.paddingOf(context).top,
+                MediaQuery.paddingOf(context).right + 12,
+                MediaQuery.paddingOf(context).bottom + 14,
+              ),
+              seekBarMargin: const EdgeInsets.symmetric(horizontal: 20),
+              seekBarContainerHeight: 52,
+              seekBarHeight: 4,
+              seekBarThumbSize: 18,
+              bottomButtonBarMargin: const EdgeInsets.symmetric(horizontal: 16),
               seekBarThumbColor: Colors.white,
               seekBarPositionColor: Colors.white,
               topButtonBar: top,
