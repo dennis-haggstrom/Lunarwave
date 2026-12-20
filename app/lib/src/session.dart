@@ -133,6 +133,8 @@ class Session extends ChangeNotifier {
           canShows: shows,
           canLivetv: liveTv,
           subLang: subLang);
+  /// null = no age limit.
+  Future<void> setPersonAge(int id, int? maxAge) => api.setPersonAge(baseUrl: serverUrl, token: token!, id: id, maxAge: maxAge);
   Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
 
   Future<void> signOut() async {

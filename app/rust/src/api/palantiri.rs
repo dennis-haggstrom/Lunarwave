@@ -586,6 +586,8 @@ pub struct PersonInfo {
     pub can_shows: bool,
     pub can_livetv: bool,
     pub sub_lang: Option<String>,
+    /// Kids profile: only films and shows rated up to this age.
+    pub max_age: Option<i32>,
     pub devices: i32,
     pub last_watched: Option<String>,
     /// RFC 3339 time.
@@ -604,6 +606,7 @@ pub async fn people(base_url: String, token: String) -> anyhow::Result<Vec<Perso
             can_shows: p.can_shows,
             can_livetv: p.can_livetv,
             sub_lang: p.sub_lang,
+            max_age: p.max_age.map(|a| a as i32),
             devices: p.devices as i32,
             last_watched: p.last_watched,
             last_watched_at: p.last_watched_at,
@@ -672,6 +675,14 @@ pub async fn change_person(
             .await
             .map_err(err)?,
     ))
+}
+
+/// None = no age limit.
+pub async fn set_person_age(base_url: String, token: String, id: i32, max_age: Option<i32>) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .set_person_age(id as i64, max_age.map(|a| a as i64))
+        .await
+        .map_err(err)
 }
 
 pub async fn remove_person(base_url: String, token: String, id: i32) -> anyhow::Result<()> {

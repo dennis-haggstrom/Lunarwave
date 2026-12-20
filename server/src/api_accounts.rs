@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/people", axum::routing::get(list_people))
         .route("/api/users/{id}", patch(change_user).delete(remove_user))
+        .route("/api/users/{id}/age", put(set_age))
         .route("/api/me/password", put(change_my_password))
         .route("/api/me/subtitles", put(change_my_subtitles))
         .route("/api/auth/code", post(start_code))
@@ -43,6 +44,8 @@ struct Person {
     can_shows: bool,
     can_livetv: bool,
     sub_lang: Option<String>,
+    /// Kids profile: only films and shows rated up to this age.
+    max_age: Option<i64>,
     created_at: String,
     /// Devices signed in now.
     devices: i64,
@@ -63,7 +66,7 @@ async fn list_people(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<P
                   JOIN episodes ep ON ep.id = e.episode_id
                   JOIN shows s ON s.id = ep.show_id
              )
-             SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.sub_lang, u.created_at,
+             SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.sub_lang, u.max_age, u.created_at,
                 (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
                 (SELECT title FROM watched WHERE uid = u.id ORDER BY at DESC LIMIT 1) AS last_watched,
                 (SELECT MAX(at) FROM watched WHERE uid = u.id) AS last_watched_at
@@ -191,6 +194,32 @@ async fn change_user(
     }
     let _ = &mut user;
     Ok(Json(find_user(&s, id).await?))
+}
+
+#[derive(Deserialize)]
+struct AgeLimit {
+    /// None = no limit.
+    max_age: Option<i64>,
+}
+
+/// Kids profile: films and shows rated above this age (or not rated at
+/// all) are hidden from this person.
+async fn set_age(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+    Json(a): Json<AgeLimit>,
+) -> Result<StatusCode, ApiError> {
+    if a.max_age.is_some_and(|v| !(0..=18).contains(&v)) {
+        return Err(ApiError::BadRequest("the age limit must be 0 to 18".into()));
+    }
+    find_user(&s, id).await?;
+    sqlx::query("UPDATE users SET max_age = ? WHERE id = ?")
+        .bind(a.max_age)
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 async fn remove_user(

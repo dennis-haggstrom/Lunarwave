@@ -444,6 +444,13 @@ class _PeoplePageState extends State<PeoplePage> {
               subtitle: Text(_accessText(p), style: const TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'access'),
             ),
+          if (!p.isAdmin)
+            ListTile(
+              leading: const Icon(Icons.child_care_rounded),
+              title: const Text('Age limit'),
+              subtitle: Text(_ageText(p.maxAge), style: const TextStyle(color: Pal.quiet)),
+              onTap: () => Navigator.pop(ctx, 'age'),
+            ),
           ListTile(
             leading: const Icon(Icons.subtitles_rounded),
             title: const Text('Subtitles'),
@@ -492,6 +499,12 @@ class _PeoplePageState extends State<PeoplePage> {
             if (me) await s.refreshMe();
           }, l.isEmpty ? 'Subtitles start off for ${p.name}' : '${subLangName(l)} subtitles for ${p.name}');
         }
+      case 'age':
+        final a = await _pickAge(p);
+        if (a != null) {
+          final limit = a < 0 ? null : a;
+          await _run(() => s.setPersonAge(p.id, limit), limit == null ? '${p.name} sees everything' : '${p.name} sees films and shows up to $limit');
+        }
       case 'keeper':
         await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? '${p.name} is no longer Keeper' : '${p.name} is Keeper now');
       case 'remove':
@@ -511,6 +524,31 @@ class _PeoplePageState extends State<PeoplePage> {
         if (ok == true) await _run(() => s.removePerson(p.id), '${p.name} was removed');
     }
   }
+
+  /// -1 = no limit.
+  Future<int?> _pickAge(PersonInfo p) => showModalBottomSheet<int>(
+        context: context,
+        backgroundColor: const Color(0xFF141418),
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        builder: (ctx) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const SizedBox(height: 10),
+            Text('Age limit for ${p.name}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 6, 24, 6),
+              child: Text('Films and shows rated above it, or with no rating, are hidden.',
+                  textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
+            ),
+            for (final (v, label) in [(-1, 'No limit'), (0, 'For everyone (Btl)'), (7, 'Up to 7'), (11, 'Up to 11'), (15, 'Up to 15')])
+              ListTile(
+                leading: Icon((p.maxAge ?? -1) == v ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
+                title: Text(label),
+                onTap: () => Navigator.pop(ctx, v),
+              ),
+            const SizedBox(height: 10),
+          ]),
+        ),
+      );
 
   Future<String?> _ask(String title, String label, String value, {bool secret = false}) {
     final c = TextEditingController(text: value);
@@ -620,7 +658,9 @@ class _PeoplePageState extends State<PeoplePage> {
   static String _accessText(PersonInfo p) {
     if (p.isAdmin) return 'Everything';
     final on = [if (p.canFilms) 'Films', if (p.canShows) 'Shows', if (p.canLivetv) 'Live TV'];
-    return on.isEmpty ? 'Nothing yet' : on.join(', ');
+    if (on.isEmpty) return 'Nothing yet';
+    final age = p.maxAge;
+    return age == null ? on.join(', ') : '${on.join(', ')} · up to ${age == 0 ? 'Btl' : age}';
   }
 
   static String _ago(String? at) {
@@ -829,3 +869,9 @@ class _PersonDialogState extends State<_PersonDialog> {
         ],
       );
 }
+
+String _ageText(int? age) => switch (age) {
+      null => 'No limit',
+      0 => 'Only films and shows for everyone',
+      final a => 'Films and shows up to $a',
+    };

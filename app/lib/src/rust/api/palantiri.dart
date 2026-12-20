@@ -152,6 +152,19 @@ Future<UserInfo> changePerson({
   subLang: subLang,
 );
 
+/// None = no age limit.
+Future<void> setPersonAge({
+  required String baseUrl,
+  required String token,
+  required int id,
+  int? maxAge,
+}) => RustLib.instance.api.crateApiPalantiriSetPersonAge(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+  maxAge: maxAge,
+);
+
 Future<void> removePerson({
   required String baseUrl,
   required String token,
@@ -1199,6 +1212,9 @@ class PersonInfo {
   final bool canShows;
   final bool canLivetv;
   final String? subLang;
+
+  /// Kids profile: only films and shows rated up to this age.
+  final int? maxAge;
   final int devices;
   final String? lastWatched;
 
@@ -1213,6 +1229,7 @@ class PersonInfo {
     required this.canShows,
     required this.canLivetv,
     this.subLang,
+    this.maxAge,
     required this.devices,
     this.lastWatched,
     this.lastWatchedAt,
@@ -1227,6 +1244,7 @@ class PersonInfo {
       canShows.hashCode ^
       canLivetv.hashCode ^
       subLang.hashCode ^
+      maxAge.hashCode ^
       devices.hashCode ^
       lastWatched.hashCode ^
       lastWatchedAt.hashCode;
@@ -1243,6 +1261,7 @@ class PersonInfo {
           canShows == other.canShows &&
           canLivetv == other.canLivetv &&
           subLang == other.subLang &&
+          maxAge == other.maxAge &&
           devices == other.devices &&
           lastWatched == other.lastWatched &&
           lastWatchedAt == other.lastWatchedAt;

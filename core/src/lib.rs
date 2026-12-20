@@ -74,6 +74,9 @@ pub struct Person {
     pub can_livetv: bool,
     #[serde(default)]
     pub sub_lang: Option<String>,
+    /// Kids profile: only films and shows rated up to this age.
+    #[serde(default)]
+    pub max_age: Option<i64>,
     pub created_at: String,
     pub devices: i64,
     pub last_watched: Option<String>,
@@ -626,6 +629,16 @@ impl Client {
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)
+    }
+
+    /// None = no age limit.
+    pub async fn set_person_age(&self, id: i64, max_age: Option<i64>) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::PUT, &format!("/api/users/{id}/age"))
+            .json(&serde_json::json!({ "max_age": max_age }))
+            .send()
+            .await?;
+        Self::check(res).await.map(|_| ())
     }
 
     pub async fn remove_person(&self, id: i64) -> Result<()> {

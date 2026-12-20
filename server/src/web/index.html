@@ -397,7 +397,11 @@ const SUB_LANGS = [['', 'Off'], ['sv', 'Swedish'], ['en', 'English'], ['no', 'No
 const subName = c => (SUB_LANGS.find(([k]) => k === (c || '')) || [c, (c || '').toUpperCase()])[1];
 const subRow = (cur, label = 'Subtitles') => `<label class="field"><span>${label}</span><select name="sub_lang">${SUB_LANGS.map(([k, n]) =>
   `<option value="${k}" ${k === (cur || '') ? 'selected' : ''}>${k ? n + ', on by default' : n}</option>`).join('')}</select></label>`;
-const accessText = p => p.is_admin ? 'Everything' : ([p.can_films && 'Films', p.can_shows && 'Shows', p.can_livetv && 'Live TV'].filter(Boolean).join(', ') || 'Nothing yet');
+const accessText = p => p.is_admin ? 'Everything' : ([p.can_films && 'Films', p.can_shows && 'Shows', p.can_livetv && 'Live TV'].filter(Boolean).join(', ') || 'Nothing yet') + (p.max_age == null ? '' : ' · up to ' + (p.max_age === 0 ? 'Btl' : p.max_age));
+const AGES = [['', 'No limit'], ['0', 'For everyone (Btl)'], ['7', 'Up to 7'], ['11', 'Up to 11'], ['15', 'Up to 15']];
+const ageRow = cur => `<label class="field"><span>Age limit (films and shows rated above it, or not rated, are hidden)</span><select name="max_age">${AGES.map(([k, n]) =>
+  `<option value="${k}" ${k === (cur == null ? '' : String(cur)) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+const ageBody = f => ({ max_age: f.get('max_age') === '' || f.get('max_age') == null ? null : Number(f.get('max_age')) });
 const accessBody = f => ({ can_films: f.get('can_films') === 'on', can_shows: f.get('can_shows') === 'on', can_livetv: f.get('can_livetv') === 'on' });
 async function people(main) {
   const list = await api('/api/people');
@@ -412,9 +416,14 @@ async function people(main) {
       <label class="field"><span>Password</span><input type="password" name="password" required minlength="4"></label>
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper<div class="muted small">Can add people and set up Live TV</div></div><input type="checkbox" class="toggle" name="keeper"></label>
       ${accessRows(null, false)}
+      ${ageRow(null)}
       ${subRow('sv')}
       <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add</button></div>`,
-    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on', ...accessBody(f), sub_lang: f.get('sub_lang') } }); toast(f.get('name') + ' can sign in now'); route(); });
+    async f => {
+      const u = await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on', ...accessBody(f), sub_lang: f.get('sub_lang') } });
+      if (ageBody(f).max_age != null) await api('/api/users/' + u.id + '/age', { method: 'PUT', body: ageBody(f) });
+      toast(f.get('name') + ' can sign in now'); route();
+    });
   main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
     dialog(`<h2>${esc(p.name)}</h2>
@@ -422,6 +431,7 @@ async function people(main) {
       ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="4"></label>'}
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
       ${accessRows(p, p.is_admin)}
+      ${p.is_admin ? '' : ageRow(p.max_age)}
       ${subRow(p.sub_lang)}
       <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
@@ -431,7 +441,9 @@ async function people(main) {
         }
         const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)), sub_lang: f.get('sub_lang') };
         if (f.get('password')) body.password = f.get('password');
-        await api('/api/users/' + p.id, { method: 'PATCH', body }); toast('Saved'); route();
+        await api('/api/users/' + p.id, { method: 'PATCH', body });
+        if (!p.is_admin) await api('/api/users/' + p.id + '/age', { method: 'PUT', body: ageBody(f) });
+        toast('Saved'); route();
       });
   });
 }
