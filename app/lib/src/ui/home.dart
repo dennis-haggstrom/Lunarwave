@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'account.dart';
@@ -273,49 +274,74 @@ class _HomePageState extends State<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final pad = width > 900 ? 56.0 : 22.0;
 
+    final tv = Device.isTv;
+    final topBar = _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad);
+    final sections = home == null || _error != null
+        ? null
+        : _Sections(
+            pad: pad,
+            selected: _shownSection(session),
+            hidden: _hiddenSections(session),
+            onSelect: (i) => setState(() => _section = i),
+          );
+    final list = CustomScrollView(
+      controller: _scroll,
+      slivers: [
+        if (!tv) SliverToBoxAdapter(child: topBar),
+        if (_error != null)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text(_error!, style: const TextStyle(color: Pal.quiet, fontSize: 16)),
+                const SizedBox(height: 16),
+                OutlinedButton(onPressed: _load, child: const Text('Try again')),
+              ]),
+            ),
+          )
+        else if (home == null)
+          const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
+        else ...[
+          if (!tv) SliverToBoxAdapter(child: sections),
+          ...switch (_shownSection(session)) {
+            1 => _filmSlivers(pad),
+            2 => _showSlivers(pad),
+            3 => [LiveTvSection(pad: pad)],
+            4 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
+            _ => _homeSlivers(home, spotlight, pad),
+          },
+          if (tv) const SliverToBoxAdapter(child: SizedBox(height: 240)),
+        ],
+      ],
+    );
+
     return Scaffold(
       body: Backdrop(
-        child: RefreshIndicator(
-          onRefresh: _load,
-          color: Colors.black,
-          backgroundColor: Colors.white,
-          child: CustomScrollView(
-            controller: _scroll,
-            slivers: [
-              SliverToBoxAdapter(child: _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad)),
-              if (_error != null)
-                SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(_error!, style: const TextStyle(color: Pal.quiet, fontSize: 16)),
-                      const SizedBox(height: 16),
-                      OutlinedButton(onPressed: _load, child: const Text('Try again')),
-                    ]),
-                  ),
-                )
-              else if (home == null)
-                const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
-              else ...[
-                SliverToBoxAdapter(
-                  child: _Sections(
-                    pad: pad,
-                    selected: _shownSection(session),
-                    hidden: _hiddenSections(session),
-                    onSelect: (i) => setState(() => _section = i),
+        child: tv
+            // TV: like Jellyfin, the top bar and the tabs stay put and only
+            // the rows below them move.
+            ? Column(children: [
+                topBar,
+                ?sections,
+                Expanded(
+                  child: ShaderMask(
+                    shaderCallback: (r) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Colors.black],
+                      stops: [0, 0.06],
+                    ).createShader(r),
+                    blendMode: BlendMode.dstIn,
+                    child: list,
                   ),
                 ),
-                ...switch (_shownSection(session)) {
-                  1 => _filmSlivers(pad),
-                  2 => _showSlivers(pad),
-                  3 => [LiveTvSection(pad: pad)],
-                  4 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
-                  _ => _homeSlivers(home, spotlight, pad),
-                },
-              ],
-            ],
-          ),
-        ),
+              ])
+            : RefreshIndicator(
+                onRefresh: _load,
+                color: Colors.black,
+                backgroundColor: Colors.white,
+                child: list,
+              ),
       ),
     );
   }

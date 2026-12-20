@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'widgets.dart';
 import 'dart:async';
 
@@ -196,7 +197,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > 900 && size.width / size.height > 1.2;
-    final stoneSize = wide ? (size.height * 0.42).clamp(180.0, 360.0) : (size.shortestSide * 0.42).clamp(140.0, 240.0);
+    final stoneSize = wide ? (size.height * 0.42).clamp(180.0, 360.0) : math.min(size.shortestSide * 0.42, size.height * 0.18).clamp(110.0, 240.0);
 
     final stone = _rise(0, Column(
       mainAxisSize: MainAxisSize.min,
@@ -298,16 +299,22 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
     return Scaffold(
       body: Backdrop(
         child: SafeArea(
-          child: Center(
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+            child: Center(
+            // Stays put: no bounce or stretch when you drag; it only scrolls
+            // when it really doesn't fit (the keyboard is up, say).
             child: SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
               padding: const EdgeInsets.all(24),
               child: wide
                   ? Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [stone, SizedBox(width: size.width * 0.08), form],
                     )
-                  : Column(children: [stone, const SizedBox(height: 36), form]),
+                  : Column(children: [stone, const SizedBox(height: 24), form]),
             ),
+          ),
           ),
         ),
       ),

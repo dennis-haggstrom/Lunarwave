@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -45,7 +46,7 @@ class PalantiriApp extends StatelessWidget {
             SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
           },
           child: FocusTraversalGroup(
-            policy: ReadingOrderTraversalPolicy(requestFocusCallback: smoothFocus),
+            policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
             child: RemoteFocus(child: child!),
           ),
         ),
@@ -106,28 +107,115 @@ class _RemoteFocusState extends State<RemoteFocus> {
       );
 }
 
-/// Moving with the arrows glides instead of jumping: up and down keeps the
-/// focused row at the same height on screen (a third from the top, so the
-/// page settles smoothly at the very top when you reach the tabs), left and
-/// right only scroll as much as needed.
+/// Up and down go to the next row, the way a TV app should: the nearest
+/// row above or below, then the item in it closest sideways. (Flutter's own
+/// rule prefers items straight above or below, which can skip several rows.)
+class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
+  RowTraversalPolicy({super.requestFocusCallback});
+
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    final scope = currentNode.nearestScope;
+    if (scope == null) return super.inDirection(currentNode, direction);
+    final cur = currentNode.rect;
+    if (direction == TraversalDirection.left || direction == TraversalDirection.right) {
+      // Sideways stays in the row: nothing happens at its end.
+      final right = direction == TraversalDirection.right;
+      final same = scope.traversalDescendants
+          .where((n) => n != currentNode && n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null)
+          .where((n) => !n.rect.isEmpty && (n.rect.center.dy - cur.center.dy).abs() <= cur.height / 2)
+          .where((n) => right ? n.rect.center.dx > cur.center.dx + 1 : n.rect.center.dx < cur.center.dx - 1)
+          .toList();
+      if (same.isEmpty) return false;
+      same.sort((a, b) => (a.rect.center.dx - cur.center.dx).abs().compareTo((b.rect.center.dx - cur.center.dx).abs()));
+      requestFocusCallback(
+        same.first,
+        alignmentPolicy: right ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+      return true;
+    }
+    final down = direction == TraversalDirection.down;
+    final candidates = scope.traversalDescendants
+        .where((n) => n != currentNode && n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null)
+        .where((n) => !n.rect.isEmpty)
+        .where((n) => down ? n.rect.top > cur.top + 8 : n.rect.top < cur.top - 8)
+        .toList();
+    if (candidates.isEmpty) return false;
+    // The nearest row…
+    final edge = down
+        ? candidates.map((n) => n.rect.top).reduce((a, b) => a < b ? a : b)
+        : candidates.map((n) => n.rect.top).reduce((a, b) => a > b ? a : b);
+    final row = candidates.where((n) => (n.rect.top - edge).abs() <= 24).toList();
+    // …and in it, the item closest sideways.
+    row.sort((a, b) => (a.rect.center.dx - cur.center.dx).abs().compareTo((b.rect.center.dx - cur.center.dx).abs()));
+    requestFocusCallback(
+      row.first,
+      alignmentPolicy: down ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+    );
+    return true;
+  }
+}
+
+Object? _lastRow;
+
+/// Moving with the arrows, the way Jellyfin's TV app does it:
+/// - up/down to another row slides that row to the same spot near the top,
+/// - left/right stays in the row and only scrolls the row sideways,
+/// and every move glides instead of jumping.
 void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
   node.requestFocus();
   final ctx = node.context;
   if (ctx == null) return;
   final object = ctx.findRenderObject();
-  if (object == null) return;
+  if (object == null || !object.attached) return;
+  const glide = Duration(milliseconds: 240);
+  // The row: the sideways list the item sits in, or the item itself.
+  ScrollableState? row = Scrollable.maybeOf(ctx);
+  if (row != null && row.position.axis != Axis.horizontal) row = null;
+  final rowKey = row ?? node;
+  final newRow = !identical(rowKey, _lastRow);
+  _lastRow = rowKey;
   var s = Scrollable.maybeOf(ctx);
   while (s != null) {
-    final vertical = s.position.axis == Axis.vertical;
-    s.position.ensureVisible(
-      object,
-      alignment: vertical ? 0.3 : 0.0,
-      alignmentPolicy: vertical
-          ? ScrollPositionAlignmentPolicy.explicit
-          : (alignmentPolicy ?? ScrollPositionAlignmentPolicy.explicit),
-      duration: const Duration(milliseconds: 280),
-      curve: Curves.easeOutCubic,
-    );
+    final pos = s.position;
+    if (pos.axis == Axis.horizontal) {
+      pos.ensureVisible(
+        object,
+        alignmentPolicy: alignmentPolicy ?? ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: glide,
+        curve: Curves.easeOutCubic,
+      );
+    } else if (newRow && row != null) {
+      // Put the row (with its heading just above it) a little below the top.
+      pos.ensureVisible(
+        row.context.findRenderObject()!,
+        alignment: 0.12,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+        duration: glide,
+        curve: Curves.easeOutCubic,
+      );
+    } else if (row == null) {
+      // A button on a big card: if it isn't fully on screen, bring it to the
+      // middle so the card it belongs to shows too.
+      RenderObject? r = object;
+      while (r != null && !(r is RenderViewportBase && r.axis == Axis.vertical)) {
+        r = r.parent;
+      }
+      if (r is RenderViewportBase) {
+        final atTop = r.getOffsetToReveal(object, 0).offset;
+        final atBottom = r.getOffsetToReveal(object, 1).offset;
+        final shown = pos.pixels <= atTop + 1 && pos.pixels >= atBottom - 1;
+        if (!shown) {
+          pos.ensureVisible(
+            object,
+            alignment: 0.6,
+            alignmentPolicy: ScrollPositionAlignmentPolicy.explicit,
+            duration: glide,
+            curve: Curves.easeOutCubic,
+          );
+        }
+      }
+    }
     s = Scrollable.maybeOf(s.context);
   }
 }
