@@ -55,6 +55,51 @@ impl ArrClient {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
+    /// Asks Radarr/Sonarr to import a finished file or folder (what a
+    /// download client would do), moving it into the library.
+    pub async fn import_path(&self, films: bool, path: &str) -> Result<()> {
+        let name = if films {
+            "DownloadedMoviesScan"
+        } else {
+            "DownloadedEpisodesScan"
+        };
+        self.post(
+            "command",
+            &json!({ "name": name, "path": path, "importMode": "Move" }),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Deletes Radarr's file for a film and searches for it again.
+    pub async fn refetch_movie(&self, tmdb_id: i64) -> Result<()> {
+        let list = self
+            .get("movie", &[("tmdbId", tmdb_id.to_string())])
+            .await?;
+        let m = list
+            .as_array()
+            .and_then(|a| a.first())
+            .ok_or_else(|| anyhow!("Radarr doesn't have this film"))?;
+        let id = m["id"].as_i64().ok_or_else(|| anyhow!("no Radarr id"))?;
+        if let Some(file) = m["movieFile"]["id"].as_i64() {
+            let res = self
+                .http
+                .delete(format!("{}/api/v3/moviefile/{file}", self.cfg.url))
+                .header("X-Api-Key", &self.cfg.key)
+                .send()
+                .await?;
+            if !res.status().is_success() {
+                bail!("Radarr could not delete the file: HTTP {}", res.status());
+            }
+        }
+        self.post(
+            "command",
+            &json!({ "name": "MoviesSearch", "movieIds": [id] }),
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// The configured root folder, or the first one with free space.
     async fn root_folder(&self) -> Result<String> {
         if let Some(r) = &self.cfg.root_folder {

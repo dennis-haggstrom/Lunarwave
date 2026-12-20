@@ -1,0 +1,870 @@
+//! Processing: what FileFlows did, inside Palantíri. Libraries are
+//! watched folders; each new or changed video there becomes a job that
+//! runs the library's flow. One job runs at a time (it uses the GPU).
+//! The new file is written next to the original, checked, and only then
+//! swapped in; the original goes to the recycle bin (if one is set).
+
+pub mod api;
+pub mod audio_check;
+pub mod flows;
+pub mod probe;
+
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::Serialize;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
+use tokio::process::Command;
+use tokio::sync::{Mutex, Notify};
+
+use crate::{AppState, now};
+use flows::{AudioOut, Flow, Plan, VideoOut};
+
+/// The job running now, as the Processing page shows it.
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct Live {
+    pub job_id: i64,
+    pub path: String,
+    pub percent: f64,
+    pub fps: Option<f64>,
+    pub speed: Option<f64>,
+    pub eta_secs: Option<f64>,
+    pub step: String,
+}
+
+#[derive(Default)]
+pub struct Engine {
+    pub live: Mutex<Option<Live>>,
+    pub wake: Notify,
+    pub cancel: AtomicBool,
+}
+
+pub type Shared = Arc<Engine>;
+
+// ---------- flows and libraries in the database ----------
+
+pub async fn load_flows(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Flow>> {
+    let rows: Vec<(i64, String, String, String)> =
+        sqlx::query_as("SELECT id, name, description, steps FROM flows ORDER BY id")
+            .fetch_all(db)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, name, description, steps)| Flow {
+            id,
+            name,
+            description,
+            steps: serde_json::from_str(&steps).unwrap_or_default(),
+        })
+        .collect())
+}
+
+/// First start: Dennis's FileFlows flows, and libraries for the usual
+/// folders, all switched off until he turns them on.
+pub async fn seed(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
+    let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM flows")
+        .fetch_one(db)
+        .await?;
+    if n > 0 {
+        return Ok(());
+    }
+    let mut ids = [0i64; 3];
+    for (i, name) in ["Router", "Convert to AV1 UHD", "Convert to AV1 FHD"]
+        .iter()
+        .enumerate()
+    {
+        ids[i] = sqlx::query("INSERT INTO flows (name, updated_at) VALUES (?, ?)")
+            .bind(name)
+            .bind(now())
+            .execute(db)
+            .await?
+            .last_insert_rowid();
+    }
+    for f in flows::defaults(ids) {
+        sqlx::query("UPDATE flows SET description = ?, steps = ? WHERE id = ?")
+            .bind(&f.description)
+            .bind(serde_json::to_string(&f.steps)?)
+            .bind(f.id)
+            .execute(db)
+            .await?;
+    }
+    for (name, path, arr, arr_path) in [
+        (
+            "Downloads: films",
+            "/media/downloads/movies",
+            Some("radarr"),
+            Some("/downloads/movies"),
+        ),
+        (
+            "Downloads: shows",
+            "/media/downloads/tv",
+            Some("sonarr"),
+            Some("/downloads/tv"),
+        ),
+        ("Films", "/media/movies", None, None),
+        ("Shows", "/media/tv", None, None),
+    ] {
+        sqlx::query(
+            "INSERT INTO libraries (name, path, flow_id, enabled, arr, arr_path, updated_at) VALUES (?, ?, ?, 0, ?, ?, ?)",
+        )
+        .bind(name)
+        .bind(path)
+        .bind(ids[0])
+        .bind(arr)
+        .bind(arr_path)
+        .bind(now())
+        .execute(db)
+        .await?;
+    }
+    Ok(())
+}
+
+#[derive(Debug, Clone, sqlx::FromRow, Serialize, serde::Deserialize)]
+pub struct Library {
+    pub id: i64,
+    pub name: String,
+    pub path: String,
+    pub flow_id: Option<i64>,
+    pub enabled: bool,
+    pub arr: Option<String>,
+    pub arr_path: Option<String>,
+    pub settle_min: i64,
+}
+
+pub async fn libraries(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Library>> {
+    Ok(sqlx::query_as(
+        "SELECT id, name, path, flow_id, enabled, arr, arr_path, settle_min FROM libraries ORDER BY id",
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+// ---------- finding work ----------
+
+fn stamp_of(meta: &std::fs::Metadata) -> String {
+    let m = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{}:{m}", meta.len())
+}
+
+/// Looks through the enabled libraries and queues new or changed videos.
+pub async fn find_work(s: &AppState) -> anyhow::Result<usize> {
+    let mut added = 0;
+    for lib in libraries(&s.db).await? {
+        if !lib.enabled || lib.flow_id.is_none() {
+            continue;
+        }
+        let root = PathBuf::from(&lib.path);
+        if !root.is_dir() {
+            tracing::warn!(
+                "processing: library {} ({}) is not there",
+                lib.name,
+                lib.path
+            );
+            continue;
+        }
+        let settle = std::time::Duration::from_secs(lib.settle_min.max(0) as u64 * 60);
+        let files = tokio::task::spawn_blocking(move || {
+            walkdir::WalkDir::new(&root)
+                .follow_links(true)
+                .into_iter()
+                .filter_entry(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    !(e.file_type().is_dir()
+                        && (n.starts_with('.') || n == "recycle-bin" || n == "@eadir"))
+                })
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_file() && crate::names::is_video(e.path()))
+                .filter(|e| {
+                    let n = e.file_name().to_string_lossy().to_lowercase();
+                    !n.starts_with('.') && !n.contains("sample")
+                })
+                .filter_map(|e| {
+                    let meta = e.metadata().ok()?;
+                    let still = meta
+                        .modified()
+                        .ok()
+                        .and_then(|m| m.elapsed().ok())
+                        .is_some_and(|age| age >= settle);
+                    still.then(|| (e.path().to_string_lossy().to_string(), stamp_of(&meta)))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await?;
+        for (path, stamp) in files {
+            let done: Option<(String,)> =
+                sqlx::query_as("SELECT stamp FROM processed WHERE path = ?")
+                    .bind(&path)
+                    .fetch_optional(&s.db)
+                    .await?;
+            if done.is_some_and(|d| d.0 == stamp) {
+                continue;
+            }
+            let open: Option<(i64,)> = sqlx::query_as(
+                "SELECT id FROM jobs WHERE path = ? AND status IN ('queued', 'running')",
+            )
+            .bind(&path)
+            .fetch_optional(&s.db)
+            .await?;
+            if open.is_some() {
+                continue;
+            }
+            sqlx::query(
+                "INSERT INTO jobs (library_id, flow_id, path, created_at) VALUES (?, ?, ?, ?)",
+            )
+            .bind(lib.id)
+            .bind(lib.flow_id)
+            .bind(&path)
+            .bind(now())
+            .execute(&s.db)
+            .await?;
+            added += 1;
+        }
+    }
+    if added > 0 {
+        tracing::info!("processing: {added} files queued");
+        s.processing.wake.notify_one();
+    }
+    Ok(added)
+}
+
+pub async fn mark_processed(s: &AppState, path: &str) {
+    if let Ok(meta) = tokio::fs::metadata(path).await {
+        let _ = sqlx::query(
+            "INSERT INTO processed (path, stamp, at) VALUES (?, ?, ?) \
+             ON CONFLICT(path) DO UPDATE SET stamp = excluded.stamp, at = excluded.at",
+        )
+        .bind(path)
+        .bind(stamp_of(&meta))
+        .bind(now())
+        .execute(&s.db)
+        .await;
+    }
+}
+
+pub async fn paused(s: &AppState) -> bool {
+    sqlx::query_as::<_, (String,)>("SELECT value FROM settings WHERE key = 'processing_paused'")
+        .fetch_optional(&s.db)
+        .await
+        .ok()
+        .flatten()
+        .is_some_and(|v| v.0 == "1")
+}
+
+/// Looks for work every few minutes, and runs jobs one at a time.
+pub async fn run_forever(s: AppState) {
+    // A job that was running when the server stopped starts again.
+    let _ = sqlx::query("UPDATE jobs SET status = 'queued' WHERE status = 'running'")
+        .execute(&s.db)
+        .await;
+    let finder = s.clone();
+    tokio::spawn(async move {
+        loop {
+            if let Err(e) = find_work(&finder).await {
+                tracing::warn!("processing: looking for work failed: {e:#}");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
+        }
+    });
+    loop {
+        if paused(&s).await {
+            tokio::select! {
+                _ = s.processing.wake.notified() => {}
+                _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
+            }
+            continue;
+        }
+        let next: Option<(i64,)> =
+            sqlx::query_as("SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1")
+                .fetch_optional(&s.db)
+                .await
+                .ok()
+                .flatten();
+        let Some((id,)) = next else {
+            tokio::select! {
+                _ = s.processing.wake.notified() => {}
+                _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+            }
+            continue;
+        };
+        run_job(&s, id).await;
+    }
+}
+
+// ---------- running one job ----------
+
+struct Job {
+    path: String,
+    action: String,
+    flow_id: Option<i64>,
+    library: Option<Library>,
+}
+
+struct Log(String);
+
+impl Log {
+    fn line(&mut self, l: impl AsRef<str>) {
+        let t = time::OffsetDateTime::now_utc();
+        self.0.push_str(&format!(
+            "{:02}:{:02}:{:02}  {}\n",
+            t.hour(),
+            t.minute(),
+            t.second(),
+            l.as_ref()
+        ));
+        // Keep the end of a very long log.
+        if self.0.len() > 96_000 {
+            let cut = self.0.len() - 64_000;
+            let cut = self.0[cut..].find('\n').map(|n| cut + n + 1).unwrap_or(cut);
+            self.0 = format!("…\n{}", &self.0[cut..]);
+        }
+    }
+}
+
+async fn set_live(s: &AppState, f: impl FnOnce(&mut Live)) {
+    if let Some(l) = s.processing.live.lock().await.as_mut() {
+        f(l);
+    }
+}
+
+pub async fn run_job(s: &AppState, id: i64) {
+    let row: Option<(i64, String, String, Option<i64>, Option<i64>)> = sqlx::query_as(
+        "SELECT id, path, action, flow_id, library_id FROM jobs WHERE id = ? AND status = 'queued'",
+    )
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await
+    .ok()
+    .flatten();
+    let Some((id, path, action, flow_id, library_id)) = row else {
+        return;
+    };
+    let library = match library_id {
+        Some(l) => libraries(&s.db)
+            .await
+            .ok()
+            .and_then(|all| all.into_iter().find(|x| x.id == l)),
+        None => None,
+    };
+    let job = Job {
+        path: path.clone(),
+        action,
+        flow_id,
+        library,
+    };
+    let size_before = tokio::fs::metadata(&path)
+        .await
+        .map(|m| m.len() as i64)
+        .ok();
+    let _ = sqlx::query(
+        "UPDATE jobs SET status = 'running', started_at = ?, size_before = ?, log = '' WHERE id = ?",
+    )
+    .bind(now())
+    .bind(size_before)
+    .bind(id)
+    .execute(&s.db)
+    .await;
+    s.processing.cancel.store(false, Ordering::SeqCst);
+    *s.processing.live.lock().await = Some(Live {
+        job_id: id,
+        path: path.clone(),
+        step: "Reading the file".into(),
+        ..Live::default()
+    });
+    let mut log = Log(String::new());
+    log.line(format!("Processing {path}"));
+    let result = execute(s, &job, &mut log).await;
+    let (status, note, output, flows_used) = match result {
+        Ok(o) => (o.status, o.note, o.output, o.flows_used),
+        Err(e) => {
+            let cancelled = s.processing.cancel.load(Ordering::SeqCst);
+            log.line(format!(
+                "{}: {e:#}",
+                if cancelled { "Stopped" } else { "Failed" }
+            ));
+            (
+                if cancelled { "cancelled" } else { "failed" },
+                format!("{e:#}"),
+                None,
+                None,
+            )
+        }
+    };
+    log.line(format!("Finished: {status}"));
+    let size_after = match &output {
+        Some(o) => tokio::fs::metadata(o).await.map(|m| m.len() as i64).ok(),
+        None => None,
+    };
+    let _ = sqlx::query(
+        "UPDATE jobs SET status = ?, note = ?, output = ?, flows_used = ?, size_after = ?, log = ?, finished_at = ? WHERE id = ?",
+    )
+    .bind(status)
+    .bind(&note)
+    .bind(&output)
+    .bind(&flows_used)
+    .bind(size_after)
+    .bind(&log.0)
+    .bind(now())
+    .bind(id)
+    .execute(&s.db)
+    .await;
+    // Not again until the file changes (a failed one waits for Retry).
+    if status != "cancelled" {
+        mark_processed(s, output.as_deref().unwrap_or(&path)).await;
+        if output.as_deref() != Some(path.as_str()) {
+            mark_processed(s, &path).await;
+        }
+    }
+    *s.processing.live.lock().await = None;
+}
+
+struct Outcome {
+    status: &'static str,
+    note: String,
+    output: Option<String>,
+    flows_used: Option<String>,
+}
+
+async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outcome> {
+    let probe = probe::probe(&job.path).await?;
+    let duration = probe.duration().unwrap_or(0.0);
+    log.line(format!(
+        "{}, {:.0} min, video {} {}p {} kbit/s, {} audio, {} subtitles",
+        Path::new(&job.path)
+            .extension()
+            .map(|e| e.to_string_lossy().to_string())
+            .unwrap_or_default(),
+        duration / 60.0,
+        probe
+            .video()
+            .and_then(|v| v.codec_name.clone())
+            .unwrap_or_else(|| "?".into()),
+        probe.video().and_then(|v| v.height).unwrap_or(0),
+        probe.video_kbps().unwrap_or(0),
+        probe.audio().len(),
+        probe.subtitles().len()
+    ));
+    for (i, a) in probe.audio().iter().enumerate() {
+        log.line(format!("  audio {}: {}", i + 1, a.describe()));
+    }
+    for (i, t) in probe.subtitles().iter().enumerate() {
+        log.line(format!("  subtitle {}: {}", i + 1, t.describe()));
+    }
+
+    let plan = if let Some(n) = job.action.strip_prefix("drop_audio:") {
+        let n: usize = n.parse()?;
+        let audio = probe.audio();
+        anyhow::ensure!(n < audio.len(), "the file has no audio track {}", n + 1);
+        Plan {
+            video: VideoOut::Copy,
+            audio: (0..audio.len())
+                .filter(|i| *i != n)
+                .map(|i| AudioOut::Copy { input: i })
+                .collect(),
+            subs: (0..probe.subtitles().len()).collect(),
+            changes: vec![format!(
+                "remove audio track {} ({})",
+                n + 1,
+                audio[n].describe()
+            )],
+            arr_import: false,
+            flows_used: vec!["Remove an audio track".into()],
+            skipped: None,
+        }
+    } else {
+        let all = load_flows(&s.db).await?;
+        let start = all
+            .iter()
+            .find(|f| Some(f.id) == job.flow_id)
+            .ok_or_else(|| anyhow::anyhow!("the library has no flow"))?;
+        flows::plan(start, &all, &probe)
+    };
+    let flows_used = Some(plan.flows_used.join(" → "));
+    log.line(format!("Flow: {}", plan.flows_used.join(" → ")));
+    if let Some(reason) = &plan.skipped {
+        log.line(format!("Skipped: {reason}"));
+        return Ok(Outcome {
+            status: "skipped",
+            note: reason.clone(),
+            output: None,
+            flows_used,
+        });
+    }
+
+    let mut output = job.path.clone();
+    let mut note;
+    if plan.nothing_to_do() {
+        log.line("Nothing to change.");
+        note = "nothing to change".to_string();
+    } else {
+        for c in &plan.changes {
+            log.line(format!("  will {c}"));
+        }
+        output = convert(s, job, &probe, &plan, log).await?;
+        note = plan.changes.join("; ");
+    }
+
+    if plan.arr_import {
+        if let Some(lib) = &job.library {
+            if let (Some(arr), Some(arr_root)) = (&lib.arr, &lib.arr_path) {
+                let rel = Path::new(&output)
+                    .strip_prefix(&lib.path)
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|_| {
+                        PathBuf::from(Path::new(&output).file_name().unwrap_or_default())
+                    });
+                let arr_path = Path::new(arr_root).join(rel).to_string_lossy().to_string();
+                let client = if arr == "radarr" {
+                    &s.radarr
+                } else {
+                    &s.sonarr
+                };
+                set_live(s, |l| l.step = format!("Asking {arr} to import")).await;
+                match client {
+                    Some(c) => match c.import_path(arr == "radarr", &arr_path).await {
+                        Ok(()) => {
+                            log.line(format!("Asked {arr} to import {arr_path}"));
+                            note = format!("{note}; sent to {arr}");
+                        }
+                        Err(e) => log.line(format!("{arr} import failed: {e:#}")),
+                    },
+                    None => log.line(format!("{arr} is not set up, so nothing was imported")),
+                }
+            }
+        }
+    }
+    // A file in the Palantíri library changed: scan.
+    let in_library = s
+        .config
+        .movie_dirs
+        .iter()
+        .chain(s.config.show_dirs.iter())
+        .any(|d| Path::new(&output).starts_with(d));
+    if in_library && output != job.path || in_library && !plan.nothing_to_do() {
+        s.rescan.notify_one();
+    }
+    Ok(Outcome {
+        status: "done",
+        note,
+        output: Some(output),
+        flows_used,
+    })
+}
+
+/// "Film.mp4" → ".Film.palantiri.mkv" next to it (hidden while written).
+fn temp_path(src: &Path) -> PathBuf {
+    let stem = src.file_stem().unwrap_or_default().to_string_lossy();
+    src.with_file_name(format!(".{stem}.palantiri-tmp.mkv"))
+}
+
+fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Plan) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-loglevel",
+        "warning",
+        "-nostats",
+        "-progress",
+        "pipe:1",
+    ]
+    .iter()
+    .map(|x| x.to_string())
+    .collect();
+    let dev = s.config.render_device.clone();
+    if let VideoOut::Av1 { encoder, .. } = &plan.video {
+        match encoder.as_str() {
+            "qsv" => a.extend([
+                "-init_hw_device".into(),
+                format!("vaapi=va:{dev}"),
+                "-init_hw_device".into(),
+                "qsv=qs@va".into(),
+                "-filter_hw_device".into(),
+                "qs".into(),
+            ]),
+            "vaapi" => a.extend([
+                "-init_hw_device".into(),
+                format!("vaapi=va:{dev}"),
+                "-filter_hw_device".into(),
+                "va".into(),
+            ]),
+            _ => {}
+        }
+    }
+    a.extend(["-i".into(), src.into()]);
+    a.extend(["-map".into(), "0:v:0".into()]);
+    for o in &plan.audio {
+        let i = match o {
+            AudioOut::Copy { input } | AudioOut::Opus { input, .. } => *input,
+        };
+        a.extend(["-map".into(), format!("0:a:{i}")]);
+    }
+    for i in &plan.subs {
+        a.extend(["-map".into(), format!("0:s:{i}")]);
+    }
+    a.extend(["-map".into(), "0:t?".into()]);
+    a.extend([
+        "-map_metadata".into(),
+        "0".into(),
+        "-map_chapters".into(),
+        "0".into(),
+    ]);
+    match &plan.video {
+        VideoOut::Copy => a.extend(["-c:v".into(), "copy".into()]),
+        VideoOut::Av1 { encoder, kbps } => {
+            let k = format!("{kbps}k");
+            let buf = format!("{}k", kbps * 2);
+            match encoder.as_str() {
+                "qsv" => a.extend([
+                    "-vf".into(),
+                    "format=p010le,hwupload=extra_hw_frames=64".into(),
+                    "-c:v".into(),
+                    "av1_qsv".into(),
+                    "-b:v".into(),
+                    k.clone(),
+                    "-minrate".into(),
+                    k.clone(),
+                    "-maxrate".into(),
+                    k,
+                    "-bufsize".into(),
+                    buf,
+                ]),
+                "vaapi" => a.extend([
+                    "-vf".into(),
+                    "format=p010le,hwupload".into(),
+                    "-c:v".into(),
+                    "av1_vaapi".into(),
+                    "-b:v".into(),
+                    k.clone(),
+                    "-maxrate".into(),
+                    k,
+                    "-bufsize".into(),
+                    buf,
+                ]),
+                _ => a.extend([
+                    "-c:v".into(),
+                    "libsvtav1".into(),
+                    "-preset".into(),
+                    "8".into(),
+                    "-b:v".into(),
+                    k,
+                    "-pix_fmt".into(),
+                    "yuv420p10le".into(),
+                ]),
+            }
+            // Keep HDR10's colour description.
+            if let Some(v) = p.video() {
+                for (flag, val) in [
+                    ("-color_primaries", &v.color_primaries),
+                    ("-color_trc", &v.color_transfer),
+                    ("-colorspace", &v.color_space),
+                ] {
+                    if let Some(val) = val.as_deref().filter(|x| *x != "unknown") {
+                        a.extend([flag.into(), val.into()]);
+                    }
+                }
+            }
+        }
+    }
+    for (n, o) in plan.audio.iter().enumerate() {
+        match o {
+            AudioOut::Copy { .. } => a.extend([format!("-c:a:{n}"), "copy".into()]),
+            AudioOut::Opus {
+                kbps,
+                stereo,
+                channels,
+                language,
+                title,
+                ..
+            } => {
+                a.extend([
+                    format!("-c:a:{n}"),
+                    "libopus".into(),
+                    format!("-b:a:{n}"),
+                    format!("{kbps}k"),
+                ]);
+                if *stereo {
+                    a.extend([format!("-ac:a:{n}"), "2".into()]);
+                } else {
+                    let layout = match channels {
+                        8 => "7.1",
+                        7 => "6.1",
+                        6 => "5.1",
+                        5 => "5.0",
+                        4 => "quad",
+                        3 => "2.1",
+                        _ => "stereo",
+                    };
+                    a.extend([
+                        format!("-filter:a:{n}"),
+                        format!("aformat=channel_layouts={layout}"),
+                        format!("-mapping_family:a:{n}"),
+                        "1".into(),
+                    ]);
+                }
+                a.extend([
+                    format!("-metadata:s:a:{n}"),
+                    format!("title={title}"),
+                    format!("-metadata:s:a:{n}"),
+                    format!("language={language}"),
+                ]);
+            }
+        }
+    }
+    a.extend([
+        "-c:s".into(),
+        "copy".into(),
+        "-c:t".into(),
+        "copy".into(),
+        "-max_muxing_queue_size".into(),
+        "9999".into(),
+        "-f".into(),
+        "matroska".into(),
+    ]);
+    a.push(tmp.to_string_lossy().into());
+    a
+}
+
+async fn convert(
+    s: &AppState,
+    job: &Job,
+    p: &probe::Probe,
+    plan: &Plan,
+    log: &mut Log,
+) -> anyhow::Result<String> {
+    let src = Path::new(&job.path);
+    let tmp = temp_path(src);
+    let args = ffmpeg_args(s, &job.path, &tmp, p, plan);
+    log.line(format!("ffmpeg {}", args.join(" ")));
+    set_live(s, |l| l.step = "Converting".into()).await;
+    let duration = p.duration().unwrap_or(0.0);
+    let mut child = Command::new("ffmpeg")
+        .args(&args)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
+    let mut stderr = child.stderr.take().expect("stderr");
+    let err_task = tokio::spawn(async move {
+        let mut buf = String::new();
+        let _ = stderr.read_to_string(&mut buf).await;
+        buf
+    });
+    let mut lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
+    let started = std::time::Instant::now();
+    let (mut fps, mut speed) = (None, None);
+    let mut last_save = std::time::Instant::now();
+    loop {
+        tokio::select! {
+            line = lines.next_line() => {
+                let Ok(Some(line)) = line else { break };
+                let Some((k, v)) = line.split_once('=') else { continue };
+                match k {
+                    "fps" => fps = v.trim().parse::<f64>().ok(),
+                    "speed" => speed = v.trim().trim_end_matches('x').parse::<f64>().ok(),
+                    "out_time_us" | "out_time_ms" => {
+                        if let Ok(us) = v.trim().parse::<f64>() {
+                            let done = us / 1e6;
+                            let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
+                            let el = started.elapsed().as_secs_f64();
+                            let eta = (pct > 0.5).then(|| el * (100.0 - pct) / pct);
+                            set_live(s, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
+                            if last_save.elapsed().as_secs() > 60 {
+                                last_save = std::time::Instant::now();
+                                log.line(format!("{pct:.1}%{}", speed.map(|x| format!(", {x:.2}x")).unwrap_or_default()));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
+        }
+        if s.processing.cancel.load(Ordering::SeqCst) {
+            let _ = child.kill().await;
+            let _ = tokio::fs::remove_file(&tmp).await;
+            anyhow::bail!("stopped by the Keeper");
+        }
+    }
+    let status = child.wait().await?;
+    let errors = err_task.await.unwrap_or_default();
+    for l in errors.lines().filter(|l| !l.trim().is_empty()).take(60) {
+        log.line(format!("ffmpeg: {l}"));
+    }
+    if !status.success() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!(
+            "ffmpeg failed: {}",
+            errors.lines().last().unwrap_or("no message")
+        );
+    }
+
+    // Check the result before anything is replaced.
+    set_live(s, |l| {
+        l.step = "Checking the new file".into();
+        l.percent = 100.0;
+    })
+    .await;
+    let check = async {
+        let out = probe::probe(&tmp.to_string_lossy()).await?;
+        let d = out.duration().unwrap_or(0.0);
+        anyhow::ensure!(out.video().is_some(), "the new file has no video");
+        anyhow::ensure!(
+            out.audio().len() == plan.audio.len(),
+            "the new file has {} audio tracks, expected {}",
+            out.audio().len(),
+            plan.audio.len()
+        );
+        anyhow::ensure!(
+            duration <= 0.0 || (d - duration).abs() <= (duration * 0.005).max(2.0),
+            "the new file is {d:.0} s long, the original {duration:.0} s"
+        );
+        Ok(())
+    };
+    if let Err(e) = check.await {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(e);
+    }
+    log.line("The new file checks out.");
+
+    // Swap it in: the original goes to the recycle bin (or away).
+    let final_path = src.with_extension("mkv");
+    retire(s, src, log).await?;
+    tokio::fs::rename(&tmp, &final_path).await?;
+    if final_path != src && tokio::fs::metadata(src).await.is_ok() {
+        let _ = tokio::fs::remove_file(src).await;
+    }
+    log.line(format!("Saved {}", final_path.display()));
+    Ok(final_path.to_string_lossy().to_string())
+}
+
+/// Moves the original out of the way: into the recycle bin if one is
+/// set, otherwise it is deleted (the new file has been checked).
+async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<()> {
+    let Some(bin) = &s.config.recycle_dir else {
+        tokio::fs::remove_file(src).await?;
+        log.line("Original deleted (no recycle bin set).");
+        return Ok(());
+    };
+    tokio::fs::create_dir_all(bin).await?;
+    let name = src.file_name().unwrap_or_default().to_string_lossy();
+    let t = now().replace([':', '-'], "");
+    let dest = bin.join(format!("{}.{name}", &t[..15.min(t.len())]));
+    if tokio::fs::rename(src, &dest).await.is_err() {
+        // Another disk or share: copy, then delete.
+        tokio::fs::copy(src, &dest).await?;
+        tokio::fs::remove_file(src).await?;
+    }
+    log.line(format!("Original moved to {}", dest.display()));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

@@ -54,6 +54,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_admin::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::subcheck::routes())
+        .merge(crate::processing::api::routes())
         .nest_service("/images", images)
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

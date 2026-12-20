@@ -123,7 +123,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _next = (await _session.episode(item.id)).next;
       } catch (_) {}
     }
-    _audioIndex = _pickAudio(_audio.map((a) => a.channels ?? 2).toList());
+    _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title)).toList());
     final start = widget.resume && !item.watched ? item.positionSecs : 0.0;
     await _open(start);
 
@@ -131,7 +131,7 @@ class _PlayerPageState extends State<PlayerPage> {
       // Original file: mpv sees all tracks, choose ours once.
       if (_height == null && !_audioPicked && t.audio.length > 2) {
         final real = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-        final i = _pickAudio(real.map((a) => a.channelscount ?? 2).toList());
+        final i = _pickAudio(real.map((a) => (a.channelscount ?? 2, a.title)).toList());
         if (i != null && i < real.length) _player.setAudioTrack(real[i]);
         _audioPicked = true;
       }
@@ -157,16 +157,24 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// Surround on a surround TV, the stereo track everywhere else, unless
   /// the user chose otherwise for this device.
-  int? _pickAudio(List<int> channels) {
-    if (channels.isEmpty) return null;
+  int? _pickAudio(List<(int, String?)> tracks) {
+    if (tracks.isEmpty) return null;
     final want = switch (_session.audioChoice) {
       'surround' => true,
       'stereo' => false,
       _ => (_device?.channels ?? 2) > 2,
     };
-    var best = 0;
-    for (var i = 0; i < channels.length; i++) {
-      if (want ? channels[i] > channels[best] : (channels[i] == 2 && channels[best] != 2)) best = i;
+    // Never start on a commentary track when there is anything else.
+    final commentary = RegExp(r'commentary|kommentar', caseSensitive: false);
+    final usable = [
+      for (var i = 0; i < tracks.length; i++)
+        if (!commentary.hasMatch(tracks[i].$2 ?? '')) i
+    ];
+    final pool = usable.isEmpty ? [for (var i = 0; i < tracks.length; i++) i] : usable;
+    var best = pool.first;
+    for (final i in pool) {
+      final ch = tracks[i].$1, bc = tracks[best].$1;
+      if (want ? ch > bc : (ch == 2 && bc != 2)) best = i;
     }
     return best;
   }

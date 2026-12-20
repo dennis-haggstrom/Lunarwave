@@ -13,6 +13,7 @@ pub mod error;
 pub mod iptv;
 pub mod media;
 pub mod names;
+pub mod processing;
 pub mod scanner;
 pub mod shows;
 pub mod subcheck;
@@ -40,6 +41,8 @@ pub struct AppState {
     pub subcheck_lock: Arc<Mutex<()>>,
     /// Woken by Radarr/Sonarr webhooks: something was imported or changed.
     pub rescan: Arc<tokio::sync::Notify>,
+    pub processing: processing::Shared,
+    pub audiocheck_lock: Arc<Mutex<()>>,
 }
 
 pub fn now() -> String {
@@ -81,7 +84,10 @@ impl AppState {
             last_scan: Arc::new(Mutex::new(None)),
             subcheck_lock: Arc::new(Mutex::new(())),
             rescan: Arc::new(tokio::sync::Notify::new()),
+            processing: Arc::new(processing::Engine::default()),
+            audiocheck_lock: Arc::new(Mutex::new(())),
         };
+        processing::seed(&state.db).await?;
         state.ensure_admin().await?;
         Ok(state)
     }

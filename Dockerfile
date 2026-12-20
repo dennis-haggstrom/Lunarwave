@@ -10,6 +10,7 @@ FROM ubuntu:24.04
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates ffmpeg tini \
       intel-media-va-driver-non-free mesa-va-drivers vainfo \
+      libmfx-gen1.2 libvpl2 \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=build /src/target/release/palantiri-server /usr/local/bin/palantiri-server
 ENV PALANTIRI_DATA=/data \

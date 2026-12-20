@@ -39,6 +39,9 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Processing (converting files, like FileFlows).
+    tokio::spawn(palantiri_server::processing::run_forever(state.clone()));
+
     // Radarr/Sonarr webhooks: scan right after an import.
     tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));
 

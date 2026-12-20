@@ -1,0 +1,161 @@
+//! Everything ffprobe says about a file that the flows need.
+
+use std::collections::HashMap;
+
+use serde::Deserialize;
+use tokio::process::Command;
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Disposition {
+    #[serde(default)]
+    pub default: i32,
+    #[serde(default)]
+    pub forced: i32,
+    #[serde(default)]
+    pub comment: i32,
+    #[serde(default)]
+    pub hearing_impaired: i32,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Stream {
+    pub index: u32,
+    pub codec_type: Option<String>,
+    pub codec_name: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub channels: Option<u32>,
+    pub channel_layout: Option<String>,
+    pub bit_rate: Option<String>,
+    pub color_primaries: Option<String>,
+    pub color_transfer: Option<String>,
+    pub color_space: Option<String>,
+    #[serde(default)]
+    pub tags: HashMap<String, String>,
+    #[serde(default)]
+    pub disposition: Disposition,
+}
+
+impl Stream {
+    fn tag(&self, name: &str) -> Option<&str> {
+        self.tags
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+    pub fn title(&self) -> Option<&str> {
+        self.tag("title")
+    }
+    pub fn language(&self) -> Option<&str> {
+        self.tag("language").filter(|l| *l != "und")
+    }
+    pub fn is_codec(&self, c: &str) -> bool {
+        self.codec_name
+            .as_deref()
+            .is_some_and(|n| n.eq_ignore_ascii_case(c))
+    }
+    /// Bits per second, from the stream or mkvmerge's statistics tags.
+    pub fn bps(&self) -> Option<u64> {
+        self.bit_rate
+            .as_deref()
+            .and_then(|b| b.parse().ok())
+            .or_else(|| {
+                self.tags
+                    .iter()
+                    .find(|(k, _)| k.to_ascii_uppercase().starts_with("BPS"))
+                    .and_then(|(_, v)| v.parse().ok())
+            })
+    }
+    /// "eng, ac3 5.1, Director's commentary"
+    pub fn describe(&self) -> String {
+        let mut parts = Vec::new();
+        if let Some(l) = self.language() {
+            parts.push(l.to_string());
+        }
+        let mut c = self.codec_name.clone().unwrap_or_default();
+        if let Some(ch) = self.channels {
+            c.push(' ');
+            c.push_str(super::flows::layout_name(ch));
+        }
+        parts.push(c);
+        if let Some(t) = self.title() {
+            parts.push(t.to_string());
+        }
+        parts.join(", ")
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Format {
+    pub duration: Option<String>,
+    pub bit_rate: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Probe {
+    #[serde(default)]
+    pub streams: Vec<Stream>,
+    #[serde(default)]
+    pub format: Format,
+}
+
+impl Probe {
+    fn of(&self, kind: &str) -> Vec<&Stream> {
+        self.streams
+            .iter()
+            .filter(|s| s.codec_type.as_deref() == Some(kind))
+            .collect()
+    }
+    /// The main picture (not cover art).
+    pub fn video(&self) -> Option<&Stream> {
+        self.streams.iter().find(|s| {
+            s.codec_type.as_deref() == Some("video")
+                && !matches!(s.codec_name.as_deref(), Some("mjpeg" | "png" | "bmp"))
+        })
+    }
+    pub fn audio(&self) -> Vec<&Stream> {
+        self.of("audio")
+    }
+    pub fn subtitles(&self) -> Vec<&Stream> {
+        self.of("subtitle")
+    }
+    pub fn duration(&self) -> Option<f64> {
+        self.format.duration.as_deref().and_then(|d| d.parse().ok())
+    }
+    /// Video bitrate in kbit/s: the stream's own, else the whole file's
+    /// minus the audio.
+    pub fn video_kbps(&self) -> Option<u32> {
+        if let Some(b) = self.video().and_then(Stream::bps) {
+            return Some((b / 1000) as u32);
+        }
+        let total: u64 = self.format.bit_rate.as_deref()?.parse().ok()?;
+        let audio: u64 = self
+            .audio()
+            .iter()
+            .map(|a| a.bps().unwrap_or(total / 20))
+            .sum();
+        Some((total.saturating_sub(audio) / 1000) as u32)
+    }
+}
+
+pub async fn probe(path: &str) -> anyhow::Result<Probe> {
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space:stream_tags:stream_disposition",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .await?;
+    if !out.status.success() {
+        anyhow::bail!(
+            "ffprobe could not read the file: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
+    }
+    Ok(serde_json::from_slice(&out.stdout)?)
+}

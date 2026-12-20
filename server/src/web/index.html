@@ -119,6 +119,14 @@
   .code { font-size: 34px; font-weight: 700; letter-spacing: .25em; text-align: center; text-transform: uppercase; }
 
   /* Dialog */
+  dialog.wide { width: min(780px, 94vw); }
+  .step { background: var(--glass); border-radius: 18px; padding: 14px 16px; margin: 10px 0; }
+  .step .head { display: flex; align-items: center; gap: 8px; }
+  .step .head select { flex: 1; }
+  .step .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 12px; margin-top: 10px; }
+  .step .grid2 label span { display: block; font-size: 12px; color: var(--quiet); margin-bottom: 4px; }
+  .step input, .step select { width: 100%; }
+  pre.log { white-space: pre-wrap; font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #0b0b0e; border-radius: 16px; padding: 14px; max-height: 60vh; overflow: auto; }
   dialog { border: 0; padding: 0; border-radius: 28px; background: #141418; color: var(--text); width: min(460px, 92vw); box-shadow: 0 40px 120px rgba(0,0,0,.7); }
   dialog::backdrop { background: rgba(0,0,0,.6); backdrop-filter: blur(6px); }
   dialog[open] { animation: pop .3s cubic-bezier(.2,.8,.2,1); }
@@ -227,6 +235,7 @@ const pages = {
   people: { name: 'People', keeper: true, render: people },
   requests: { name: 'Requests', render: requests },
   subtitles: { name: 'Subtitles', keeper: true, render: subtitles },
+  processing: { name: 'Processing', keeper: true, render: processing },
   livetv: { name: 'Live TV', keeper: true, render: livetv },
   account: { name: 'Account', render: account },
 };
@@ -254,6 +263,7 @@ async function route() {
 /* ---------- dialogs ---------- */
 function dialog(html, onSubmit) {
   const d = $('#dlg'), f = $('#dlg-form');
+  d.classList.toggle('wide', html.includes('data-wide'));
   f.innerHTML = html + '<div class="err" id="dlg-err"></div>';
   f.onsubmit = async e => {
     const btn = e.submitter;
@@ -460,6 +470,187 @@ async function subtitles(main) {
   main.querySelectorAll('[data-f]').forEach(a => a.onclick = e => { e.preventDefault(); subFilter = a.dataset.f; route(); });
   $('#recheck').onclick = async () => { await api('/api/admin/subtitles/check', { method: 'POST' }); toast('Checking every film and episode'); setTimeout(route, 1500); };
   if (o.running || c.waiting) refreshTimer = setInterval(() => { if (location.hash.includes('subtitles')) route(); }, 8000);
+}
+
+/* ---------- processing ---------- */
+let procTab = 'queue';
+const STEP_TYPES = {
+  goto_flow: { name: 'Go to another flow', fields: [['flow', 'Flow', 'flow']], when: true },
+  skip: { name: 'Stop here, leave the file as it is', fields: [['reason', 'Why (shown in history)', 'text']], when: true },
+  video_av1: { name: 'Video to AV1 (skipped when it already is)', fields: [['encoder', 'Encoder', 'select:qsv=Intel GPU (QSV)|vaapi=GPU (VA-API)|cpu=CPU (slow)'], ['max_kbps', 'Highest bitrate (kbit/s)', 'number']], when: true },
+  audio_opus: { name: 'Audio to Opus surround + stereo (never from commentary)', fields: [['surround_kbps', 'Surround kbit/s', 'number'], ['stereo_kbps', 'Stereo kbit/s', 'number'], ['language', 'Prefer language', 'text'], ['title', 'Track name', 'text'], ['drop_codecs', 'Remove these audio codecs', 'list']] },
+  subtitles_keep: { name: 'Keep only subtitles in these languages', fields: [['languages', 'Languages (e.g. eng, swe)', 'list']] },
+  subtitles_remove: { name: 'Remove subtitles whose name matches', fields: [['pattern', 'Pattern', 'text']] },
+  arr_import: { name: 'Ask Radarr/Sonarr to import (Downloads libraries)', fields: [] },
+};
+const STEP_DEFAULTS = {
+  goto_flow: { flow: null, when: {} }, skip: { reason: '', when: {} },
+  video_av1: { encoder: 'qsv', max_kbps: 15000, when: {} },
+  audio_opus: { surround_kbps: 384, stereo_kbps: 192, language: 'eng', title: 'English', drop_codecs: ['truehd', 'eac3', 'dts', 'aac', 'ac3', 'flac', 'pcm_s16le', 'pcm_s24le', 'mp3', 'vorbis'] },
+  subtitles_keep: { languages: ['eng', 'swe'] }, subtitles_remove: { pattern: '(?i)(SDH|\\bHI\\b|hearing|commentary|kommentar)' }, arr_import: {},
+};
+const dur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
+const fname = p => (p || '').split('/').pop();
+const statusPill = st => `<span class="pill"><i class="dot ${st === 'done' ? '' : 'off'}" ${st === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${{ done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped', queued: 'Waiting', running: 'Running' }[st] || esc(st)}</span>`;
+
+async function processing(main) {
+  const tabs = [['queue', 'Queue'], ['history', 'History'], ['flows', 'Flows'], ['libraries', 'Libraries'], ['commentary', 'Commentary check']];
+  const head = extra => `<div class="title"><h1>Processing</h1><span class="sub">Converting files the way you want them</span><div class="actions">${extra || ''}</div></div>
+    <nav style="margin:0 0 16px">${tabs.map(([k, n]) => `<a href="#/processing" data-t="${k}" class="${k === procTab ? 'on' : ''}">${n}</a>`).join('')}</nav>`;
+  const wire = () => main.querySelectorAll('[data-t]').forEach(a => a.onclick = e => { e.preventDefault(); procTab = a.dataset.t; route(); });
+  if (procTab === 'queue' || procTab === 'history') {
+    const o = await api('/api/admin/processing');
+    const c = o.counts, l = o.live;
+    const row = j => `<div class="item"><div style="flex:1;min-width:0"><div class="ellipsis"><b>${esc(fname(j.path))}</b></div>
+        <div class="muted small ellipsis">${esc(j.library || (j.action !== 'flow' ? 'Commentary fix' : ''))}${j.flows_used ? ' · ' + esc(j.flows_used) : ''}${j.note ? ' · ' + esc(j.note) : ''}</div>
+        <div class="muted small">${j.finished_at ? ago(j.finished_at) : 'added ' + ago(j.created_at)}${j.size_before && j.size_after ? ' · ' + bytes(j.size_before) + ' → ' + bytes(j.size_after) : ''}</div></div>
+        ${statusPill(j.status)}<button class="btn small" data-log="${j.id}">Log</button>
+        ${j.status === 'queued' ? `<button class="btn small" data-cancel="${j.id}">Remove</button>` : ''}
+        ${['failed', 'cancelled', 'skipped', 'done'].includes(j.status) ? `<button class="btn small" data-retry="${j.id}">Run again</button>` : ''}</div>`;
+    main.innerHTML = `<div class="page">${head(`<button class="btn small" id="pscan">Look for new files</button><button class="btn small ${o.paused ? 'primary' : ''}" id="ppause">${o.paused ? 'Resume' : 'Pause'}</button>`)}
+      <div class="grid tiles">${[['Waiting', o.queued_count], ['Done', c.done], ['Skipped', c.skipped], ['Failed', c.failed]].map(([n, v]) => `<div class="tile"><b>${v}</b><span>${n}</span></div>`).join('')}
+        <div class="tile"><b>${c.saved_bytes >= 0 ? bytes(c.saved_bytes) : '+' + bytes(-c.saved_bytes)}</b><span>${c.saved_bytes >= 0 ? 'Space saved' : 'Space used'}</span></div></div>
+      ${procTab === 'queue' ? `
+      <div class="panel" style="margin-top:14px"><h3>Now</h3>
+        ${l ? `<div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${esc(fname(l.path))}</b>
+            <div class="muted small">${esc(l.step)}${l.fps ? ' · ' + Math.round(l.fps) + ' fps' : ''}${l.speed ? ' · ' + l.speed.toFixed(2) + '×' : ''}${l.eta_secs ? ' · ' + dur(l.eta_secs) + ' left' : ''}</div></div>
+            <b style="font-size:22px">${l.percent.toFixed(1)}%</b><button class="btn small danger" data-cancel="${l.job_id}">Stop</button></div>
+          <div class="bar"><i style="width:${l.percent}%"></i></div>`
+          : `<div class="muted">${o.paused ? 'Paused.' : 'Nothing is being converted.'}</div>`}</div>
+      <h3 style="margin:22px 0 8px">Waiting</h3>
+      ${o.queued.length ? `<div class="list">${o.queued.map(row).join('')}</div>${o.queued_count > o.queued.length ? `<div class="muted small">and ${o.queued_count - o.queued.length} more</div>` : ''}` : '<div class="empty">Nothing waiting. Turn on a library under Libraries, and new files show up here.</div>'}`
+      : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">History</h3><button class="btn small" id="pclear" style="margin-left:auto">Clear</button></div>
+      ${o.history.length ? `<div class="list">${o.history.map(row).join('')}</div>` : '<div class="empty">Nothing yet.</div>'}`}
+      <div class="muted small" style="margin-top:14px">${o.recycle_bin ? 'Originals go to ' + esc(o.recycle_bin) + '.' : 'No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.'}</div></div>`;
+    wire();
+    $('#pscan').onclick = async () => { const r = await api('/api/admin/processing/scan', { method: 'POST' }); toast(r.queued ? r.queued + ' files queued' : 'No new files'); route(); };
+    $('#ppause').onclick = async () => { await api('/api/admin/processing/pause', { method: 'POST', body: { paused: !o.paused } }); route(); };
+    if ($('#pclear')) $('#pclear').onclick = async () => { await api('/api/admin/processing/history', { method: 'DELETE' }); route(); };
+    main.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.cancel}/cancel`, { method: 'POST' }); toast('Stopped'); setTimeout(route, 800); });
+    main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Queued again'); route(); });
+    main.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
+      const j = await api('/api/admin/processing/jobs/' + b.dataset.log);
+      dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(j.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(j.path)}</div><pre class="log">${esc(j.log || 'No log yet.')}</pre>
+        <div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {});
+    });
+    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(); }, l ? 3000 : 15000);
+    return;
+  }
+  if (procTab === 'flows') {
+    const flows = await api('/api/admin/flows');
+    main.innerHTML = `<div class="page">${head('<button class="btn small primary" id="fadd">New flow</button>')}
+      <div class="list">${flows.map(f => `<div class="item"><div style="flex:1;min-width:0"><b>${esc(f.name)}</b>
+        <div class="muted small">${esc(f.description || '')}</div>
+        <div class="muted small">${f.steps.map(st => esc((STEP_TYPES[st.type] || { name: st.type }).name.split(' (')[0])).join(' → ') || 'No steps'}</div></div>
+        <button class="btn small" data-copy="${f.id}">Copy</button><button class="btn small" data-edit="${f.id}">Change</button></div>`).join('')}</div></div>`;
+    wire();
+    $('#fadd').onclick = () => flowEditor(null, flows);
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => flowEditor(flows.find(f => f.id == b.dataset.edit), flows));
+    main.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { const f = flows.find(f => f.id == b.dataset.copy); flowEditor({ ...JSON.parse(JSON.stringify(f)), id: null, name: f.name + ' (copy)' }, flows); });
+    return;
+  }
+  if (procTab === 'libraries') {
+    const [libs, flows] = await Promise.all([api('/api/admin/libraries'), api('/api/admin/flows')]);
+    const flowName = id => (flows.find(f => f.id === id) || {}).name || 'No flow';
+    main.innerHTML = `<div class="page">${head('<button class="btn small primary" id="ladd">New library</button>')}
+      <p class="muted small" style="margin-top:-4px">A library is a folder Palantíri watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.</p>
+      <div class="list">${libs.map(l => `<div class="item"><div style="flex:1;min-width:0"><b>${esc(l.name)}</b>
+        <div class="muted small">${esc(l.path)} · ${esc(flowName(l.flow_id))}${l.arr ? ' · then ' + (l.arr === 'radarr' ? 'Radarr' : 'Sonarr') + ' imports from ' + esc(l.arr_path) : ''}</div></div>
+        <span class="pill"><i class="dot ${l.enabled ? '' : 'off'}"></i>${l.enabled ? 'On' : 'Off'}</span><button class="btn small" data-edit="${l.id}">Change</button></div>`).join('')}</div></div>`;
+    wire();
+    const edit = l => dialog(`<h2>${l ? esc(l.name) : 'New library'}</h2>
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(l?.name || '')}" required></label>
+      <label class="field"><span>Folder (inside the container)</span><input type="text" name="path" value="${esc(l?.path || '/media/')}" required></label>
+      <label class="field"><span>Flow</span><select name="flow_id">${flows.map(f => `<option value="${f.id}" ${l?.flow_id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Afterwards</span><select name="arr"><option value="">Nothing (it's a library folder)</option><option value="radarr" ${l?.arr === 'radarr' ? 'selected' : ''}>Radarr imports it (films download folder)</option><option value="sonarr" ${l?.arr === 'sonarr' ? 'selected' : ''}>Sonarr imports it (shows download folder)</option></select></label>
+      <label class="field"><span>The same folder as Radarr/Sonarr see it</span><input type="text" name="arr_path" value="${esc(l?.arr_path || '')}" placeholder="/downloads/movies"></label>
+      <label class="field"><span>Wait until a file has been still for (minutes)</span><input type="text" name="settle_min" value="${l?.settle_min ?? 2}"></label>
+      <label class="row" style="border:0;padding:6px 2px"><div class="grow">On<div class="muted small">Turning on queues every video in the folder that isn't done yet.</div></div><input type="checkbox" class="toggle" name="enabled" ${l?.enabled ? 'checked' : ''}></label>
+      <div class="btns">${l ? '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
+      async (f, action) => {
+        if (action === 'remove') { await api('/api/admin/libraries/' + l.id, { method: 'DELETE' }); toast('Removed'); return route(); }
+        const body = { name: f.get('name'), path: f.get('path'), flow_id: +f.get('flow_id') || null, arr: f.get('arr') || null, arr_path: f.get('arr_path') || null, settle_min: +f.get('settle_min') || 0, enabled: f.get('enabled') === 'on' };
+        await api('/api/admin/libraries' + (l ? '/' + l.id : ''), { method: l ? 'PUT' : 'POST', body }); toast('Saved'); route();
+      });
+    $('#ladd').onclick = () => edit(null);
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => edit(libs.find(x => x.id == b.dataset.edit)));
+    return;
+  }
+  // commentary
+  const a = await api('/api/admin/audio-checks');
+  const n = k => a.counts[k] || 0;
+  const checked = Object.values(a.counts).reduce((x, y) => x + y, 0);
+  main.innerHTML = `<div class="page">${head(`<button class="btn small" id="arun">${a.running ? 'Checking…' : 'Check the library'}</button>`)}
+    <p class="muted small" style="margin-top:-4px">Compares the sound of each file's surround and stereo tracks at three points. When they don't match, one of them is probably the commentary.</p>
+    <div class="grid tiles">${[['Match', n('ok')], ['Don\'t match', n('mismatch')], ['One kind only', n('single')], ['Not checked', Math.max(0, a.total - checked)]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
+    <h3 style="margin:22px 0 8px">Don't match</h3>
+    ${a.items.length ? `<div class="list">${a.items.map(x => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.title)}</b>
+        <div class="muted small">Similarity ${x.detail.similarity != null ? Math.max(0, Math.round(x.detail.similarity * 100)) + '%' : '?'} (the same source gives 90% or more)</div>
+        ${x.detail.tracks.map(([t, d]) => `<div class="small" style="margin-top:4px">Track ${t}: ${esc(d)} <button class="btn small" data-drop="${t}" data-path="${esc(x.path)}" style="margin-left:6px">Remove track ${t}</button></div>`).join('')}</div>
+        ${x.kind === 'movie' ? `<button class="btn small" data-refetch="${esc(x.path)}">Fetch again</button>` : ''}</div>`).join('')}</div>`
+      : `<div class="empty">${checked ? 'Every checked file matches.' : 'Not checked yet. It takes a few seconds per film.'}</div>`}</div>`;
+  wire();
+  $('#arun').onclick = async () => { await api('/api/admin/audio-checks/run', { method: 'POST' }); toast('Checking in the background'); setTimeout(route, 2000); };
+  main.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => {
+    if (!confirm(`Remove audio track ${b.dataset.drop} from this file? Everything else is copied as it is.`)) return;
+    await api('/api/admin/audio-checks/fix', { method: 'POST', body: { path: b.dataset.path, track: +b.dataset.drop } }); toast('Queued under Processing'); });
+  main.querySelectorAll('[data-refetch]').forEach(b => b.onclick = async () => {
+    if (!confirm('Radarr deletes this file and searches for the film again. Continue?')) return;
+    try { await api('/api/admin/audio-checks/refetch', { method: 'POST', body: { path: b.dataset.refetch } }); toast('Radarr is looking for it again'); } catch (e) { toast(e.message); } });
+  if (a.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing')) route(); }, 8000);
+}
+
+function flowEditor(flow, flows) {
+  const steps = JSON.parse(JSON.stringify(flow?.steps || []));
+  const others = flows.filter(f => f.id !== flow?.id);
+  const field = (st, i, [k, label, type]) => {
+    const v = st[k];
+    if (type === 'flow') return `<label><span>${label}</span><select data-i="${i}" data-k="${k}" data-ty="int">${others.map(f => `<option value="${f.id}" ${v === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>`;
+    if (type.startsWith('select:')) return `<label><span>${label}</span><select data-i="${i}" data-k="${k}">${type.slice(7).split('|').map(o => { const [val, name] = o.split('='); return `<option value="${val}" ${v === val ? 'selected' : ''}>${esc(name)}</option>`; }).join('')}</select></label>`;
+    if (type === 'list') return `<label style="grid-column:1/-1"><span>${label}</span><input type="text" data-i="${i}" data-k="${k}" data-ty="list" value="${esc((v || []).join(', '))}"></label>`;
+    return `<label><span>${label}</span><input type="text" data-i="${i}" data-k="${k}" data-ty="${type === 'number' ? 'int' : ''}" value="${esc(v ?? '')}"></label>`;
+  };
+  const whenFields = (st, i) => { const w = st.when || {}; return `<div class="muted small" style="margin-top:10px">Only when (empty = always)</div><div class="grid2">
+    <label><span>Height at least</span><input type="text" data-i="${i}" data-w="min_height" value="${w.min_height ?? ''}" placeholder="e.g. 1500"></label>
+    <label><span>Height at most</span><input type="text" data-i="${i}" data-w="max_height" value="${w.max_height ?? ''}"></label>
+    <label><span>Video codec is</span><input type="text" data-i="${i}" data-w="codec_is" value="${esc(w.codec_is ?? '')}" placeholder="av1, hevc …"></label>
+    <label><span>Video codec is not</span><input type="text" data-i="${i}" data-w="codec_not" value="${esc(w.codec_not ?? '')}"></label></div>`; };
+  const read = () => {
+    document.querySelectorAll('#steps [data-k]').forEach(el => {
+      const st = steps[+el.dataset.i]; let v = el.value;
+      if (el.dataset.ty === 'int') v = v === '' ? null : +v; else if (el.dataset.ty === 'list') v = v.split(',').map(x => x.trim()).filter(Boolean);
+      st[el.dataset.k] = v;
+    });
+    document.querySelectorAll('#steps [data-w]').forEach(el => {
+      const st = steps[+el.dataset.i]; st.when = st.when || {}; const k = el.dataset.w; const v = el.value.trim();
+      if (!v) delete st.when[k]; else st.when[k] = k.endsWith('height') ? +v : v;
+    });
+  };
+  const draw = () => {
+    $('#steps').innerHTML = steps.map((st, i) => { const t = STEP_TYPES[st.type] || { name: st.type, fields: [] };
+      return `<div class="step"><div class="head"><b style="opacity:.5">${i + 1}</b><select data-type="${i}">${Object.entries(STEP_TYPES).map(([k, d]) => `<option value="${k}" ${k === st.type ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
+        <button type="button" class="btn small" data-up="${i}" ${i ? '' : 'disabled'}>↑</button><button type="button" class="btn small" data-down="${i}" ${i < steps.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn small danger" data-del="${i}">✕</button></div>
+        ${t.fields.length ? `<div class="grid2">${t.fields.map(f => field(st, i, f)).join('')}</div>` : ''}${t.when ? whenFields(st, i) : ''}</div>`; }).join('') || '<div class="muted">No steps yet.</div>';
+    document.querySelectorAll('#steps [data-type]').forEach(el => el.onchange = () => { read(); const i = +el.dataset.type; steps[i] = { type: el.value, ...JSON.parse(JSON.stringify(STEP_DEFAULTS[el.value])) }; if (el.value === 'goto_flow') steps[i].flow = others[0]?.id ?? null; draw(); });
+    document.querySelectorAll('#steps [data-up]').forEach(el => el.onclick = () => { read(); const i = +el.dataset.up; [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; draw(); });
+    document.querySelectorAll('#steps [data-down]').forEach(el => el.onclick = () => { read(); const i = +el.dataset.down; [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; draw(); });
+    document.querySelectorAll('#steps [data-del]').forEach(el => el.onclick = () => { read(); steps.splice(+el.dataset.del, 1); draw(); });
+  };
+  dialog(`<div data-wide></div><h2>${flow?.id ? 'Change flow' : 'New flow'}</h2>
+    <label class="field"><span>Name</span><input type="text" name="name" value="${esc(flow?.name || '')}" required></label>
+    <label class="field"><span>What it does</span><input type="text" name="description" value="${esc(flow?.description || '')}"></label>
+    <div class="muted small" style="margin-top:8px">Steps run from the top. Steps that change the file are done together in one go, and a file that needs nothing is left alone.</div>
+    <div id="steps"></div>
+    <button type="button" class="btn small" id="sadd">+ Add a step</button>
+    <div class="btns">${flow?.id ? '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
+    async (f, action) => {
+      if (action === 'remove') { if (!confirm('Remove this flow? Libraries using it stop until they get another.')) throw new Error('Kept.'); await api('/api/admin/flows/' + flow.id, { method: 'DELETE' }); toast('Removed'); return route(); }
+      read();
+      await api('/api/admin/flows' + (flow?.id ? '/' + flow.id : ''), { method: flow?.id ? 'PUT' : 'POST', body: { name: f.get('name'), description: f.get('description'), steps } });
+      toast('Saved'); route();
+    });
+  draw();
+  $('#sadd').onclick = () => { read(); steps.push({ type: 'video_av1', ...JSON.parse(JSON.stringify(STEP_DEFAULTS.video_av1)) }); draw(); };
 }
 
 async function account(main) {

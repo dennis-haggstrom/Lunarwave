@@ -12,8 +12,10 @@
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
-  <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
-  <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="ro" Description="Your TV shows folder (read-only)" Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
+  <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="rw" Description="Your Movies share. Read/write so Processing can convert files (it only writes when a Processing library for it is turned on)." Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
+  <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="rw" Description="Your TV shows folder. Read/write for Processing, as above." Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
+  <Config Name="Downloads" Target="/media/downloads" Default="/mnt/user/Downloads" Mode="rw" Description="Where SABnzbd puts finished downloads, for the Processing libraries (Downloads: films / shows)" Type="Path" Display="always" Required="false">/mnt/user/Downloads</Config>
+  <Config Name="Recycle bin" Target="PALANTIRI_RECYCLE" Default="/media/downloads/recycle-bin" Mode="" Description="Where Processing puts originals it replaced. Empty = delete them once the new file checks out." Type="Variable" Display="always" Required="false">/media/downloads/recycle-bin</Config>
   <Config Name="Graphics card" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Intel Arc / Intel / AMD GPU for converting AV1 (e.g. for a Chromecast 4K)" Type="Device" Display="always" Required="false">/dev/dri</Config>
   <Config Name="Video conversion" Target="PALANTIRI_HWACCEL" Default="auto" Mode="" Description="auto = use the GPU if it works, none = CPU only" Type="Variable" Display="advanced" Required="false">auto</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>

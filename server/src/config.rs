@@ -28,6 +28,8 @@ pub struct Config {
     /// Radarr (films) and Sonarr (shows), where requests are sent.
     pub radarr: Option<Arr>,
     pub sonarr: Option<Arr>,
+    /// Where replaced originals go (empty: deleted once the new file checks out).
+    pub recycle_dir: Option<PathBuf>,
 }
 
 /// One Radarr or Sonarr server. Root folder and quality profile are
@@ -92,6 +94,7 @@ impl Config {
                 .unwrap_or_else(|| "/dev/dri/renderD128".into()),
             radarr: Arr::from_env("RADARR"),
             sonarr: Arr::from_env("SONARR"),
+            recycle_dir: var("PALANTIRI_RECYCLE").map(PathBuf::from),
         }
     }
 

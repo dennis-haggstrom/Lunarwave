@@ -1,0 +1,574 @@
+//! The Processing page: queue, progress, history, flows, libraries and
+//! the commentary check. Keeper only.
+
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post, put};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use std::sync::atomic::Ordering;
+
+use super::flows::{Flow, Step};
+use super::{Library, Live};
+use crate::auth::AdminUser;
+use crate::error::ApiError;
+use crate::{AppState, now};
+
+type ApiResult<T> = Result<Json<T>, ApiError>;
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/processing", get(overview))
+        .route("/api/admin/processing/pause", post(pause))
+        .route("/api/admin/processing/scan", post(scan))
+        .route(
+            "/api/admin/processing/history",
+            axum::routing::delete(clear_history),
+        )
+        .route("/api/admin/processing/jobs/{id}", get(job))
+        .route("/api/admin/processing/jobs/{id}/cancel", post(cancel))
+        .route("/api/admin/processing/jobs/{id}/retry", post(retry))
+        .route("/api/admin/flows", get(list_flows).post(add_flow))
+        .route("/api/admin/flows/{id}", put(save_flow).delete(remove_flow))
+        .route(
+            "/api/admin/libraries",
+            get(list_libraries).post(add_library),
+        )
+        .route(
+            "/api/admin/libraries/{id}",
+            put(save_library).delete(remove_library),
+        )
+        .route("/api/admin/audio-checks", get(audio_list))
+        .route("/api/admin/audio-checks/run", post(audio_run))
+        .route("/api/admin/audio-checks/fix", post(audio_fix))
+        .route("/api/admin/audio-checks/refetch", post(audio_refetch))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct JobRow {
+    id: i64,
+    path: String,
+    status: String,
+    note: Option<String>,
+    flows_used: Option<String>,
+    size_before: Option<i64>,
+    size_after: Option<i64>,
+    library: Option<String>,
+    action: String,
+    created_at: String,
+    started_at: Option<String>,
+    finished_at: Option<String>,
+}
+
+const JOB_COLS: &str = "j.id, j.path, j.status, j.note, j.flows_used, j.size_before, j.size_after, \
+    l.name AS library, j.action, j.created_at, j.started_at, j.finished_at \
+    FROM jobs j LEFT JOIN libraries l ON l.id = j.library_id";
+
+#[derive(Serialize)]
+struct Overview {
+    paused: bool,
+    live: Option<Live>,
+    queued: Vec<JobRow>,
+    queued_count: i64,
+    history: Vec<JobRow>,
+    counts: Counts,
+    recycle_bin: Option<String>,
+}
+
+#[derive(Serialize, Default)]
+struct Counts {
+    done: i64,
+    skipped: i64,
+    failed: i64,
+    saved_bytes: i64,
+}
+
+async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview> {
+    let queued = sqlx::query_as::<_, JobRow>(&format!(
+        "SELECT {JOB_COLS} WHERE j.status = 'queued' ORDER BY j.id LIMIT 200"
+    ))
+    .fetch_all(&s.db)
+    .await?;
+    let (queued_count,): (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM jobs WHERE status = 'queued'")
+            .fetch_one(&s.db)
+            .await?;
+    let history = sqlx::query_as::<_, JobRow>(&format!(
+        "SELECT {JOB_COLS} WHERE j.status NOT IN ('queued', 'running') ORDER BY j.finished_at DESC, j.id DESC LIMIT 200"
+    ))
+    .fetch_all(&s.db)
+    .await?;
+    let mut counts = Counts::default();
+    for (st, n) in
+        sqlx::query_as::<_, (String, i64)>("SELECT status, COUNT(*) FROM jobs GROUP BY status")
+            .fetch_all(&s.db)
+            .await?
+    {
+        match st.as_str() {
+            "done" => counts.done = n,
+            "skipped" => counts.skipped = n,
+            "failed" => counts.failed = n,
+            _ => {}
+        }
+    }
+    let (saved,): (Option<i64>,) = sqlx::query_as(
+        "SELECT SUM(size_before - size_after) FROM jobs WHERE status = 'done' AND size_after IS NOT NULL",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    counts.saved_bytes = saved.unwrap_or(0);
+    Ok(Json(Overview {
+        paused: super::paused(&s).await,
+        live: s.processing.live.lock().await.clone(),
+        queued,
+        queued_count,
+        history,
+        counts,
+        recycle_bin: s
+            .config
+            .recycle_dir
+            .as_ref()
+            .map(|p| p.display().to_string()),
+    }))
+}
+
+#[derive(Deserialize)]
+struct Pause {
+    paused: bool,
+}
+
+async fn pause(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(p): Json<Pause>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('processing_paused', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+        .bind(if p.paused { "1" } else { "0" })
+        .execute(&s.db)
+        .await?;
+    s.processing.wake.notify_one();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn scan(
+    State(s): State<AppState>,
+    _: AdminUser,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let n = super::find_work(&s).await?;
+    Ok(Json(serde_json::json!({ "queued": n })))
+}
+
+async fn clear_history(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM jobs WHERE status NOT IN ('queued', 'running')")
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Serialize)]
+struct JobFull {
+    #[serde(flatten)]
+    job: JobRow,
+    log: String,
+    output: Option<String>,
+}
+
+async fn job(State(s): State<AppState>, _: AdminUser, Path(id): Path<i64>) -> ApiResult<JobFull> {
+    let job = sqlx::query_as::<_, JobRow>(&format!("SELECT {JOB_COLS} WHERE j.id = ?"))
+        .bind(id)
+        .fetch_optional(&s.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let (log, output): (String, Option<String>) =
+        sqlx::query_as("SELECT log, output FROM jobs WHERE id = ?")
+            .bind(id)
+            .fetch_one(&s.db)
+            .await?;
+    Ok(Json(JobFull { job, log, output }))
+}
+
+async fn cancel(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let running = s
+        .processing
+        .live
+        .lock()
+        .await
+        .as_ref()
+        .is_some_and(|l| l.job_id == id);
+    if running {
+        s.processing.cancel.store(true, Ordering::SeqCst);
+    } else {
+        sqlx::query("UPDATE jobs SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'queued'")
+            .bind(now())
+            .bind(id)
+            .execute(&s.db)
+            .await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn retry(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    let (path, flow, lib, action): (String, Option<i64>, Option<i64>, String) =
+        sqlx::query_as("SELECT path, flow_id, library_id, action FROM jobs WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&s.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    if tokio::fs::metadata(&path).await.is_err() {
+        return Err(ApiError::BadRequest(
+            "that file is not there any more".into(),
+        ));
+    }
+    sqlx::query("DELETE FROM processed WHERE path = ?")
+        .bind(&path)
+        .execute(&s.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO jobs (library_id, flow_id, action, path, created_at) VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(lib)
+    .bind(flow)
+    .bind(action)
+    .bind(&path)
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    s.processing.wake.notify_one();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- flows ----------
+
+async fn list_flows(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Flow>> {
+    Ok(Json(super::load_flows(&s.db).await?))
+}
+
+#[derive(Deserialize)]
+struct FlowIn {
+    name: String,
+    #[serde(default)]
+    description: String,
+    steps: Vec<Step>,
+}
+
+fn check_flow(f: &FlowIn) -> Result<(), ApiError> {
+    if f.name.trim().is_empty() {
+        return Err(ApiError::BadRequest("a flow needs a name".into()));
+    }
+    for step in &f.steps {
+        if let Step::SubtitlesRemove { pattern } = step {
+            regex::Regex::new(pattern)
+                .map_err(|_| ApiError::BadRequest(format!("{pattern:?} is not a valid pattern")))?;
+        }
+    }
+    Ok(())
+}
+
+async fn add_flow(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(f): Json<FlowIn>,
+) -> ApiResult<Flow> {
+    check_flow(&f)?;
+    let id =
+        sqlx::query("INSERT INTO flows (name, description, steps, updated_at) VALUES (?, ?, ?, ?)")
+            .bind(f.name.trim())
+            .bind(&f.description)
+            .bind(serde_json::to_string(&f.steps).map_err(anyhow::Error::from)?)
+            .bind(now())
+            .execute(&s.db)
+            .await?
+            .last_insert_rowid();
+    Ok(Json(Flow {
+        id,
+        name: f.name.trim().into(),
+        description: f.description,
+        steps: f.steps,
+    }))
+}
+
+async fn save_flow(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+    Json(f): Json<FlowIn>,
+) -> ApiResult<Flow> {
+    check_flow(&f)?;
+    let r = sqlx::query(
+        "UPDATE flows SET name = ?, description = ?, steps = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(f.name.trim())
+    .bind(&f.description)
+    .bind(serde_json::to_string(&f.steps).map_err(anyhow::Error::from)?)
+    .bind(now())
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    if r.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(Flow {
+        id,
+        name: f.name.trim().into(),
+        description: f.description,
+        steps: f.steps,
+    }))
+}
+
+async fn remove_flow(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM flows WHERE id = ?")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- libraries ----------
+
+async fn list_libraries(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Library>> {
+    Ok(Json(super::libraries(&s.db).await?))
+}
+
+#[derive(Deserialize)]
+struct LibraryIn {
+    name: String,
+    path: String,
+    flow_id: Option<i64>,
+    #[serde(default)]
+    enabled: bool,
+    arr: Option<String>,
+    arr_path: Option<String>,
+    #[serde(default = "two")]
+    settle_min: i64,
+}
+
+fn two() -> i64 {
+    2
+}
+
+fn check_library(l: &LibraryIn) -> Result<(Option<String>, Option<String>), ApiError> {
+    if l.name.trim().is_empty() || !l.path.starts_with('/') {
+        return Err(ApiError::BadRequest(
+            "a library needs a name and a folder starting with /".into(),
+        ));
+    }
+    let arr = l.arr.clone().filter(|a| a == "radarr" || a == "sonarr");
+    let arr_path = l.arr_path.clone().filter(|p| !p.trim().is_empty());
+    if arr.is_some() && arr_path.is_none() {
+        return Err(ApiError::BadRequest(
+            "say where Radarr/Sonarr see this folder (e.g. /downloads/movies)".into(),
+        ));
+    }
+    Ok((arr, arr_path))
+}
+
+async fn add_library(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(l): Json<LibraryIn>,
+) -> ApiResult<Library> {
+    let (arr, arr_path) = check_library(&l)?;
+    let id = sqlx::query(
+        "INSERT INTO libraries (name, path, flow_id, enabled, arr, arr_path, settle_min, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(l.name.trim())
+    .bind(l.path.trim_end_matches('/'))
+    .bind(l.flow_id)
+    .bind(l.enabled)
+    .bind(&arr)
+    .bind(&arr_path)
+    .bind(l.settle_min.max(0))
+    .bind(now())
+    .execute(&s.db)
+    .await?
+    .last_insert_rowid();
+    let lib = super::libraries(&s.db)
+        .await?
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(lib))
+}
+
+async fn save_library(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+    Json(l): Json<LibraryIn>,
+) -> ApiResult<Library> {
+    let (arr, arr_path) = check_library(&l)?;
+    sqlx::query(
+        "UPDATE libraries SET name = ?, path = ?, flow_id = ?, enabled = ?, arr = ?, arr_path = ?, settle_min = ?, updated_at = ? WHERE id = ?",
+    )
+    .bind(l.name.trim())
+    .bind(l.path.trim_end_matches('/'))
+    .bind(l.flow_id)
+    .bind(l.enabled)
+    .bind(&arr)
+    .bind(&arr_path)
+    .bind(l.settle_min.max(0))
+    .bind(now())
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    let lib = super::libraries(&s.db)
+        .await?
+        .into_iter()
+        .find(|x| x.id == id)
+        .ok_or(ApiError::NotFound)?;
+    if lib.enabled {
+        let s2 = s.clone();
+        tokio::spawn(async move {
+            let _ = super::find_work(&s2).await;
+        });
+    }
+    Ok(Json(lib))
+}
+
+async fn remove_library(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM libraries WHERE id = ?")
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- commentary check ----------
+
+#[derive(Serialize)]
+struct AudioItem {
+    kind: String,
+    id: i64,
+    title: String,
+    path: String,
+    status: String,
+    detail: serde_json::Value,
+}
+
+#[derive(Serialize)]
+struct AudioOverview {
+    running: bool,
+    counts: std::collections::HashMap<String, i64>,
+    total: i64,
+    items: Vec<AudioItem>,
+}
+
+async fn audio_list(State(s): State<AppState>, _: AdminUser) -> ApiResult<AudioOverview> {
+    let counts = sqlx::query_as::<_, (String, i64)>(
+        "SELECT status, COUNT(*) FROM audio_checks GROUP BY status",
+    )
+    .fetch_all(&s.db)
+    .await?
+    .into_iter()
+    .collect();
+    let (total,): (i64,) = sqlx::query_as(
+        "SELECT (SELECT COUNT(*) FROM movies WHERE missing = 0) + (SELECT COUNT(*) FROM episodes WHERE missing = 0)",
+    )
+    .fetch_one(&s.db)
+    .await?;
+    let rows: Vec<(String, i64, Option<String>, String, String, String)> = sqlx::query_as(
+        "SELECT c.kind, c.item_id, \
+           CASE c.kind WHEN 'movie' THEN (SELECT m.title || COALESCE(' (' || m.year || ')', '') FROM movies m WHERE m.id = c.item_id) \
+             ELSE (SELECT sh.title || ' · S' || printf('%02d', e.season) || 'E' || printf('%02d', e.episode) \
+                   FROM episodes e JOIN shows sh ON sh.id = e.show_id WHERE e.id = c.item_id) END, \
+           c.path, c.status, c.detail FROM audio_checks c WHERE c.status = 'mismatch' ORDER BY 3 LIMIT 500",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(AudioOverview {
+        running: s.audiocheck_lock.try_lock().is_err(),
+        counts,
+        total,
+        items: rows
+            .into_iter()
+            .map(|(kind, id, title, path, status, detail)| AudioItem {
+                kind,
+                id,
+                title: title.unwrap_or_default(),
+                path,
+                status,
+                detail: serde_json::from_str(&detail).unwrap_or_default(),
+            })
+            .collect(),
+    }))
+}
+
+async fn audio_run(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, ApiError> {
+    super::audio_check::spawn(&s, false);
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct Fix {
+    path: String,
+    /// 1-based audio track to remove.
+    track: usize,
+}
+
+async fn audio_fix(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(f): Json<Fix>,
+) -> Result<StatusCode, ApiError> {
+    let known: Option<(String,)> = sqlx::query_as("SELECT path FROM audio_checks WHERE path = ?")
+        .bind(&f.path)
+        .fetch_optional(&s.db)
+        .await?;
+    if known.is_none() || f.track == 0 {
+        return Err(ApiError::NotFound);
+    }
+    sqlx::query("INSERT INTO jobs (action, path, created_at) VALUES (?, ?, ?)")
+        .bind(format!("drop_audio:{}", f.track - 1))
+        .bind(&f.path)
+        .bind(now())
+        .execute(&s.db)
+        .await?;
+    s.processing.wake.notify_one();
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Deserialize)]
+struct Refetch {
+    path: String,
+}
+
+async fn audio_refetch(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(r): Json<Refetch>,
+) -> Result<StatusCode, ApiError> {
+    let film: Option<(Option<i64>,)> = sqlx::query_as("SELECT tmdb_id FROM movies WHERE path = ?")
+        .bind(&r.path)
+        .fetch_optional(&s.db)
+        .await?;
+    let Some((Some(tmdb),)) = film else {
+        return Err(ApiError::BadRequest(
+            "only films can be fetched again for now".into(),
+        ));
+    };
+    let radarr = s
+        .radarr
+        .as_ref()
+        .ok_or_else(|| ApiError::BadRequest("Radarr is not set up".into()))?;
+    radarr
+        .refetch_movie(tmdb)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(StatusCode::ACCEPTED)
+}
