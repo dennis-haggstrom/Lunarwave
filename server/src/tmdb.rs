@@ -116,3 +116,69 @@ impl Tmdb {
         Ok(name)
     }
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ShowDetails {
+    pub id: i64,
+    pub name: String,
+    pub overview: Option<String>,
+    pub first_air_date: Option<String>,
+    pub vote_average: Option<f64>,
+    pub poster_path: Option<String>,
+    pub backdrop_path: Option<String>,
+    #[serde(default)]
+    pub genres: Vec<Genre>,
+}
+
+impl ShowDetails {
+    pub fn year(&self) -> Option<i32> {
+        self.first_air_date.as_deref()?.get(..4)?.parse().ok()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SeasonDetails {
+    #[serde(default)]
+    pub episodes: Vec<EpisodeDetails>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EpisodeDetails {
+    pub episode_number: i32,
+    pub name: Option<String>,
+    pub overview: Option<String>,
+    pub still_path: Option<String>,
+    pub runtime: Option<i64>,
+    pub air_date: Option<String>,
+}
+
+impl Tmdb {
+    pub async fn find_show(&self, title: &str, year: Option<i32>) -> Result<Option<i64>> {
+        let mut req = self.get(format!("{}/search/tv", self.api)).query(&[("query", title)]);
+        if let Some(y) = year {
+            req = req.query(&[("first_air_date_year", y.to_string())]);
+        }
+        let res: SearchResults = req.send().await?.error_for_status()?.json().await?;
+        if let Some(hit) = res.results.first() {
+            return Ok(Some(hit.id));
+        }
+        if year.is_some() {
+            return Box::pin(self.find_show(title, None)).await;
+        }
+        Ok(None)
+    }
+
+    pub async fn show(&self, id: i64) -> Result<ShowDetails> {
+        Ok(self.get(format!("{}/tv/{id}", self.api)).send().await?.error_for_status()?.json().await?)
+    }
+
+    pub async fn season(&self, id: i64, season: i32) -> Result<SeasonDetails> {
+        Ok(self
+            .get(format!("{}/tv/{id}/season/{season}", self.api))
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?)
+    }
+}

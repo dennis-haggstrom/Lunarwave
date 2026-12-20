@@ -10,6 +10,8 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// Movie folders to scan (read-only), separated by `:` or `;`.
     pub movie_dirs: Vec<PathBuf>,
+    /// TV show folders (read-only): one folder per show, seasons inside.
+    pub show_dirs: Vec<PathBuf>,
     /// TMDB API key (v3 key or v4 read token). Optional: without it
     /// films still show, named from their folders, with no posters.
     pub tmdb_key: Option<String>,
@@ -20,6 +22,9 @@ pub struct Config {
     pub admin_password: Option<String>,
     /// Rescan the library every N minutes (0 = only on start / on demand).
     pub scan_interval_min: u64,
+    /// Video conversion on the GPU: none, vaapi (Intel/AMD), qsv (Intel) or nvenc (NVIDIA).
+    pub hwaccel: String,
+    pub render_device: String,
 }
 
 fn var(name: &str) -> Option<String> {
@@ -28,18 +33,23 @@ fn var(name: &str) -> Option<String> {
 
 impl Config {
     pub fn from_env() -> Self {
-        let movie_dirs = var("PALANTIRI_MOVIES")
-            .map(|v| {
-                v.split([':', ';'])
-                    .filter(|s| !s.trim().is_empty())
-                    .map(|s| PathBuf::from(s.trim()))
-                    .collect()
-            })
-            .unwrap_or_else(|| vec![PathBuf::from("/media/movies")]);
+        let dirs = |name: &str, default: &str| -> Vec<PathBuf> {
+            var(name)
+                .map(|v| {
+                    v.split([':', ';'])
+                        .filter(|s| !s.trim().is_empty())
+                        .map(|s| PathBuf::from(s.trim()))
+                        .collect()
+                })
+                .unwrap_or_else(|| vec![PathBuf::from(default)])
+        };
+        let movie_dirs = dirs("PALANTIRI_MOVIES", "/media/movies");
+        let show_dirs = dirs("PALANTIRI_SHOWS", "/media/tv");
         Self {
             listen: var("PALANTIRI_LISTEN").unwrap_or_else(|| "0.0.0.0:8420".into()),
             data_dir: PathBuf::from(var("PALANTIRI_DATA").unwrap_or_else(|| "/data".into())),
             movie_dirs,
+            show_dirs,
             tmdb_key: var("TMDB_API_KEY"),
             tmdb_api: var("TMDB_API_URL").unwrap_or_else(|| "https://api.themoviedb.org/3".into()),
             tmdb_images: var("TMDB_IMAGE_URL").unwrap_or_else(|| "https://image.tmdb.org/t/p".into()),
@@ -48,6 +58,8 @@ impl Config {
             scan_interval_min: var("PALANTIRI_SCAN_INTERVAL_MIN")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(60),
+            hwaccel: var("PALANTIRI_HWACCEL").unwrap_or_else(|| "none".into()).to_lowercase(),
+            render_device: var("PALANTIRI_RENDER_DEVICE").unwrap_or_else(|| "/dev/dri/renderD128".into()),
         }
     }
 

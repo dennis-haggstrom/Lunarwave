@@ -10,7 +10,7 @@ use walkdir::WalkDir;
 use crate::names::{self, ParsedName};
 use crate::{now, AppState};
 
-const SKIP_DIRS: &[&str] = &[
+pub const SKIP_DIRS: &[&str] = &[
     "extras", "featurettes", "behind the scenes", "deleted scenes", "trailers", "samples", "sample",
     "interviews", "shorts", "@eadir", ".recycle.bin", "#recycle",
 ];
@@ -22,6 +22,8 @@ pub struct ScanReport {
     pub removed: usize,
     pub matched: usize,
     pub unmatched: usize,
+    pub episodes_found: usize,
+    pub shows_added: usize,
     pub skipped_folders: Vec<String>,
 }
 
@@ -144,6 +146,8 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
             }
         }
     }
+
+    crate::shows::scan(state, &mut report).await?;
 
     tracing::info!(?report, "library scan finished");
     *state.last_scan.lock().await = Some((now(), report.clone()));

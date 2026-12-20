@@ -6,9 +6,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use tower::ServiceExt;
 use tower_http::cors::CorsLayer;
-use tower_http::services::{ServeDir, ServeFile};
+use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
 use crate::auth::{self, AdminUser, CurrentUser, User};
@@ -37,6 +36,10 @@ pub fn router(state: AppState) -> Router {
         .route("/api/library/scan", post(start_scan))
         .route("/api/library/status", get(scan_status))
         .route("/api/users", get(list_users).post(create_user))
+        .route("/api/movies/{id}/convert", get(convert_movie))
+        .route("/api/movies/{id}/subtitles", get(movie_subs))
+        .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
+        .merge(crate::api_shows::routes())
         .nest_service("/images", images)
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
@@ -296,6 +299,10 @@ struct Home {
     /// Picks made for this user, only the ones that have films in them.
     shelves: Vec<Shelf>,
     film_count: i64,
+    /// The next episode of each show you are watching.
+    next_up: Vec<crate::api_shows::Episode>,
+    new_shows: Vec<crate::api_shows::Show>,
+    show_count: i64,
 }
 
 async fn films_where(s: &AppState, user: &User, filter: &str, order: &str, limit: i64, binds: &[String]) -> Result<Vec<Movie>, ApiError> {
@@ -372,24 +379,54 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     }
 
     let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?;
-    Ok(Json(Home { spotlight, continue_watching, recently_added, shelves, film_count }))
+    let (show_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shows WHERE missing = 0").fetch_one(&s.db).await?;
+
+    let watching: Vec<(i64,)> = sqlx::query_as(
+        "SELECT e.show_id FROM episode_progress p JOIN episodes e ON e.id = p.episode_id          WHERE p.user_id = ? AND e.missing = 0 GROUP BY e.show_id ORDER BY MAX(p.updated_at) DESC LIMIT 12",
+    )
+    .bind(user.id)
+    .fetch_all(&s.db)
+    .await?;
+    let mut next_up = Vec::new();
+    for (show_id,) in watching {
+        if let Some(e) = crate::api_shows::next_up_for(&s, &user, show_id).await? {
+            next_up.push(e);
+        }
+    }
+    let new_shows = crate::api_shows::shows_where(&s, &user, "", "s.added_at DESC, s.id DESC", 20).await?;
+    Ok(Json(Home { spotlight, continue_watching, recently_added, shelves, film_count, next_up, new_shows, show_count }))
 }
 
-/// Sends the file as it is (direct play, with seeking). mpv in the apps
-/// plays nearly every format, so no conversion is needed yet.
-async fn stream_movie(
-    State(s): State<AppState>,
-    CurrentUser(_, _): CurrentUser,
-    Path(id): Path<i64>,
-    req: Request,
-) -> Result<Response, ApiError> {
+async fn movie_path(s: &AppState, id: i64) -> Result<String, ApiError> {
     let (path,): (String,) = sqlx::query_as("SELECT path FROM movies WHERE id = ? AND missing = 0")
         .bind(id)
         .fetch_optional(&s.db)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let res = ServeFile::new(path).oneshot(req).await.map_err(|e| anyhow::anyhow!(e))?;
-    Ok(res.into_response())
+    Ok(path)
+}
+
+/// Sends the file as it is (direct play, with seeking).
+async fn stream_movie(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>, req: Request) -> Result<Response, ApiError> {
+    crate::media::direct(movie_path(&s, id).await?, req).await
+}
+
+/// Converted on the fly, for devices that can't play AV1 or slow links.
+async fn convert_movie(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+    Query(q): Query<crate::media::ConvertQuery>,
+) -> Result<Response, ApiError> {
+    crate::media::convert(&s.config, movie_path(&s, id).await?, q).await
+}
+
+async fn movie_subs(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>) -> ApiResult<Vec<crate::subtitles::Subtitle>> {
+    Ok(Json(crate::media::subtitle_list(&movie_path(&s, id).await?)))
+}
+
+async fn movie_sub_file(State(s): State<AppState>, _: CurrentUser, Path((id, index)): Path<(i64, usize)>) -> Result<Response, ApiError> {
+    crate::media::subtitle_file(&movie_path(&s, id).await?, index).await
 }
 
 #[derive(Deserialize)]

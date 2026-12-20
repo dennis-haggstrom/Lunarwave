@@ -105,3 +105,57 @@ mod tests {
         assert_eq!(r.tmdb_id, Some(49051));
     }
 }
+
+static EPISODE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)(?:^|[^a-z0-9])s(\d{1,3})[ ._-]?e(\d{1,4})(?:[ ._-]?e?(\d{1,4}))?|(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)").unwrap()
+});
+static SEASON_DIR: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(?:season|series|staffel|s[äa]song)[ ._-]*(\d{1,3})$|^s(\d{1,3})$").unwrap());
+static EP_ONLY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)(?:^|[^a-z0-9])(?:e|ep|episode)[ ._-]?(\d{1,4})(?:[^0-9]|$)").unwrap());
+
+/// Season and episode numbers from a file name like `Show.S01E02.mkv`,
+/// `1x02` or, inside a `Season 1` folder, `Episode 2`.
+pub fn episode_numbers(file_stem: &str, season_dir: Option<&str>) -> Option<(i32, i32)> {
+    if let Some(c) = EPISODE.captures(file_stem) {
+        if let (Some(s), Some(e)) = (c.get(1), c.get(2)) {
+            return Some((s.as_str().parse().ok()?, e.as_str().parse().ok()?));
+        }
+        if let (Some(s), Some(e)) = (c.get(4), c.get(5)) {
+            return Some((s.as_str().parse().ok()?, e.as_str().parse().ok()?));
+        }
+    }
+    let season = season_dir.and_then(season_number)?;
+    let e = EP_ONLY.captures(file_stem)?.get(1)?.as_str().parse().ok()?;
+    Some((season, e))
+}
+
+pub fn season_number(dir: &str) -> Option<i32> {
+    if dir.eq_ignore_ascii_case("specials") {
+        return Some(0);
+    }
+    let c = SEASON_DIR.captures(dir.trim())?;
+    c.get(1).or(c.get(2))?.as_str().parse().ok()
+}
+
+#[cfg(test)]
+mod episode_tests {
+    use super::*;
+
+    #[test]
+    fn numbers() {
+        assert_eq!(episode_numbers("The.Expanse.S02E05.1080p", None), Some((2, 5)));
+        assert_eq!(episode_numbers("Andor - s01e10 - One Way Out", None), Some((1, 10)));
+        assert_eq!(episode_numbers("Rings of Power 1x03", None), Some((1, 3)));
+        assert_eq!(episode_numbers("Episode 4", Some("Season 2")), Some((2, 4)));
+        assert_eq!(episode_numbers("random file", Some("Season 2")), None);
+        assert_eq!(episode_numbers("Dune 2021", None), None);
+    }
+
+    #[test]
+    fn seasons() {
+        assert_eq!(season_number("Season 01"), Some(1));
+        assert_eq!(season_number("S3"), Some(3));
+        assert_eq!(season_number("Specials"), Some(0));
+        assert_eq!(season_number("Extras"), None);
+    }
+}

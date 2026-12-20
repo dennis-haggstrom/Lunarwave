@@ -1,9 +1,13 @@
 pub mod api;
+pub mod api_shows;
 pub mod auth;
 pub mod config;
 pub mod error;
+pub mod media;
 pub mod names;
 pub mod scanner;
+pub mod shows;
+pub mod subtitles;
 pub mod tmdb;
 
 use std::sync::Arc;
