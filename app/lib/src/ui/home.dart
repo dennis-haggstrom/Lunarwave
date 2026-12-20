@@ -28,6 +28,20 @@ class _HomePageState extends State<HomePage> {
   String _sort = 'title';
   String _showSort = 'title';
   int _section = 0; // 0 home, 1 films, 2 shows, 3 live TV, 4 discover
+
+  /// Sections this person has no access to (the Keeper decides).
+  Set<int> _hiddenSections(Session s) {
+    final u = s.user;
+    if (u == null) return const {};
+    return {
+      if (!u.canFilms) 1,
+      if (!u.canShows) 2,
+      if (!u.canLivetv) 3,
+      if (!u.canFilms && !u.canShows) 4,
+    };
+  }
+
+  int _shownSection(Session s) => _hiddenSections(s).contains(_section) ? 0 : _section;
   List<RequestInfo> _arrived = const [];
   String? _error;
 
@@ -278,11 +292,12 @@ class _HomePageState extends State<HomePage> {
                 SliverToBoxAdapter(
                   child: _Sections(
                     pad: pad,
-                    selected: _section,
+                    selected: _shownSection(session),
+                    hidden: _hiddenSections(session),
                     onSelect: (i) => setState(() => _section = i),
                   ),
                 ),
-                ...switch (_section) {
+                ...switch (_shownSection(session)) {
                   1 => _filmSlivers(pad),
                   2 => _showSlivers(pad),
                   3 => [LiveTvSection(pad: pad)],
@@ -577,8 +592,9 @@ class _Row extends StatelessWidget {
 class _Sections extends StatelessWidget {
   final double pad;
   final int selected;
+  final Set<int> hidden;
   final ValueChanged<int> onSelect;
-  const _Sections({required this.pad, required this.selected, required this.onSelect});
+  const _Sections({required this.pad, required this.selected, required this.onSelect, this.hidden = const {}});
 
   @override
   Widget build(BuildContext context) {
@@ -587,6 +603,7 @@ class _Sections extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
       child: Wrap(spacing: 10, children: [
         for (final (i, label) in labels.indexed)
+          if (!hidden.contains(i))
           _SectionPill(
             label: label,
             selected: i == selected,

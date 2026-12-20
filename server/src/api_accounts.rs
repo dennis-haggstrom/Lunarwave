@@ -38,6 +38,9 @@ struct Person {
     id: i64,
     name: String,
     is_admin: bool,
+    can_films: bool,
+    can_shows: bool,
+    can_livetv: bool,
     created_at: String,
     /// Devices signed in now.
     devices: i64,
@@ -58,7 +61,7 @@ async fn list_people(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<P
                   JOIN episodes ep ON ep.id = e.episode_id
                   JOIN shows s ON s.id = ep.show_id
              )
-             SELECT u.id, u.name, u.is_admin, u.created_at,
+             SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.created_at,
                 (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
                 (SELECT title FROM watched WHERE uid = u.id ORDER BY at DESC LIMIT 1) AS last_watched,
                 (SELECT MAX(at) FROM watched WHERE uid = u.id) AS last_watched_at
@@ -75,6 +78,9 @@ struct UserChange {
     name: Option<String>,
     password: Option<String>,
     is_admin: Option<bool>,
+    can_films: Option<bool>,
+    can_shows: Option<bool>,
+    can_livetv: Option<bool>,
 }
 
 async fn admin_count(s: &AppState) -> Result<i64, ApiError> {
@@ -85,11 +91,7 @@ async fn admin_count(s: &AppState) -> Result<i64, ApiError> {
 }
 
 async fn find_user(s: &AppState, id: i64) -> Result<User, ApiError> {
-    sqlx::query_as::<_, User>("SELECT id, name, is_admin FROM users WHERE id = ?")
-        .bind(id)
-        .fetch_optional(&s.db)
-        .await?
-        .ok_or(ApiError::NotFound)
+    auth::user_by_id(&s.db, id).await?.ok_or(ApiError::NotFound)
 }
 
 async fn change_user(
@@ -129,6 +131,19 @@ async fn change_user(
             .await?;
         user.is_admin = admin;
     }
+    for (col, v) in [
+        ("can_films", c.can_films),
+        ("can_shows", c.can_shows),
+        ("can_livetv", c.can_livetv),
+    ] {
+        if let Some(v) = v {
+            sqlx::query(&format!("UPDATE users SET {col} = ? WHERE id = ?"))
+                .bind(v)
+                .bind(id)
+                .execute(&s.db)
+                .await?;
+        }
+    }
     if let Some(pw) = c.password.as_deref() {
         check_password(pw)?;
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
@@ -145,7 +160,8 @@ async fn change_user(
                 .await?;
         }
     }
-    Ok(Json(user))
+    let _ = &mut user;
+    Ok(Json(find_user(&s, id).await?))
 }
 
 async fn remove_user(

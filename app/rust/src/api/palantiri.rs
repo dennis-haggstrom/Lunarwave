@@ -152,6 +152,9 @@ pub struct UserInfo {
     pub id: i32,
     pub name: String,
     pub is_admin: bool,
+    pub can_films: bool,
+    pub can_shows: bool,
+    pub can_livetv: bool,
 }
 
 pub struct SignedIn {
@@ -286,6 +289,9 @@ fn user(u: core::User) -> UserInfo {
         id: u.id as i32,
         name: u.name,
         is_admin: u.is_admin,
+        can_films: u.can_films,
+        can_shows: u.can_shows,
+        can_livetv: u.can_livetv,
     }
 }
 
@@ -499,6 +505,9 @@ pub struct PersonInfo {
     pub id: i32,
     pub name: String,
     pub is_admin: bool,
+    pub can_films: bool,
+    pub can_shows: bool,
+    pub can_livetv: bool,
     pub devices: i32,
     pub last_watched: Option<String>,
     /// RFC 3339 time.
@@ -513,6 +522,9 @@ pub async fn people(base_url: String, token: String) -> anyhow::Result<Vec<Perso
             id: p.id as i32,
             name: p.name,
             is_admin: p.is_admin,
+            can_films: p.can_films,
+            can_shows: p.can_shows,
+            can_livetv: p.can_livetv,
             devices: p.devices as i32,
             last_watched: p.last_watched,
             last_watched_at: p.last_watched_at,
@@ -520,21 +532,32 @@ pub async fn people(base_url: String, token: String) -> anyhow::Result<Vec<Perso
         .collect())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn add_person(
     base_url: String,
     token: String,
     name: String,
     password: String,
     is_admin: bool,
+    can_films: bool,
+    can_shows: bool,
+    can_livetv: bool,
 ) -> anyhow::Result<UserInfo> {
+    let access = core::Access {
+        can_films,
+        can_shows,
+        can_livetv,
+    };
     Ok(user(
         client(&base_url, Some(token))
-            .add_person(&name, &password, is_admin)
+            .add_person(&name, &password, is_admin, access)
             .await
             .map_err(err)?,
     ))
 }
 
+/// The three access switches go together: all of them, or none.
+#[allow(clippy::too_many_arguments)]
 pub async fn change_person(
     base_url: String,
     token: String,
@@ -542,10 +565,27 @@ pub async fn change_person(
     name: Option<String>,
     password: Option<String>,
     is_admin: Option<bool>,
+    can_films: Option<bool>,
+    can_shows: Option<bool>,
+    can_livetv: Option<bool>,
 ) -> anyhow::Result<UserInfo> {
+    let access = match (can_films, can_shows, can_livetv) {
+        (Some(a), Some(b), Some(c)) => Some(core::Access {
+            can_films: a,
+            can_shows: b,
+            can_livetv: c,
+        }),
+        _ => None,
+    };
     Ok(user(
         client(&base_url, Some(token))
-            .change_person(id as i64, name.as_deref(), password.as_deref(), is_admin)
+            .change_person(
+                id as i64,
+                name.as_deref(),
+                password.as_deref(),
+                is_admin,
+                access,
+            )
             .await
             .map_err(err)?,
     ))

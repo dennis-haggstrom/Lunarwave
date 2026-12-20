@@ -87,10 +87,29 @@ class Session extends ChangeNotifier {
   Future<void> changeMyPassword(String current, String next) =>
       api.changeMyPassword(baseUrl: serverUrl, token: token!, current: current, newPassword: next);
   Future<List<api.PersonInfo>> people() => api.people(baseUrl: serverUrl, token: token!);
-  Future<void> addPerson(String name, String password, bool keeper) =>
-      api.addPerson(baseUrl: serverUrl, token: token!, name: name, password: password, isAdmin: keeper);
-  Future<void> changePerson(int id, {String? name, String? password, bool? keeper}) =>
-      api.changePerson(baseUrl: serverUrl, token: token!, id: id, name: name, password: password, isAdmin: keeper);
+  Future<void> addPerson(String name, String password, bool keeper, {bool films = true, bool shows = true, bool liveTv = true}) =>
+      api.addPerson(
+          baseUrl: serverUrl,
+          token: token!,
+          name: name,
+          password: password,
+          isAdmin: keeper,
+          canFilms: films,
+          canShows: shows,
+          canLivetv: liveTv);
+
+  /// Give films, shows and liveTv together, or none of them.
+  Future<void> changePerson(int id, {String? name, String? password, bool? keeper, bool? films, bool? shows, bool? liveTv}) =>
+      api.changePerson(
+          baseUrl: serverUrl,
+          token: token!,
+          id: id,
+          name: name,
+          password: password,
+          isAdmin: keeper,
+          canFilms: films,
+          canShows: shows,
+          canLivetv: liveTv);
   Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
 
   Future<void> signOut() async {

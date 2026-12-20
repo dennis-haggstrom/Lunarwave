@@ -87,6 +87,9 @@ abstract class RustLibApi extends BaseApi {
     required String name,
     required String password,
     required bool isAdmin,
+    required bool canFilms,
+    required bool canShows,
+    required bool canLivetv,
   });
 
   Future<String?> crateApiPalantiriApproveSignInCode({
@@ -121,6 +124,9 @@ abstract class RustLibApi extends BaseApi {
     String? name,
     String? password,
     bool? isAdmin,
+    bool? canFilms,
+    bool? canShows,
+    bool? canLivetv,
   });
 
   String crateApiPalantiriChannelUrl({
@@ -391,6 +397,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required String name,
     required String password,
     required bool isAdmin,
+    required bool canFilms,
+    required bool canShows,
+    required bool canLivetv,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -401,6 +410,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(name, serializer);
           sse_encode_String(password, serializer);
           sse_encode_bool(isAdmin, serializer);
+          sse_encode_bool(canFilms, serializer);
+          sse_encode_bool(canShows, serializer);
+          sse_encode_bool(canLivetv, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -413,7 +425,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiPalantiriAddPersonConstMeta,
-        argValues: [baseUrl, token, name, password, isAdmin],
+        argValues: [
+          baseUrl,
+          token,
+          name,
+          password,
+          isAdmin,
+          canFilms,
+          canShows,
+          canLivetv,
+        ],
         apiImpl: this,
       ),
     );
@@ -421,7 +442,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   TaskConstMeta get kCrateApiPalantiriAddPersonConstMeta => const TaskConstMeta(
     debugName: "add_person",
-    argNames: ["baseUrl", "token", "name", "password", "isAdmin"],
+    argNames: [
+      "baseUrl",
+      "token",
+      "name",
+      "password",
+      "isAdmin",
+      "canFilms",
+      "canShows",
+      "canLivetv",
+    ],
   );
 
   @override
@@ -582,6 +612,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     String? name,
     String? password,
     bool? isAdmin,
+    bool? canFilms,
+    bool? canShows,
+    bool? canLivetv,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -593,6 +626,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_String(name, serializer);
           sse_encode_opt_String(password, serializer);
           sse_encode_opt_box_autoadd_bool(isAdmin, serializer);
+          sse_encode_opt_box_autoadd_bool(canFilms, serializer);
+          sse_encode_opt_box_autoadd_bool(canShows, serializer);
+          sse_encode_opt_box_autoadd_bool(canLivetv, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -605,7 +641,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_AnyhowException,
         ),
         constMeta: kCrateApiPalantiriChangePersonConstMeta,
-        argValues: [baseUrl, token, id, name, password, isAdmin],
+        argValues: [
+          baseUrl,
+          token,
+          id,
+          name,
+          password,
+          isAdmin,
+          canFilms,
+          canShows,
+          canLivetv,
+        ],
         apiImpl: this,
       ),
     );
@@ -614,7 +660,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiPalantiriChangePersonConstMeta =>
       const TaskConstMeta(
         debugName: "change_person",
-        argNames: ["baseUrl", "token", "id", "name", "password", "isAdmin"],
+        argNames: [
+          "baseUrl",
+          "token",
+          "id",
+          "name",
+          "password",
+          "isAdmin",
+          "canFilms",
+          "canShows",
+          "canLivetv",
+        ],
       );
 
   @override
@@ -2618,15 +2674,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PersonInfo dco_decode_person_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 9)
+      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
     return PersonInfo(
       id: dco_decode_i_32(arr[0]),
       name: dco_decode_String(arr[1]),
       isAdmin: dco_decode_bool(arr[2]),
-      devices: dco_decode_i_32(arr[3]),
-      lastWatched: dco_decode_opt_String(arr[4]),
-      lastWatchedAt: dco_decode_opt_String(arr[5]),
+      canFilms: dco_decode_bool(arr[3]),
+      canShows: dco_decode_bool(arr[4]),
+      canLivetv: dco_decode_bool(arr[5]),
+      devices: dco_decode_i_32(arr[6]),
+      lastWatched: dco_decode_opt_String(arr[7]),
+      lastWatchedAt: dco_decode_opt_String(arr[8]),
     );
   }
 
@@ -2851,12 +2910,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UserInfo dco_decode_user_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 3)
-      throw Exception('unexpected arr length: expect 3 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return UserInfo(
       id: dco_decode_i_32(arr[0]),
       name: dco_decode_String(arr[1]),
       isAdmin: dco_decode_bool(arr[2]),
+      canFilms: dco_decode_bool(arr[3]),
+      canShows: dco_decode_bool(arr[4]),
+      canLivetv: dco_decode_bool(arr[5]),
     );
   }
 
@@ -3557,6 +3619,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_i_32(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_isAdmin = sse_decode_bool(deserializer);
+    var var_canFilms = sse_decode_bool(deserializer);
+    var var_canShows = sse_decode_bool(deserializer);
+    var var_canLivetv = sse_decode_bool(deserializer);
     var var_devices = sse_decode_i_32(deserializer);
     var var_lastWatched = sse_decode_opt_String(deserializer);
     var var_lastWatchedAt = sse_decode_opt_String(deserializer);
@@ -3564,6 +3629,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       id: var_id,
       name: var_name,
       isAdmin: var_isAdmin,
+      canFilms: var_canFilms,
+      canShows: var_canShows,
+      canLivetv: var_canLivetv,
       devices: var_devices,
       lastWatched: var_lastWatched,
       lastWatchedAt: var_lastWatchedAt,
@@ -3809,7 +3877,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_id = sse_decode_i_32(deserializer);
     var var_name = sse_decode_String(deserializer);
     var var_isAdmin = sse_decode_bool(deserializer);
-    return UserInfo(id: var_id, name: var_name, isAdmin: var_isAdmin);
+    var var_canFilms = sse_decode_bool(deserializer);
+    var var_canShows = sse_decode_bool(deserializer);
+    var var_canLivetv = sse_decode_bool(deserializer);
+    return UserInfo(
+      id: var_id,
+      name: var_name,
+      isAdmin: var_isAdmin,
+      canFilms: var_canFilms,
+      canShows: var_canShows,
+      canLivetv: var_canLivetv,
+    );
   }
 
   @protected
@@ -4401,6 +4479,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_bool(self.isAdmin, serializer);
+    sse_encode_bool(self.canFilms, serializer);
+    sse_encode_bool(self.canShows, serializer);
+    sse_encode_bool(self.canLivetv, serializer);
     sse_encode_i_32(self.devices, serializer);
     sse_encode_opt_String(self.lastWatched, serializer);
     sse_encode_opt_String(self.lastWatchedAt, serializer);
@@ -4569,5 +4650,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_i_32(self.id, serializer);
     sse_encode_String(self.name, serializer);
     sse_encode_bool(self.isAdmin, serializer);
+    sse_encode_bool(self.canFilms, serializer);
+    sse_encode_bool(self.canShows, serializer);
+    sse_encode_bool(self.canLivetv, serializer);
   }
 }

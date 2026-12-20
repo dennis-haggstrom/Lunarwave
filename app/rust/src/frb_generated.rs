@@ -74,6 +74,9 @@ fn wire__crate__api__palantiri__add_person_impl(
             let api_name = <String>::sse_decode(&mut deserializer);
             let api_password = <String>::sse_decode(&mut deserializer);
             let api_is_admin = <bool>::sse_decode(&mut deserializer);
+            let api_can_films = <bool>::sse_decode(&mut deserializer);
+            let api_can_shows = <bool>::sse_decode(&mut deserializer);
+            let api_can_livetv = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -84,6 +87,9 @@ fn wire__crate__api__palantiri__add_person_impl(
                             api_name,
                             api_password,
                             api_is_admin,
+                            api_can_films,
+                            api_can_shows,
+                            api_can_livetv,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -294,6 +300,9 @@ fn wire__crate__api__palantiri__change_person_impl(
             let api_name = <Option<String>>::sse_decode(&mut deserializer);
             let api_password = <Option<String>>::sse_decode(&mut deserializer);
             let api_is_admin = <Option<bool>>::sse_decode(&mut deserializer);
+            let api_can_films = <Option<bool>>::sse_decode(&mut deserializer);
+            let api_can_shows = <Option<bool>>::sse_decode(&mut deserializer);
+            let api_can_livetv = <Option<bool>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -305,6 +314,9 @@ fn wire__crate__api__palantiri__change_person_impl(
                             api_name,
                             api_password,
                             api_is_admin,
+                            api_can_films,
+                            api_can_shows,
+                            api_can_livetv,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -2705,6 +2717,9 @@ impl SseDecode for crate::api::palantiri::PersonInfo {
         let mut var_id = <i32>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_isAdmin = <bool>::sse_decode(deserializer);
+        let mut var_canFilms = <bool>::sse_decode(deserializer);
+        let mut var_canShows = <bool>::sse_decode(deserializer);
+        let mut var_canLivetv = <bool>::sse_decode(deserializer);
         let mut var_devices = <i32>::sse_decode(deserializer);
         let mut var_lastWatched = <Option<String>>::sse_decode(deserializer);
         let mut var_lastWatchedAt = <Option<String>>::sse_decode(deserializer);
@@ -2712,6 +2727,9 @@ impl SseDecode for crate::api::palantiri::PersonInfo {
             id: var_id,
             name: var_name,
             is_admin: var_isAdmin,
+            can_films: var_canFilms,
+            can_shows: var_canShows,
+            can_livetv: var_canLivetv,
             devices: var_devices,
             last_watched: var_lastWatched,
             last_watched_at: var_lastWatchedAt,
@@ -2987,10 +3005,16 @@ impl SseDecode for crate::api::palantiri::UserInfo {
         let mut var_id = <i32>::sse_decode(deserializer);
         let mut var_name = <String>::sse_decode(deserializer);
         let mut var_isAdmin = <bool>::sse_decode(deserializer);
+        let mut var_canFilms = <bool>::sse_decode(deserializer);
+        let mut var_canShows = <bool>::sse_decode(deserializer);
+        let mut var_canLivetv = <bool>::sse_decode(deserializer);
         return crate::api::palantiri::UserInfo {
             id: var_id,
             name: var_name,
             is_admin: var_isAdmin,
+            can_films: var_canFilms,
+            can_shows: var_canShows,
+            can_livetv: var_canLivetv,
         };
     }
 }
@@ -3455,6 +3479,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::PersonInfo {
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.is_admin.into_into_dart().into_dart(),
+            self.can_films.into_into_dart().into_dart(),
+            self.can_shows.into_into_dart().into_dart(),
+            self.can_livetv.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
             self.last_watched.into_into_dart().into_dart(),
             self.last_watched_at.into_into_dart().into_dart(),
@@ -3793,6 +3820,9 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::UserInfo {
             self.id.into_into_dart().into_dart(),
             self.name.into_into_dart().into_dart(),
             self.is_admin.into_into_dart().into_dart(),
+            self.can_films.into_into_dart().into_dart(),
+            self.can_shows.into_into_dart().into_dart(),
+            self.can_livetv.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4315,6 +4345,9 @@ impl SseEncode for crate::api::palantiri::PersonInfo {
         <i32>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.is_admin, serializer);
+        <bool>::sse_encode(self.can_films, serializer);
+        <bool>::sse_encode(self.can_shows, serializer);
+        <bool>::sse_encode(self.can_livetv, serializer);
         <i32>::sse_encode(self.devices, serializer);
         <Option<String>>::sse_encode(self.last_watched, serializer);
         <Option<String>>::sse_encode(self.last_watched_at, serializer);
@@ -4493,6 +4526,9 @@ impl SseEncode for crate::api::palantiri::UserInfo {
         <i32>::sse_encode(self.id, serializer);
         <String>::sse_encode(self.name, serializer);
         <bool>::sse_encode(self.is_admin, serializer);
+        <bool>::sse_encode(self.can_films, serializer);
+        <bool>::sse_encode(self.can_shows, serializer);
+        <bool>::sse_encode(self.can_livetv, serializer);
     }
 }
 

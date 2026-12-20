@@ -312,33 +312,41 @@ async function overview(main) {
 }
 
 /* ---------- people ---------- */
+const accessRows = (p, keeper) => `<div class="muted small" style="letter-spacing:.14em;font-weight:600;margin:14px 0 2px">CAN USE</div>
+  ${[['can_films', 'Films'], ['can_shows', 'Shows'], ['can_livetv', 'Live TV']].map(([k, n]) =>
+    `<label class="row" style="border:0;padding:6px 2px"><div class="grow">${n}</div><input type="checkbox" class="toggle" name="${k}" ${!p || p[k] || keeper ? 'checked' : ''} ${keeper ? 'disabled' : ''}></label>`).join('')}
+  ${keeper ? '<div class="muted small">A Keeper can always use everything.</div>' : ''}`;
+const accessText = p => p.is_admin ? 'Everything' : ([p.can_films && 'Films', p.can_shows && 'Shows', p.can_livetv && 'Live TV'].filter(Boolean).join(', ') || 'Nothing yet');
+const accessBody = f => ({ can_films: f.get('can_films') === 'on', can_shows: f.get('can_shows') === 'on', can_livetv: f.get('can_livetv') === 'on' });
 async function people(main) {
   const list = await api('/api/people');
   main.innerHTML = `<div class="page">
     <div class="title"><h1>People</h1><span class="sub">Everyone who can sign in</span><div class="actions"><button class="btn primary small" id="add">Add someone</button></div></div>
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
       <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}</div>
-      <div class="muted small ellipsis">${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
+      <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
       <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
       <label class="field"><span>Name</span><input type="text" name="name" required></label>
       <label class="field"><span>Password</span><input type="password" name="password" required minlength="4"></label>
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper<div class="muted small">Can add people and set up Live TV</div></div><input type="checkbox" class="toggle" name="keeper"></label>
+      ${accessRows(null, false)}
       <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add</button></div>`,
-    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on' } }); toast(f.get('name') + ' can sign in now'); route(); });
+    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on', ...accessBody(f) } }); toast(f.get('name') + ' can sign in now'); route(); });
   main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
     dialog(`<h2>${esc(p.name)}</h2>
       <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p.name)}" required></label>
       ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="4"></label>'}
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
+      ${accessRows(p, p.is_admin)}
       <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
         if (action === 'remove') {
           if (!confirm(`Remove ${p.name}? Their progress, favourites and requests go with them.`)) throw new Error('Kept.');
           await api('/api/users/' + p.id, { method: 'DELETE' }); toast(p.name + ' was removed'); return route();
         }
-        const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on' };
+        const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)) };
         if (f.get('password')) body.password = f.get('password');
         await api('/api/users/' + p.id, { method: 'PATCH', body }); toast('Saved'); route();
       });

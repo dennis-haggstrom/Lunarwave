@@ -37,6 +37,24 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub is_admin: bool,
+    #[serde(default = "yes")]
+    pub can_films: bool,
+    #[serde(default = "yes")]
+    pub can_shows: bool,
+    #[serde(default = "yes")]
+    pub can_livetv: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// What a person may use.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Access {
+    pub can_films: bool,
+    pub can_shows: bool,
+    pub can_livetv: bool,
 }
 
 /// A family member as the Keeper sees them.
@@ -45,6 +63,12 @@ pub struct Person {
     pub id: i64,
     pub name: String,
     pub is_admin: bool,
+    #[serde(default = "yes")]
+    pub can_films: bool,
+    #[serde(default = "yes")]
+    pub can_shows: bool,
+    #[serde(default = "yes")]
+    pub can_livetv: bool,
     pub created_at: String,
     pub devices: i64,
     pub last_watched: Option<String>,
@@ -500,10 +524,17 @@ impl Client {
         self.get("/api/people").await
     }
 
-    pub async fn add_person(&self, name: &str, password: &str, is_admin: bool) -> Result<User> {
+    pub async fn add_person(
+        &self,
+        name: &str,
+        password: &str,
+        is_admin: bool,
+        access: Access,
+    ) -> Result<User> {
         let res = self
             .req(reqwest::Method::POST, "/api/users")
-            .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin }))
+            .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin,
+                "can_films": access.can_films, "can_shows": access.can_shows, "can_livetv": access.can_livetv }))
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)
@@ -515,10 +546,18 @@ impl Client {
         name: Option<&str>,
         password: Option<&str>,
         is_admin: Option<bool>,
+        access: Option<Access>,
     ) -> Result<User> {
+        let mut body =
+            serde_json::json!({ "name": name, "password": password, "is_admin": is_admin });
+        if let Some(a) = access {
+            body["can_films"] = a.can_films.into();
+            body["can_shows"] = a.can_shows.into();
+            body["can_livetv"] = a.can_livetv.into();
+        }
         let res = self
             .req(reqwest::Method::PATCH, &format!("/api/users/{id}"))
-            .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin }))
+            .json(&body)
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)

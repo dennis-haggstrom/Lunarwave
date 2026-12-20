@@ -39,12 +39,27 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub is_admin: bool,
+    /// What they may use (the Keeper always has everything).
+    pub can_films: bool,
+    pub can_shows: bool,
+    pub can_livetv: bool,
+}
+
+/// The columns a `User` is read from, for `SELECT … FROM users`.
+pub const USER_COLS: &str = "id, name, is_admin, \
+    (is_admin OR can_films) AS can_films, (is_admin OR can_shows) AS can_shows, (is_admin OR can_livetv) AS can_livetv";
+
+pub async fn user_by_id(db: &SqlitePool, id: i64) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as::<_, User>(&format!("SELECT {USER_COLS} FROM users WHERE id = ?"))
+        .bind(id)
+        .fetch_optional(db)
+        .await
 }
 
 pub async fn user_for_token(db: &SqlitePool, token: &str) -> Result<Option<User>, sqlx::Error> {
-    sqlx::query_as::<_, User>(
-        "SELECT u.id, u.name, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?",
-    )
+    sqlx::query_as::<_, User>(&format!(
+        "SELECT {USER_COLS} FROM users WHERE id = (SELECT user_id FROM sessions WHERE token = ?)"
+    ))
     .bind(token)
     .fetch_optional(db)
     .await

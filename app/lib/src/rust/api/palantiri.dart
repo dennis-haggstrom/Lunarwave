@@ -82,14 +82,21 @@ Future<UserInfo> addPerson({
   required String name,
   required String password,
   required bool isAdmin,
+  required bool canFilms,
+  required bool canShows,
+  required bool canLivetv,
 }) => RustLib.instance.api.crateApiPalantiriAddPerson(
   baseUrl: baseUrl,
   token: token,
   name: name,
   password: password,
   isAdmin: isAdmin,
+  canFilms: canFilms,
+  canShows: canShows,
+  canLivetv: canLivetv,
 );
 
+/// The three access switches go together: all of them, or none.
 Future<UserInfo> changePerson({
   required String baseUrl,
   required String token,
@@ -97,6 +104,9 @@ Future<UserInfo> changePerson({
   String? name,
   String? password,
   bool? isAdmin,
+  bool? canFilms,
+  bool? canShows,
+  bool? canLivetv,
 }) => RustLib.instance.api.crateApiPalantiriChangePerson(
   baseUrl: baseUrl,
   token: token,
@@ -104,6 +114,9 @@ Future<UserInfo> changePerson({
   name: name,
   password: password,
   isAdmin: isAdmin,
+  canFilms: canFilms,
+  canShows: canShows,
+  canLivetv: canLivetv,
 );
 
 Future<void> removePerson({
@@ -1065,6 +1078,9 @@ class PersonInfo {
   final int id;
   final String name;
   final bool isAdmin;
+  final bool canFilms;
+  final bool canShows;
+  final bool canLivetv;
   final int devices;
   final String? lastWatched;
 
@@ -1075,6 +1091,9 @@ class PersonInfo {
     required this.id,
     required this.name,
     required this.isAdmin,
+    required this.canFilms,
+    required this.canShows,
+    required this.canLivetv,
     required this.devices,
     this.lastWatched,
     this.lastWatchedAt,
@@ -1085,6 +1104,9 @@ class PersonInfo {
       id.hashCode ^
       name.hashCode ^
       isAdmin.hashCode ^
+      canFilms.hashCode ^
+      canShows.hashCode ^
+      canLivetv.hashCode ^
       devices.hashCode ^
       lastWatched.hashCode ^
       lastWatchedAt.hashCode;
@@ -1097,6 +1119,9 @@ class PersonInfo {
           id == other.id &&
           name == other.name &&
           isAdmin == other.isAdmin &&
+          canFilms == other.canFilms &&
+          canShows == other.canShows &&
+          canLivetv == other.canLivetv &&
           devices == other.devices &&
           lastWatched == other.lastWatched &&
           lastWatchedAt == other.lastWatchedAt;
@@ -1552,11 +1577,27 @@ class UserInfo {
   final int id;
   final String name;
   final bool isAdmin;
+  final bool canFilms;
+  final bool canShows;
+  final bool canLivetv;
 
-  const UserInfo({required this.id, required this.name, required this.isAdmin});
+  const UserInfo({
+    required this.id,
+    required this.name,
+    required this.isAdmin,
+    required this.canFilms,
+    required this.canShows,
+    required this.canLivetv,
+  });
 
   @override
-  int get hashCode => id.hashCode ^ name.hashCode ^ isAdmin.hashCode;
+  int get hashCode =>
+      id.hashCode ^
+      name.hashCode ^
+      isAdmin.hashCode ^
+      canFilms.hashCode ^
+      canShows.hashCode ^
+      canLivetv.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1565,5 +1606,8 @@ class UserInfo {
           runtimeType == other.runtimeType &&
           id == other.id &&
           name == other.name &&
-          isAdmin == other.isAdmin;
+          isAdmin == other.isAdmin &&
+          canFilms == other.canFilms &&
+          canShows == other.canShows &&
+          canLivetv == other.canLivetv;
 }

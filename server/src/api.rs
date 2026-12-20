@@ -53,12 +53,60 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_accounts::routes())
         .merge(crate::api_admin::routes())
         .nest_service("/images", images)
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            access_guard,
+        ))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
 
 // ---------- server and accounts ----------
+
+/// Films, Shows and Live TV each need the person's access to them. The
+/// Keeper's own Live TV settings stay theirs.
+async fn access_guard(
+    State(s): State<AppState>,
+    req: Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let path = req.uri().path();
+    let need: Option<fn(&User) -> bool> = if path.starts_with("/api/movies") {
+        Some(|u| u.can_films)
+    } else if path.starts_with("/api/shows") || path.starts_with("/api/episodes") {
+        Some(|u| u.can_shows)
+    } else if path.starts_with("/api/livetv/channels")
+        || path.starts_with("/api/livetv/guide")
+        || path == "/api/livetv/countries"
+    {
+        Some(|u| u.can_livetv)
+    } else {
+        None
+    };
+    if let Some(allowed) = need {
+        let header = req
+            .headers()
+            .get(axum::http::header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.strip_prefix("Bearer "))
+            .map(str::to_owned);
+        let query = req.uri().query().and_then(|q| {
+            q.split('&')
+                .find_map(|kv| kv.strip_prefix("token="))
+                .map(str::to_owned)
+        });
+        if let Some(token) = header.or(query) {
+            if let Ok(Some(user)) = auth::user_for_token(&s.db, &token).await {
+                if !allowed(&user) {
+                    return ApiError::BadRequest("you don't have access to that".into())
+                        .into_response();
+                }
+            }
+        }
+    }
+    next.run(req).await
+}
 
 /// The round stone icon, e.g. for Unraid's container Icon URL.
 fn png(bytes: &'static [u8]) -> Response {
@@ -202,11 +250,9 @@ async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
     .await?
     .last_insert_rowid();
     tx.commit().await?;
-    let user = User {
-        id,
-        name: c.name.trim().to_string(),
-        is_admin: true,
-    };
+    let user = auth::user_by_id(&s.db, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     new_session(&s, user, c.device).await
 }
 
@@ -217,8 +263,11 @@ async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
             .fetch_optional(&s.db)
             .await?;
     match row {
-        Some((id, name, is_admin, hash)) if auth::verify_password(&c.password, &hash) => {
-            new_session(&s, User { id, name, is_admin }, c.device).await
+        Some((id, _, _, hash)) if auth::verify_password(&c.password, &hash) => {
+            let user = auth::user_by_id(&s.db, id)
+                .await?
+                .ok_or(ApiError::NotFound)?;
+            new_session(&s, user, c.device).await
         }
         _ => {
             // Slow down password guessing.
@@ -245,9 +294,12 @@ async fn me(CurrentUser(user, _): CurrentUser) -> Json<User> {
 
 async fn list_users(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<User>> {
     Ok(Json(
-        sqlx::query_as::<_, User>("SELECT id, name, is_admin FROM users ORDER BY name")
-            .fetch_all(&s.db)
-            .await?,
+        sqlx::query_as::<_, User>(&format!(
+            "SELECT {} FROM users ORDER BY name",
+            auth::USER_COLS
+        ))
+        .fetch_all(&s.db)
+        .await?,
     ))
 }
 
@@ -257,6 +309,16 @@ struct NewUser {
     password: String,
     #[serde(default)]
     is_admin: bool,
+    #[serde(default = "yes")]
+    can_films: bool,
+    #[serde(default = "yes")]
+    can_shows: bool,
+    #[serde(default = "yes")]
+    can_livetv: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 async fn create_user(
@@ -270,20 +332,23 @@ async fn create_user(
         device: None,
     })?;
     let res = sqlx::query(
-        "INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?)",
+        "INSERT INTO users (name, password_hash, is_admin, created_at, can_films, can_shows, can_livetv) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(u.name.trim())
     .bind(auth::hash_password(&u.password)?)
     .bind(u.is_admin)
     .bind(now())
+    .bind(u.can_films)
+    .bind(u.can_shows)
+    .bind(u.can_livetv)
     .execute(&s.db)
     .await;
     match res {
-        Ok(r) => Ok(Json(User {
-            id: r.last_insert_rowid(),
-            name: u.name.trim().into(),
-            is_admin: u.is_admin,
-        })),
+        Ok(r) => Ok(Json(
+            auth::user_by_id(&s.db, r.last_insert_rowid())
+                .await?
+                .ok_or(ApiError::NotFound)?,
+        )),
         Err(sqlx::Error::Database(e)) if e.is_unique_violation() => {
             Err(ApiError::BadRequest("that name is taken".into()))
         }
@@ -569,15 +634,18 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     }
     let new_shows =
         crate::api_shows::shows_where(&s, &user, "", "s.added_at DESC, s.id DESC", 20).await?;
+    // Only what this person may use.
+    let films = user.can_films;
+    let shows = user.can_shows;
     Ok(Json(Home {
-        spotlight,
-        continue_watching,
-        recently_added,
-        shelves,
-        film_count,
-        next_up,
-        new_shows,
-        show_count,
+        spotlight: if films { spotlight } else { vec![] },
+        continue_watching: if films { continue_watching } else { vec![] },
+        recently_added: if films { recently_added } else { vec![] },
+        shelves: if films { shelves } else { vec![] },
+        film_count: if films { film_count } else { 0 },
+        next_up: if shows { next_up } else { vec![] },
+        new_shows: if shows { new_shows } else { vec![] },
+        show_count: if shows { show_count } else { 0 },
     }))
 }
 

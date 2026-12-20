@@ -394,7 +394,8 @@ class _PeoplePageState extends State<PeoplePage> {
     final r = await showDialog<_PersonForm>(context: context, builder: (_) => const _PersonDialog());
     if (r == null || !mounted) return;
     final s = SessionScope.read(context);
-    await _run(() => s.addPerson(r.name, r.password, r.keeper), '${r.name} can sign in now');
+    await _run(() => s.addPerson(r.name, r.password, r.keeper, films: r.films, shows: r.shows, liveTv: r.liveTv),
+        '${r.name} can sign in now');
   }
 
   Future<void> _edit(PersonInfo p) async {
@@ -410,6 +411,13 @@ class _PeoplePageState extends State<PeoplePage> {
           Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           ListTile(leading: const Icon(Icons.edit_rounded), title: const Text('Rename'), onTap: () => Navigator.pop(ctx, 'name')),
+          if (!p.isAdmin)
+            ListTile(
+              leading: const Icon(Icons.lock_open_rounded),
+              title: const Text('What they can use'),
+              subtitle: Text(_accessText(p), style: const TextStyle(color: Pal.quiet)),
+              onTap: () => Navigator.pop(ctx, 'access'),
+            ),
           if (!me)
             ListTile(leading: const Icon(Icons.key_rounded), title: const Text('Set a new password'), onTap: () => Navigator.pop(ctx, 'password')),
           ListTile(
@@ -438,6 +446,11 @@ class _PeoplePageState extends State<PeoplePage> {
         final pw = await _ask('New password for ${p.name}', 'Password', '', secret: true);
         if (pw != null && pw.isNotEmpty) {
           await _run(() => s.changePerson(p.id, password: pw), '${p.name} has a new password and was signed out everywhere');
+        }
+      case 'access':
+        final a = await showDialog<(bool, bool, bool)>(context: context, builder: (_) => _AccessDialog(p));
+        if (a != null) {
+          await _run(() => s.changePerson(p.id, films: a.$1, shows: a.$2, liveTv: a.$3), 'Saved what ${p.name} can use');
         }
       case 'keeper':
         await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? '${p.name} is no longer Keeper' : '${p.name} is Keeper now');
@@ -541,6 +554,7 @@ class _PeoplePageState extends State<PeoplePage> {
                               const SizedBox(height: 3),
                               Text(
                                 [
+                                  if (!p.isAdmin) _accessText(p),
                                   p.devices == 0 ? 'Not signed in anywhere' : '${p.devices} device${p.devices == 1 ? '' : 's'}',
                                   if (p.lastWatched != null) 'last watched ${p.lastWatched}${_ago(p.lastWatchedAt)}',
                                 ].join(' · '),
@@ -563,6 +577,12 @@ class _PeoplePageState extends State<PeoplePage> {
     );
   }
 
+  static String _accessText(PersonInfo p) {
+    if (p.isAdmin) return 'Everything';
+    final on = [if (p.canFilms) 'Films', if (p.canShows) 'Shows', if (p.canLivetv) 'Live TV'];
+    return on.isEmpty ? 'Nothing yet' : on.join(', ');
+  }
+
   static String _ago(String? at) {
     final t = at == null ? null : DateTime.tryParse(at);
     if (t == null) return '';
@@ -578,7 +598,76 @@ class _PersonForm {
   final String name;
   final String password;
   final bool keeper;
-  const _PersonForm(this.name, this.password, this.keeper);
+  final bool films;
+  final bool shows;
+  final bool liveTv;
+  const _PersonForm(this.name, this.password, this.keeper, {this.films = true, this.shows = true, this.liveTv = true});
+}
+
+/// The three switches for what someone may use.
+class _AccessSwitches extends StatelessWidget {
+  final bool films;
+  final bool shows;
+  final bool liveTv;
+  final bool keeper;
+  final void Function({bool? films, bool? shows, bool? liveTv}) onChanged;
+  const _AccessSwitches({required this.films, required this.shows, required this.liveTv, required this.onChanged, this.keeper = false});
+
+  @override
+  Widget build(BuildContext context) {
+    Widget sw(IconData icon, String label, bool v, void Function(bool) set) => SwitchListTile(
+          value: keeper || v,
+          onChanged: keeper ? null : set,
+          contentPadding: EdgeInsets.zero,
+          secondary: Icon(icon, color: Pal.quiet),
+          title: Text(label),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.only(top: 6, bottom: 2),
+        child: Text('CAN USE', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+      ),
+      sw(Icons.movie_rounded, 'Films', films, (v) => onChanged(films: v)),
+      sw(Icons.tv_rounded, 'Shows', shows, (v) => onChanged(shows: v)),
+      sw(Icons.live_tv_rounded, 'Live TV', liveTv, (v) => onChanged(liveTv: v)),
+      if (keeper) const Text('A Keeper can always use everything.', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+    ]);
+  }
+}
+
+class _AccessDialog extends StatefulWidget {
+  final PersonInfo person;
+  const _AccessDialog(this.person);
+
+  @override
+  State<_AccessDialog> createState() => _AccessDialogState();
+}
+
+class _AccessDialogState extends State<_AccessDialog> {
+  late bool _films = widget.person.canFilms, _shows = widget.person.canShows, _tv = widget.person.canLivetv;
+
+  @override
+  Widget build(BuildContext context) => _DialogShell(
+        title: 'What ${widget.person.name} can use',
+        children: [
+          _AccessSwitches(
+            films: _films,
+            shows: _shows,
+            liveTv: _tv,
+            onChanged: ({films, shows, liveTv}) => setState(() {
+              _films = films ?? _films;
+              _shows = shows ?? _shows;
+              _tv = liveTv ?? _tv;
+            }),
+          ),
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: () => Navigator.of(context).pop((_films, _shows, _tv)), child: const Text('Save')),
+          ]),
+        ],
+      );
 }
 
 class _PersonDialog extends StatefulWidget {
@@ -592,6 +681,7 @@ class _PersonDialogState extends State<_PersonDialog> {
   final _name = TextEditingController();
   final _password = TextEditingController();
   bool _keeper = false;
+  bool _films = true, _shows = true, _tv = true;
   String? _error;
 
   @override
@@ -610,7 +700,7 @@ class _PersonDialogState extends State<_PersonDialog> {
       setState(() => _error = 'The password needs at least 4 characters.');
       return;
     }
-    Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper));
+    Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper, films: _films, shows: _shows, liveTv: _tv));
   }
 
   @override
@@ -628,6 +718,17 @@ class _PersonDialogState extends State<_PersonDialog> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Keeper'),
             subtitle: const Text('Can add people and set up Live TV', style: TextStyle(color: Pal.quiet)),
+          ),
+          _AccessSwitches(
+            films: _films,
+            shows: _shows,
+            liveTv: _tv,
+            keeper: _keeper,
+            onChanged: ({films, shows, liveTv}) => setState(() {
+              _films = films ?? _films;
+              _shows = shows ?? _shows;
+              _tv = liveTv ?? _tv;
+            }),
           ),
           if (_error != null) ...[
             const SizedBox(height: 6),
