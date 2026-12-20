@@ -96,6 +96,8 @@ impl Stream {
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct Format {
     pub duration: Option<String>,
+    #[serde(default)]
+    pub size: Option<String>,
     pub bit_rate: Option<String>,
 }
 
@@ -152,7 +154,7 @@ pub async fn probe(path: &str) -> anyhow::Result<Probe> {
             "-v",
             "error",
             "-show_entries",
-            "format=duration,bit_rate:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition",
+            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition",
             "-of",
             "json",
         ])

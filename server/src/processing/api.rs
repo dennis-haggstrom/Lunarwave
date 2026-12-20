@@ -7,7 +7,7 @@ use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 
-use super::flows::{Flow, Step};
+use super::flows::{Flow, Graph, Kind, Step};
 use super::{Library, Live};
 use crate::auth::AdminUser;
 use crate::error::ApiError;
@@ -30,6 +30,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/admin/processing/jobs/{id}/retry", post(retry))
         .route("/api/admin/flows", get(list_flows).post(add_flow))
         .route("/api/admin/flows/{id}", put(save_flow).delete(remove_flow))
+        .route("/api/admin/flows/test", post(test_flow))
         .route(
             "/api/admin/libraries",
             get(list_libraries).post(add_library),
@@ -278,20 +279,62 @@ struct FlowIn {
     name: String,
     #[serde(default)]
     description: String,
+    /// Old clients still send a list.
+    #[serde(default)]
     steps: Vec<Step>,
+    #[serde(default)]
+    graph: Option<Graph>,
 }
 
-fn check_flow(f: &FlowIn) -> Result<(), ApiError> {
-    if f.name.trim().is_empty() {
-        return Err(ApiError::BadRequest("a flow needs a name".into()));
+impl FlowIn {
+    /// The boxes to store: the drawn graph, else the list drawn as one.
+    fn graph(&self) -> Graph {
+        match &self.graph {
+            Some(g) if !g.nodes.is_empty() => g.clone(),
+            _ if !self.steps.is_empty() => Graph::from_steps(&self.steps),
+            _ => Graph::start(),
+        }
     }
-    for step in &f.steps {
-        if let Step::SubtitlesRemove { pattern } = step {
-            regex::Regex::new(pattern)
-                .map_err(|_| ApiError::BadRequest(format!("{pattern:?} is not a valid pattern")))?;
+}
+
+fn check_graph(g: &Graph) -> Result<(), ApiError> {
+    let bad = |m: String| Err(ApiError::BadRequest(m));
+    let inputs = g.nodes.iter().filter(|n| matches!(n.kind, Kind::Input {})).count();
+    if inputs != 1 {
+        return bad("a flow needs exactly one Input file box".into());
+    }
+    let mut ids = std::collections::HashSet::new();
+    for n in &g.nodes {
+        if !ids.insert(n.id.as_str()) {
+            return bad(format!("two boxes are called {}", n.id));
+        }
+    }
+    for n in &g.nodes {
+        if n.next.len() > n.kind.outputs() {
+            return bad(format!("box {} has more wires than outputs", n.id));
+        }
+        if let Some(t) = n.next.iter().flatten().find(|t| !ids.contains(t.as_str())) {
+            return bad(format!("a wire goes to a box that is gone ({t})"));
+        }
+        match &n.kind {
+            Kind::SubtitlesRemove { pattern } | Kind::PathMatches { pattern } => {
+                regex::Regex::new(pattern).map_err(|_| {
+                    ApiError::BadRequest(format!("{pattern:?} is not a valid pattern"))
+                })?;
+            }
+            _ => {}
         }
     }
     Ok(())
+}
+
+fn check_flow(f: &FlowIn) -> Result<Graph, ApiError> {
+    if f.name.trim().is_empty() {
+        return Err(ApiError::BadRequest("a flow needs a name".into()));
+    }
+    let g = f.graph();
+    check_graph(&g)?;
+    Ok(g)
 }
 
 async fn add_flow(
@@ -299,21 +342,23 @@ async fn add_flow(
     _: AdminUser,
     Json(f): Json<FlowIn>,
 ) -> ApiResult<Flow> {
-    check_flow(&f)?;
-    let id =
-        sqlx::query("INSERT INTO flows (name, description, steps, updated_at) VALUES (?, ?, ?, ?)")
-            .bind(f.name.trim())
-            .bind(&f.description)
-            .bind(serde_json::to_string(&f.steps).map_err(anyhow::Error::from)?)
-            .bind(now())
-            .execute(&s.db)
-            .await?
-            .last_insert_rowid();
+    let graph = check_flow(&f)?;
+    let id = sqlx::query(
+        "INSERT INTO flows (name, description, steps, graph, updated_at) VALUES (?, ?, '[]', ?, ?)",
+    )
+    .bind(f.name.trim())
+    .bind(&f.description)
+    .bind(serde_json::to_string(&graph).map_err(anyhow::Error::from)?)
+    .bind(now())
+    .execute(&s.db)
+    .await?
+    .last_insert_rowid();
     Ok(Json(Flow {
         id,
         name: f.name.trim().into(),
         description: f.description,
-        steps: f.steps,
+        steps: Vec::new(),
+        graph,
     }))
 }
 
@@ -323,13 +368,13 @@ async fn save_flow(
     Path(id): Path<i64>,
     Json(f): Json<FlowIn>,
 ) -> ApiResult<Flow> {
-    check_flow(&f)?;
+    let graph = check_flow(&f)?;
     let r = sqlx::query(
-        "UPDATE flows SET name = ?, description = ?, steps = ?, updated_at = ? WHERE id = ?",
+        "UPDATE flows SET name = ?, description = ?, steps = '[]', graph = ?, updated_at = ? WHERE id = ?",
     )
     .bind(f.name.trim())
     .bind(&f.description)
-    .bind(serde_json::to_string(&f.steps).map_err(anyhow::Error::from)?)
+    .bind(serde_json::to_string(&graph).map_err(anyhow::Error::from)?)
     .bind(now())
     .bind(id)
     .execute(&s.db)
@@ -341,7 +386,80 @@ async fn save_flow(
         id,
         name: f.name.trim().into(),
         description: f.description,
-        steps: f.steps,
+        steps: Vec::new(),
+        graph,
+    }))
+}
+
+#[derive(Deserialize)]
+struct FlowTest {
+    /// The flow as it is in the editor (maybe not saved yet).
+    id: Option<i64>,
+    #[serde(default)]
+    name: String,
+    graph: Graph,
+    path: String,
+}
+
+#[derive(Serialize)]
+struct FlowTestOut {
+    trail: Vec<(i64, String)>,
+    flows_used: Vec<String>,
+    changes: Vec<String>,
+    skipped: Option<String>,
+    failed: Option<String>,
+    arr_import: bool,
+    file: String,
+}
+
+/// Runs a flow on a file without changing anything: which boxes it goes
+/// through and what it would do.
+async fn test_flow(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Json(t): Json<FlowTest>,
+) -> ApiResult<FlowTestOut> {
+    check_graph(&t.graph)?;
+    let path = t.path.trim();
+    if !std::path::Path::new(path).is_file() {
+        return Err(ApiError::BadRequest(format!("there is no file at {path}")));
+    }
+    let probe = super::probe::probe(path)
+        .await
+        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
+    let mut all = super::load_flows(&s.db).await?;
+    let id = t.id.unwrap_or(-1);
+    all.retain(|f| f.id != id);
+    all.push(Flow {
+        id,
+        name: if t.name.trim().is_empty() { "This flow".into() } else { t.name.trim().into() },
+        description: String::new(),
+        steps: Vec::new(),
+        graph: t.graph,
+    });
+    let start = all.last().expect("just pushed").clone();
+    let plan = super::flows::plan_at(&start, &all, &probe, path);
+    let file = {
+        let mut parts = Vec::new();
+        if let Some(v) = probe.video() {
+            parts.push(format!(
+                "{} {}x{}",
+                v.codec_name.as_deref().unwrap_or("?"),
+                v.width.unwrap_or(0),
+                v.height.unwrap_or(0)
+            ));
+        }
+        parts.extend(probe.audio().iter().map(|a| a.describe()));
+        parts.join(" · ")
+    };
+    Ok(Json(FlowTestOut {
+        trail: plan.trail,
+        flows_used: plan.flows_used,
+        changes: plan.changes,
+        skipped: plan.skipped,
+        failed: plan.failed,
+        arr_import: plan.arr_import,
+        file,
     }))
 }
 

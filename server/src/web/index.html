@@ -151,6 +151,50 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(10px); } }
   @media (max-width: 700px) { nav { margin-left: 0; order: 3; width: 100%; } header { flex-wrap: wrap; } .me span { display: none; } }
+  /* Flow editor: boxes and wires */
+  .fe { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: grid; grid-template-rows: auto 1fr; }
+  .fe-top { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .fe-top input { padding: 10px 14px; border-radius: 12px; }
+  .fe-body { display: grid; grid-template-columns: 1fr 340px; min-height: 0; }
+  .fe-canvas { position: relative; overflow: hidden; touch-action: none; cursor: grab;
+    background-image: radial-gradient(circle, rgba(255,255,255,.08) 1px, transparent 1.3px); background-size: 24px 24px; }
+  .fe-canvas.panning { cursor: grabbing; }
+  .fe-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .fe-world svg { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; }
+  .fe-world path.w { fill: none; stroke: #6d6d78; stroke-width: 2.2; pointer-events: none; transition: stroke .2s; }
+  .fe-world path.w.no { stroke-dasharray: 6 5; }
+  .fe-world path.w.on { stroke: var(--ember); stroke-width: 3; filter: drop-shadow(0 0 6px rgba(242,92,15,.8)); }
+  .fe-world path.w.sel { stroke: #fff; stroke-width: 3; }
+  .fe-world path.w.tmp { stroke: #fff; stroke-dasharray: 5 5; }
+  .fe-world path.wh { fill: none; stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
+  .fnode { position: absolute; width: 210px; height: 70px; border-radius: 16px; background: #17171c; display: flex; cursor: move; user-select: none;
+    border: 1px solid rgba(255,255,255,.07); box-shadow: 0 10px 26px rgba(0,0,0,.5); transition: box-shadow .2s, border-color .2s; }
+  .fnode.sel { border-color: rgba(255,255,255,.7); }
+  .fnode.hit { border-color: var(--ember); box-shadow: 0 0 0 1px var(--ember), 0 0 30px rgba(242,92,15,.45); }
+  .fnode.dim { opacity: .45; }
+  .fnode .ic { width: 40px; flex: none; border-radius: 15px 0 0 15px; display: grid; place-items: center; font-weight: 700; font-size: 13px; color: #fff; }
+  .fnode .tx { flex: 1; min-width: 0; padding: 10px 12px 0; }
+  .fnode .tx b { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fnode .tx span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11.5px; color: var(--quiet); line-height: 1.3; margin-top: 2px; }
+  .fport { position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #26262d; border: 2px solid #8d8d97; transform: translate(-50%, -50%); }
+  .fport.out { cursor: crosshair; } .fport.out:hover, .fport.out.linked { border-color: #fff; } .fport.out:hover { background: #fff; }
+  .fport i { position: absolute; top: 13px; left: 50%; transform: translateX(-50%); font: 600 10.5px/1 Inter, sans-serif; font-style: normal; color: var(--quiet); white-space: nowrap; pointer-events: none; }
+  .fnode.drop { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.5); }
+  .fe-zoom { position: absolute; left: 14px; bottom: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .fe-zoom .btn { width: 38px; padding: 8px 0; }
+  .fe-hint { position: absolute; left: 64px; bottom: 16px; right: 16px; pointer-events: none; }
+  .fe-side { border-left: 1px solid var(--line); overflow: auto; padding: 16px; }
+  .fe-side h3 { margin: 4px 0 10px; font-size: 15px; }
+  .fe-side .grp { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 14px 2px 6px; }
+  .pal { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: var(--glass); margin-bottom: 6px; cursor: grab; font-size: 13.5px; }
+  .pal:hover { background: var(--glass2); }
+  .pal .ic, .fe-side .chip { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 11px; flex: none; }
+  .fe-side .field input, .fe-side .field select { padding: 10px 12px; border-radius: 12px; }
+  .fe-side .outs div { display: flex; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
+  .fe-side .res { background: var(--glass); border-radius: 14px; padding: 12px; margin-bottom: 12px; font-size: 13px; }
+  .fe-side .res li { margin: 3px 0; }
+  .flowmini { width: 150px; height: 84px; flex: none; border-radius: 12px; background: rgba(255,255,255,.03); }
+  @media (max-width: 800px) { .fe-body { grid-template-columns: 1fr; grid-template-rows: 1fr 40vh; } .fe-side { border-left: 0; border-top: 1px solid var(--line); } .fe-hint { display: none; } }
 </style>
 </head>
 <body>
@@ -489,21 +533,6 @@ async function subtitles(main) {
 
 /* ---------- processing ---------- */
 let procTab = 'queue';
-const STEP_TYPES = {
-  goto_flow: { name: 'Go to another flow', fields: [['flow', 'Flow', 'flow']], when: true },
-  skip: { name: 'Stop here, leave the file as it is', fields: [['reason', 'Why (shown in history)', 'text']], when: true },
-  video_av1: { name: 'Video to AV1 (skipped when it already is)', fields: [['encoder', 'Encoder', 'select:qsv=Intel GPU (QSV)|vaapi=GPU (VA-API)|cpu=CPU (slow)'], ['max_kbps', 'Highest bitrate (kbit/s)', 'number']], when: true },
-  audio_opus: { name: 'Audio to Opus surround + stereo (never from commentary)', fields: [['surround_kbps', 'Surround kbit/s', 'number'], ['stereo_kbps', 'Stereo kbit/s', 'number'], ['language', 'Prefer language', 'text'], ['title', 'Track name', 'text'], ['drop_codecs', 'Remove these audio codecs', 'list']] },
-  subtitles_keep: { name: 'Keep only subtitles in these languages', fields: [['languages', 'Languages (e.g. eng, swe)', 'list']] },
-  subtitles_remove: { name: 'Remove subtitles whose name matches', fields: [['pattern', 'Pattern', 'text']] },
-  arr_import: { name: 'Ask Radarr/Sonarr to import (Downloads libraries)', fields: [] },
-};
-const STEP_DEFAULTS = {
-  goto_flow: { flow: null, when: {} }, skip: { reason: '', when: {} },
-  video_av1: { encoder: 'vaapi', max_kbps: 15000, when: {} },
-  audio_opus: { surround_kbps: 384, stereo_kbps: 192, language: 'eng', title: 'English', drop_codecs: ['truehd', 'eac3', 'dts', 'aac', 'ac3', 'flac', 'pcm_s16le', 'pcm_s24le', 'mp3', 'vorbis'] },
-  subtitles_keep: { languages: ['eng', 'swe'] }, subtitles_remove: { pattern: '(?i)(SDH|\\bHI\\b|hearing|commentary|kommentar)' }, arr_import: {},
-};
 const dur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
 const fname = p => (p || '').split('/').pop();
 const statusPill = st => `<span class="pill"><i class="dot ${st === 'done' ? '' : 'off'}" ${st === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${{ done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped', queued: 'Waiting', running: 'Running' }[st] || esc(st)}</span>`;
@@ -557,13 +586,14 @@ async function processing(main) {
   if (procTab === 'flows') {
     const flows = await api('/api/admin/flows');
     main.innerHTML = `<div class="page">${head('<button class="btn small primary" id="fadd">New flow</button>')}
-      <div class="list">${flows.map(f => `<div class="item"><div style="flex:1;min-width:0"><b>${esc(f.name)}</b>
+      <p class="muted small" style="margin-top:-4px">Each flow is boxes wired together, like in FileFlows. Open one to see how it is built, change it, or test it on a file.</p>
+      <div class="list">${flows.map(f => `<div class="item" style="cursor:pointer" data-edit="${f.id}">${flowMini(f)}<div style="flex:1;min-width:0"><b>${esc(f.name)}</b>
         <div class="muted small">${esc(f.description || '')}</div>
-        <div class="muted small">${f.steps.map(st => esc((STEP_TYPES[st.type] || { name: st.type }).name.split(' (')[0])).join(' → ') || 'No steps'}</div></div>
-        <button class="btn small" data-copy="${f.id}">Copy</button><button class="btn small" data-edit="${f.id}">Change</button></div>`).join('')}</div></div>`;
+        <div class="muted small">${(f.graph?.nodes || []).length} boxes</div></div>
+        <button class="btn small" data-copy="${f.id}">Copy</button><button class="btn small" data-open="${f.id}">Open</button></div>`).join('')}</div></div>`;
     wire();
     $('#fadd').onclick = () => flowEditor(null, flows);
-    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => flowEditor(flows.find(f => f.id == b.dataset.edit), flows));
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = e => { if (!e.target.closest('[data-copy]')) flowEditor(flows.find(f => f.id == b.dataset.edit), flows); });
     main.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => { const f = flows.find(f => f.id == b.dataset.copy); flowEditor({ ...JSON.parse(JSON.stringify(f)), id: null, name: f.name + ' (copy)' }, flows); });
     return;
   }
@@ -637,57 +667,291 @@ async function processing(main) {
   if (a.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing')) route(true); }, 8000);
 }
 
+/* ---------- flow editor: boxes and wires, like FileFlows ---------- */
+const FGROUPS = { start: ['Start', '#7b5cff'], check: ['Checks', '#e0883a'], video: ['Video', '#4a7fe0'], audio: ['Audio', '#25a596'], subs: ['Subtitles', '#4fb36a'], end: ['Finish', '#d9534f'] };
+const YN = ['yes', 'no'];
+const FENC = 'select:qsv=Intel GPU (QSV)|vaapi=GPU (VA-API)|cpu=CPU (slow)';
+const KINDS = {
+  input: { name: 'Input file', g: 'start', ic: 'IN', outs: [''], fields: [], sum: () => 'Every file starts here' },
+  check: { name: 'Video check', g: 'check', ic: '?', outs: YN, def: { when: {} },
+    fields: [['when.min_height', 'Height at least', 'number'], ['when.max_height', 'Height at most', 'number'], ['when.codec_is', 'Video codec is', 'text'], ['when.codec_not', 'Video codec is not', 'text']],
+    sum: n => { const w = n.when || {}; return [w.min_height != null && 'height ≥ ' + w.min_height, w.max_height != null && 'height ≤ ' + w.max_height, w.codec_is && 'codec ' + w.codec_is, w.codec_not && 'codec not ' + w.codec_not].filter(Boolean).join(', ') || 'always yes'; } },
+  resolution: { name: 'Resolution', g: 'check', ic: 'RES', outs: ['4K', '1080p', '720p', 'SD'], fields: [], sum: () => 'Splits by picture size' },
+  video_codec: { name: 'Video codec is', g: 'check', ic: 'VC', outs: YN, def: { codecs: ['av1'] }, fields: [['codecs', 'Codecs (e.g. av1, hevc)', 'list']], sum: n => (n.codecs || []).join(', ') },
+  hdr: { name: 'Is HDR', g: 'check', ic: 'HDR', outs: YN, fields: [], sum: () => 'HDR10 or HLG picture' },
+  audio_language: { name: 'Has audio in', g: 'check', ic: 'AL', outs: YN, def: { language: 'eng' }, fields: [['language', 'Language (e.g. eng)', 'text']], sum: n => n.language },
+  audio_codec: { name: 'Has audio codec', g: 'check', ic: 'AC', outs: YN, def: { codecs: ['truehd', 'dts'] }, fields: [['codecs', 'Codecs', 'list']], sum: n => (n.codecs || []).join(', ') },
+  subtitle_language: { name: 'Has subtitles in', g: 'check', ic: 'SL', outs: YN, def: { language: 'swe' }, fields: [['language', 'Language (e.g. swe)', 'text']], sum: n => n.language },
+  file_size: { name: 'File bigger than', g: 'check', ic: 'MB', outs: YN, def: { min_mb: 20000 }, fields: [['min_mb', 'Size in MB', 'number']], sum: n => (n.min_mb ?? 0) + ' MB' },
+  path_matches: { name: 'Path matches', g: 'check', ic: '/', outs: YN, def: { pattern: '(?i)/downloads/' }, fields: [['pattern', 'Pattern (regular expression)', 'text']], sum: n => n.pattern },
+  video_av1: { name: 'Video to AV1', g: 'video', ic: 'AV1', outs: [''], def: { encoder: 'qsv', max_kbps: 15000 }, fields: [['encoder', 'Encoder', FENC], ['max_kbps', 'Highest bitrate (kbit/s)', 'number']],
+    sum: n => `at most ${n.max_kbps}k · ${{ qsv: 'QSV', vaapi: 'VA-API', cpu: 'CPU' }[n.encoder] || n.encoder} · skips AV1` },
+  audio_opus: { name: 'Audio to Opus', g: 'audio', ic: 'OPS', outs: [''], def: { surround_kbps: 384, stereo_kbps: 192, language: 'eng', title: 'English', drop_codecs: ['truehd', 'eac3', 'dts', 'aac', 'ac3', 'flac', 'pcm_s16le', 'pcm_s24le', 'mp3', 'vorbis'] },
+    fields: [['surround_kbps', 'Surround kbit/s', 'number'], ['stereo_kbps', 'Stereo kbit/s', 'number'], ['language', 'Prefer language', 'text'], ['title', 'Track name', 'text'], ['drop_codecs', 'Remove these audio codecs', 'list']],
+    sum: n => `surround ${n.surround_kbps}k + stereo ${n.stereo_kbps}k, never from commentary` },
+  subtitles_keep: { name: 'Keep subtitles in', g: 'subs', ic: 'CC', outs: [''], def: { languages: ['eng', 'swe'] }, fields: [['languages', 'Languages (e.g. eng, swe)', 'list']], sum: n => (n.languages || []).join(', ') + ' only' },
+  subtitles_remove: { name: 'Remove subtitles named', g: 'subs', ic: 'SDH', outs: [''], def: { pattern: '(?i)(SDH|\\bHI\\b|hearing|commentary|kommentar)' }, fields: [['pattern', 'Pattern (regular expression)', 'text']], sum: n => n.pattern },
+  arr_import: { name: 'Radarr/Sonarr import', g: 'end', ic: 'ARR', outs: [''], fields: [], sum: () => 'After converting a Downloads file' },
+  goto_flow: { name: 'Go to flow', g: 'end', ic: '↗', outs: [], def: { flow: null }, fields: [['flow', 'Flow', 'flow']], sum: (n, fl) => (fl.find(f => f.id === n.flow) || {}).name || 'pick a flow' },
+  skip: { name: 'Leave the file as it is', g: 'end', ic: '■', outs: [], def: { reason: '' }, fields: [['reason', 'Why (shown in history)', 'text']], sum: n => n.reason || 'Stops, changes nothing' },
+  fail: { name: 'Fail', g: 'end', ic: '✕', outs: [], def: { reason: '' }, fields: [['reason', 'Reason (shown in history)', 'text']], sum: n => n.reason || 'Marks the file as failed' },
+};
+const FW = 210, FH = 70;
+const kindOf = n => KINDS[n.type] || { name: n.type, g: 'end', ic: '?', outs: [], fields: [], sum: () => '' };
+const getPath = (o, p) => p.split('.').reduce((a, k) => a?.[k], o);
+const setPath = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); const t = ks.reduce((a, k) => (a[k] = a[k] || {}), o); if (v === null || v === '') delete t[last]; else t[last] = v; };
+
+/* a small picture of a flow for the list */
+function flowMini(f) {
+  const ns = f.graph?.nodes || []; if (!ns.length) return '';
+  const x0 = Math.min(...ns.map(n => n.x)), y0 = Math.min(...ns.map(n => n.y)), x1 = Math.max(...ns.map(n => n.x + FW)), y1 = Math.max(...ns.map(n => n.y + FH));
+  const by = Object.fromEntries(ns.map(n => [n.id, n]));
+  const lines = ns.flatMap(n => (n.next || []).map((t, i) => { const m = by[t]; if (!m) return ''; const k = kindOf(n).outs.length || 1;
+    return `<line x1="${n.x + FW * (i + 1) / (k + 1)}" y1="${n.y + FH}" x2="${m.x + FW / 2}" y2="${m.y}" stroke="#6d6d78" stroke-width="8"/>`; })).join('');
+  const boxes = ns.map(n => `<rect x="${n.x}" y="${n.y}" width="${FW}" height="${FH}" rx="16" fill="${FGROUPS[kindOf(n).g][1]}" opacity=".85"/>`).join('');
+  return `<svg class="flowmini" viewBox="${x0 - 30} ${y0 - 30} ${x1 - x0 + 60} ${y1 - y0 + 60}" preserveAspectRatio="xMidYMid meet">${lines}${boxes}</svg>`;
+}
+
 function flowEditor(flow, flows) {
-  const steps = JSON.parse(JSON.stringify(flow?.steps || []));
+  flow = flow ? JSON.parse(JSON.stringify(flow)) : null;
   const others = flows.filter(f => f.id !== flow?.id);
-  const field = (st, i, [k, label, type]) => {
-    const v = st[k];
-    if (type === 'flow') return `<label><span>${label}</span><select data-i="${i}" data-k="${k}" data-ty="int">${others.map(f => `<option value="${f.id}" ${v === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>`;
-    if (type.startsWith('select:')) return `<label><span>${label}</span><select data-i="${i}" data-k="${k}">${type.slice(7).split('|').map(o => { const [val, name] = o.split('='); return `<option value="${val}" ${v === val ? 'selected' : ''}>${esc(name)}</option>`; }).join('')}</select></label>`;
-    if (type === 'list') return `<label style="grid-column:1/-1"><span>${label}</span><input type="text" data-i="${i}" data-k="${k}" data-ty="list" value="${esc((v || []).join(', '))}"></label>`;
-    return `<label><span>${label}</span><input type="text" data-i="${i}" data-k="${k}" data-ty="${type === 'number' ? 'int' : ''}" value="${esc(v ?? '')}"></label>`;
+  const g = { nodes: JSON.parse(JSON.stringify(flow?.graph?.nodes?.length ? flow.graph.nodes : [{ id: 'n0', type: 'input', x: 60, y: 40, next: [null] }])) };
+  g.nodes.forEach(n => { n.next = Array.from({ length: kindOf(n).outs.length }, (_, i) => n.next?.[i] ?? null); });
+  let sel = null, selWire = null, pending = null, test = null, dirty = false, temp = null;
+  let hits = new Set(), hitWires = new Set();
+  const view = { x: 40, y: 30, k: 1 };
+  const undo = [];
+  const snap = () => { undo.push(JSON.stringify(g.nodes)); if (undo.length > 80) undo.shift(); dirty = true; };
+  const node = id => g.nodes.find(n => n.id === id);
+
+  const root = document.createElement('div');
+  root.className = 'fe';
+  root.innerHTML = `<div class="fe-top">
+      <button class="btn small" id="fe-back">← Flows</button>
+      <input type="text" id="fe-name" placeholder="Flow name" value="${esc(flow?.name || '')}" style="width:240px">
+      <input type="text" id="fe-desc" placeholder="What it does" value="${esc(flow?.description || '')}" style="flex:1;min-width:160px">
+      <button class="btn small" id="fe-test">Test on a file</button>
+      ${flow?.id ? '<button class="btn small danger" id="fe-del">Remove</button>' : ''}
+      <button class="btn small primary" id="fe-save">Save</button></div>
+    <div class="fe-body"><div class="fe-canvas" id="fe-c"><div class="fe-world" id="fe-w"><svg id="fe-s"></svg></div>
+      <div class="fe-zoom"><button class="btn small" data-z="in" title="Zoom in">+</button><button class="btn small" data-z="out" title="Zoom out">−</button>
+        <button class="btn small" data-z="fit" title="Show the whole flow">⤢</button><button class="btn small" data-z="undo" title="Undo (Ctrl+Z)">↶</button></div>
+      <div class="fe-hint muted small">Drag from a dot under a box onto another box to wire them. A wire that goes nowhere ends the flow: the changes are made in one go and the original is replaced.</div></div>
+    <aside class="fe-side" id="fe-p"></aside></div>`;
+  document.body.appendChild(root);
+  document.body.style.overflow = 'hidden';
+  const canvas = root.querySelector('#fe-c'), world = root.querySelector('#fe-w'), svg = root.querySelector('#fe-s'), side = root.querySelector('#fe-p');
+
+  const portOut = (n, i) => { const k = kindOf(n).outs.length; return [n.x + FW * (i + 1) / (k + 1), n.y + FH]; };
+  const portIn = n => [n.x + FW / 2, n.y];
+  const curve = ([x1, y1], [x2, y2]) => { const dy = Math.max(50, Math.abs(y2 - y1) / 2); return `M${x1},${y1} C${x1},${y1 + dy} ${x2},${y2 - dy} ${x2},${y2}`; };
+  const toWorld = (cx, cy) => { const r = canvas.getBoundingClientRect(); return [(cx - r.left - view.x) / view.k, (cy - r.top - view.y) / view.k]; };
+  const applyView = () => {
+    world.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.k})`;
+    canvas.style.backgroundSize = `${24 * view.k}px ${24 * view.k}px`;
+    canvas.style.backgroundPosition = `${view.x}px ${view.y}px`;
   };
-  const whenFields = (st, i) => { const w = st.when || {}; return `<div class="muted small" style="margin-top:10px">Only when (empty = always)</div><div class="grid2">
-    <label><span>Height at least</span><input type="text" data-i="${i}" data-w="min_height" value="${w.min_height ?? ''}" placeholder="e.g. 1500"></label>
-    <label><span>Height at most</span><input type="text" data-i="${i}" data-w="max_height" value="${w.max_height ?? ''}"></label>
-    <label><span>Video codec is</span><input type="text" data-i="${i}" data-w="codec_is" value="${esc(w.codec_is ?? '')}" placeholder="av1, hevc …"></label>
-    <label><span>Video codec is not</span><input type="text" data-i="${i}" data-w="codec_not" value="${esc(w.codec_not ?? '')}"></label></div>`; };
-  const read = () => {
-    document.querySelectorAll('#steps [data-k]').forEach(el => {
-      const st = steps[+el.dataset.i]; let v = el.value;
-      if (el.dataset.ty === 'int') v = v === '' ? null : +v; else if (el.dataset.ty === 'list') v = v.split(',').map(x => x.trim()).filter(Boolean);
-      st[el.dataset.k] = v;
-    });
-    document.querySelectorAll('#steps [data-w]').forEach(el => {
-      const st = steps[+el.dataset.i]; st.when = st.when || {}; const k = el.dataset.w; const v = el.value.trim();
-      if (!v) delete st.when[k]; else st.when[k] = k.endsWith('height') ? +v : v;
-    });
+  const drawWires = () => {
+    svg.innerHTML = g.nodes.flatMap(n => n.next.map((t, i) => {
+      const m = t && node(t); if (!m) return '';
+      const d = curve(portOut(n, i), portIn(m)), key = n.id + ':' + i;
+      const cls = [hitWires.has(key) && 'on', selWire === key && 'sel', kindOf(n).outs[i] === 'no' && 'no'].filter(Boolean).join(' ');
+      return `<path class="w ${cls}" d="${d}"/><path class="wh" data-w="${key}" d="${d}"/>`;
+    })).join('') + (temp ? `<path class="w tmp" d="${temp}"/>` : '');
+  };
+  const drawNode = n => {
+    const k = kindOf(n), col = FGROUPS[k.g][1];
+    let el = world.querySelector(`.fnode[data-id="${CSS.escape(n.id)}"]`);
+    if (!el) { el = document.createElement('div'); el.className = 'fnode'; el.dataset.id = n.id; world.appendChild(el); }
+    el.style.left = n.x + 'px'; el.style.top = n.y + 'px';
+    el.classList.toggle('sel', sel === n.id);
+    el.classList.toggle('hit', hits.has(n.id));
+    el.classList.toggle('dim', test != null && !hits.has(n.id));
+    el.innerHTML = `<div class="ic" style="background:${col}">${esc(k.ic)}</div><div class="tx"><b>${esc(n.label || k.name)}</b><span>${esc(k.sum(n, others) ?? '')}</span></div>
+      ${n.type === 'input' ? '' : `<div class="fport in" style="left:${FW / 2}px;top:0"></div>`}
+      ${k.outs.map((o, i) => `<div class="fport out ${n.next[i] ? 'linked' : ''}" data-out="${i}" style="left:${FW * (i + 1) / (k.outs.length + 1)}px;top:${FH}px">${o ? `<i>${esc(o)}</i>` : ''}</div>`).join('')}`;
   };
   const draw = () => {
-    $('#steps').innerHTML = steps.map((st, i) => { const t = STEP_TYPES[st.type] || { name: st.type, fields: [] };
-      return `<div class="step"><div class="head"><b style="opacity:.5">${i + 1}</b><select data-type="${i}">${Object.entries(STEP_TYPES).map(([k, d]) => `<option value="${k}" ${k === st.type ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}</select>
-        <button type="button" class="btn small" data-up="${i}" ${i ? '' : 'disabled'}>↑</button><button type="button" class="btn small" data-down="${i}" ${i < steps.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn small danger" data-del="${i}">✕</button></div>
-        ${t.fields.length ? `<div class="grid2">${t.fields.map(f => field(st, i, f)).join('')}</div>` : ''}${t.when ? whenFields(st, i) : ''}</div>`; }).join('') || '<div class="muted">No steps yet.</div>';
-    document.querySelectorAll('#steps [data-type]').forEach(el => el.onchange = () => { read(); const i = +el.dataset.type; steps[i] = { type: el.value, ...JSON.parse(JSON.stringify(STEP_DEFAULTS[el.value])) }; if (el.value === 'goto_flow') steps[i].flow = others[0]?.id ?? null; draw(); });
-    document.querySelectorAll('#steps [data-up]').forEach(el => el.onclick = () => { read(); const i = +el.dataset.up; [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; draw(); });
-    document.querySelectorAll('#steps [data-down]').forEach(el => el.onclick = () => { read(); const i = +el.dataset.down; [steps[i + 1], steps[i]] = [steps[i], steps[i + 1]]; draw(); });
-    document.querySelectorAll('#steps [data-del]').forEach(el => el.onclick = () => { read(); steps.splice(+el.dataset.del, 1); draw(); });
+    world.querySelectorAll('.fnode').forEach(el => { if (!node(el.dataset.id)) el.remove(); });
+    g.nodes.forEach(drawNode); drawWires(); panel();
   };
-  dialog(`<div data-wide></div><h2>${flow?.id ? 'Change flow' : 'New flow'}</h2>
-    <label class="field"><span>Name</span><input type="text" name="name" value="${esc(flow?.name || '')}" required></label>
-    <label class="field"><span>What it does</span><input type="text" name="description" value="${esc(flow?.description || '')}"></label>
-    <div class="muted small" style="margin-top:8px">Steps run from the top. Steps that change the file are done together in one go, and a file that needs nothing is left alone.</div>
-    <div id="steps"></div>
-    <button type="button" class="btn small" id="sadd">+ Add a step</button>
-    <div class="btns">${flow?.id ? '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
-    async (f, action) => {
-      if (action === 'remove') { if (!confirm('Remove this flow? Libraries using it stop until they get another.')) throw new Error('Kept.'); await api('/api/admin/flows/' + flow.id, { method: 'DELETE' }); toast('Removed'); return route(); }
-      read();
-      await api('/api/admin/flows' + (flow?.id ? '/' + flow.id : ''), { method: flow?.id ? 'PUT' : 'POST', body: { name: f.get('name'), description: f.get('description'), steps } });
-      toast('Saved'); route();
+  const fit = () => {
+    const r = canvas.getBoundingClientRect(); if (!g.nodes.length || !r.width) return;
+    const x0 = Math.min(...g.nodes.map(n => n.x)), y0 = Math.min(...g.nodes.map(n => n.y));
+    const x1 = Math.max(...g.nodes.map(n => n.x + FW)), y1 = Math.max(...g.nodes.map(n => n.y + FH + 24));
+    view.k = Math.min(1.1, Math.max(0.3, Math.min((r.width - 80) / (x1 - x0), (r.height - 80) / (y1 - y0))));
+    view.x = (r.width - (x1 - x0) * view.k) / 2 - x0 * view.k; view.y = (r.height - (y1 - y0) * view.k) / 2 - y0 * view.k;
+    applyView();
+  };
+  const zoomAt = (f, cx, cy) => {
+    const r = canvas.getBoundingClientRect(); cx ??= r.left + r.width / 2; cy ??= r.top + r.height / 2;
+    const [wx, wy] = toWorld(cx, cy); view.k = Math.min(2, Math.max(0.25, view.k * f));
+    view.x = cx - r.left - wx * view.k; view.y = cy - r.top - wy * view.k; applyView();
+  };
+  const newId = () => { let i = g.nodes.length; while (node('n' + i)) i++; return 'n' + i; };
+  const addNode = (type, x, y) => {
+    const k = KINDS[type]; snap();
+    if (x == null) { const r = canvas.getBoundingClientRect(); [x, y] = toWorld(r.left + r.width / 2, r.top + r.height / 2); x -= FW / 2; y -= FH / 2; }
+    x = Math.round(x / 20) * 20; y = Math.round(y / 20) * 20;
+    // never on top of another box
+    for (let tries = 0; tries < 40 && g.nodes.some(m => Math.abs(m.x - x) < FW + 20 && Math.abs(m.y - y) < FH + 30); tries++) x += FW + 40;
+    const n = { id: newId(), type, x, y, ...JSON.parse(JSON.stringify(k.def || {})), next: k.outs.map(() => null) };
+    if (type === 'goto_flow') n.flow = others[0]?.id ?? null;
+    g.nodes.push(n);
+    if (pending) { const p = node(pending.from); if (p) p.next[pending.out] = n.id; pending = null; }
+    sel = n.id; selWire = null; draw();
+  };
+  const removeNode = id => {
+    const n = node(id); if (!n || n.type === 'input') return;
+    snap(); g.nodes = g.nodes.filter(m => m.id !== id); g.nodes.forEach(m => { m.next = m.next.map(t => t === id ? null : t); });
+    if (sel === id) sel = null; draw();
+  };
+  const removeWire = key => { const [id, i] = key.split(':'); const n = node(id); if (!n) return; snap(); n.next[+i] = null; selWire = null; draw(); };
+  const clearTest = () => { test = null; hits = new Set(); hitWires = new Set(); };
+
+  const fieldHtml = (n, [path, label, type]) => {
+    const v = getPath(n, path);
+    if (type === 'flow') return `<label class="field"><span>${label}</span><select data-p="${path}" data-ty="int">${others.map(f => `<option value="${f.id}" ${v === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('') || '<option value="">Make another flow first</option>'}</select></label>`;
+    if (type.startsWith('select:')) return `<label class="field"><span>${label}</span><select data-p="${path}">${type.slice(7).split('|').map(o => { const [val, nm] = o.split('='); return `<option value="${val}" ${v === val ? 'selected' : ''}>${esc(nm)}</option>`; }).join('')}</select></label>`;
+    if (type === 'list') return `<label class="field"><span>${label}</span><input type="text" data-p="${path}" data-ty="list" value="${esc((v || []).join(', '))}"></label>`;
+    return `<label class="field"><span>${label}</span><input type="text" data-p="${path}" data-ty="${type === 'number' ? 'int' : ''}" value="${esc(v ?? '')}" ${type === 'number' ? 'inputmode="numeric"' : ''}></label>`;
+  };
+  const panel = () => {
+    const n = sel && node(sel);
+    if (n) {
+      const k = kindOf(n);
+      side.innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><span class="chip" style="background:${FGROUPS[k.g][1]}">${esc(k.ic)}</span><h3 style="margin:0;flex:1">${esc(k.name)}</h3><button class="btn small" id="fe-done">Done</button></div>
+        <label class="field"><span>Name on the box</span><input type="text" data-p="label" value="${esc(n.label || '')}" placeholder="${esc(k.name)}"></label>
+        ${k.fields.map(f => fieldHtml(n, f)).join('')}
+        ${k.outs.length ? `<div class="grp">Goes on to</div><div class="outs">${k.outs.map((o, i) => { const t = n.next[i] && node(n.next[i]);
+          return `<div><b style="min-width:52px">${esc(o || 'next')}</b><span class="muted" style="flex:1">${t ? esc(t.label || kindOf(t).name) : 'nothing (the flow ends: changes are made)'}</span>${t ? `<button class="btn small" data-unwire="${i}">✕</button>` : ''}</div>`; }).join('')}</div>` : '<div class="muted small" style="margin-top:8px">The flow ends here.</div>'}
+        ${n.type === 'input' ? '' : '<button class="btn small danger" id="fe-rm" style="margin-top:16px">Remove this box</button>'}`;
+      side.querySelectorAll('[data-p]').forEach(el => el.onchange = () => {
+        snap(); let v = el.value.trim();
+        if (el.dataset.ty === 'int') v = v === '' ? null : +v; else if (el.dataset.ty === 'list') v = v.split(',').map(x => x.trim()).filter(Boolean);
+        setPath(n, el.dataset.p, v); drawNode(n);
+      });
+      side.querySelectorAll('[data-unwire]').forEach(b => b.onclick = () => removeWire(n.id + ':' + b.dataset.unwire));
+      side.querySelector('#fe-done').onclick = () => { sel = null; draw(); };
+      if (side.querySelector('#fe-rm')) side.querySelector('#fe-rm').onclick = () => removeNode(n.id);
+      return;
+    }
+    if (selWire) {
+      const [id, i] = selWire.split(':'); const a = node(id), b = a && node(a.next[+i]);
+      side.innerHTML = `<h3>Wire</h3><p class="muted small">From <b>${esc(a?.label || kindOf(a || {}).name)}</b>${kindOf(a || {}).outs[+i] ? ' (' + esc(kindOf(a).outs[+i]) + ')' : ''} to <b>${esc(b?.label || kindOf(b || {}).name)}</b>.</p>
+        <button class="btn small danger" id="fe-rw">Remove the wire</button> <button class="btn small" id="fe-done">Done</button>`;
+      side.querySelector('#fe-rw').onclick = () => removeWire(selWire);
+      side.querySelector('#fe-done').onclick = () => { selWire = null; draw(); };
+      return;
+    }
+    const q = (side.querySelector('#fe-q')?.value || '').toLowerCase();
+    const groups = Object.entries(FGROUPS).filter(([gk]) => gk !== 'start').map(([gk, [gname, col]]) => {
+      const items = Object.entries(KINDS).filter(([t, k]) => k.g === gk && (!q || k.name.toLowerCase().includes(q)));
+      return items.length ? `<div class="grp">${gname}</div>${items.map(([t, k]) => `<div class="pal" draggable="true" data-add="${t}"><span class="ic" style="background:${col}">${esc(k.ic)}</span>${esc(k.name)}</div>`).join('')}` : '';
+    }).join('');
+    const res = test ? `<div class="res"><div style="display:flex;align-items:center"><b style="flex:1">Test: ${esc(fname(test.path))}</b><button class="btn small" id="fe-ct">Clear</button></div>
+        <div class="muted small" style="margin:4px 0 8px">${esc(test.file)}</div>
+        <div class="small">Path: ${esc(test.flows_used.join(' → '))}</div>
+        ${test.failed ? `<div style="color:#ff9e80;margin-top:6px">Fails: ${esc(test.failed)}</div>` : test.skipped ? `<div style="margin-top:6px">Left as it is: ${esc(test.skipped)}</div>`
+          : test.changes.length ? `<ul style="margin:6px 0 0;padding-left:18px">${test.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<div style="margin-top:6px">Nothing to change.</div>'}
+        ${test.arr_import ? '<div class="muted small" style="margin-top:6px">Then Radarr/Sonarr imports it.</div>' : ''}</div>` : '';
+    side.innerHTML = `${res}${pending ? '<div class="res">Pick the box to put at the end of the wire.</div>' : ''}<h3>Boxes</h3>
+      <input type="text" id="fe-q" placeholder="Find a box" value="${esc(q)}" style="padding:10px 12px;border-radius:12px">${groups}
+      <p class="muted small" style="margin-top:14px">Drag a box onto the canvas, or click it. Click a box to change it. Delete removes what is selected.</p>`;
+    const qi = side.querySelector('#fe-q'); qi.oninput = () => { const pos = qi.selectionStart; panel(); const n2 = side.querySelector('#fe-q'); n2.focus(); n2.setSelectionRange(pos, pos); };
+    side.querySelectorAll('[data-add]').forEach(el => {
+      el.onclick = () => addNode(el.dataset.add, pending?.x, pending?.y);
+      el.ondragstart = e => { e.dataTransfer.setData('text/x-box', el.dataset.add); e.dataTransfer.effectAllowed = 'copy'; };
     });
+    if (side.querySelector('#fe-ct')) side.querySelector('#fe-ct').onclick = () => { clearTest(); draw(); };
+  };
+
+  canvas.ondragover = e => { if (e.dataTransfer.types.includes('text/x-box')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } };
+  canvas.ondrop = e => { const t = e.dataTransfer.getData('text/x-box'); if (!KINDS[t]) return; e.preventDefault(); const [x, y] = toWorld(e.clientX, e.clientY); addNode(t, x - FW / 2, y - FH / 2); };
+
+  let act = null;
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || e.target.closest('.fe-zoom')) return;
+    const port = e.target.closest('.fport.out'), box = e.target.closest('.fnode'), wire = e.target.closest('[data-w]');
+    if (port && box) act = { mode: 'wire', from: box.dataset.id, out: +port.dataset.out };
+    else if (box) { const n = node(box.dataset.id); act = { mode: 'drag', n, sx: e.clientX, sy: e.clientY, ox: n.x, oy: n.y, moved: false }; }
+    else if (wire) { selWire = wire.dataset.w; sel = null; pending = null; draw(); return; }
+    else { act = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y, moved: false }; canvas.classList.add('panning'); }
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    if (!act) return;
+    if (act.mode === 'pan') { act.moved ||= Math.hypot(e.clientX - act.sx, e.clientY - act.sy) > 4; view.x = act.vx + e.clientX - act.sx; view.y = act.vy + e.clientY - act.sy; applyView(); }
+    else if (act.mode === 'drag') {
+      const dx = (e.clientX - act.sx) / view.k, dy = (e.clientY - act.sy) / view.k;
+      if (!act.moved && Math.hypot(dx, dy) < 4) return;
+      if (!act.moved) { snap(); act.moved = true; }
+      act.n.x = Math.round((act.ox + dx) / 20) * 20; act.n.y = Math.round((act.oy + dy) / 20) * 20;
+      const el = world.querySelector(`.fnode[data-id="${CSS.escape(act.n.id)}"]`); el.style.left = act.n.x + 'px'; el.style.top = act.n.y + 'px'; drawWires();
+    } else if (act.mode === 'wire') {
+      const n = node(act.from); temp = curve(portOut(n, act.out), toWorld(e.clientX, e.clientY)); drawWires();
+      world.querySelectorAll('.fnode.drop').forEach(el => el.classList.remove('drop'));
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fnode');
+      if (over && over.dataset.id !== act.from && node(over.dataset.id)?.type !== 'input') over.classList.add('drop');
+    }
+  });
+  canvas.addEventListener('pointerup', e => {
+    const a = act; act = null; canvas.classList.remove('panning'); if (!a) return;
+    if (a.mode === 'pan' && !a.moved) { sel = null; selWire = null; pending = null; draw(); }
+    else if (a.mode === 'drag' && !a.moved) { sel = a.n.id; selWire = null; pending = null; draw(); }
+    else if (a.mode === 'wire') {
+      temp = null; world.querySelectorAll('.fnode.drop').forEach(el => el.classList.remove('drop'));
+      const over = document.elementFromPoint(e.clientX, e.clientY)?.closest('.fnode');
+      const to = over && node(over.dataset.id);
+      if (to && to.id !== a.from && to.type !== 'input') { snap(); node(a.from).next[a.out] = to.id; pending = null; }
+      else if (!over) { const [x, y] = toWorld(e.clientX, e.clientY); pending = { from: a.from, out: a.out, x: x - FW / 2, y: y + 10 }; sel = null; selWire = null; }
+      draw();
+    }
+  });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX, e.clientY); }, { passive: false });
+  root.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
+    const z = b.dataset.z;
+    if (z === 'in') zoomAt(1.2); else if (z === 'out') zoomAt(1 / 1.2); else if (z === 'fit') fit();
+    else if (z === 'undo' && undo.length) { g.nodes = JSON.parse(undo.pop()); sel = null; selWire = null; draw(); }
+  });
+  const onKey = e => {
+    if (e.target.matches('input, select, textarea') || $('#dlg').open) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && (sel || selWire)) { e.preventDefault(); if (sel) removeNode(sel); else removeWire(selWire); }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && undo.length) { e.preventDefault(); g.nodes = JSON.parse(undo.pop()); sel = null; selWire = null; draw(); }
+    else if (e.key === 'Escape') { sel = null; selWire = null; pending = null; draw(); }
+  };
+  document.addEventListener('keydown', onKey);
+  const close = () => { document.removeEventListener('keydown', onKey); root.remove(); document.body.style.overflow = ''; route(); };
+  root.querySelector('#fe-name').oninput = root.querySelector('#fe-desc').oninput = () => { dirty = true; };
+  root.querySelector('#fe-back').onclick = () => { if (!dirty || confirm('Leave without saving your changes?')) close(); };
+  if (root.querySelector('#fe-del')) root.querySelector('#fe-del').onclick = async () => {
+    if (!confirm('Remove this flow? Libraries using it stop until they get another.')) return;
+    await api('/api/admin/flows/' + flow.id, { method: 'DELETE' }); toast('Removed'); dirty = false; close();
+  };
+  const body = () => ({ name: root.querySelector('#fe-name').value.trim(), description: root.querySelector('#fe-desc').value.trim(), graph: { nodes: g.nodes } });
+  root.querySelector('#fe-save').onclick = async () => {
+    const b = body(); if (!b.name) { toast('Give the flow a name first'); root.querySelector('#fe-name').focus(); return; }
+    try { flow = await api('/api/admin/flows' + (flow?.id ? '/' + flow.id : ''), { method: flow?.id ? 'PUT' : 'POST', body: b }); dirty = false; toast('Saved'); }
+    catch (err) { toast(err.message); }
+  };
+  root.querySelector('#fe-test').onclick = async () => {
+    let recent = [];
+    try { const o = await api('/api/admin/processing'); recent = [...new Set([...o.queued, ...o.history].map(j => j.path))].slice(0, 40); } catch {}
+    dialog(`<h2>Test on a file</h2><p class="muted small">Runs the flow on one file without changing anything, and lights up the boxes it goes through.</p>
+      <label class="field"><span>File (path inside the container)</span><input type="text" name="path" list="fe-recent" value="${esc(test?.path || recent[0] || '')}" placeholder="/media/movies/Film (2020)/Film.mkv" required></label>
+      <datalist id="fe-recent">${recent.map(p => `<option value="${esc(p)}">`).join('')}</datalist>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Test</button></div>`,
+      async f => {
+        const path = f.get('path').trim(), b = body();
+        const r = await api('/api/admin/flows/test', { method: 'POST', body: { id: flow?.id ?? null, name: b.name, graph: b.graph, path } });
+        const me2 = flow?.id ?? -1; const mine = r.trail.filter(([fid]) => fid === me2).map(([, id]) => id);
+        hits = new Set(mine); hitWires = new Set();
+        for (let i = 0; i + 1 < mine.length; i++) { const a = node(mine[i]); const o = a?.next.indexOf(mine[i + 1]); if (o >= 0) hitWires.add(a.id + ':' + o); }
+        test = { ...r, path }; sel = null; selWire = null; draw();
+      });
+  };
   draw();
-  $('#sadd').onclick = () => { read(); steps.push({ type: 'video_av1', ...JSON.parse(JSON.stringify(STEP_DEFAULTS.video_av1)) }); draw(); };
+  requestAnimationFrame(fit);
 }
 
 async function account(main) {

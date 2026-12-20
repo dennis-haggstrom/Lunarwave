@@ -163,3 +163,67 @@ fn similarity_tells_same_from_different() {
     assert!(super::audio_check::similarity(&a, &b).unwrap() > 0.99);
     assert!(super::audio_check::similarity(&a, &c).unwrap() < 0.5);
 }
+
+fn node(id: &str, kind: flows::Kind, next: &[Option<&str>]) -> flows::Node {
+    flows::Node {
+        id: id.into(),
+        x: 0.0,
+        y: 0.0,
+        label: String::new(),
+        kind,
+        next: next.iter().map(|n| n.map(String::from)).collect(),
+    }
+}
+
+#[test]
+fn old_lists_are_drawn_as_boxes() {
+    let all = dennis();
+    let g = flows::Graph::from_steps(&all[0].steps);
+    // Input → check (≥1500) → yes: go to UHD / no: go to FHD
+    let kinds: Vec<_> = g.nodes.iter().map(|n| n.kind.outputs()).collect();
+    assert_eq!(kinds, vec![1, 2, 0, 0]);
+    assert_eq!(g.nodes[1].next, vec![Some("n2".into()), Some("n3".into())]);
+    let g = flows::Graph::from_steps(&all[1].steps);
+    // Input → AV1 → Opus → keep → remove → import, wired in a line
+    assert_eq!(g.nodes.len(), 6);
+    for w in g.nodes.windows(2) {
+        assert_eq!(w[0].next, vec![Some(w[1].id.clone())]);
+    }
+    // A step with "only when": both sides of its check go on to the next step.
+    let steps = vec![
+        flows::Step::VideoAv1 { encoder: "qsv".into(), max_kbps: 5000, when: flows::When { codec_not: Some("av1".into()), ..Default::default() } },
+        flows::Step::ArrImport {},
+    ];
+    let g = flows::Graph::from_steps(&steps);
+    assert_eq!(g.nodes.len(), 4);
+    assert_eq!(g.nodes[1].next, vec![Some("n2".into()), Some("n3".into())]);
+    assert_eq!(g.nodes[2].next, vec![Some("n3".into())]);
+}
+
+#[test]
+fn drawn_flow_follows_the_wires() {
+    use flows::Kind;
+    let g = flows::Graph {
+        nodes: vec![
+            node("in", Kind::Input {}, &[Some("res")]),
+            node("res", Kind::Resolution {}, &[Some("av1"), Some("skip"), Some("skip"), Some("fail")]),
+            node("av1", Kind::VideoAv1 { encoder: "qsv".into(), max_kbps: 15000 }, &[Some("subs")]),
+            node("subs", Kind::SubtitlesKeep { languages: vec!["eng".into(), "swe".into()] }, &[None]),
+            node("skip", Kind::Skip { reason: "not 4K".into() }, &[]),
+            node("fail", Kind::Fail { reason: "too small".into() }, &[]),
+        ],
+    };
+    let f = flows::Flow { id: 9, name: "Drawn".into(), description: String::new(), steps: vec![], graph: g };
+    let all = vec![f.clone()];
+    let plan = flows::plan(&f, &all, &release());
+    let trail: Vec<_> = plan.trail.iter().map(|(_, n)| n.as_str()).collect();
+    assert_eq!(trail, vec!["in", "res", "av1", "subs"]);
+    assert!(matches!(plan.video, VideoOut::Av1 { .. }));
+    assert_eq!(plan.subs, vec![0, 1, 2]);
+
+    let mut sd = release();
+    sd.streams[0].height = Some(480);
+    let plan = flows::plan(&f, &all, &sd);
+    assert_eq!(plan.failed.as_deref(), Some("too small"));
+    assert!(plan.changes.is_empty());
+}

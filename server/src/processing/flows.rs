@@ -88,7 +88,12 @@ pub struct Flow {
     pub id: i64,
     pub name: String,
     pub description: String,
+    /// The old list form; flows made in the editor keep this empty.
+    #[serde(default)]
     pub steps: Vec<Step>,
+    /// The flow as boxes and wires. Empty = made from `steps`.
+    #[serde(default)]
+    pub graph: Graph,
 }
 
 pub const COMMENTARY: &str = "(?i)commentary|kommentar";
@@ -112,6 +117,7 @@ pub fn defaults(ids: [i64; 3]) -> Vec<Flow> {
     let convert = |id: i64, name: &str, kbps: u32| Flow {
         id,
         name: name.into(),
+        graph: Graph::default(),
         description: format!(
             "Video to AV1 10-bit on the GPU (bitrate as the source, at most {kbps}k), \
              Opus 384k surround + 192k stereo, English and Swedish subtitles only, no SDH \
@@ -143,6 +149,7 @@ pub fn defaults(ids: [i64; 3]) -> Vec<Flow> {
         Flow {
             id: ids[0],
             name: "Router".into(),
+            graph: Graph::default(),
             description: "Sends 4K files to the UHD flow and the rest to the FHD flow.".into(),
             steps: vec![
                 Step::GotoFlow {
@@ -179,14 +186,15 @@ pub enum AudioOut {
     },
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub enum VideoOut {
+    #[default]
     Copy,
     Av1 { encoder: String, kbps: u32 },
 }
 
 /// What the ffmpeg run will do.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Plan {
     pub video: VideoOut,
     pub audio: Vec<AudioOut>,
@@ -197,6 +205,10 @@ pub struct Plan {
     pub arr_import: bool,
     pub flows_used: Vec<String>,
     pub skipped: Option<String>,
+    /// A Fail box was reached: the job fails with this reason.
+    pub failed: Option<String>,
+    /// The boxes the file went through: (flow id, box id).
+    pub trail: Vec<(i64, String)>,
 }
 
 impl Plan {
@@ -239,26 +251,330 @@ pub fn main_audio(p: &Probe, language: &str) -> Option<usize> {
     pick(&lang).or_else(|| pick(&candidates))
 }
 
-/// Runs the flow (following routers) and decides what to do.
+// ---------- flows as boxes and wires ----------
+
+/// One box in a flow. `next[i]` is the box wired to output `i` (outputs
+/// counted from 0; a check has "yes" = 0 and "no" = 1).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Node {
+    pub id: String,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    /// A name of the person's own; empty = the box's usual name.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(flatten)]
+    pub kind: Kind,
+    #[serde(default)]
+    pub next: Vec<Option<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Kind {
+    /// Where every file starts.
+    Input {},
+    // --- checks ---
+    /// Height / codec rules (the old "only when"): yes / no.
+    Check { when: When },
+    /// 4K / 1080p / 720p / SD.
+    Resolution {},
+    /// The video codec is one of these: yes / no.
+    VideoCodec { codecs: Vec<String> },
+    /// The picture is HDR (PQ or HLG): yes / no.
+    Hdr {},
+    /// There is an audio track in this language: yes / no.
+    AudioLanguage { language: String },
+    /// There is an audio track in one of these codecs: yes / no.
+    AudioCodec { codecs: Vec<String> },
+    /// There is a subtitle in this language: yes / no.
+    SubtitleLanguage { language: String },
+    /// The file is bigger than this: yes / no.
+    FileSize { min_mb: u64 },
+    /// The file's path matches this pattern: yes / no.
+    PathMatches { pattern: String },
+    // --- changes (gathered into one ffmpeg run) ---
+    VideoAv1 { encoder: String, max_kbps: u32 },
+    AudioOpus {
+        surround_kbps: u32,
+        stereo_kbps: u32,
+        language: String,
+        title: String,
+        drop_codecs: Vec<String>,
+    },
+    SubtitlesKeep { languages: Vec<String> },
+    SubtitlesRemove { pattern: String },
+    ArrImport {},
+    // --- endings ---
+    GotoFlow { flow: i64 },
+    Skip {
+        #[serde(default)]
+        reason: String,
+    },
+    Fail {
+        #[serde(default)]
+        reason: String,
+    },
+}
+
+impl Kind {
+    /// How many outputs the box has.
+    pub fn outputs(&self) -> usize {
+        match self {
+            Kind::Resolution {} => 4,
+            Kind::Check { .. }
+            | Kind::VideoCodec { .. }
+            | Kind::Hdr {}
+            | Kind::AudioLanguage { .. }
+            | Kind::AudioCodec { .. }
+            | Kind::SubtitleLanguage { .. }
+            | Kind::FileSize { .. }
+            | Kind::PathMatches { .. } => 2,
+            Kind::GotoFlow { .. } | Kind::Skip { .. } | Kind::Fail { .. } => 0,
+            _ => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Graph {
+    #[serde(default)]
+    pub nodes: Vec<Node>,
+}
+
+impl Graph {
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+
+    /// A new flow: just the Input box.
+    pub fn start() -> Graph {
+        Graph {
+            nodes: vec![Node {
+                id: "n0".into(),
+                x: 60.0,
+                y: 40.0,
+                label: String::new(),
+                kind: Kind::Input {},
+                next: vec![None],
+            }],
+        }
+    }
+
+    /// The same flow drawn as boxes: one column top to bottom; a step with
+    /// "only when" becomes a check, its yes-side does the step, both sides
+    /// go on to the next step.
+    pub fn from_steps(steps: &[Step]) -> Graph {
+        const X: f64 = 60.0;
+        const SIDE: f64 = 340.0;
+        const ROW: f64 = 120.0;
+        let mut g = Graph::start();
+        let mut open: Vec<(usize, usize)> = vec![(0, 0)];
+        let mut row = 1.0;
+        let push = |g: &mut Graph, kind: Kind, x: f64, y: f64, open: &mut Vec<(usize, usize)>| {
+            let id = format!("n{}", g.nodes.len());
+            for (n, o) in open.drain(..) {
+                g.nodes[n].next[o] = Some(id.clone());
+            }
+            let outs = kind.outputs();
+            g.nodes.push(Node {
+                id,
+                x,
+                y,
+                label: String::new(),
+                kind,
+                next: vec![None; outs],
+            });
+            g.nodes.len() - 1
+        };
+        for step in steps {
+            let (kind, when) = match step.clone() {
+                Step::GotoFlow { flow, when } => (Kind::GotoFlow { flow }, when),
+                Step::Skip { when, reason } => (Kind::Skip { reason }, when),
+                Step::VideoAv1 {
+                    encoder,
+                    max_kbps,
+                    when,
+                } => (Kind::VideoAv1 { encoder, max_kbps }, when),
+                Step::AudioOpus {
+                    surround_kbps,
+                    stereo_kbps,
+                    language,
+                    title,
+                    drop_codecs,
+                } => (
+                    Kind::AudioOpus {
+                        surround_kbps,
+                        stereo_kbps,
+                        language,
+                        title,
+                        drop_codecs,
+                    },
+                    When::default(),
+                ),
+                Step::SubtitlesKeep { languages } => (Kind::SubtitlesKeep { languages }, When::default()),
+                Step::SubtitlesRemove { pattern } => (Kind::SubtitlesRemove { pattern }, When::default()),
+                Step::ArrImport {} => (Kind::ArrImport {}, When::default()),
+            };
+            if open.is_empty() {
+                break; // nothing reaches here any more
+            }
+            let ends = kind.outputs() == 0;
+            if when == When::default() {
+                let n = push(&mut g, kind, X, 40.0 + row * ROW, &mut open);
+                row += 1.0;
+                if !ends {
+                    open.push((n, 0));
+                }
+            } else {
+                let c = push(&mut g, Kind::Check { when }, X, 40.0 + row * ROW, &mut open);
+                open.push((c, 0));
+                if ends {
+                    // the yes-side ends: put it below and to the left (yes is the left dot)
+                    push(&mut g, kind, X - SIDE, 40.0 + (row + 1.0) * ROW, &mut open);
+                    row += 1.0;
+                } else {
+                    let n = push(&mut g, kind, X, 40.0 + (row + 1.0) * ROW, &mut open);
+                    row += 2.0;
+                    open.push((n, 0));
+                }
+                open.push((c, 1));
+            }
+        }
+        g
+    }
+}
+
+impl Flow {
+    /// The boxes to run: the drawn graph, or the old steps drawn as one.
+    pub fn graph(&self) -> std::borrow::Cow<'_, Graph> {
+        if self.graph.nodes.is_empty() {
+            std::borrow::Cow::Owned(Graph::from_steps(&self.steps))
+        } else {
+            std::borrow::Cow::Borrowed(&self.graph)
+        }
+    }
+}
+
+/// 0 = 4K, 1 = 1080p, 2 = 720p, 3 = SD.
+pub fn resolution(p: &Probe) -> usize {
+    let v = p.video();
+    let w = v.and_then(|v| v.width).unwrap_or(0);
+    let h = v.and_then(|v| v.height).unwrap_or(0);
+    if w >= 3200 || h >= 1500 {
+        0
+    } else if w >= 1700 || h >= 900 {
+        1
+    } else if w >= 1100 || h >= 600 {
+        2
+    } else {
+        3
+    }
+}
+
+fn yes(b: bool) -> usize {
+    if b {
+        0
+    } else {
+        1
+    }
+}
+
+fn in_list(list: &[String], v: Option<&str>) -> bool {
+    v.is_some_and(|v| list.iter().any(|c| c.trim().eq_ignore_ascii_case(v)))
+}
+
+/// Runs the flow from its Input box (following Go-to-flow boxes) and
+/// decides what to do with the file at `path`.
 pub fn plan(start: &Flow, all: &[Flow], p: &Probe) -> Plan {
+    plan_at(start, all, p, "")
+}
+
+pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
     let mut plan = Plan {
-        video: VideoOut::Copy,
         audio: (0..p.audio().len())
             .map(|i| AudioOut::Copy { input: i })
             .collect(),
         subs: (0..p.subtitles().len()).collect(),
-        changes: Vec::new(),
-        arr_import: false,
-        flows_used: Vec::new(),
-        skipped: None,
+        ..Plan::default()
     };
     let mut flow = start;
     let mut hops = 0;
     'flows: loop {
         plan.flows_used.push(flow.name.clone());
-        for step in &flow.steps {
-            match step {
-                Step::GotoFlow { flow: next, when } if when.matches(p) => {
+        let g = flow.graph();
+        let mut at = g
+            .nodes
+            .iter()
+            .find(|n| matches!(n.kind, Kind::Input {}))
+            .map(|n| n.id.clone());
+        let mut visits = 0;
+        while let Some(id) = at {
+            visits += 1;
+            if visits > 500 {
+                plan.failed = Some(format!("the flow {} goes round in a loop", flow.name));
+                return plan;
+            }
+            let Some(n) = g.node(&id) else { break };
+            plan.trail.push((flow.id, n.id.clone()));
+            let out = match &n.kind {
+                Kind::Input {} => 0,
+                Kind::Check { when } => yes(when.matches(p)),
+                Kind::Resolution {} => resolution(p),
+                Kind::VideoCodec { codecs } => yes(in_list(
+                    codecs,
+                    p.video().and_then(|v| v.codec_name.as_deref()),
+                )),
+                Kind::Hdr {} => yes(p.video().is_some_and(|v| {
+                    matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"))
+                })),
+                Kind::AudioLanguage { language } => yes(p
+                    .audio()
+                    .iter()
+                    .any(|s| s.language().is_some_and(|l| l.eq_ignore_ascii_case(language)))),
+                Kind::AudioCodec { codecs } => {
+                    yes(p.audio().iter().any(|s| in_list(codecs, s.codec_name.as_deref())))
+                }
+                Kind::SubtitleLanguage { language } => yes(p
+                    .subtitles()
+                    .iter()
+                    .any(|s| s.language().is_some_and(|l| l.eq_ignore_ascii_case(language)))),
+                Kind::FileSize { min_mb } => yes(p
+                    .format
+                    .size
+                    .as_deref()
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .is_some_and(|b| b > min_mb * 1024 * 1024)),
+                Kind::PathMatches { pattern } => yes(re(pattern).is_match(path)),
+                Kind::VideoAv1 { encoder, max_kbps } => {
+                    video_av1(&mut plan, p, encoder, *max_kbps);
+                    0
+                }
+                Kind::AudioOpus {
+                    surround_kbps,
+                    stereo_kbps,
+                    language,
+                    title,
+                    drop_codecs,
+                } => {
+                    audio_opus(&mut plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs);
+                    0
+                }
+                Kind::SubtitlesKeep { languages } => {
+                    subtitles_keep(&mut plan, p, languages);
+                    0
+                }
+                Kind::SubtitlesRemove { pattern } => {
+                    subtitles_remove(&mut plan, p, pattern);
+                    0
+                }
+                Kind::ArrImport {} => {
+                    plan.arr_import = true;
+                    0
+                }
+                Kind::GotoFlow { flow: next } => {
                     hops += 1;
                     match all.iter().find(|f| f.id == *next) {
                         Some(f) if hops < 8 => {
@@ -266,12 +582,12 @@ pub fn plan(start: &Flow, all: &[Flow], p: &Probe) -> Plan {
                             continue 'flows;
                         }
                         _ => {
-                            plan.skipped = Some("a router points to a flow that is gone".into());
+                            plan.skipped = Some("a Go to flow box points to a flow that is gone".into());
                             return plan;
                         }
                     }
                 }
-                Step::Skip { when, reason } if when.matches(p) => {
+                Kind::Skip { reason } => {
                     plan.skipped = Some(if reason.is_empty() {
                         "skipped by the flow".into()
                     } else {
@@ -279,140 +595,143 @@ pub fn plan(start: &Flow, all: &[Flow], p: &Probe) -> Plan {
                     });
                     return plan;
                 }
-                Step::VideoAv1 {
-                    encoder,
-                    max_kbps,
-                    when,
-                } if when.matches(p) => {
-                    let Some(v) = p.video() else { continue };
-                    if v.codec_name.as_deref() == Some("av1") {
-                        continue;
-                    }
-                    let source = p.video_kbps().unwrap_or(*max_kbps);
-                    let kbps = source.min(*max_kbps).max(500);
-                    plan.video = VideoOut::Av1 {
-                        encoder: encoder.clone(),
-                        kbps,
-                    };
-                    plan.changes.push(format!(
-                        "video {} → AV1 {kbps}k ({encoder})",
-                        v.codec_name.as_deref().unwrap_or("?")
-                    ));
-                }
-                Step::AudioOpus {
-                    surround_kbps,
-                    stereo_kbps,
-                    language,
-                    title,
-                    drop_codecs,
-                } => {
-                    let audio = p.audio();
-                    if audio.is_empty() {
-                        continue;
-                    }
-                    let opus_surround = audio.iter().any(|s| {
-                        s.is_codec("opus") && s.channels.unwrap_or(2) > 2 && !is_commentary(s)
+                Kind::Fail { reason } => {
+                    plan.failed = Some(if reason.is_empty() {
+                        "the flow says this file fails".into()
+                    } else {
+                        reason.clone()
                     });
-                    let opus_stereo = audio.iter().any(|s| {
-                        s.is_codec("opus") && s.channels.unwrap_or(2) <= 2 && !is_commentary(s)
-                    });
-                    let Some(main) = main_audio(p, language) else {
-                        continue;
-                    };
-                    let main_ch = audio[main].channels.unwrap_or(2);
-                    let mut out = Vec::new();
-                    if !opus_surround && main_ch > 2 {
-                        out.push(AudioOut::Opus {
-                            input: main,
-                            kbps: *surround_kbps,
-                            stereo: false,
-                            channels: main_ch.min(8),
-                            language: audio[main].language().unwrap_or(language).to_string(),
-                            title: title.clone(),
-                        });
-                        plan.changes.push(format!(
-                            "Opus {surround_kbps}k {} from track {} ({})",
-                            layout_name(main_ch.min(8)),
-                            main + 1,
-                            audio[main].describe()
-                        ));
-                    }
-                    if !opus_stereo {
-                        out.push(AudioOut::Opus {
-                            input: main,
-                            kbps: *stereo_kbps,
-                            stereo: true,
-                            channels: 2,
-                            language: audio[main].language().unwrap_or(language).to_string(),
-                            title: title.clone(),
-                        });
-                        plan.changes.push(format!(
-                            "Opus {stereo_kbps}k stereo from track {} ({})",
-                            main + 1,
-                            audio[main].describe()
-                        ));
-                    }
-                    // Keep what isn't on the drop list (Opus, commentary in
-                    // Opus, other languages in kept codecs).
-                    for (i, s) in audio.iter().enumerate() {
-                        let codec = s
-                            .codec_name
-                            .as_deref()
-                            .unwrap_or_default()
-                            .to_ascii_lowercase();
-                        if drop_codecs.iter().any(|d| d.eq_ignore_ascii_case(&codec)) {
-                            plan.changes.push(format!(
-                                "remove audio track {} ({})",
-                                i + 1,
-                                s.describe()
-                            ));
-                        } else {
-                            out.push(AudioOut::Copy { input: i });
-                        }
-                    }
-                    // Our new tracks first, so players pick them.
-                    plan.audio = out;
+                    return plan;
                 }
-                Step::SubtitlesKeep { languages } => {
-                    let subs = p.subtitles();
-                    plan.subs.retain(|i| {
-                        let keep = subs[*i]
-                            .language()
-                            .is_some_and(|l| languages.iter().any(|w| w.eq_ignore_ascii_case(l)));
-                        if !keep {
-                            plan.changes.push(format!(
-                                "remove subtitle {} ({})",
-                                i + 1,
-                                subs[*i].describe()
-                            ));
-                        }
-                        keep
-                    });
-                }
-                Step::SubtitlesRemove { pattern } => {
-                    let r = re(pattern);
-                    let subs = p.subtitles();
-                    plan.subs.retain(|i| {
-                        let hit = subs[*i].title().is_some_and(|t| r.is_match(t))
-                            || subs[*i].disposition.hearing_impaired == 1;
-                        if hit {
-                            plan.changes.push(format!(
-                                "remove subtitle {} ({})",
-                                i + 1,
-                                subs[*i].describe()
-                            ));
-                        }
-                        !hit
-                    });
-                }
-                Step::ArrImport {} => plan.arr_import = true,
-                _ => {}
-            }
+            };
+            at = n.next.get(out).cloned().flatten();
         }
         break;
     }
     plan
 }
+
+fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
+    let Some(v) = p.video() else { return };
+    if v.codec_name.as_deref() == Some("av1") {
+        return;
+    }
+    let source = p.video_kbps().unwrap_or(max_kbps);
+    let kbps = source.min(max_kbps).max(500);
+    plan.video = VideoOut::Av1 {
+        encoder: encoder.to_string(),
+        kbps,
+    };
+    plan.changes.push(format!(
+        "video {} → AV1 {kbps}k ({encoder})",
+        v.codec_name.as_deref().unwrap_or("?")
+    ));
+}
+
+fn audio_opus(
+    plan: &mut Plan,
+    p: &Probe,
+    surround_kbps: u32,
+    stereo_kbps: u32,
+    language: &str,
+    title: &str,
+    drop_codecs: &[String],
+) {
+    let audio = p.audio();
+    if audio.is_empty() {
+        return;
+    }
+    let opus_surround = audio
+        .iter()
+        .any(|s| s.is_codec("opus") && s.channels.unwrap_or(2) > 2 && !is_commentary(s));
+    let opus_stereo = audio
+        .iter()
+        .any(|s| s.is_codec("opus") && s.channels.unwrap_or(2) <= 2 && !is_commentary(s));
+    let Some(main) = main_audio(p, language) else {
+        return;
+    };
+    let main_ch = audio[main].channels.unwrap_or(2);
+    let mut out = Vec::new();
+    if !opus_surround && main_ch > 2 {
+        out.push(AudioOut::Opus {
+            input: main,
+            kbps: surround_kbps,
+            stereo: false,
+            channels: main_ch.min(8),
+            language: audio[main].language().unwrap_or(language).to_string(),
+            title: title.to_string(),
+        });
+        plan.changes.push(format!(
+            "Opus {surround_kbps}k {} from track {} ({})",
+            layout_name(main_ch.min(8)),
+            main + 1,
+            audio[main].describe()
+        ));
+    }
+    if !opus_stereo {
+        out.push(AudioOut::Opus {
+            input: main,
+            kbps: stereo_kbps,
+            stereo: true,
+            channels: 2,
+            language: audio[main].language().unwrap_or(language).to_string(),
+            title: title.to_string(),
+        });
+        plan.changes.push(format!(
+            "Opus {stereo_kbps}k stereo from track {} ({})",
+            main + 1,
+            audio[main].describe()
+        ));
+    }
+    // Keep what isn't on the drop list (Opus, commentary in Opus, other
+    // languages in kept codecs).
+    for (i, s) in audio.iter().enumerate() {
+        let codec = s
+            .codec_name
+            .as_deref()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if drop_codecs.iter().any(|d| d.eq_ignore_ascii_case(&codec)) {
+            plan.changes
+                .push(format!("remove audio track {} ({})", i + 1, s.describe()));
+        } else {
+            out.push(AudioOut::Copy { input: i });
+        }
+    }
+    // Our new tracks first, so players pick them.
+    plan.audio = out;
+}
+
+fn subtitles_keep(plan: &mut Plan, p: &Probe, languages: &[String]) {
+    let subs = p.subtitles();
+    let mut changes = Vec::new();
+    plan.subs.retain(|i| {
+        let keep = subs[*i]
+            .language()
+            .is_some_and(|l| languages.iter().any(|w| w.eq_ignore_ascii_case(l)));
+        if !keep {
+            changes.push(format!("remove subtitle {} ({})", i + 1, subs[*i].describe()));
+        }
+        keep
+    });
+    plan.changes.extend(changes);
+}
+
+fn subtitles_remove(plan: &mut Plan, p: &Probe, pattern: &str) {
+    let r = re(pattern);
+    let subs = p.subtitles();
+    let mut changes = Vec::new();
+    plan.subs.retain(|i| {
+        let hit = subs[*i].title().is_some_and(|t| r.is_match(t))
+            || subs[*i].disposition.hearing_impaired == 1;
+        if hit {
+            changes.push(format!("remove subtitle {} ({})", i + 1, subs[*i].describe()));
+        }
+        !hit
+    });
+    plan.changes.extend(changes);
+}
+
 
 pub fn layout_name(ch: u32) -> &'static str {
     match ch {

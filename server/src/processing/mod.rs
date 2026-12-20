@@ -74,17 +74,26 @@ pub type Shared = Arc<Engine>;
 // ---------- flows and libraries in the database ----------
 
 pub async fn load_flows(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Flow>> {
-    let rows: Vec<(i64, String, String, String)> =
-        sqlx::query_as("SELECT id, name, description, steps FROM flows ORDER BY id")
+    let rows: Vec<(i64, String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT id, name, description, steps, graph FROM flows ORDER BY id")
             .fetch_all(db)
             .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name, description, steps)| Flow {
-            id,
-            name,
-            description,
-            steps: serde_json::from_str(&steps).unwrap_or_default(),
+        .map(|(id, name, description, steps, graph)| {
+            let steps: Vec<flows::Step> = serde_json::from_str(&steps).unwrap_or_default();
+            // Always hand out boxes and wires; old step lists are drawn as one.
+            let graph = graph
+                .and_then(|g| serde_json::from_str::<flows::Graph>(&g).ok())
+                .filter(|g| !g.nodes.is_empty())
+                .unwrap_or_else(|| flows::Graph::from_steps(&steps));
+            Flow {
+                id,
+                name,
+                description,
+                steps,
+                graph,
+            }
         })
         .collect())
 }
@@ -570,9 +579,8 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 n + 1,
                 audio[n].describe()
             )],
-            arr_import: false,
             flows_used: vec!["Remove an audio track".into()],
-            skipped: None,
+            ..Plan::default()
         }
     } else {
         let all = load_flows(&s.db).await?;
@@ -580,7 +588,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             .iter()
             .find(|f| Some(f.id) == job.flow_id)
             .ok_or_else(|| anyhow::anyhow!("the library has no flow"))?;
-        flows::plan(start, &all, &probe)
+        flows::plan_at(start, &all, &probe, &job.path)
     };
     let flows_used = Some(plan.flows_used.join(" → "));
     log.line(format!("Flow: {}", plan.flows_used.join(" → ")));
@@ -607,6 +615,10 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             l.stage = at;
         })
         .await;
+    }
+    if let Some(reason) = &plan.failed {
+        log.line(format!("Failed by the flow: {reason}"));
+        anyhow::bail!("{reason}");
     }
     if let Some(reason) = &plan.skipped {
         log.line(format!("Skipped: {reason}"));
