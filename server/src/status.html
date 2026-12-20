@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palantíri server</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #060607; color: #f2f2f4;
+         font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .card { width: min(520px, 92vw); padding: 44px 40px; border-radius: 28px; background: rgba(255,255,255,.05); text-align: center;
+          animation: rise .9s cubic-bezier(.2,.8,.2,1) both; }
+  .stone { width: 150px; height: 150px; margin: 0 auto 28px; border-radius: 50%; position: relative; overflow: hidden;
+           background: radial-gradient(circle at 42% 58%, #f25c0f 0, #7a2a08 14%, #1a1418 42%, #050507 72%);
+           box-shadow: 0 0 80px rgba(242,92,15,.16), inset -18px -22px 40px rgba(125,139,176,.18), inset 10px 14px 30px rgba(0,0,0,.8);
+           animation: float 6s ease-in-out infinite; }
+  .stone::before { content: ""; position: absolute; inset: -30%; background: conic-gradient(from 0deg, transparent, rgba(160,170,200,.22), transparent 40%, rgba(160,170,200,.12), transparent 70%);
+                   filter: blur(14px); animation: spin 14s linear infinite; }
+  .stone::after { content: ""; position: absolute; left: 22%; top: 9%; width: 46%; height: 16%; border-radius: 50%; background: rgba(210,220,245,.18); filter: blur(6px); transform: rotate(-18deg); }
+  h1 { font: 400 30px/1.2 Marcellus, Georgia, serif; letter-spacing: .32em; margin: 0 0 6px; padding-left: .32em; }
+  .ok { display: inline-flex; align-items: center; gap: 8px; color: #c9f2d2; font-weight: 600; margin: 10px 0 22px; }
+  .ok i { width: 9px; height: 9px; border-radius: 50%; background: #5fd17a; box-shadow: 0 0 12px #5fd17a; }
+  p { color: #9a9aa3; margin: 0 0 14px; }
+  .addr { display: inline-block; margin: 6px 0 18px; padding: 12px 20px; border-radius: 999px; background: #fff; color: #000; font-weight: 600; letter-spacing: .01em; }
+  .facts { display: flex; justify-content: center; gap: 28px; margin-top: 10px; color: #9a9aa3; font-size: 14px; }
+  .facts b { display: block; color: #f2f2f4; font-size: 22px; }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+</style>
+</head>
+<body>
+  <main class="card">
+    <div class="stone"></div>
+    <h1>PALANTÍRI</h1>
+    <div class="ok"><i></i> The server is running</div>
+    <p>Open the Palantíri app and sign in with this address:</p>
+    <div class="addr" id="addr"></div>
+    <p id="setup" hidden>No accounts yet: the first one you create in the app becomes the Keeper.</p>
+    <div class="facts">
+      <div><b id="films">–</b>films</div>
+      <div><b id="version">–</b>version</div>
+    </div>
+  </main>
+<script>
+  document.getElementById('addr').textContent = location.origin;
+  fetch('/api/health').then(r => r.json()).then(h => {
+    document.getElementById('version').textContent = h.version;
+    document.getElementById('films').textContent = h.film_count ?? '–';
+    document.getElementById('setup').hidden = !h.setup_needed;
+  }).catch(() => {});
+</script>
+</body>
+</html>

@@ -20,6 +20,7 @@ type ApiResult<T> = Result<Json<T>, ApiError>;
 pub fn router(state: AppState) -> Router {
     let images = ServeDir::new(state.config.images_dir());
     Router::new()
+        .route("/", get(status_page))
         .route("/api/health", get(health))
         .route("/api/setup", post(setup))
         .route("/api/auth/login", post(login))
@@ -42,16 +43,23 @@ pub fn router(state: AppState) -> Router {
 
 // ---------- server and accounts ----------
 
+/// What you see when you open the server's address in a browser.
+async fn status_page() -> axum::response::Html<&'static str> {
+    axum::response::Html(include_str!("status.html"))
+}
+
 #[derive(Serialize)]
 struct Health {
     name: &'static str,
     version: &'static str,
     setup_needed: bool,
+    film_count: i64,
 }
 
 async fn health(State(s): State<AppState>) -> ApiResult<Health> {
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users").fetch_one(&s.db).await?;
-    Ok(Json(Health { name: "Palantíri", version: env!("CARGO_PKG_VERSION"), setup_needed: count == 0 }))
+    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?;
+    Ok(Json(Health { name: "Palantíri", version: env!("CARGO_PKG_VERSION"), setup_needed: count == 0, film_count }))
 }
 
 #[derive(Deserialize)]

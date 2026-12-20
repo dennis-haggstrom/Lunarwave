@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Overview>Palantíri: films, shows, requests and live TV in one self-hosted server.</Overview>
   <Category>MediaServer:Video</Category>
-  <WebUI>http://[IP]:[PORT:8420]/api/health</WebUI>
+  <WebUI>http://[IP]:[PORT:8420]/</WebUI>
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
   <Config Name="Movies" Target="/media/movies" Default="/mnt/user/media/movies" Mode="ro" Description="Your Movies share (read-only)" Type="Path" Display="always" Required="true">/mnt/user/media/movies</Config>
