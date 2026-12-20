@@ -42,6 +42,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/admin/audio-checks/run", post(audio_run))
         .route("/api/admin/audio-checks/fix", post(audio_fix))
         .route("/api/admin/audio-checks/refetch", post(audio_refetch))
+        .route("/api/admin/folders", get(folders))
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -571,4 +572,85 @@ async fn audio_refetch(
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     Ok(StatusCode::ACCEPTED)
+}
+
+// ---------- folder picker ----------
+
+#[derive(Deserialize)]
+struct FolderQuery {
+    path: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Folder {
+    path: String,
+    name: String,
+    /// Videos in it and below (counting stops at 999).
+    videos: usize,
+}
+
+#[derive(Serialize)]
+struct Folders {
+    path: String,
+    parent: Option<String>,
+    folders: Vec<Folder>,
+    videos_here: usize,
+}
+
+/// What is inside a folder, so the Keeper can pick a library folder
+/// instead of guessing it.
+async fn folders(
+    _: AdminUser,
+    axum::extract::Query(q): axum::extract::Query<FolderQuery>,
+) -> ApiResult<Folders> {
+    let path = q.path.unwrap_or_else(|| "/media".into());
+    let root = std::path::PathBuf::from(&path);
+    if !root.is_absolute() || path.contains("..") {
+        return Err(ApiError::BadRequest("not a folder".into()));
+    }
+    let out = tokio::task::spawn_blocking(move || {
+        let count = |dir: &std::path::Path| {
+            walkdir::WalkDir::new(dir)
+                .max_depth(4)
+                .into_iter()
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_file() && crate::names::is_video(e.path()))
+                .take(999)
+                .count()
+        };
+        let mut folders: Vec<Folder> = std::fs::read_dir(&root)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+                    .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
+                    .take(300)
+                    .map(|e| Folder {
+                        path: e.path().to_string_lossy().into_owned(),
+                        name: e.file_name().to_string_lossy().into_owned(),
+                        videos: count(&e.path()),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        folders.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        let videos_here = std::fs::read_dir(&root)
+            .map(|rd| {
+                rd.filter_map(Result::ok)
+                    .filter(|e| crate::names::is_video(&e.path()))
+                    .count()
+            })
+            .unwrap_or(0);
+        Folders {
+            parent: root
+                .parent()
+                .map(|p| p.to_string_lossy().into_owned())
+                .filter(|p| p != "/" && !p.is_empty()),
+            path: root.to_string_lossy().into_owned(),
+            folders,
+            videos_here,
+        }
+    })
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(Json(out))
 }

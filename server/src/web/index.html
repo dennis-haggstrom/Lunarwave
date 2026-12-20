@@ -560,7 +560,8 @@ async function processing(main) {
     wire();
     const edit = l => dialog(`<h2>${l ? esc(l.name) : 'New library'}</h2>
       <label class="field"><span>Name</span><input type="text" name="name" value="${esc(l?.name || '')}" required></label>
-      <label class="field"><span>Folder (inside the container)</span><input type="text" name="path" value="${esc(l?.path || '/media/')}" required></label>
+      <label class="field"><span>Folder (inside the container)</span><div style="display:flex;gap:8px"><input type="text" name="path" value="${esc(l?.path || '/media/downloads')}" required style="flex:1"><button type="button" class="btn small" id="lpick">Browse</button></div></label>
+      <div id="lbrowse" class="hidden" style="background:var(--glass);border-radius:16px;padding:8px 10px;margin:-4px 0 12px;max-height:260px;overflow:auto"></div>
       <label class="field"><span>Flow</span><select name="flow_id">${flows.map(f => `<option value="${f.id}" ${l?.flow_id === f.id ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>
       <label class="field"><span>Afterwards</span><select name="arr"><option value="">Nothing (it's a library folder)</option><option value="radarr" ${l?.arr === 'radarr' ? 'selected' : ''}>Radarr imports it (films download folder)</option><option value="sonarr" ${l?.arr === 'sonarr' ? 'selected' : ''}>Sonarr imports it (shows download folder)</option></select></label>
       <label class="field"><span>The same folder as Radarr/Sonarr see it</span><input type="text" name="arr_path" value="${esc(l?.arr_path || '')}" placeholder="/downloads/movies"></label>
@@ -572,8 +573,26 @@ async function processing(main) {
         const body = { name: f.get('name'), path: f.get('path'), flow_id: +f.get('flow_id') || null, arr: f.get('arr') || null, arr_path: f.get('arr_path') || null, settle_min: +f.get('settle_min') || 0, enabled: f.get('enabled') === 'on' };
         await api('/api/admin/libraries' + (l ? '/' + l.id : ''), { method: l ? 'PUT' : 'POST', body }); toast('Saved'); route();
       });
-    $('#ladd').onclick = () => edit(null);
-    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => edit(libs.find(x => x.id == b.dataset.edit)));
+    const browse = async path => {
+      const box = $('#lbrowse'); box.classList.remove('hidden');
+      try {
+        const r = await api('/api/admin/folders?path=' + encodeURIComponent(path));
+        box.innerHTML = `<div class="muted small" style="padding:4px 6px">${esc(r.path)}${r.videos_here ? ' · ' + r.videos_here + ' videos right here' : ''}</div>
+          ${r.parent ? `<div class="row" style="cursor:pointer;padding:6px" data-go="${esc(r.parent)}">↑ Up</div>` : ''}
+          ${r.folders.map(f => `<div class="row" style="cursor:pointer;padding:6px;gap:8px" data-go="${esc(f.path)}"><div class="grow">📁 ${esc(f.name)}</div><span class="muted small">${f.videos ? (f.videos >= 999 ? '999+' : f.videos) + ' videos' : 'empty'}</span><button type="button" class="btn small" data-use="${esc(f.path)}">Use</button></div>`).join('') || '<div class="muted small" style="padding:6px">No folders inside.</div>'}`;
+        box.querySelectorAll('[data-go]').forEach(el => el.onclick = e => { if (!e.target.dataset.use) browse(el.dataset.go); });
+        box.querySelectorAll('[data-use]').forEach(b => b.onclick = e => {
+          e.stopPropagation(); $('#dlg [name=path]').value = b.dataset.use;
+          // Radarr and Sonarr see /mnt/user/Downloads as /downloads.
+          if (b.dataset.use.startsWith('/media/downloads')) $('#dlg [name=arr_path]').value = '/downloads' + b.dataset.use.slice('/media/downloads'.length);
+          box.classList.add('hidden'); toast('Folder chosen');
+        });
+      } catch (e) { box.innerHTML = `<div class="muted small" style="padding:6px">${esc(e.message)}</div>`; }
+    };
+    const pickWire = () => { const b = $('#lpick'); if (b) b.onclick = () => browse($('#dlg [name=path]').value || '/media'); };
+    const editW = l => { edit(l); pickWire(); };
+    $('#ladd').onclick = () => editW(null);
+    main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editW(libs.find(x => x.id == b.dataset.edit)));
     return;
   }
   // commentary
