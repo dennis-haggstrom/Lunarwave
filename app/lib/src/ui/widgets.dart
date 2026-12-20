@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../rust/api/palantiri.dart';
 import '../device.dart';
@@ -351,6 +352,129 @@ class EpisodeCard extends StatelessWidget {
               ]),
             ),
           ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text field that works with a TV remote. On phones and computers it is a
+/// plain [TextField]. On a TV it is a button you move to with the arrows;
+/// pressing it opens a small box with the keyboard, so the remote never gets
+/// stuck inside a field.
+class TvField extends StatefulWidget {
+  final TextEditingController? controller;
+  final InputDecoration? decoration;
+  final bool obscureText;
+  final bool autofocus;
+  final bool autocorrect;
+  final TextInputType? keyboardType;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onSubmitted;
+  final ValueChanged<String>? onChanged;
+  final Iterable<String>? autofillHints;
+  final TextStyle? style;
+  final TextAlign textAlign;
+  final TextCapitalization textCapitalization;
+  final List<TextInputFormatter>? inputFormatters;
+  const TvField({
+    this.controller,
+    this.decoration,
+    this.obscureText = false,
+    this.autofocus = false,
+    this.autocorrect = true,
+    this.keyboardType,
+    this.textInputAction,
+    this.onSubmitted,
+    this.onChanged,
+    this.autofillHints,
+    this.style,
+    this.textAlign = TextAlign.start,
+    this.textCapitalization = TextCapitalization.none,
+    this.inputFormatters,
+    super.key,
+  });
+  @override
+  State<TvField> createState() => _TvFieldState();
+}
+
+class _TvFieldState extends State<TvField> {
+  TextEditingController? _own;
+  TextEditingController get _c => widget.controller ?? (_own ??= TextEditingController());
+  bool _focused = false;
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  Widget _field({required bool autofocus, ValueChanged<String>? onSubmitted, TextEditingController? controller}) => TextField(
+        controller: controller ?? _c,
+        decoration: widget.decoration ?? const InputDecoration(),
+        obscureText: widget.obscureText,
+        autofocus: autofocus,
+        autocorrect: widget.autocorrect,
+        keyboardType: widget.keyboardType,
+        textInputAction: controller == null ? widget.textInputAction : TextInputAction.done,
+        onSubmitted: onSubmitted,
+        onChanged: controller == null ? widget.onChanged : null,
+        autofillHints: widget.autofillHints,
+        style: widget.style,
+        textAlign: widget.textAlign,
+        textCapitalization: widget.textCapitalization,
+        inputFormatters: widget.inputFormatters,
+      );
+
+  Future<void> _edit() async {
+    final temp = TextEditingController(text: _c.text);
+    final label = widget.decoration?.labelText ?? widget.decoration?.hintText ?? '';
+    final v = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF141418),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        title: label.isEmpty ? null : Text(label),
+        content: SizedBox(width: 520, child: _field(autofocus: true, controller: temp, onSubmitted: (v) => Navigator.pop(ctx, v))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('OK')),
+        ],
+      ),
+    );
+    temp.dispose();
+    if (v == null || !mounted) return;
+    setState(() => _c.text = v);
+    widget.onChanged?.call(v);
+    if (widget.onSubmitted != null) {
+      widget.onSubmitted!(v);
+    } else if (widget.textInputAction == TextInputAction.next) {
+      FocusScope.of(context).nextFocus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Device.isTv) return _field(autofocus: widget.autofocus, onSubmitted: widget.onSubmitted);
+    final shown = widget.obscureText ? '•' * _c.text.length : _c.text;
+    final d = widget.decoration ?? const InputDecoration();
+    return InkWell(
+      autofocus: widget.autofocus,
+      borderRadius: BorderRadius.circular(16),
+      onFocusChange: (f) => setState(() => _focused = f),
+      onTap: _edit,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _focused ? Colors.white : Colors.transparent, width: 2),
+        ),
+        child: IgnorePointer(
+          child: InputDecorator(
+            decoration: d.copyWith(hintText: shown.isEmpty ? d.hintText : null),
+            isEmpty: shown.isEmpty,
+            child: Text(shown, style: widget.style, textAlign: widget.textAlign, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
         ),
       ),
     );

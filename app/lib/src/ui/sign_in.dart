@@ -1,3 +1,4 @@
+import 'widgets.dart';
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -238,7 +239,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   onFocusChange: (f) {
                     if (!f) _checkServer();
                   },
-                  child: TextField(
+                  child: TvField(
                     controller: _server,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.next,
@@ -246,14 +247,14 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   ),
                 )),
                 const SizedBox(height: 14),
-                _rise(0.4, TextField(
+                _rise(0.4, TvField(
                   controller: _name,
                   autofillHints: const [AutofillHints.username],
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person_rounded, color: Pal.quiet)),
                 )),
                 const SizedBox(height: 14),
-                _rise(0.45, TextField(
+                _rise(0.45, TvField(
                   controller: _password,
                   obscureText: true,
                   autofillHints: const [AutofillHints.password],

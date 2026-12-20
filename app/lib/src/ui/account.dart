@@ -1,3 +1,4 @@
+import 'widgets.dart';
 import '../languages.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -273,7 +274,7 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
                 FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
               ]
             : [
-                TextField(
+                TvField(
                   controller: _code,
                   autofocus: true,
                   textAlign: TextAlign.center,
@@ -344,11 +345,11 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   Widget build(BuildContext context) => _DialogShell(
         title: 'Change your password',
         children: [
-          TextField(controller: _current, obscureText: true, autofocus: true, decoration: const InputDecoration(labelText: 'Current password')),
+          TvField(controller: _current, obscureText: true, autofocus: true, decoration: const InputDecoration(labelText: 'Current password')),
           const SizedBox(height: 12),
-          TextField(controller: _next, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
+          TvField(controller: _next, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
           const SizedBox(height: 12),
-          TextField(
+          TvField(
             controller: _again,
             obscureText: true,
             decoration: const InputDecoration(labelText: 'New password again'),
@@ -784,9 +785,9 @@ class _PersonDialogState extends State<_PersonDialog> {
         title: 'Add someone',
         text: 'They sign in with this name and password, or with a code on a TV.',
         children: [
-          TextField(controller: _name, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+          TvField(controller: _name, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
           const SizedBox(height: 12),
-          TextField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
+          TvField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
           const SizedBox(height: 8),
           SwitchListTile(
             value: _keeper,

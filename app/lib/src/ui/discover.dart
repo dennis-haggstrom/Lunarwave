@@ -126,7 +126,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
             const SizedBox(height: 16),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
-              child: TextField(
+              child: TvField(
                 controller: _query,
                 onChanged: _onQuery,
                 textInputAction: TextInputAction.search,

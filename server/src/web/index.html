@@ -520,7 +520,7 @@ async function processing(main) {
       <div class="panel" style="margin-top:14px"><h3>Now</h3>
         ${l ? `<div style="display:flex;gap:12px;align-items:center"><div style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${esc(fname(l.path))}</b>
             <div class="muted small">${esc(l.step)}${l.fps ? ' · ' + Math.round(l.fps) + ' fps' : ''}${l.speed ? ' · ' + l.speed.toFixed(2) + '×' : ''}${l.eta_secs ? ' · ' + dur(l.eta_secs) + ' left' : ''}</div></div>
-            <b style="font-size:22px">${l.percent.toFixed(1)}%</b><button class="btn small danger" data-cancel="${l.job_id}">Stop</button></div>
+            <b style="font-size:22px">${l.percent.toFixed(1)}%</b><button class="btn small" data-log="${l.job_id}">Log</button><button class="btn small danger" data-cancel="${l.job_id}">Stop</button></div>
           <div class="bar"><i style="width:${l.percent}%"></i></div>`
           : `<div class="muted">${o.paused ? 'Paused.' : 'Nothing is being converted.'}</div>`}</div>
       <h3 style="margin:22px 0 8px">Waiting</h3>

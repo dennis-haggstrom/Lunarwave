@@ -316,6 +316,7 @@ pub async fn run_forever(s: AppState) {
 // ---------- running one job ----------
 
 struct Job {
+    id: i64,
     path: String,
     action: String,
     flow_id: Option<i64>,
@@ -341,6 +342,15 @@ impl Log {
             self.0 = format!("…\n{}", &self.0[cut..]);
         }
     }
+}
+
+/// Writes the log so far, so it can be read while the job runs.
+async fn save_log(s: &AppState, id: i64, log: &Log) {
+    let _ = sqlx::query("UPDATE jobs SET log = ? WHERE id = ?")
+        .bind(&log.0)
+        .bind(id)
+        .execute(&s.db)
+        .await;
 }
 
 async fn set_live(s: &AppState, f: impl FnOnce(&mut Live)) {
@@ -369,6 +379,7 @@ pub async fn run_job(s: &AppState, id: i64) {
         None => None,
     };
     let job = Job {
+        id,
         path: path.clone(),
         action,
         flow_id,
@@ -780,6 +791,9 @@ async fn convert(
     log.line(format!("ffmpeg {}", args.join(" ")));
     set_live(s, |l| l.step = "Converting".into()).await;
     let duration = p.duration().unwrap_or(0.0);
+    save_log(s, job.id, log).await;
+    let mut raw_logged = 0;
+    let mut frame: Option<u64> = None;
     let mut child = Command::new("ffmpeg")
         .args(&args)
         .stdout(Stdio::piped())
@@ -804,8 +818,14 @@ async fn convert(
                 let Some((k, v)) = line.split_once('=') else { continue };
                 match k {
                     "fps" => fps = v.trim().parse::<f64>().ok(),
+                    "frame" => frame = v.trim().parse::<u64>().ok(),
                     "speed" => speed = v.trim().trim_end_matches('x').parse::<f64>().ok(),
                     "out_time_us" | "out_time_ms" => {
+                        if raw_logged < 3 && started.elapsed().as_secs() >= 5 {
+                            raw_logged += 1;
+                            log.line(format!("progress: frame {} {k}={} speed {:?} (film is {duration:.0} s)", frame.map(|f| f.to_string()).unwrap_or_else(|| "?".into()), v.trim(), speed));
+                            save_log(s, job.id, log).await;
+                        }
                         if let Ok(us) = v.trim().parse::<f64>() {
                             let done = us / 1e6;
                             let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
@@ -814,7 +834,8 @@ async fn convert(
                             set_live(s, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
                             if last_save.elapsed().as_secs() > 60 {
                                 last_save = std::time::Instant::now();
-                                log.line(format!("{pct:.1}%{}", speed.map(|x| format!(", {x:.2}x")).unwrap_or_default()));
+                                log.line(format!("{pct:.1}%{}{}", speed.map(|x| format!(", {x:.2}x")).unwrap_or_default(), frame.map(|f| format!(", frame {f}")).unwrap_or_default()));
+                                save_log(s, job.id, log).await;
                             }
                         }
                     }

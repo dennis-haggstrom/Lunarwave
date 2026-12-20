@@ -1059,19 +1059,19 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
             ),
             const SizedBox(height: 18),
             if (_mode == 'xtream') ...[
-              TextField(controller: _server, decoration: _dec('Server', hint: 'http://line.provider.com:8080')),
+              TvField(controller: _server, decoration: _dec('Server', hint: 'http://line.provider.com:8080')),
               const SizedBox(height: 12),
-              TextField(controller: _user, decoration: _dec('Username'), autocorrect: false),
+              TvField(controller: _user, decoration: _dec('Username'), autocorrect: false),
               const SizedBox(height: 12),
-              TextField(
+              TvField(
                 controller: _pass,
                 obscureText: true,
                 decoration: _dec(s?.hasPassword == true ? 'Password (saved, leave empty to keep it)' : 'Password'),
               ),
             ] else ...[
-              TextField(controller: _m3u, decoration: _dec('Playlist link (M3U)', hint: 'http://\u2026/playlist.m3u')),
+              TvField(controller: _m3u, decoration: _dec('Playlist link (M3U)', hint: 'http://\u2026/playlist.m3u')),
               const SizedBox(height: 12),
-              TextField(controller: _xmltv, decoration: _dec('Guide link (XMLTV), optional', hint: 'http://\u2026/epg.xml.gz')),
+              TvField(controller: _xmltv, decoration: _dec('Guide link (XMLTV), optional', hint: 'http://\u2026/epg.xml.gz')),
             ],
             if (s != null && s.configured) ...[
               const SizedBox(height: 16),
@@ -1164,7 +1164,7 @@ class _CountryPickerState extends State<_CountryPicker> {
             if (widget.countries.length > 8)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: TextField(
+                child: TvField(
                   onChanged: (v) => setState(() => _filter = v),
                   decoration: InputDecoration(
                     hintText: 'Find a country',
@@ -1315,7 +1315,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
             const Text('Fix a group sorted under the wrong country, mark it as PPV, or hide it for everyone.',
                 style: TextStyle(color: Pal.quiet, fontSize: 14)),
             const SizedBox(height: 12),
-            TextField(
+            TvField(
               onChanged: (v) => setState(() => _filter = v),
               decoration: InputDecoration(
                 hintText: 'Find a group or country',
