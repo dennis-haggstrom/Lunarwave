@@ -1,0 +1,39 @@
+/// Subtitle languages a person can choose, and how to recognise them in
+/// track tags and file names ("sv", "swe", "Swedish", "Svenska" …).
+class Lang {
+  final String code;
+  final String name;
+  final List<String> aliases;
+  const Lang(this.code, this.name, this.aliases);
+}
+
+const subtitleLanguages = <Lang>[
+  Lang('sv', 'Swedish', ['sv', 'swe', 'swedish', 'svenska', 'svensk']),
+  Lang('en', 'English', ['en', 'eng', 'english', 'engelska']),
+  Lang('no', 'Norwegian', ['no', 'nor', 'nb', 'nob', 'nn', 'nno', 'norwegian', 'norsk', 'norska']),
+  Lang('da', 'Danish', ['da', 'dan', 'danish', 'dansk', 'danska']),
+  Lang('fi', 'Finnish', ['fi', 'fin', 'finnish', 'suomi', 'finska']),
+  Lang('de', 'German', ['de', 'ger', 'deu', 'german', 'deutsch', 'tyska']),
+  Lang('fr', 'French', ['fr', 'fre', 'fra', 'french', 'français', 'franska']),
+  Lang('es', 'Spanish', ['es', 'spa', 'spanish', 'español', 'spanska']),
+];
+
+/// "Off" for null or empty, else the language's name.
+String subLangName(String? code) {
+  if (code == null || code.isEmpty) return 'Off';
+  for (final l in subtitleLanguages) {
+    if (l.code == code) return l.name;
+  }
+  return code.toUpperCase();
+}
+
+/// Whether a track's language tag or title is in [code].
+bool isLanguage(String code, {String? language, String? title}) {
+  final aliases = subtitleLanguages
+      .firstWhere((l) => l.code == code, orElse: () => Lang(code, code, [code]))
+      .aliases;
+  final lang = language?.toLowerCase().trim();
+  if (lang != null && (aliases.contains(lang) || aliases.contains(lang.split(RegExp(r'[-_]')).first))) return true;
+  final words = (title ?? '').toLowerCase().split(RegExp(r'[^a-zà-ÿ]+'));
+  return words.any((w) => w.length > 2 && aliases.contains(w));
+}

@@ -199,14 +199,16 @@ async fn load(s: &AppState, me: i64, id: i64) -> Result<Request, ApiError> {
     Ok(finish(s, me, r).await?)
 }
 
-/// Everyone's requests, newest first: this is a family server, so
-/// everyone can see what is on its way.
+/// Everyone's requests that are still on their way, newest first: this is
+/// a family server, so everyone can see what is coming. Once something is
+/// in the library it drops off the list (the person who asked still gets
+/// their "it's here" notice through /api/requests/arrived).
 async fn list(
     State(s): State<AppState>,
     CurrentUser(me, _): CurrentUser,
 ) -> ApiResult<Vec<Request>> {
     let rows = sqlx::query_as::<_, Request>(&format!(
-        "{REQUEST_SELECT} ORDER BY r.created_at DESC LIMIT 200"
+        "{REQUEST_SELECT} WHERE r.status != 'available' ORDER BY r.created_at DESC LIMIT 200"
     ))
     .fetch_all(&s.db)
     .await?;

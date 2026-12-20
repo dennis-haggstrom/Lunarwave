@@ -33,16 +33,21 @@ class Session extends ChangeNotifier {
 
   bool get signedIn => token != null && user != null;
 
-  /// "192.168.1.10" becomes "http://192.168.1.10:8420"; https addresses
-  /// (behind a reverse proxy) are kept as they are.
+  /// "192.168.1.10" becomes "http://192.168.1.10:8420" (the server at
+  /// home), while a web address like "media.palantíri.se" becomes
+  /// "https://media.palantíri.se" (behind a reverse proxy).
   static String normalise(String url) {
     var u = url.trim().replaceAll(RegExp(r'/+$'), '');
     if (u.isEmpty) return u;
-    if (!u.startsWith('http://') && !u.startsWith('https://')) u = 'http://$u';
-    final uri = Uri.tryParse(u);
-    if (uri != null && uri.scheme == 'http' && !uri.hasPort) {
-      u = uri.replace(port: 8420).toString().replaceAll(RegExp(r'/+$'), '');
+    bool local(String host) =>
+        RegExp(r'^[\d.]+$').hasMatch(host) || !host.contains('.') || host.endsWith('.local') || host.endsWith('.lan') || host.startsWith('[');
+    if (!u.startsWith('http://') && !u.startsWith('https://')) {
+      final host = u.split('/').first.split(':').first;
+      u = local(host) ? 'http://$u' : 'https://$u';
     }
+    // A home address without a port means the server's own port.
+    final m = RegExp(r'^http://([^/:\[]+)(/.*)?$').firstMatch(u);
+    if (m != null && local(m[1]!)) u = 'http://${m[1]}:8420${m[2] ?? ''}';
     return u;
   }
 
@@ -86,8 +91,22 @@ class Session extends ChangeNotifier {
   Future<String?> approveSignInCode(String code) => api.approveSignInCode(baseUrl: serverUrl, token: token!, code: code);
   Future<void> changeMyPassword(String current, String next) =>
       api.changeMyPassword(baseUrl: serverUrl, token: token!, current: current, newPassword: next);
+  /// Your own subtitle language ('' = off).
+  Future<void> setMySubLang(String lang) async {
+    user = await api.setMySubLang(baseUrl: serverUrl, token: token!, subLang: lang);
+    notifyListeners();
+  }
+
+  /// Picks up changes the Keeper made (like the subtitle language).
+  Future<void> refreshMe() async {
+    try {
+      user = await api.whoami(baseUrl: serverUrl, token: token!);
+    } catch (_) {}
+  }
+
   Future<List<api.PersonInfo>> people() => api.people(baseUrl: serverUrl, token: token!);
-  Future<void> addPerson(String name, String password, bool keeper, {bool films = true, bool shows = true, bool liveTv = true}) =>
+  Future<void> addPerson(String name, String password, bool keeper,
+          {bool films = true, bool shows = true, bool liveTv = true, String? subLang}) =>
       api.addPerson(
           baseUrl: serverUrl,
           token: token!,
@@ -96,10 +115,13 @@ class Session extends ChangeNotifier {
           isAdmin: keeper,
           canFilms: films,
           canShows: shows,
-          canLivetv: liveTv);
+          canLivetv: liveTv,
+          subLang: subLang);
 
-  /// Give films, shows and liveTv together, or none of them.
-  Future<void> changePerson(int id, {String? name, String? password, bool? keeper, bool? films, bool? shows, bool? liveTv}) =>
+  /// Give films, shows and liveTv together, or none of them. subLang ''
+  /// turns subtitles off by default.
+  Future<void> changePerson(int id,
+          {String? name, String? password, bool? keeper, bool? films, bool? shows, bool? liveTv, String? subLang}) =>
       api.changePerson(
           baseUrl: serverUrl,
           token: token!,
@@ -109,7 +131,8 @@ class Session extends ChangeNotifier {
           isAdmin: keeper,
           canFilms: films,
           canShows: shows,
-          canLivetv: liveTv);
+          canLivetv: liveTv,
+          subLang: subLang);
   Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
 
   Future<void> signOut() async {

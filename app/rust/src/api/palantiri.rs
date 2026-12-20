@@ -155,6 +155,8 @@ pub struct UserInfo {
     pub can_films: bool,
     pub can_shows: bool,
     pub can_livetv: bool,
+    /// Subtitles in this language start on ("sv", "en", …); None = off.
+    pub sub_lang: Option<String>,
 }
 
 pub struct SignedIn {
@@ -251,6 +253,8 @@ pub struct SubtitleInfo {
     pub forced: bool,
     pub format: String,
     pub url: String,
+    /// Inside the video file; only needed when the stream is converted.
+    pub embedded: bool,
 }
 
 pub struct AudioInfo {
@@ -292,6 +296,7 @@ fn user(u: core::User) -> UserInfo {
         can_films: u.can_films,
         can_shows: u.can_shows,
         can_livetv: u.can_livetv,
+        sub_lang: u.sub_lang,
     }
 }
 
@@ -501,6 +506,20 @@ pub async fn change_my_password(
         .map_err(err)
 }
 
+/// Your own subtitle language; "" turns subtitles off by default.
+pub async fn set_my_sub_lang(
+    base_url: String,
+    token: String,
+    sub_lang: String,
+) -> anyhow::Result<UserInfo> {
+    Ok(user(
+        client(&base_url, Some(token))
+            .set_my_sub_lang(&sub_lang)
+            .await
+            .map_err(err)?,
+    ))
+}
+
 pub struct PersonInfo {
     pub id: i32,
     pub name: String,
@@ -508,6 +527,7 @@ pub struct PersonInfo {
     pub can_films: bool,
     pub can_shows: bool,
     pub can_livetv: bool,
+    pub sub_lang: Option<String>,
     pub devices: i32,
     pub last_watched: Option<String>,
     /// RFC 3339 time.
@@ -525,6 +545,7 @@ pub async fn people(base_url: String, token: String) -> anyhow::Result<Vec<Perso
             can_films: p.can_films,
             can_shows: p.can_shows,
             can_livetv: p.can_livetv,
+            sub_lang: p.sub_lang,
             devices: p.devices as i32,
             last_watched: p.last_watched,
             last_watched_at: p.last_watched_at,
@@ -542,6 +563,7 @@ pub async fn add_person(
     can_films: bool,
     can_shows: bool,
     can_livetv: bool,
+    sub_lang: Option<String>,
 ) -> anyhow::Result<UserInfo> {
     let access = core::Access {
         can_films,
@@ -550,7 +572,7 @@ pub async fn add_person(
     };
     Ok(user(
         client(&base_url, Some(token))
-            .add_person(&name, &password, is_admin, access)
+            .add_person(&name, &password, is_admin, access, sub_lang.as_deref())
             .await
             .map_err(err)?,
     ))
@@ -568,6 +590,8 @@ pub async fn change_person(
     can_films: Option<bool>,
     can_shows: Option<bool>,
     can_livetv: Option<bool>,
+    // "" turns subtitles off by default.
+    sub_lang: Option<String>,
 ) -> anyhow::Result<UserInfo> {
     let access = match (can_films, can_shows, can_livetv) {
         (Some(a), Some(b), Some(c)) => Some(core::Access {
@@ -585,6 +609,7 @@ pub async fn change_person(
                 password.as_deref(),
                 is_admin,
                 access,
+                sub_lang.as_deref(),
             )
             .await
             .map_err(err)?,
@@ -734,6 +759,7 @@ pub async fn subtitles(
             language: s.language,
             forced: s.forced,
             format: s.format,
+            embedded: s.embedded,
         })
         .collect())
 }

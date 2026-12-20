@@ -273,23 +273,114 @@ pub async fn convert(
         .into_response())
 }
 
-pub fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
-    subtitles::find(&PathBuf::from(path))
+/// Side files first, then the text subtitles inside the file.
+pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
+    let mut list = subtitles::find(&PathBuf::from(path));
+    let mut next = list.len();
+    for (i, s) in embedded_subtitles(path).await.into_iter().enumerate() {
+        // Pictures (PGS, DVD) can't become text; mpv still shows them
+        // when the original file plays.
+        if !matches!(
+            s.codec_name.as_deref(),
+            Some("subrip" | "ass" | "ssa" | "webvtt" | "mov_text" | "text")
+        ) {
+            continue;
+        }
+        let title = s.tags.get("title").map(|t| t.to_ascii_lowercase());
+        list.push(subtitles::Subtitle {
+            index: next,
+            language: s.tags.get("language").cloned(),
+            forced: s.disposition.forced == 1
+                || title.as_deref().is_some_and(|t| t.contains("forced")),
+            format: "vtt".into(),
+            embedded: true,
+            path: PathBuf::from(path),
+            stream: Some(i),
+        });
+        next += 1;
+    }
+    list
 }
 
-pub async fn subtitle_file(path: &str, index: usize) -> Result<Response, ApiError> {
+async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
+    let Ok(out) = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "s",
+            "-show_entries",
+            "stream=codec_name:stream_disposition=forced:stream_tags=language,title",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .await
+    else {
+        return Vec::new();
+    };
+    serde_json::from_slice::<Probe>(&out.stdout)
+        .map(|p| p.streams)
+        .unwrap_or_default()
+}
+
+pub async fn subtitle_file(
+    config: &crate::Config,
+    path: &str,
+    index: usize,
+) -> Result<Response, ApiError> {
     let sub = subtitle_list(path)
+        .await
         .into_iter()
         .find(|s| s.index == index)
         .ok_or(ApiError::NotFound)?;
-    let bytes = tokio::fs::read(&sub.path)
-        .await
-        .map_err(|_| ApiError::NotFound)?;
+    let bytes = match sub.stream {
+        None => tokio::fs::read(&sub.path)
+            .await
+            .map_err(|_| ApiError::NotFound)?,
+        Some(stream) => extract_subtitle(config, path, stream).await?,
+    };
     Ok((
         [(header::CONTENT_TYPE, subtitles::content_type(&sub.format))],
         bytes,
     )
         .into_response())
+}
+
+/// Pulls one subtitle stream out of the file as WebVTT. ffmpeg has to read
+/// the whole file for it, so the result is kept until the file changes.
+async fn extract_subtitle(
+    config: &crate::Config,
+    path: &str,
+    stream: usize,
+) -> Result<Vec<u8>, ApiError> {
+    use std::hash::{Hash, Hasher};
+    let modified = tokio::fs::metadata(path)
+        .await
+        .ok()
+        .and_then(|m| m.modified().ok());
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (path, stream, modified).hash(&mut h);
+    let dir = config.data_dir.join("subtitles");
+    let cached = dir.join(format!("{:016x}.vtt", h.finish()));
+    if let Ok(b) = tokio::fs::read(&cached).await {
+        return Ok(b);
+    }
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
+        .arg(path)
+        .args(["-map", &format!("0:s:{stream}"), "-f", "webvtt", "pipe:1"])
+        .kill_on_drop(true)
+        .output()
+        .await
+        .map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?;
+    if !out.status.success() || out.stdout.is_empty() {
+        return Err(ApiError::NotFound);
+    }
+    let _ = tokio::fs::create_dir_all(&dir).await;
+    let _ = tokio::fs::write(&cached, &out.stdout).await;
+    Ok(out.stdout)
 }
 
 #[derive(serde::Serialize)]
@@ -314,6 +405,14 @@ struct ProbeStream {
     channels: Option<u32>,
     #[serde(default)]
     tags: std::collections::HashMap<String, String>,
+    #[serde(default)]
+    disposition: Disposition,
+}
+
+#[derive(Deserialize, Default)]
+struct Disposition {
+    #[serde(default)]
+    forced: i32,
 }
 
 /// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo

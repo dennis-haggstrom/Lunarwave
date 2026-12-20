@@ -39,7 +39,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1541365848;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -271734551;
 
 // Section: executor
 
@@ -77,6 +77,7 @@ fn wire__crate__api__palantiri__add_person_impl(
             let api_can_films = <bool>::sse_decode(&mut deserializer);
             let api_can_shows = <bool>::sse_decode(&mut deserializer);
             let api_can_livetv = <bool>::sse_decode(&mut deserializer);
+            let api_sub_lang = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -90,6 +91,7 @@ fn wire__crate__api__palantiri__add_person_impl(
                             api_can_films,
                             api_can_shows,
                             api_can_livetv,
+                            api_sub_lang,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -303,6 +305,7 @@ fn wire__crate__api__palantiri__change_person_impl(
             let api_can_films = <Option<bool>>::sse_decode(&mut deserializer);
             let api_can_shows = <Option<bool>>::sse_decode(&mut deserializer);
             let api_can_livetv = <Option<bool>>::sse_decode(&mut deserializer);
+            let api_sub_lang = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| async move {
                 transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
@@ -317,6 +320,7 @@ fn wire__crate__api__palantiri__change_person_impl(
                             api_can_films,
                             api_can_shows,
                             api_can_livetv,
+                            api_sub_lang,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -1416,6 +1420,49 @@ fn wire__crate__api__palantiri__set_favourite_impl(
                             api_token,
                             api_channel,
                             api_favourite,
+                        )
+                        .await?;
+                        std::result::Result::Ok(output_ok)
+                    })()
+                    .await,
+                )
+            }
+        },
+    )
+}
+fn wire__crate__api__palantiri__set_my_sub_lang_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_async::<flutter_rust_bridge::for_generated::SseCodec, _, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "set_my_sub_lang",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_base_url = <String>::sse_decode(&mut deserializer);
+            let api_token = <String>::sse_decode(&mut deserializer);
+            let api_sub_lang = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| async move {
+                transform_result_sse::<_, flutter_rust_bridge::for_generated::anyhow::Error>(
+                    (move || async move {
+                        let output_ok = crate::api::palantiri::set_my_sub_lang(
+                            api_base_url,
+                            api_token,
+                            api_sub_lang,
                         )
                         .await?;
                         std::result::Result::Ok(output_ok)
@@ -2720,6 +2767,7 @@ impl SseDecode for crate::api::palantiri::PersonInfo {
         let mut var_canFilms = <bool>::sse_decode(deserializer);
         let mut var_canShows = <bool>::sse_decode(deserializer);
         let mut var_canLivetv = <bool>::sse_decode(deserializer);
+        let mut var_subLang = <Option<String>>::sse_decode(deserializer);
         let mut var_devices = <i32>::sse_decode(deserializer);
         let mut var_lastWatched = <Option<String>>::sse_decode(deserializer);
         let mut var_lastWatchedAt = <Option<String>>::sse_decode(deserializer);
@@ -2730,6 +2778,7 @@ impl SseDecode for crate::api::palantiri::PersonInfo {
             can_films: var_canFilms,
             can_shows: var_canShows,
             can_livetv: var_canLivetv,
+            sub_lang: var_subLang,
             devices: var_devices,
             last_watched: var_lastWatched,
             last_watched_at: var_lastWatchedAt,
@@ -2915,12 +2964,14 @@ impl SseDecode for crate::api::palantiri::SubtitleInfo {
         let mut var_forced = <bool>::sse_decode(deserializer);
         let mut var_format = <String>::sse_decode(deserializer);
         let mut var_url = <String>::sse_decode(deserializer);
+        let mut var_embedded = <bool>::sse_decode(deserializer);
         return crate::api::palantiri::SubtitleInfo {
             index: var_index,
             language: var_language,
             forced: var_forced,
             format: var_format,
             url: var_url,
+            embedded: var_embedded,
         };
     }
 }
@@ -3008,6 +3059,7 @@ impl SseDecode for crate::api::palantiri::UserInfo {
         let mut var_canFilms = <bool>::sse_decode(deserializer);
         let mut var_canShows = <bool>::sse_decode(deserializer);
         let mut var_canLivetv = <bool>::sse_decode(deserializer);
+        let mut var_subLang = <Option<String>>::sse_decode(deserializer);
         return crate::api::palantiri::UserInfo {
             id: var_id,
             name: var_name,
@@ -3015,6 +3067,7 @@ impl SseDecode for crate::api::palantiri::UserInfo {
             can_films: var_canFilms,
             can_shows: var_canShows,
             can_livetv: var_canLivetv,
+            sub_lang: var_subLang,
         };
     }
 }
@@ -3077,21 +3130,22 @@ fn pde_ffi_dispatcher_primary_impl(
         31 => wire__crate__api__palantiri__search_impl(port, ptr, rust_vec_len, data_len),
         32 => wire__crate__api__palantiri__server_info_impl(port, ptr, rust_vec_len, data_len),
         33 => wire__crate__api__palantiri__set_favourite_impl(port, ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
-        43 => {
+        34 => wire__crate__api__palantiri__set_my_sub_lang_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__palantiri__set_show_watched_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__palantiri__set_tv_countries_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__palantiri__set_tv_group_impl(port, ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__palantiri__set_watched_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__palantiri__set_watched_for_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__palantiri__show_page_impl(port, ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__palantiri__shows_impl(port, ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__palantiri__sign_in_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__palantiri__sign_out_impl(port, ptr, rust_vec_len, data_len),
+        44 => {
             wire__crate__api__palantiri__start_sign_in_code_impl(port, ptr, rust_vec_len, data_len)
         }
-        45 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__palantiri__subtitles_impl(port, ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__palantiri__tv_groups_impl(port, ptr, rust_vec_len, data_len),
+        48 => wire__crate__api__palantiri__whoami_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3106,7 +3160,7 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         7 => wire__crate__api__palantiri__channel_url_impl(ptr, rust_vec_len, data_len),
         20 => wire__crate__api__palantiri__play_url_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__palantiri__stream_url_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3482,6 +3536,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::PersonInfo {
             self.can_films.into_into_dart().into_dart(),
             self.can_shows.into_into_dart().into_dart(),
             self.can_livetv.into_into_dart().into_dart(),
+            self.sub_lang.into_into_dart().into_dart(),
             self.devices.into_into_dart().into_dart(),
             self.last_watched.into_into_dart().into_dart(),
             self.last_watched_at.into_into_dart().into_dart(),
@@ -3726,6 +3781,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SubtitleInfo {
             self.forced.into_into_dart().into_dart(),
             self.format.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
+            self.embedded.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -3823,6 +3879,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::UserInfo {
             self.can_films.into_into_dart().into_dart(),
             self.can_shows.into_into_dart().into_dart(),
             self.can_livetv.into_into_dart().into_dart(),
+            self.sub_lang.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -4348,6 +4405,7 @@ impl SseEncode for crate::api::palantiri::PersonInfo {
         <bool>::sse_encode(self.can_films, serializer);
         <bool>::sse_encode(self.can_shows, serializer);
         <bool>::sse_encode(self.can_livetv, serializer);
+        <Option<String>>::sse_encode(self.sub_lang, serializer);
         <i32>::sse_encode(self.devices, serializer);
         <Option<String>>::sse_encode(self.last_watched, serializer);
         <Option<String>>::sse_encode(self.last_watched_at, serializer);
@@ -4465,6 +4523,7 @@ impl SseEncode for crate::api::palantiri::SubtitleInfo {
         <bool>::sse_encode(self.forced, serializer);
         <String>::sse_encode(self.format, serializer);
         <String>::sse_encode(self.url, serializer);
+        <bool>::sse_encode(self.embedded, serializer);
     }
 }
 
@@ -4529,6 +4588,7 @@ impl SseEncode for crate::api::palantiri::UserInfo {
         <bool>::sse_encode(self.can_films, serializer);
         <bool>::sse_encode(self.can_shows, serializer);
         <bool>::sse_encode(self.can_livetv, serializer);
+        <Option<String>>::sse_encode(self.sub_lang, serializer);
     }
 }
 

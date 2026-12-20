@@ -69,7 +69,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1541365848;
+  int get rustContentHash => -271734551;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -90,6 +90,7 @@ abstract class RustLibApi extends BaseApi {
     required bool canFilms,
     required bool canShows,
     required bool canLivetv,
+    String? subLang,
   });
 
   Future<String?> crateApiPalantiriApproveSignInCode({
@@ -127,6 +128,7 @@ abstract class RustLibApi extends BaseApi {
     bool? canFilms,
     bool? canShows,
     bool? canLivetv,
+    String? subLang,
   });
 
   String crateApiPalantiriChannelUrl({
@@ -291,6 +293,12 @@ abstract class RustLibApi extends BaseApi {
     required bool favourite,
   });
 
+  Future<UserInfo> crateApiPalantiriSetMySubLang({
+    required String baseUrl,
+    required String token,
+    required String subLang,
+  });
+
   Future<void> crateApiPalantiriSetShowWatched({
     required String baseUrl,
     required String token,
@@ -400,6 +408,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required bool canFilms,
     required bool canShows,
     required bool canLivetv,
+    String? subLang,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -413,6 +422,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_bool(canFilms, serializer);
           sse_encode_bool(canShows, serializer);
           sse_encode_bool(canLivetv, serializer);
+          sse_encode_opt_String(subLang, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -434,6 +444,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           canFilms,
           canShows,
           canLivetv,
+          subLang,
         ],
         apiImpl: this,
       ),
@@ -451,6 +462,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       "canFilms",
       "canShows",
       "canLivetv",
+      "subLang",
     ],
   );
 
@@ -615,6 +627,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     bool? canFilms,
     bool? canShows,
     bool? canLivetv,
+    String? subLang,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -629,6 +642,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_opt_box_autoadd_bool(canFilms, serializer);
           sse_encode_opt_box_autoadd_bool(canShows, serializer);
           sse_encode_opt_box_autoadd_bool(canLivetv, serializer);
+          sse_encode_opt_String(subLang, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -651,6 +665,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           canFilms,
           canShows,
           canLivetv,
+          subLang,
         ],
         apiImpl: this,
       ),
@@ -670,6 +685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           "canFilms",
           "canShows",
           "canLivetv",
+          "subLang",
         ],
       );
 
@@ -1680,6 +1696,43 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Future<UserInfo> crateApiPalantiriSetMySubLang({
+    required String baseUrl,
+    required String token,
+    required String subLang,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(baseUrl, serializer);
+          sse_encode_String(token, serializer);
+          sse_encode_String(subLang, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_user_info,
+          decodeErrorData: sse_decode_AnyhowException,
+        ),
+        constMeta: kCrateApiPalantiriSetMySubLangConstMeta,
+        argValues: [baseUrl, token, subLang],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiPalantiriSetMySubLangConstMeta =>
+      const TaskConstMeta(
+        debugName: "set_my_sub_lang",
+        argNames: ["baseUrl", "token", "subLang"],
+      );
+
+  @override
   Future<void> crateApiPalantiriSetShowWatched({
     required String baseUrl,
     required String token,
@@ -1697,7 +1750,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1734,7 +1787,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 35,
+            funcId: 36,
             port: port_,
           );
         },
@@ -1777,7 +1830,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 36,
+            funcId: 37,
             port: port_,
           );
         },
@@ -1816,7 +1869,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 37,
+            funcId: 38,
             port: port_,
           );
         },
@@ -1857,7 +1910,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 38,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1894,7 +1947,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1930,7 +1983,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 41,
             port: port_,
           );
         },
@@ -1970,7 +2023,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 42,
             port: port_,
           );
         },
@@ -2004,7 +2057,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 42,
+            funcId: 43,
             port: port_,
           );
         },
@@ -2038,7 +2091,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 43,
+            funcId: 44,
             port: port_,
           );
         },
@@ -2072,7 +2125,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(baseUrl, serializer);
           sse_encode_String(token, serializer);
           sse_encode_i_32(id, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2108,7 +2161,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 46,
             port: port_,
           );
         },
@@ -2142,7 +2195,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 47,
             port: port_,
           );
         },
@@ -2176,7 +2229,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 48,
             port: port_,
           );
         },
@@ -2674,8 +2727,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   PersonInfo dco_decode_person_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 9)
-      throw Exception('unexpected arr length: expect 9 but see ${arr.length}');
+    if (arr.length != 10)
+      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
     return PersonInfo(
       id: dco_decode_i_32(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -2683,9 +2736,10 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canFilms: dco_decode_bool(arr[3]),
       canShows: dco_decode_bool(arr[4]),
       canLivetv: dco_decode_bool(arr[5]),
-      devices: dco_decode_i_32(arr[6]),
-      lastWatched: dco_decode_opt_String(arr[7]),
-      lastWatchedAt: dco_decode_opt_String(arr[8]),
+      subLang: dco_decode_opt_String(arr[6]),
+      devices: dco_decode_i_32(arr[7]),
+      lastWatched: dco_decode_opt_String(arr[8]),
+      lastWatchedAt: dco_decode_opt_String(arr[9]),
     );
   }
 
@@ -2832,14 +2886,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SubtitleInfo dco_decode_subtitle_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 5)
-      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    if (arr.length != 6)
+      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
     return SubtitleInfo(
       index: dco_decode_i_32(arr[0]),
       language: dco_decode_opt_String(arr[1]),
       forced: dco_decode_bool(arr[2]),
       format: dco_decode_String(arr[3]),
       url: dco_decode_String(arr[4]),
+      embedded: dco_decode_bool(arr[5]),
     );
   }
 
@@ -2910,8 +2965,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   UserInfo dco_decode_user_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return UserInfo(
       id: dco_decode_i_32(arr[0]),
       name: dco_decode_String(arr[1]),
@@ -2919,6 +2974,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canFilms: dco_decode_bool(arr[3]),
       canShows: dco_decode_bool(arr[4]),
       canLivetv: dco_decode_bool(arr[5]),
+      subLang: dco_decode_opt_String(arr[6]),
     );
   }
 
@@ -3622,6 +3678,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_canFilms = sse_decode_bool(deserializer);
     var var_canShows = sse_decode_bool(deserializer);
     var var_canLivetv = sse_decode_bool(deserializer);
+    var var_subLang = sse_decode_opt_String(deserializer);
     var var_devices = sse_decode_i_32(deserializer);
     var var_lastWatched = sse_decode_opt_String(deserializer);
     var var_lastWatchedAt = sse_decode_opt_String(deserializer);
@@ -3632,6 +3689,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canFilms: var_canFilms,
       canShows: var_canShows,
       canLivetv: var_canLivetv,
+      subLang: var_subLang,
       devices: var_devices,
       lastWatched: var_lastWatched,
       lastWatchedAt: var_lastWatchedAt,
@@ -3797,12 +3855,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_forced = sse_decode_bool(deserializer);
     var var_format = sse_decode_String(deserializer);
     var var_url = sse_decode_String(deserializer);
+    var var_embedded = sse_decode_bool(deserializer);
     return SubtitleInfo(
       index: var_index,
       language: var_language,
       forced: var_forced,
       format: var_format,
       url: var_url,
+      embedded: var_embedded,
     );
   }
 
@@ -3880,6 +3940,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_canFilms = sse_decode_bool(deserializer);
     var var_canShows = sse_decode_bool(deserializer);
     var var_canLivetv = sse_decode_bool(deserializer);
+    var var_subLang = sse_decode_opt_String(deserializer);
     return UserInfo(
       id: var_id,
       name: var_name,
@@ -3887,6 +3948,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       canFilms: var_canFilms,
       canShows: var_canShows,
       canLivetv: var_canLivetv,
+      subLang: var_subLang,
     );
   }
 
@@ -4482,6 +4544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.canFilms, serializer);
     sse_encode_bool(self.canShows, serializer);
     sse_encode_bool(self.canLivetv, serializer);
+    sse_encode_opt_String(self.subLang, serializer);
     sse_encode_i_32(self.devices, serializer);
     sse_encode_opt_String(self.lastWatched, serializer);
     sse_encode_opt_String(self.lastWatchedAt, serializer);
@@ -4592,6 +4655,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.forced, serializer);
     sse_encode_String(self.format, serializer);
     sse_encode_String(self.url, serializer);
+    sse_encode_bool(self.embedded, serializer);
   }
 
   @protected
@@ -4653,5 +4717,6 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.canFilms, serializer);
     sse_encode_bool(self.canShows, serializer);
     sse_encode_bool(self.canLivetv, serializer);
+    sse_encode_opt_String(self.subLang, serializer);
   }
 }

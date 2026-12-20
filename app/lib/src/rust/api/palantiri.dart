@@ -68,6 +68,17 @@ Future<void> changeMyPassword({
   newPassword: newPassword,
 );
 
+/// Your own subtitle language; "" turns subtitles off by default.
+Future<UserInfo> setMySubLang({
+  required String baseUrl,
+  required String token,
+  required String subLang,
+}) => RustLib.instance.api.crateApiPalantiriSetMySubLang(
+  baseUrl: baseUrl,
+  token: token,
+  subLang: subLang,
+);
+
 Future<List<PersonInfo>> people({
   required String baseUrl,
   required String token,
@@ -85,6 +96,7 @@ Future<UserInfo> addPerson({
   required bool canFilms,
   required bool canShows,
   required bool canLivetv,
+  String? subLang,
 }) => RustLib.instance.api.crateApiPalantiriAddPerson(
   baseUrl: baseUrl,
   token: token,
@@ -94,6 +106,7 @@ Future<UserInfo> addPerson({
   canFilms: canFilms,
   canShows: canShows,
   canLivetv: canLivetv,
+  subLang: subLang,
 );
 
 /// The three access switches go together: all of them, or none.
@@ -107,6 +120,7 @@ Future<UserInfo> changePerson({
   bool? canFilms,
   bool? canShows,
   bool? canLivetv,
+  String? subLang,
 }) => RustLib.instance.api.crateApiPalantiriChangePerson(
   baseUrl: baseUrl,
   token: token,
@@ -117,6 +131,7 @@ Future<UserInfo> changePerson({
   canFilms: canFilms,
   canShows: canShows,
   canLivetv: canLivetv,
+  subLang: subLang,
 );
 
 Future<void> removePerson({
@@ -1081,6 +1096,7 @@ class PersonInfo {
   final bool canFilms;
   final bool canShows;
   final bool canLivetv;
+  final String? subLang;
   final int devices;
   final String? lastWatched;
 
@@ -1094,6 +1110,7 @@ class PersonInfo {
     required this.canFilms,
     required this.canShows,
     required this.canLivetv,
+    this.subLang,
     required this.devices,
     this.lastWatched,
     this.lastWatchedAt,
@@ -1107,6 +1124,7 @@ class PersonInfo {
       canFilms.hashCode ^
       canShows.hashCode ^
       canLivetv.hashCode ^
+      subLang.hashCode ^
       devices.hashCode ^
       lastWatched.hashCode ^
       lastWatchedAt.hashCode;
@@ -1122,6 +1140,7 @@ class PersonInfo {
           canFilms == other.canFilms &&
           canShows == other.canShows &&
           canLivetv == other.canLivetv &&
+          subLang == other.subLang &&
           devices == other.devices &&
           lastWatched == other.lastWatched &&
           lastWatchedAt == other.lastWatchedAt;
@@ -1442,12 +1461,16 @@ class SubtitleInfo {
   final String format;
   final String url;
 
+  /// Inside the video file; only needed when the stream is converted.
+  final bool embedded;
+
   const SubtitleInfo({
     required this.index,
     this.language,
     required this.forced,
     required this.format,
     required this.url,
+    required this.embedded,
   });
 
   @override
@@ -1456,7 +1479,8 @@ class SubtitleInfo {
       language.hashCode ^
       forced.hashCode ^
       format.hashCode ^
-      url.hashCode;
+      url.hashCode ^
+      embedded.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1467,7 +1491,8 @@ class SubtitleInfo {
           language == other.language &&
           forced == other.forced &&
           format == other.format &&
-          url == other.url;
+          url == other.url &&
+          embedded == other.embedded;
 }
 
 class TvCountryInfo {
@@ -1581,6 +1606,9 @@ class UserInfo {
   final bool canShows;
   final bool canLivetv;
 
+  /// Subtitles in this language start on ("sv", "en", …); None = off.
+  final String? subLang;
+
   const UserInfo({
     required this.id,
     required this.name,
@@ -1588,6 +1616,7 @@ class UserInfo {
     required this.canFilms,
     required this.canShows,
     required this.canLivetv,
+    this.subLang,
   });
 
   @override
@@ -1597,7 +1626,8 @@ class UserInfo {
       isAdmin.hashCode ^
       canFilms.hashCode ^
       canShows.hashCode ^
-      canLivetv.hashCode;
+      canLivetv.hashCode ^
+      subLang.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1609,5 +1639,6 @@ class UserInfo {
           isAdmin == other.isAdmin &&
           canFilms == other.canFilms &&
           canShows == other.canShows &&
-          canLivetv == other.canLivetv;
+          canLivetv == other.canLivetv &&
+          subLang == other.subLang;
 }

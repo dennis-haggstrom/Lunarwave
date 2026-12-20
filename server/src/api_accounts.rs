@@ -26,6 +26,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/people", axum::routing::get(list_people))
         .route("/api/users/{id}", patch(change_user).delete(remove_user))
         .route("/api/me/password", put(change_my_password))
+        .route("/api/me/subtitles", put(change_my_subtitles))
         .route("/api/auth/code", post(start_code))
         .route("/api/auth/code/poll", post(poll_code))
         .route("/api/auth/code/approve", post(approve_code))
@@ -41,6 +42,7 @@ struct Person {
     can_films: bool,
     can_shows: bool,
     can_livetv: bool,
+    sub_lang: Option<String>,
     created_at: String,
     /// Devices signed in now.
     devices: i64,
@@ -61,7 +63,7 @@ async fn list_people(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<P
                   JOIN episodes ep ON ep.id = e.episode_id
                   JOIN shows s ON s.id = ep.show_id
              )
-             SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.created_at,
+             SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.sub_lang, u.created_at,
                 (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
                 (SELECT title FROM watched WHERE uid = u.id ORDER BY at DESC LIMIT 1) AS last_watched,
                 (SELECT MAX(at) FROM watched WHERE uid = u.id) AS last_watched_at
@@ -81,6 +83,30 @@ struct UserChange {
     can_films: Option<bool>,
     can_shows: Option<bool>,
     can_livetv: Option<bool>,
+    /// A language code, or "" for subtitles off.
+    sub_lang: Option<String>,
+}
+
+/// "" (or "off") means no subtitles by default; anything else must look
+/// like a language code.
+pub(crate) fn clean_sub_lang(v: &str) -> Result<Option<String>, ApiError> {
+    let v = v.trim().to_ascii_lowercase();
+    if v.is_empty() || v == "off" {
+        return Ok(None);
+    }
+    if v.len() > 8 || !v.chars().all(|c| c.is_ascii_alphabetic() || c == '-') {
+        return Err(ApiError::BadRequest("that isn't a language".into()));
+    }
+    Ok(Some(v))
+}
+
+async fn set_sub_lang(s: &AppState, id: i64, v: &str) -> Result<(), ApiError> {
+    sqlx::query("UPDATE users SET sub_lang = ? WHERE id = ?")
+        .bind(clean_sub_lang(v)?)
+        .bind(id)
+        .execute(&s.db)
+        .await?;
+    Ok(())
 }
 
 async fn admin_count(s: &AppState) -> Result<i64, ApiError> {
@@ -144,6 +170,9 @@ async fn change_user(
                 .await?;
         }
     }
+    if let Some(lang) = c.sub_lang.as_deref() {
+        set_sub_lang(&s, id, lang).await?;
+    }
     if let Some(pw) = c.password.as_deref() {
         check_password(pw)?;
         sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
@@ -181,6 +210,21 @@ async fn remove_user(
         .execute(&s.db)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SubLang {
+    sub_lang: String,
+}
+
+/// Everyone can choose their own subtitle language.
+async fn change_my_subtitles(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Json(c): Json<SubLang>,
+) -> ApiResult<User> {
+    set_sub_lang(&s, me.id, &c.sub_lang).await?;
+    Ok(Json(find_user(&s, me.id).await?))
 }
 
 #[derive(Deserialize)]

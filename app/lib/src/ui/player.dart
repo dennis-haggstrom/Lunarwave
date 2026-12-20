@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
@@ -72,6 +73,10 @@ class _PlayerPageState extends State<PlayerPage> {
   List<AudioInfo> _audio = const [];
   List<SubtitleInfo> _sideSubs = const [];
   bool _audioPicked = false;
+  bool _subsPicked = false;
+  /// The subtitle file in use on a converted stream; it is added again
+  /// each time the conversion restarts.
+  SubtitleInfo? _sideSub;
   bool _badge = true;
   EpisodeInfo? _next;
   int? _countdown;
@@ -112,6 +117,7 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       _sideSubs = await _session.subtitles(item.kind, item.id);
     } catch (_) {}
+    await _session.refreshMe();
     if (item.kind == MediaKind.episode) {
       try {
         _next = (await _session.episode(item.id)).next;
@@ -129,7 +135,15 @@ class _PlayerPageState extends State<PlayerPage> {
         if (i != null && i < real.length) _player.setAudioTrack(real[i]);
         _audioPicked = true;
       }
+      if (_height == null && !_subsPicked && t.audio.length > 2) {
+        _subsPicked = true;
+        _pickSubtitles(t.subtitle.where((s) => s.id != 'auto' && s.id != 'no').toList());
+      }
     }));
+    if (_height != null) {
+      _subsPicked = true;
+      _pickSubtitles(const []);
+    }
     _subs.add(_player.stream.completed.listen((done) {
       if (done) _ended();
     }));
@@ -165,7 +179,44 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       _offset = start;
       await _player.open(Media(_session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex)));
+      // A new conversion starts at 0, so the subtitles move back with it.
+      await _subDelay();
+      final sub = _sideSub;
+      if (sub != null) await _useSideSub(sub);
     }
+  }
+
+  Future<void> _subDelay() async {
+    final p = _player.platform;
+    if (p is NativePlayer) {
+      try {
+        await p.setProperty('sub-delay', (-_offset).toStringAsFixed(3));
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _useSideSub(SubtitleInfo s) async {
+    _sideSub = _height == null ? null : s;
+    await _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.language, language: s.language));
+  }
+
+  /// Turns on subtitles in the person's language, if the film has them:
+  /// full subtitles before forced ones, the file's own before side files.
+  void _pickSubtitles(List<SubtitleTrack> inFile) {
+    final want = _session.user?.subLang;
+    if (want == null || want.isEmpty) return;
+    bool forced(String? title) => (title ?? '').toLowerCase().contains('forced');
+    final own = inFile.where((t) => isLanguage(want, language: t.language, title: t.title)).toList()
+      ..sort((a, b) => (forced(a.title) ? 1 : 0) - (forced(b.title) ? 1 : 0));
+    if (own.isNotEmpty) {
+      _player.setSubtitleTrack(own.first);
+      return;
+    }
+    final side = _sideSubs
+        .where((s) => (_height != null || !s.embedded) && isLanguage(want, language: s.language))
+        .toList()
+      ..sort((a, b) => (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
+    if (side.isNotEmpty) _useSideSub(side.first);
   }
 
   double get _position => _offset + _player.state.position.inMilliseconds / 1000;
@@ -442,13 +493,22 @@ class _PlayerPageState extends State<PlayerPage> {
             head('AUDIO'),
             ...audio,
             head('SUBTITLES'),
-            row('Off', current.subtitle.id == 'no', () => _player.setSubtitleTrack(SubtitleTrack.no())),
-            for (final s in embedded) row(s.title ?? s.language ?? 'Subtitle ${s.id}', current.subtitle.id == s.id, () => _player.setSubtitleTrack(s)),
-            for (final s in _sideSubs)
+            row('Off', current.subtitle.id == 'no', () {
+              _sideSub = null;
+              _player.setSubtitleTrack(SubtitleTrack.no());
+            }),
+            for (final s in embedded)
+              row(s.title ?? s.language ?? 'Subtitle ${s.id}', current.subtitle.id == s.id, () {
+                _sideSub = null;
+                _player.setSubtitleTrack(s);
+              }),
+            // Subtitles inside the film come straight from it when the
+            // original plays; a converted stream gets them from the server.
+            for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
               row(
-                '${s.language?.toUpperCase() ?? 'Subtitle'}${s.forced ? ' (forced)' : ''} · file',
+                '${s.language?.toUpperCase() ?? 'Subtitle'}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}',
                 current.subtitle.id == s.url,
-                () => _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.language, language: s.language)),
+                () => _useSideSub(s),
               ),
             const SizedBox(height: 12),
           ]),

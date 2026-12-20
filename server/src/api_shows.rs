@@ -308,7 +308,7 @@ async fn subs(
     _: CurrentUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Vec<subtitles::Subtitle>> {
-    Ok(Json(media::subtitle_list(&path_of(&s, id).await?)))
+    Ok(Json(media::subtitle_list(&path_of(&s, id).await?).await))
 }
 
 async fn sub_file(
@@ -316,7 +316,7 @@ async fn sub_file(
     _: CurrentUser,
     Path((id, index)): Path<(i64, usize)>,
 ) -> Result<Response, ApiError> {
-    media::subtitle_file(&path_of(&s, id).await?, index).await
+    media::subtitle_file(&s.config, &path_of(&s, id).await?, index).await
 }
 
 #[derive(Deserialize)]

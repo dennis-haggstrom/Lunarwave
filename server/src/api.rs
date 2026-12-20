@@ -315,6 +315,8 @@ struct NewUser {
     can_shows: bool,
     #[serde(default = "yes")]
     can_livetv: bool,
+    #[serde(default)]
+    sub_lang: Option<String>,
 }
 
 fn yes() -> bool {
@@ -332,7 +334,7 @@ async fn create_user(
         device: None,
     })?;
     let res = sqlx::query(
-        "INSERT INTO users (name, password_hash, is_admin, created_at, can_films, can_shows, can_livetv) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (name, password_hash, is_admin, created_at, can_films, can_shows, can_livetv, sub_lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(u.name.trim())
     .bind(auth::hash_password(&u.password)?)
@@ -341,6 +343,10 @@ async fn create_user(
     .bind(u.can_films)
     .bind(u.can_shows)
     .bind(u.can_livetv)
+    .bind(match u.sub_lang.as_deref() {
+        Some(l) => crate::api_accounts::clean_sub_lang(l)?,
+        None => None,
+    })
     .execute(&s.db)
     .await;
     match res {
@@ -693,9 +699,9 @@ async fn movie_subs(
     _: CurrentUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Vec<crate::subtitles::Subtitle>> {
-    Ok(Json(crate::media::subtitle_list(
-        &movie_path(&s, id).await?,
-    )))
+    Ok(Json(
+        crate::media::subtitle_list(&movie_path(&s, id).await?).await,
+    ))
 }
 
 async fn movie_sub_file(
@@ -703,7 +709,7 @@ async fn movie_sub_file(
     _: CurrentUser,
     Path((id, index)): Path<(i64, usize)>,
 ) -> Result<Response, ApiError> {
-    crate::media::subtitle_file(&movie_path(&s, id).await?, index).await
+    crate::media::subtitle_file(&s.config, &movie_path(&s, id).await?, index).await
 }
 
 #[derive(Deserialize)]

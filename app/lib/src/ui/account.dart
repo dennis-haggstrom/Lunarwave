@@ -1,3 +1,4 @@
+import '../languages.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,6 +69,22 @@ class AccountPage extends StatelessWidget {
                 title: 'Change your password',
                 text: 'Your other devices are signed out afterwards.',
                 onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
+              ),
+              _Tile(
+                icon: Icons.subtitles_rounded,
+                title: 'Subtitles',
+                text: (u?.subLang ?? '').isEmpty
+                    ? 'Off unless you turn them on in the player.'
+                    : '${subLangName(u?.subLang)} subtitles start on whenever there are some.',
+                onTap: () async {
+                  final l = await pickSubLang(context, u?.subLang, 'Your subtitles');
+                  if (l == null || !context.mounted) return;
+                  try {
+                    await s.setMySubLang(l);
+                  } catch (e) {
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                  }
+                },
               ),
               if (keeper)
                 _Tile(
@@ -394,7 +411,7 @@ class _PeoplePageState extends State<PeoplePage> {
     final r = await showDialog<_PersonForm>(context: context, builder: (_) => const _PersonDialog());
     if (r == null || !mounted) return;
     final s = SessionScope.read(context);
-    await _run(() => s.addPerson(r.name, r.password, r.keeper, films: r.films, shows: r.shows, liveTv: r.liveTv),
+    await _run(() => s.addPerson(r.name, r.password, r.keeper, films: r.films, shows: r.shows, liveTv: r.liveTv, subLang: r.subLang),
         '${r.name} can sign in now');
   }
 
@@ -418,6 +435,12 @@ class _PeoplePageState extends State<PeoplePage> {
               subtitle: Text(_accessText(p), style: const TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'access'),
             ),
+          ListTile(
+            leading: const Icon(Icons.subtitles_rounded),
+            title: const Text('Subtitles'),
+            subtitle: Text(subLangName(p.subLang), style: const TextStyle(color: Pal.quiet)),
+            onTap: () => Navigator.pop(ctx, 'subs'),
+          ),
           if (!me)
             ListTile(leading: const Icon(Icons.key_rounded), title: const Text('Set a new password'), onTap: () => Navigator.pop(ctx, 'password')),
           ListTile(
@@ -451,6 +474,14 @@ class _PeoplePageState extends State<PeoplePage> {
         final a = await showDialog<(bool, bool, bool)>(context: context, builder: (_) => _AccessDialog(p));
         if (a != null) {
           await _run(() => s.changePerson(p.id, films: a.$1, shows: a.$2, liveTv: a.$3), 'Saved what ${p.name} can use');
+        }
+      case 'subs':
+        final l = await pickSubLang(context, p.subLang, 'Subtitles for ${p.name}');
+        if (l != null) {
+          await _run(() async {
+            await s.changePerson(p.id, subLang: l);
+            if (me) await s.refreshMe();
+          }, l.isEmpty ? 'Subtitles start off for ${p.name}' : '${subLangName(l)} subtitles for ${p.name}');
         }
       case 'keeper':
         await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? '${p.name} is no longer Keeper' : '${p.name} is Keeper now');
@@ -601,7 +632,51 @@ class _PersonForm {
   final bool films;
   final bool shows;
   final bool liveTv;
-  const _PersonForm(this.name, this.password, this.keeper, {this.films = true, this.shows = true, this.liveTv = true});
+  /// '' = subtitles off.
+  final String subLang;
+  const _PersonForm(this.name, this.password, this.keeper,
+      {this.films = true, this.shows = true, this.liveTv = true, this.subLang = ''});
+}
+
+/// Asks for a subtitle language. Gives '' for off, a code like 'sv', or
+/// null when cancelled.
+Future<String?> pickSubLang(BuildContext context, String? current, String title) => showDialog<String>(
+      context: context,
+      builder: (ctx) => _DialogShell(
+        title: title,
+        text: 'Subtitles in this language turn on by themselves whenever a film or episode has them.',
+        children: [
+          for (final (code, name) in [('', 'Off'), for (final l in subtitleLanguages) (l.code, l.name)])
+            ListTile(
+              autofocus: code == (current ?? ''),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+              title: Text(name),
+              trailing: code == (current ?? '') ? const Icon(Icons.check_rounded) : null,
+              onTap: () => Navigator.of(ctx).pop(code),
+            ),
+        ],
+      ),
+    );
+
+/// The subtitle language row in the Add someone dialog.
+class _SubLangRow extends StatelessWidget {
+  final String value;
+  final void Function(String) onChanged;
+  const _SubLangRow({required this.value, required this.onChanged});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.subtitles_rounded, color: Pal.quiet),
+        title: const Text('Subtitles'),
+        subtitle: Text(value.isEmpty ? 'Off' : '${subLangName(value)}, on by default', style: const TextStyle(color: Pal.quiet)),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: () async {
+          final l = await pickSubLang(context, value, 'Subtitles');
+          if (l != null) onChanged(l);
+        },
+      );
 }
 
 /// The three switches for what someone may use.
@@ -682,6 +757,7 @@ class _PersonDialogState extends State<_PersonDialog> {
   final _password = TextEditingController();
   bool _keeper = false;
   bool _films = true, _shows = true, _tv = true;
+  String _subLang = 'sv';
   String? _error;
 
   @override
@@ -700,7 +776,7 @@ class _PersonDialogState extends State<_PersonDialog> {
       setState(() => _error = 'The password needs at least 4 characters.');
       return;
     }
-    Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper, films: _films, shows: _shows, liveTv: _tv));
+    Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper, films: _films, shows: _shows, liveTv: _tv, subLang: _subLang));
   }
 
   @override
@@ -730,6 +806,7 @@ class _PersonDialogState extends State<_PersonDialog> {
               _tv = liveTv ?? _tv;
             }),
           ),
+          _SubLangRow(value: _subLang, onChanged: (v) => setState(() => _subLang = v)),
           if (_error != null) ...[
             const SizedBox(height: 6),
             Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),

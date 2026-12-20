@@ -316,6 +316,10 @@ const accessRows = (p, keeper) => `<div class="muted small" style="letter-spacin
   ${[['can_films', 'Films'], ['can_shows', 'Shows'], ['can_livetv', 'Live TV']].map(([k, n]) =>
     `<label class="row" style="border:0;padding:6px 2px"><div class="grow">${n}</div><input type="checkbox" class="toggle" name="${k}" ${!p || p[k] || keeper ? 'checked' : ''} ${keeper ? 'disabled' : ''}></label>`).join('')}
   ${keeper ? '<div class="muted small">A Keeper can always use everything.</div>' : ''}`;
+const SUB_LANGS = [['', 'Off'], ['sv', 'Swedish'], ['en', 'English'], ['no', 'Norwegian'], ['da', 'Danish'], ['fi', 'Finnish'], ['de', 'German'], ['fr', 'French'], ['es', 'Spanish']];
+const subName = c => (SUB_LANGS.find(([k]) => k === (c || '')) || [c, (c || '').toUpperCase()])[1];
+const subRow = (cur, label = 'Subtitles') => `<label class="field"><span>${label}</span><select name="sub_lang">${SUB_LANGS.map(([k, n]) =>
+  `<option value="${k}" ${k === (cur || '') ? 'selected' : ''}>${k ? n + ', on by default' : n}</option>`).join('')}</select></label>`;
 const accessText = p => p.is_admin ? 'Everything' : ([p.can_films && 'Films', p.can_shows && 'Shows', p.can_livetv && 'Live TV'].filter(Boolean).join(', ') || 'Nothing yet');
 const accessBody = f => ({ can_films: f.get('can_films') === 'on', can_shows: f.get('can_shows') === 'on', can_livetv: f.get('can_livetv') === 'on' });
 async function people(main) {
@@ -324,15 +328,16 @@ async function people(main) {
     <div class="title"><h1>People</h1><span class="sub">Everyone who can sign in</span><div class="actions"><button class="btn primary small" id="add">Add someone</button></div></div>
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
       <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}</div>
-      <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
+      <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
       <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
       <label class="field"><span>Name</span><input type="text" name="name" required></label>
       <label class="field"><span>Password</span><input type="password" name="password" required minlength="4"></label>
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper<div class="muted small">Can add people and set up Live TV</div></div><input type="checkbox" class="toggle" name="keeper"></label>
       ${accessRows(null, false)}
+      ${subRow('sv')}
       <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Add</button></div>`,
-    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on', ...accessBody(f) } }); toast(f.get('name') + ' can sign in now'); route(); });
+    async f => { await api('/api/users', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), is_admin: f.get('keeper') === 'on', ...accessBody(f), sub_lang: f.get('sub_lang') } }); toast(f.get('name') + ' can sign in now'); route(); });
   main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
     dialog(`<h2>${esc(p.name)}</h2>
@@ -340,13 +345,14 @@ async function people(main) {
       ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="4"></label>'}
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
       ${accessRows(p, p.is_admin)}
+      ${subRow(p.sub_lang)}
       <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
         if (action === 'remove') {
           if (!confirm(`Remove ${p.name}? Their progress, favourites and requests go with them.`)) throw new Error('Kept.');
           await api('/api/users/' + p.id, { method: 'DELETE' }); toast(p.name + ' was removed'); return route();
         }
-        const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)) };
+        const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)), sub_lang: f.get('sub_lang') };
         if (f.get('password')) body.password = f.get('password');
         await api('/api/users/' + p.id, { method: 'PATCH', body }); toast('Saved'); route();
       });
@@ -364,7 +370,7 @@ async function requests(main) {
       <span class="pill"><i class="dot ${r.status === 'available' ? '' : 'off'}" ${r.status === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${label[r.status] || esc(r.status)}</span>
       ${r.status === 'failed' && (r.mine || me.is_admin) ? `<button class="btn small" data-retry="${r.id}">Try again</button>` : ''}
       ${r.mine || me.is_admin ? `<button class="btn small danger" data-del="${r.id}">Remove</button>` : ''}</div>`).join('')}</div>`
-      : '<div class="empty">Nothing asked for yet. Ask for films and shows in the app, under Discover.</div>'}</div>`;
+      : '<div class="empty">Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.</div>'}</div>`;
   main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Sent again'); route(); });
   main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.del}`, { method: 'DELETE' }); toast('Removed'); route(); });
 }
@@ -431,6 +437,8 @@ async function account(main) {
         <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="4"></label>
         <label class="field"><input type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
+      <form class="panel" id="subf"><h3>Subtitles</h3><p class="muted small" style="margin-top:-6px">Subtitles in this language turn on by themselves whenever a film or episode has them.</p>
+        ${subRow(me.sub_lang, 'Language')}<button class="btn wide">Save</button></form>
     </div></div>`;
   $('#out').onclick = () => signOut();
   const code = $('#tvf [name=code]');
@@ -439,6 +447,11 @@ async function account(main) {
     e.preventDefault(); $('#tv-err').textContent = '';
     try { const r = await api('/api/auth/code/approve', { method: 'POST', body: { code: code.value } }); code.value = ''; toast((r && r.device ? r.device.replace('Palantíri for ', '') : 'The TV') + ' is signing in'); }
     catch (err) { $('#tv-err').textContent = err.message; }
+  };
+  $('#subf').onsubmit = async e => {
+    e.preventDefault(); const f = new FormData(e.target);
+    try { me = await api('/api/me/subtitles', { method: 'PUT', body: { sub_lang: f.get('sub_lang') } }); toast(me.sub_lang ? subName(me.sub_lang) + ' subtitles from now on' : 'Subtitles start off'); }
+    catch (err) { toast(err.message); }
   };
   $('#pwf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); $('#pw-err').textContent = '';

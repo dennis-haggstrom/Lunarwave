@@ -43,6 +43,9 @@ pub struct User {
     pub can_shows: bool,
     #[serde(default = "yes")]
     pub can_livetv: bool,
+    /// Subtitles in this language start on ("sv", "en", …); None = off.
+    #[serde(default)]
+    pub sub_lang: Option<String>,
 }
 
 fn yes() -> bool {
@@ -69,6 +72,8 @@ pub struct Person {
     pub can_shows: bool,
     #[serde(default = "yes")]
     pub can_livetv: bool,
+    #[serde(default)]
+    pub sub_lang: Option<String>,
     pub created_at: String,
     pub devices: i64,
     pub last_watched: Option<String>,
@@ -168,6 +173,9 @@ pub struct Subtitle {
     pub language: Option<String>,
     pub forced: bool,
     pub format: String,
+    /// Inside the video file (served as WebVTT for converted streams).
+    #[serde(default)]
+    pub embedded: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -385,6 +393,15 @@ struct ErrorBody {
     error: String,
 }
 
+/// Turns "https://media.palantíri.se/" into "https://media.xn--palantri-h2a.se",
+/// so names with å, ä, ö or í work everywhere, including in the video player.
+fn clean_base(base_url: &str) -> String {
+    let raw = base_url.trim().trim_end_matches('/');
+    reqwest::Url::parse(raw)
+        .map(|u| u.as_str().trim_end_matches('/').to_string())
+        .unwrap_or_else(|_| raw.to_string())
+}
+
 impl Client {
     pub fn new(base_url: &str) -> Self {
         let http = reqwest::Client::builder()
@@ -393,7 +410,7 @@ impl Client {
             .build()
             .expect("http client");
         Self {
-            base: base_url.trim_end_matches('/').to_string(),
+            base: clean_base(base_url),
             token: None,
             http,
         }
@@ -520,6 +537,16 @@ impl Client {
         Self::check(res).await.map(|_| ())
     }
 
+    /// Your own subtitle language; "" turns subtitles off by default.
+    pub async fn set_my_sub_lang(&self, sub_lang: &str) -> Result<User> {
+        let res = self
+            .req(reqwest::Method::PUT, "/api/me/subtitles")
+            .json(&serde_json::json!({ "sub_lang": sub_lang }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
     pub async fn people(&self) -> Result<Vec<Person>> {
         self.get("/api/people").await
     }
@@ -530,11 +557,13 @@ impl Client {
         password: &str,
         is_admin: bool,
         access: Access,
+        sub_lang: Option<&str>,
     ) -> Result<User> {
         let res = self
             .req(reqwest::Method::POST, "/api/users")
             .json(&serde_json::json!({ "name": name, "password": password, "is_admin": is_admin,
-                "can_films": access.can_films, "can_shows": access.can_shows, "can_livetv": access.can_livetv }))
+                "can_films": access.can_films, "can_shows": access.can_shows, "can_livetv": access.can_livetv,
+                "sub_lang": sub_lang }))
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)
@@ -547,9 +576,10 @@ impl Client {
         password: Option<&str>,
         is_admin: Option<bool>,
         access: Option<Access>,
+        sub_lang: Option<&str>,
     ) -> Result<User> {
-        let mut body =
-            serde_json::json!({ "name": name, "password": password, "is_admin": is_admin });
+        let mut body = serde_json::json!({ "name": name, "password": password, "is_admin": is_admin,
+            "sub_lang": sub_lang });
         if let Some(a) = access {
             body["can_films"] = a.can_films.into();
             body["can_shows"] = a.can_shows.into();
@@ -881,5 +911,20 @@ impl Client {
     /// Full address of a poster or backdrop path from the server.
     pub fn image_url(&self, path: &str) -> String {
         format!("{}{path}", self.base)
+    }
+}
+
+#[cfg(test)]
+mod base_tests {
+    #[test]
+    fn web_names_become_punycode() {
+        assert_eq!(
+            super::clean_base("https://media.palantíri.se/"),
+            "https://media.xn--palantri-h2a.se"
+        );
+        assert_eq!(
+            super::clean_base("http://192.168.68.57:8420"),
+            "http://192.168.68.57:8420"
+        );
     }
 }

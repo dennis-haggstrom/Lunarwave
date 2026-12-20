@@ -15,8 +15,16 @@ pub struct Subtitle {
     pub language: Option<String>,
     pub forced: bool,
     pub format: String,
+    /// Inside the video file rather than next to it. The apps read these
+    /// themselves when playing the original file; the server only hands
+    /// them out (as WebVTT) for converted streams, which carry no subtitles.
+    #[serde(default)]
+    pub embedded: bool,
     #[serde(skip)]
     pub path: PathBuf,
+    /// Position among the file's subtitle streams, for embedded ones.
+    #[serde(skip)]
+    pub stream: Option<usize>,
 }
 
 pub fn find(video: &Path) -> Vec<Subtitle> {
@@ -68,7 +76,9 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 language,
                 forced,
                 format,
+                embedded: false,
                 path,
+                stream: None,
             }
         })
         .collect()
