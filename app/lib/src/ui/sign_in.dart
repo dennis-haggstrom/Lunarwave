@@ -296,25 +296,41 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       ),
     );
 
+    final content = wide
+        ? Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [stone, SizedBox(width: size.width * 0.08), form],
+          )
+        : Column(mainAxisSize: MainAxisSize.min, children: [stone, const SizedBox(height: 24), form]);
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Scaffold(
       body: Backdrop(
         child: SafeArea(
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-            child: Center(
-            // Stays put: no bounce or stretch when you drag; it only scrolls
-            // when it really doesn't fit (the keyboard is up, say).
-            child: SingleChildScrollView(
-              physics: const ClampingScrollPhysics(),
-              padding: const EdgeInsets.all(24),
-              child: wide
-                  ? Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [stone, SizedBox(width: size.width * 0.08), form],
-                    )
-                  : Column(children: [stone, const SizedBox(height: 24), form]),
-            ),
-          ),
+          child: LayoutBuilder(
+            builder: (context, box) => keyboard
+                // Typing: it may scroll, so the field stays above the keyboard.
+                ? ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                    child: Center(
+                      child: SingleChildScrollView(
+                        physics: const ClampingScrollPhysics(),
+                        padding: const EdgeInsets.all(24),
+                        child: content,
+                      ),
+                    ),
+                  )
+                // Otherwise it stands still and shrinks a little if the
+                // screen is short, so there is nothing to drag.
+                : Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SizedBox(width: box.maxWidth - 48, child: content),
+                      ),
+                    ),
+                  ),
           ),
         ),
       ),
