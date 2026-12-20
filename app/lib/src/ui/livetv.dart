@@ -228,29 +228,10 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           const SizedBox(width: 12),
           if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
           const Spacer(),
-          if (l != null && l.configured && l.channels.isNotEmpty)
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              style: withFocusRing(SegmentedButton.styleFrom(
-                backgroundColor: Pal.glass,
-                selectedBackgroundColor: Colors.white,
-                selectedForegroundColor: Colors.black,
-                side: BorderSide.none,
-              )),
-              segments: const [
-                ButtonSegment(value: false, label: Text('Channels'), icon: Icon(Icons.list_rounded)),
-                ButtonSegment(value: true, label: Text('Guide'), icon: Icon(Icons.grid_view_rounded)),
-              ],
-              selected: {_guideMode},
-              onSelectionChanged: (v) {
-                setState(() => _guideMode = v.first);
-                if (_guideMode && _guide == null) _loadGuide();
-              },
-            ),
-          if (admin) ...[
-            const SizedBox(width: 8),
+          // Not set up yet: the Keeper's settings button sits here; once
+          // there are channels it moves to the row with the tabs.
+          if (admin && (l == null || !l.configured || l.channels.isEmpty))
             IconButton(tooltip: 'Live TV settings', onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
-          ],
         ]),
       ),
     );
@@ -323,6 +304,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           onSelected: (_) => onTap(),
         );
     final hint = !l.filtered && l.countries.length > 3;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     final pills = SliverToBoxAdapter(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (hint)
@@ -349,11 +331,15 @@ class _LiveTvSectionState extends State<LiveTvSection> {
               ),
             ),
           ),
-        SizedBox(
+        // The tabs, then Channels / Guide and the settings on the same line,
+        // so the remote reaches them all with left and right.
+        Row(children: [
+          Expanded(
+            child: SizedBox(
           height: 58,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.fromLTRB(pad, 10, pad, 8),
+            padding: EdgeInsets.fromLTRB(pad, 10, 12, 8),
             itemCount: tabs.length + 1,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (_, i) {
@@ -377,7 +363,33 @@ class _LiveTvSectionState extends State<LiveTvSection> {
               });
             },
           ),
-        ),
+            ),
+          ),
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            style: withFocusRing(SegmentedButton.styleFrom(
+              backgroundColor: Pal.glass,
+              selectedBackgroundColor: Colors.white,
+              selectedForegroundColor: Colors.black,
+              side: BorderSide.none,
+            )),
+            // A phone has little room on this line: icons only there.
+            segments: [
+              ButtonSegment(value: false, label: narrow ? null : const Text('Channels'), icon: const Icon(Icons.list_rounded), tooltip: 'Channels'),
+              ButtonSegment(value: true, label: narrow ? null : const Text('Guide'), icon: const Icon(Icons.grid_view_rounded), tooltip: 'Guide'),
+            ],
+            selected: {_guideMode},
+            onSelectionChanged: (v) {
+              setState(() => _guideMode = v.first);
+              if (_guideMode && _guide == null) _loadGuide();
+            },
+          ),
+          if (admin) ...[
+            const SizedBox(width: 4),
+            IconButton(tooltip: 'Live TV settings', onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
+          ],
+          SizedBox(width: pad - 8),
+        ]),
         if (groupsIn.isNotEmpty)
           SizedBox(
             height: 50,
@@ -427,7 +439,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       header,
       pills,
       if (shown.isEmpty)
-        _note(pad, 'No channels here yet. Tap the star on a channel to add it to your favourites.')
+        _note(pad, Device.isTv ? 'No channels here yet. Hold OK on a channel to add it to your favourites.' : 'No channels here yet. Tap the star on a channel to add it to your favourites.')
       else
         SliverPadding(
           padding: EdgeInsets.fromLTRB(pad, 6, pad, 48),
@@ -481,7 +493,11 @@ class ChannelLogo extends StatelessWidget {
 }
 
 /// One channel: logo, name, what's on now (with a progress line) and next.
-class ChannelRow extends StatelessWidget {
+///
+/// On a TV the whole row is one stop: OK starts the channel, and holding OK
+/// opens a small menu (Watch, Add to / Remove from favourites). The star itself never takes
+/// the remote's focus, so a press can't land on it by mistake.
+class ChannelRow extends StatefulWidget {
   final ChannelInfo channel;
   final VoidCallback onTap;
   final VoidCallback onFavourite;
@@ -489,12 +505,86 @@ class ChannelRow extends StatelessWidget {
   const ChannelRow({required this.channel, required this.onTap, required this.onFavourite, this.autofocus = false, super.key});
 
   @override
+  State<ChannelRow> createState() => _ChannelRowState();
+}
+
+class _ChannelRowState extends State<ChannelRow> {
+  Timer? _hold;
+  bool _held = false;
+
+  static bool _ok(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA;
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (!Device.isTv || !_ok(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _held = false;
+      _hold?.cancel();
+      _hold = Timer(const Duration(milliseconds: 600), () {
+        _held = true;
+        _menu();
+      });
+    } else if (e is KeyUpEvent) {
+      _hold?.cancel();
+      if (!_held) widget.onTap();
+      _held = false;
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  /// The small menu for one channel (hold OK on a TV, long-press or
+  /// right-click elsewhere).
+  Future<void> _menu() async {
+    final c = widget.channel;
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xFF141418),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        children: [
+          _option(ctx, 'watch', Icons.play_arrow_rounded, 'Watch', autofocus: true),
+          _option(ctx, 'fav', c.favourite ? Icons.star_outline_rounded : Icons.star_rounded,
+              c.favourite ? 'Remove from favourites' : 'Add to favourites'),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (pick == 'watch') widget.onTap();
+    if (pick == 'fav') widget.onFavourite();
+  }
+
+  Widget _option(BuildContext ctx, String value, IconData icon, String label, {bool autofocus = false}) => ListTile(
+        autofocus: autofocus,
+        focusColor: const Color(0x33FFFFFF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+        leading: Icon(icon, color: Colors.white),
+        title: Text(label),
+        onTap: () => Navigator.pop(ctx, value),
+      );
+
+  @override
   Widget build(BuildContext context) {
+    final channel = widget.channel, onTap = widget.onTap, onFavourite = widget.onFavourite, autofocus = widget.autofocus;
     final c = channel;
     final t = _nowSecs();
     final now = c.now;
     final done = now == null ? null : ((t - now.start) / (now.stop - now.start)).clamp(0.0, 1.0);
-    return Lift(
+    return Focus(
+      canRequestFocus: false,
+      skipTraversal: true,
+      onKeyEvent: _key,
+      child: GestureDetector(
+      onLongPress: _menu,
+      onSecondaryTap: _menu,
+      child: Lift(
       onTap: onTap,
       autofocus: autofocus,
       grow: 1.012,
@@ -542,12 +632,17 @@ class ChannelRow extends StatelessWidget {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
               ]),
             ),
-          IconButton(
-            tooltip: c.favourite ? 'Remove from favourites' : 'Add to favourites',
-            onPressed: onFavourite,
-            icon: Icon(c.favourite ? Icons.star_rounded : Icons.star_outline_rounded, color: c.favourite ? Colors.white : Pal.faint),
+          ExcludeFocus(
+            excluding: Device.isTv,
+            child: IconButton(
+              tooltip: c.favourite ? 'Remove from favourites' : 'Add to favourites',
+              onPressed: onFavourite,
+              icon: Icon(c.favourite ? Icons.star_rounded : Icons.star_outline_rounded, color: c.favourite ? Colors.white : Pal.faint),
+            ),
           ),
         ]),
+      ),
+      ),
       ),
     );
   }

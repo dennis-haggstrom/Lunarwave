@@ -43,8 +43,10 @@ class PalantiriApp extends StatelessWidget {
         theme: palantiriTheme(),
         builder: (context, child) => TvScreensaver(child: Shortcuts(
           shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.select): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
+            // Not on repeats: holding OK (for a menu) must not also press
+            // whatever the menu puts the focus on.
+            SingleActivator(LogicalKeyboardKey.select, includeRepeats: false): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false): ActivateIntent(),
           },
           child: FocusTraversalGroup(
             policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
