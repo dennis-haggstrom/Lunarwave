@@ -216,6 +216,8 @@ pub struct Channel {
     pub country: Option<String>,
     #[sqlx(skip)]
     pub country_name: String,
+    /// PPV or event channel: shown on its own tab.
+    pub ppv: bool,
     #[sqlx(skip)]
     pub now: Option<Prog>,
     #[sqlx(skip)]
@@ -243,16 +245,30 @@ struct ChannelList {
     channels: Vec<Channel>,
 }
 
+/// The countries a person sees. Nobody has chosen yet: the server's
+/// default (TV_DEFAULT_COUNTRIES, Sweden unless set). "*" = all. Empty
+/// result = all.
 async fn chosen_countries(s: &AppState, user: i64) -> Result<Vec<String>, sqlx::Error> {
-    Ok(
+    let rows: Vec<String> =
         sqlx::query_as::<_, (String,)>("SELECT country FROM tv_countries WHERE user_id = ?")
             .bind(user)
             .fetch_all(&s.db)
             .await?
             .into_iter()
             .map(|r| r.0)
-            .collect(),
-    )
+            .collect();
+    if rows.iter().any(|c| c == "*") {
+        return Ok(Vec::new());
+    }
+    if rows.is_empty() {
+        let default = std::env::var("TV_DEFAULT_COUNTRIES").unwrap_or_else(|_| "SE".into());
+        return Ok(default
+            .split([',', ' '])
+            .map(|c| c.trim().to_uppercase())
+            .filter(|c| !c.is_empty() && c != "*" && c != "ALL")
+            .collect());
+    }
+    Ok(rows)
 }
 
 /// Sort key: by country name (Other last), then group, then number.
@@ -271,7 +287,7 @@ async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
     iptv::backfill_countries(&s.db).await?;
     let chosen = chosen_countries(s, user).await?;
     let mut list = sqlx::query_as::<_, Channel>(
-        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, \
+        "SELECT c.id, c.number, c.name, c.group_name, c.logo, c.epg_id, c.country, COALESCE(c.ppv, 0) AS ppv, \
          EXISTS(SELECT 1 FROM channel_favourites f WHERE f.channel_id = c.id AND f.user_id = ?) AS favourite \
          FROM channels c WHERE c.missing = 0",
     )
@@ -332,7 +348,13 @@ async fn set_countries(
         .bind(me.id)
         .execute(&mut *tx)
         .await?;
-    for c in b.shown.iter().take(300) {
+    // Empty = all countries, saved as "*" so the default no longer applies.
+    let shown = if b.shown.is_empty() {
+        vec!["*".to_string()]
+    } else {
+        b.shown.clone()
+    };
+    for c in shown.iter().take(300) {
         sqlx::query("INSERT OR IGNORE INTO tv_countries (user_id, country) VALUES (?, ?)")
             .bind(me.id)
             .bind(c)

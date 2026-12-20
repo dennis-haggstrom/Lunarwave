@@ -31,6 +31,8 @@ pub struct ChannelInfo {
     /// Country code (SE, GB…, a region, or OTHER) and its name.
     pub country: String,
     pub country_name: String,
+    /// PPV or event channel.
+    pub ppv: bool,
     pub now: Option<ProgrammeInfo>,
     pub next: Option<ProgrammeInfo>,
 }
@@ -605,6 +607,7 @@ pub async fn channels(base_url: String, token: String) -> anyhow::Result<Channel
                 favourite: c.favourite,
                 country: c.country.unwrap_or_else(|| "OTHER".into()),
                 country_name: c.country_name,
+                ppv: c.ppv,
                 now: c.now.map(programme),
                 next: c.next.map(programme),
             })

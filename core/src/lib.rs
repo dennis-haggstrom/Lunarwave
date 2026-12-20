@@ -247,6 +247,8 @@ pub struct Channel {
     pub country: Option<String>,
     #[serde(default)]
     pub country_name: String,
+    #[serde(default)]
+    pub ppv: bool,
     pub now: Option<Programme>,
     pub next: Option<Programme>,
 }

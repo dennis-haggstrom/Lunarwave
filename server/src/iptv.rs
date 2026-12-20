@@ -324,9 +324,9 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
             continue;
         }
         sqlx::query(
-            "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) \
+            "INSERT INTO channels (key, number, name, group_name, logo, epg_id, stream_url, country, ppv, missing) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) \
              ON CONFLICT(key) DO UPDATE SET number = excluded.number, name = excluded.name, group_name = excluded.group_name, \
-             logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, missing = 0",
+             logo = excluded.logo, epg_id = excluded.epg_id, stream_url = excluded.stream_url, country = excluded.country, ppv = excluded.ppv, missing = 0",
         )
         .bind(&key)
         .bind(c.number.unwrap_or(i as i64 + 1))
@@ -336,6 +336,7 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
         .bind(&c.tvg_id)
         .bind(&c.url)
         .bind(crate::countries::detect(c.group.as_deref(), &c.name))
+        .bind(crate::countries::is_ppv(c.group.as_deref(), &c.name))
         .execute(&mut *tx)
         .await?;
     }

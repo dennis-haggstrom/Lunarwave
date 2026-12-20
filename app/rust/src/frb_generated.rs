@@ -1631,6 +1631,7 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
         let mut var_favourite = <bool>::sse_decode(deserializer);
         let mut var_country = <String>::sse_decode(deserializer);
         let mut var_countryName = <String>::sse_decode(deserializer);
+        let mut var_ppv = <bool>::sse_decode(deserializer);
         let mut var_now = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         let mut var_next = <Option<crate::api::palantiri::ProgrammeInfo>>::sse_decode(deserializer);
         return crate::api::palantiri::ChannelInfo {
@@ -1642,6 +1643,7 @@ impl SseDecode for crate::api::palantiri::ChannelInfo {
             favourite: var_favourite,
             country: var_country,
             country_name: var_countryName,
+            ppv: var_ppv,
             now: var_now,
             next: var_next,
         };
@@ -2526,6 +2528,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::ChannelInfo {
             self.favourite.into_into_dart().into_dart(),
             self.country.into_into_dart().into_dart(),
             self.country_name.into_into_dart().into_dart(),
+            self.ppv.into_into_dart().into_dart(),
             self.now.into_into_dart().into_dart(),
             self.next.into_into_dart().into_dart(),
         ]
@@ -3135,6 +3138,7 @@ impl SseEncode for crate::api::palantiri::ChannelInfo {
         <bool>::sse_encode(self.favourite, serializer);
         <String>::sse_encode(self.country, serializer);
         <String>::sse_encode(self.country_name, serializer);
+        <bool>::sse_encode(self.ppv, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.now, serializer);
         <Option<crate::api::palantiri::ProgrammeInfo>>::sse_encode(self.next, serializer);
     }

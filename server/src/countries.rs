@@ -224,9 +224,63 @@ pub fn flag(code: &str) -> String {
     }
 }
 
+/// "Live 5", "Event 12", "PPV 3": numbered event slots.
+static EVENT_SLOT: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(LIVE|EVENT|EVENTS|PPV|MATCH|EXTRA)\s*0*\d{1,3}\b").unwrap()
+});
+
+const PPV_WORDS: &[&str] = &[
+    "PPV",
+    "PAY PER VIEW",
+    "PAY-PER-VIEW",
+    "PAYPERVIEW",
+    "EVENT",
+    "EVENTS",
+    "LIVE EVENT",
+    "LIVE EVENTS",
+    "MATCHCENTER",
+    "MATCH CENTER",
+    "MATCH CENTRE",
+    "MATCHDAY",
+    "BOX OFFICE",
+    "SPORTS EVENTS",
+];
+
+/// PPV and event channels: by group or name ("SE | PPV", "Viaplay Events",
+/// "C More Live 5", "Event 12").
+pub fn is_ppv(group: Option<&str>, name: &str) -> bool {
+    let words = |t: &str| {
+        let up = t.to_uppercase();
+        let ws: Vec<&str> = up
+            .split(|c: char| !c.is_alphanumeric() && c != '-')
+            .filter(|w| !w.is_empty())
+            .collect();
+        format!(" {} ", ws.join(" "))
+    };
+    let g = group.map(words).unwrap_or_default();
+    let n = words(name);
+    PPV_WORDS
+        .iter()
+        .any(|w| g.contains(&format!(" {w} ")) || n.contains(&format!(" {w} ")))
+        || EVENT_SLOT.is_match(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spots_ppv() {
+        assert!(is_ppv(Some("SE | PPV"), "Match 1"));
+        assert!(is_ppv(Some("SE | VIAPLAY EVENTS"), "Viaplay 12"));
+        assert!(is_ppv(Some("SE | Sport"), "C More Live 5"));
+        assert!(is_ppv(Some("Sweden"), "SE: Event 03"));
+        assert!(is_ppv(Some("UK | Box Office"), "Sky Box Office 1"));
+        assert!(!is_ppv(Some("SE | Allmänt"), "SVT1 HD"));
+        assert!(!is_ppv(Some("SE | Sport"), "TV4 Sport Live"));
+        assert!(!is_ppv(Some("SE | Nyheter"), "SVT24"));
+        assert!(!is_ppv(Some("SE | Sport"), "Eurosport 1"));
+    }
 
     #[test]
     fn finds_countries() {

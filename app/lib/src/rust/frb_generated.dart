@@ -1771,8 +1771,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ChannelInfo dco_decode_channel_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 10)
-      throw Exception('unexpected arr length: expect 10 but see ${arr.length}');
+    if (arr.length != 11)
+      throw Exception('unexpected arr length: expect 11 but see ${arr.length}');
     return ChannelInfo(
       id: dco_decode_i_32(arr[0]),
       number: dco_decode_i_32(arr[1]),
@@ -1782,8 +1782,9 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       favourite: dco_decode_bool(arr[5]),
       country: dco_decode_String(arr[6]),
       countryName: dco_decode_String(arr[7]),
-      now: dco_decode_opt_box_autoadd_programme_info(arr[8]),
-      next: dco_decode_opt_box_autoadd_programme_info(arr[9]),
+      ppv: dco_decode_bool(arr[8]),
+      now: dco_decode_opt_box_autoadd_programme_info(arr[9]),
+      next: dco_decode_opt_box_autoadd_programme_info(arr[10]),
     );
   }
 
@@ -2393,6 +2394,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_favourite = sse_decode_bool(deserializer);
     var var_country = sse_decode_String(deserializer);
     var var_countryName = sse_decode_String(deserializer);
+    var var_ppv = sse_decode_bool(deserializer);
     var var_now = sse_decode_opt_box_autoadd_programme_info(deserializer);
     var var_next = sse_decode_opt_box_autoadd_programme_info(deserializer);
     return ChannelInfo(
@@ -2404,6 +2406,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       favourite: var_favourite,
       country: var_country,
       countryName: var_countryName,
+      ppv: var_ppv,
       now: var_now,
       next: var_next,
     );
@@ -3195,6 +3198,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self.favourite, serializer);
     sse_encode_String(self.country, serializer);
     sse_encode_String(self.countryName, serializer);
+    sse_encode_bool(self.ppv, serializer);
     sse_encode_opt_box_autoadd_programme_info(self.now, serializer);
     sse_encode_opt_box_autoadd_programme_info(self.next, serializer);
   }

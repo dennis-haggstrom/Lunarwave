@@ -430,6 +430,9 @@ class ChannelInfo {
   /// Country code (SE, GB…, a region, or OTHER) and its name.
   final String country;
   final String countryName;
+
+  /// PPV or event channel.
+  final bool ppv;
   final ProgrammeInfo? now;
   final ProgrammeInfo? next;
 
@@ -442,6 +445,7 @@ class ChannelInfo {
     required this.favourite,
     required this.country,
     required this.countryName,
+    required this.ppv,
     this.now,
     this.next,
   });
@@ -456,6 +460,7 @@ class ChannelInfo {
       favourite.hashCode ^
       country.hashCode ^
       countryName.hashCode ^
+      ppv.hashCode ^
       now.hashCode ^
       next.hashCode;
 
@@ -472,6 +477,7 @@ class ChannelInfo {
           favourite == other.favourite &&
           country == other.country &&
           countryName == other.countryName &&
+          ppv == other.ppv &&
           now == other.now &&
           next == other.next;
 }

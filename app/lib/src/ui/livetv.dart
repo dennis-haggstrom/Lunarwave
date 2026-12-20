@@ -14,6 +14,7 @@ import 'widgets.dart';
 
 const _favourites = 'FAV';
 const _all = 'ALL';
+const _ppv = 'PPV';
 
 String _when(String iso) {
   final t = DateTime.tryParse(iso)?.toLocal();
@@ -91,7 +92,10 @@ class _LiveTvSectionState extends State<LiveTvSection> {
         _list = l;
         _error = null;
         if (_country.isEmpty || !_tabs(l).contains(_country)) {
-          _country = l.channels.any((c) => c.favourite) ? _favourites : _all;
+          final tabs = _tabs(l);
+          _country = l.channels.any((c) => c.favourite)
+              ? _favourites
+              : tabs.firstWhere((t) => t != _all && t != _ppv && t != _favourites, orElse: () => tabs.first);
           _group = '';
         }
         if (_group.isNotEmpty && !_groupsIn(l).contains(_group)) _group = '';
@@ -112,30 +116,35 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   /// Favourites, All, then each country that has channels here.
   List<String> _tabs(ChannelListView l) {
     final present = {for (final c in l.channels) c.country};
+    final regular = {for (final c in l.channels) if (!c.ppv) c.country};
     return [
       if (l.channels.any((c) => c.favourite)) _favourites,
-      _all,
+      if (present.length > 1) _all,
       for (final c in l.countries)
-        if (c.shown && present.contains(c.code)) c.code,
+        if (c.shown && regular.contains(c.code)) c.code,
+      if (l.channels.any((c) => c.ppv)) _ppv,
     ];
   }
 
   String _tabLabel(ChannelListView l, String tab) {
     if (tab == _favourites) return '\u2605 Favourites';
     if (tab == _all) return 'All';
+    if (tab == _ppv) return 'PPV & events';
     final c = l.countries.where((c) => c.code == tab).firstOrNull;
     return c == null ? tab : '${_flagOf(c)}${c.name}';
   }
 
   List<ChannelInfo> _inCountry(ChannelListView l) => switch (_country) {
         _favourites => l.channels.where((c) => c.favourite).toList(),
-        _all || '' => l.channels,
-        final code => l.channels.where((c) => c.country == code).toList(),
+        _ppv => l.channels.where((c) => c.ppv).toList(),
+        _all || '' => l.channels.where((c) => !c.ppv).toList(),
+        final code => l.channels.where((c) => c.country == code && !c.ppv).toList(),
       };
 
   /// The provider's groups inside the picked country.
   List<String> _groupsIn(ChannelListView l) {
     if (_country == _all || _country == _favourites || _country.isEmpty) return const [];
+    // PPV: the provider's groups (one per country or league) still help.
     final out = <String>[];
     for (final c in _inCountry(l)) {
       final g = c.group;
@@ -162,7 +171,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     final saved = await showCountryPicker(context, l.countries);
     if (saved == true) {
       setState(() {
-        _country = _all;
+        _country = '';
         _group = '';
       });
       _load();
