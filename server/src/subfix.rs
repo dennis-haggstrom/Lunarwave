@@ -38,6 +38,9 @@ use crate::{AppState, auth::AdminUser, now};
 static LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 static STOP: AtomicBool = AtomicBool::new(false);
 static ALL_RUNNING: AtomicBool = AtomicBool::new(false);
+/// Set when OpenSubtitles says today's downloads are used up: the rest of
+/// a Fix all still renames and embeds, it just doesn't fetch.
+static NO_DOWNLOADS: AtomicBool = AtomicBool::new(false);
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -359,16 +362,17 @@ impl Os {
 
     /// Signing in gives more downloads a day (and is needed for any on
     /// some accounts). Without a login, the key alone is tried.
-    async fn login(&mut self) -> anyhow::Result<()> {
-        let (Ok(user), Ok(pass)) = (
-            std::env::var("OPENSUBTITLES_USER"),
-            std::env::var("OPENSUBTITLES_PASSWORD"),
-        ) else {
-            return Ok(());
+    async fn login(&mut self) -> anyhow::Result<String> {
+        let env = |names: &[&str]| {
+            names
+                .iter()
+                .find_map(|n| std::env::var(n).ok().filter(|v| !v.trim().is_empty()))
         };
-        if user.trim().is_empty() {
-            return Ok(());
-        }
+        let user = env(&["OPENSUBTITLES_USER", "OPENSUBTITLES_USERNAME"]);
+        let pass = env(&["OPENSUBTITLES_PASSWORD", "OPENSUBTITLES_PASS"]);
+        let (Some(user), Some(pass)) = (user, pass) else {
+            return Ok("Not signed in to OpenSubtitles (OPENSUBTITLES_USER / OPENSUBTITLES_PASSWORD not set): key-only downloads, 5 a day".into());
+        };
         #[derive(Deserialize)]
         struct Login {
             token: String,
@@ -382,12 +386,13 @@ impl Os {
         anyhow::ensure!(r.status().is_success(), "OpenSubtitles sign-in failed ({})", r.status());
         let l: Login = r.json().await?;
         self.token = Some(l.token);
+        let vip = l.base_url.as_deref().is_some_and(|b| b.contains("vip"));
         // Paying accounts get their own API host.
         if let Some(b) = l.base_url.filter(|b| !b.is_empty() && !self.base.contains("127.0.0.1")) {
             let host = b.trim_start_matches("https://").trim_end_matches('/');
             self.base = format!("https://{host}/api/v1");
         }
-        Ok(())
+        Ok(format!("Signed in to OpenSubtitles as {}{}", user.trim(), if vip { " (VIP)" } else { "" }))
     }
 
     /// Candidates for one language, best first.
@@ -778,12 +783,15 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 break;
             }
         }
-        if picked.is_none() && !query.is_empty() {
+        if picked.is_none() && !query.is_empty() && NO_DOWNLOADS.load(Ordering::SeqCst) {
+            log.line(format!("{}: today's OpenSubtitles downloads are used up, try again tomorrow", w.name));
+        } else if picked.is_none() && !query.is_empty() {
             if os.is_none() {
                 match Os::from_env() {
                     Some(mut o) => {
-                        if let Err(e) = o.login().await {
-                            log.line(format!("{e:#}; trying with the key alone"));
+                        match o.login().await {
+                            Ok(m) => log.line(m),
+                            Err(e) => log.line(format!("{e:#}; trying with the key alone")),
                         }
                         os = Some(o);
                     }
@@ -802,7 +810,18 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                     reference = load_reference(&mut speech, log).await;
                 }
                 for f in found.into_iter().take(4) {
-                    let (text, left) = o.download(f.file_id).await?;
+                    let (text, left) = match o.download(f.file_id).await {
+                        Ok(r) => r,
+                        Err(e) if e.to_string() == QUOTA => {
+                            NO_DOWNLOADS.store(true, Ordering::SeqCst);
+                            log.line(format!("{}: {QUOTA}", w.name));
+                            break;
+                        }
+                        Err(e) => return Err(e),
+                    };
+                    if left == Some(0) {
+                        NO_DOWNLOADS.store(true, Ordering::SeqCst);
+                    }
                     if let Some(n) = left {
                         log.line(format!("Downloaded \"{}\" ({n} downloads left today)", f.release));
                     }
@@ -1011,6 +1030,9 @@ async fn fix_one(
     AxPath((kind, id)): AxPath<(String, i64)>,
 ) -> Result<StatusCode, ApiError> {
     let kind = if kind == "movie" { "movie" } else { "episode" };
+    if !ALL_RUNNING.load(Ordering::SeqCst) {
+        NO_DOWNLOADS.store(false, Ordering::SeqCst);
+    }
     tokio::spawn(async move {
         run_fix(&s, kind, id).await;
     });
@@ -1023,6 +1045,7 @@ async fn fix_all(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, 
         return Ok(StatusCode::ACCEPTED);
     }
     STOP.store(false, Ordering::SeqCst);
+    NO_DOWNLOADS.store(false, Ordering::SeqCst);
     tokio::spawn(async move {
         let items: Vec<(String, i64)> = sqlx::query_as(
             "SELECT kind, item_id FROM subtitle_checks WHERE status != 'ok' \
@@ -1037,18 +1060,6 @@ async fn fix_all(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, 
             }
             let kind = if kind == "movie" { "movie" } else { "episode" };
             run_fix(&s, kind, id).await;
-            let quota: Option<(i64,)> = sqlx::query_as(
-                "SELECT id FROM subtitle_fixes WHERE id = (SELECT MAX(id) FROM subtitle_fixes) AND log LIKE ?",
-            )
-            .bind(format!("%{QUOTA}%"))
-            .fetch_optional(&s.db)
-            .await
-            .ok()
-            .flatten();
-            if quota.is_some() {
-                tracing::info!("subtitles: OpenSubtitles limit reached, fix-all stops for today");
-                break;
-            }
         }
         ALL_RUNNING.store(false, Ordering::SeqCst);
     });
