@@ -305,7 +305,7 @@ pub async fn health_forever(s: AppState) {
         for (name, dir) in dirs {
             if let Some((total, free)) = crate::api_admin::disk(dir).await {
                 let gb = free as f64 / 1e9;
-                if total > 0 && (free * 100 / total < 5 || gb < 20.0) && tell(format!("disk {name}"), Duration::from_secs(12 * 3600)) {
+                if total > 0 && gb < 10.0 && tell(format!("disk {name}"), Duration::from_secs(12 * 3600)) {
                     alert(&s.db, "health", format!("The disk for {name} is nearly full: {gb:.0} GB free.")).await;
                 }
             }
