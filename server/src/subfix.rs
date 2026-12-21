@@ -1233,3 +1233,27 @@ fn ffmpeg() -> Command {
         Command::new("ffmpeg")
     }
 }
+
+/// A restart (e.g. a container update) stops a running fix: mark it as
+/// interrupted, and remove its half-written file. The original was never
+/// touched before the hash check, so nothing is lost.
+pub async fn after_restart(s: &AppState) {
+    let rows: Vec<(i64, String, String)> =
+        sqlx::query_as("SELECT id, path, log FROM subtitle_fixes WHERE status = 'running'")
+            .fetch_all(&s.db)
+            .await
+            .unwrap_or_default();
+    for (id, path, log) in rows {
+        let p = Path::new(&path);
+        if let (Some(dir), Some(stem)) = (p.parent(), p.file_stem()) {
+            let tmp = dir.join(format!(".{}.subtitles.mkv", stem.to_string_lossy()));
+            let _ = tokio::fs::remove_file(tmp).await;
+        }
+        let _ = sqlx::query("UPDATE subtitle_fixes SET status = 'failed', log = ?, finished_at = ? WHERE id = ?")
+            .bind(format!("{log}\nStopped: the server restarted. The file was left as it was; press Fix to run it again."))
+            .bind(now())
+            .bind(id)
+            .execute(&s.db)
+            .await;
+    }
+}
