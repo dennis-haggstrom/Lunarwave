@@ -72,6 +72,8 @@ class _FilmPageState extends State<FilmPage> {
     final f = _film;
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > 820;
+    // TV: everything (poster, details, buttons) fits on the first screen.
+    final tv = Device.isTv;
     final resume = f.positionSecs > 0 && !f.watched;
     final facts = [
       if (f.year != null) '${f.year}',
@@ -87,20 +89,25 @@ class _FilmPageState extends State<FilmPage> {
           Semantics(
             label: f.title,
             child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: wide ? 460 : 300, maxHeight: wide ? 140 : 96),
-              child: netImage(f.logoUrl!, width: 480, fit: BoxFit.contain,
-                  fallback: Text(f.title, style: TextStyle(fontSize: wide ? 48 : 34, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
+              constraints: BoxConstraints(maxWidth: tv ? 340 : (wide ? 460 : 300), maxHeight: tv ? 84 : (wide ? 140 : 96)),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: 1,
+                child: netImage(f.logoUrl!, width: 480, fit: BoxFit.contain,
+                    fallback: Text(f.title, style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
+              ),
             ),
           )
         else
-          Text(f.title, style: TextStyle(fontSize: wide ? 48 : 34, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
-        const SizedBox(height: 12),
+          Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+        SizedBox(height: tv ? 8 : 12),
         if (facts.isNotEmpty || f.certification != null)
           Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (f.certification != null) RatingBadge(f.certification!),
             if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
           ]),
-        if (f.genres != null) ...[
+        if (f.genres != null && !tv) ...[
           const SizedBox(height: 14),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final g in f.genres!.split(', '))
@@ -111,18 +118,21 @@ class _FilmPageState extends State<FilmPage> {
               ),
           ]),
         ],
-        if (f.tagline != null) ...[
+        if (f.tagline != null && !tv) ...[
           const SizedBox(height: 20),
           Text(f.tagline!, style: const TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: Color(0xFFCFCFD6))),
         ],
         if (f.overview != null) ...[
-          const SizedBox(height: 14),
+          SizedBox(height: tv ? 12 : 14),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
-            child: Text(f.overview!, style: const TextStyle(fontSize: 16, height: 1.55, color: Color(0xFFD5D5DB))),
+            child: Text(f.overview!,
+                maxLines: tv ? 4 : null,
+                overflow: tv ? TextOverflow.ellipsis : null,
+                style: TextStyle(fontSize: tv ? 14.5 : 16, height: 1.5, color: const Color(0xFFD5D5DB))),
           ),
         ],
-        const SizedBox(height: 28),
+        SizedBox(height: tv ? 20 : 28),
         Wrap(spacing: 12, runSpacing: 12, children: [
           FilledButton.icon(
             autofocus: true,
@@ -179,9 +189,10 @@ class _FilmPageState extends State<FilmPage> {
             ),
           SafeArea(
             child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(wide ? 56 : 22, 12, wide ? 56 : 22, 40),
+              padding: EdgeInsets.fromLTRB(wide ? 56 : 22, tv ? 0 : 12, wide ? 56 : 22, 40),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
+                // TV: the remote's Back button goes back; no button for it.
+                if (!tv) Row(children: [
                   IconButton.filledTonal(
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
@@ -190,13 +201,14 @@ class _FilmPageState extends State<FilmPage> {
                   const Spacer(),
                   const CastButton(filled: true),
                 ]),
-                SizedBox(height: wide ? size.height * 0.16 : 24),
+                SizedBox(height: tv ? size.height * 0.12 : (wide ? size.height * 0.16 : 24)),
                 Reveal(
                   index: 0,
                   child: wide
-                      ? Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      ? Row(crossAxisAlignment: tv ? CrossAxisAlignment.center : CrossAxisAlignment.end, children: [
                           SizedBox(
-                            width: 240,
+                            // TV: as tall as the details beside it.
+                            width: tv ? (size.height * 0.62 * 2 / 3).clamp(150.0, 300.0) : 240,
                             child: AspectRatio(
                               aspectRatio: 2 / 3,
                               child: Container(
@@ -211,7 +223,7 @@ class _FilmPageState extends State<FilmPage> {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 44),
+                          SizedBox(width: tv ? 36 : 44),
                           Expanded(child: info),
                         ])
                       : info,
