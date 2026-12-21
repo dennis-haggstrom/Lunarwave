@@ -27,18 +27,23 @@ for t in "Amber Road (2019)" "Blue Harbour (2021)" "Copper Sky (2022)" "Dark Mea
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest "$WORK/movies/$t/${t%% (*}.mkv"
 done
 
+# A long row too (60 more films, links to one file): racing along a row that
+# is longer than the screen is what froze the Streamer.
+mkdir -p "$WORK/movies/More"
+for i in $(seq -w 1 60); do ln -s "$WORK/movies/Amber Road (2019)/Amber Road.mkv" "$WORK/movies/More/Extra Film $i (2020).mkv"; done
+
 step "Server"
 PALANTIRI_LISTEN=127.0.0.1:$PORT PALANTIRI_DATA="$WORK/data" PALANTIRI_MOVIES="$WORK/movies" PALANTIRI_SHOWS="$WORK/shows" \
   PALANTIRI_HWACCEL=none RUST_LOG=info,tower_http=debug "$SERVER_BIN" >"$OUT/server.log" 2>&1 &
 SRV_PID=$!
 for i in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1; done
-TOKEN=$(curl -sf -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
-  -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+TOKEN=$(curl -s -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
+  -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' | tee "$OUT/setup.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
 for i in $(seq 60); do
   n=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' || echo 0)
-  [ "$n" -ge 4 ] && break; sleep 1
+  [ "$n" -ge 64 ] && break; sleep 1
 done
-echo "films in the library: $n"; [ "$n" -ge 4 ]
+echo "films in the library: $n"; [ "$n" -ge 64 ]
 
 step "App, signed in, at TV size"
 export XDG_DATA_HOME="$WORK/xdg"; mkdir -p "$XDG_DATA_HOME/app.palantiri.palantiri"

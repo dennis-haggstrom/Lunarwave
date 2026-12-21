@@ -41,6 +41,16 @@ Future<void> main(List<String> args) async {
   } catch (_) {}
   await Device.get(); // TV or not, before the first screen
   if (Device.isTv) _calmTheRemote();
+  // --dart-define=PALANTIRI_FRAMELOG=true prints slow frames (testing).
+  if (const bool.fromEnvironment('PALANTIRI_FRAMELOG')) {
+    SchedulerBinding.instance.addTimingsCallback((ts) {
+      for (final t in ts) {
+        if (t.buildDuration.inMilliseconds > 30) {
+          debugPrint('SLOW build ${t.buildDuration.inMilliseconds} ms, raster ${t.rasterDuration.inMilliseconds} ms');
+        }
+      }
+    });
+  }
   final session = await Session.restore();
   runApp(PalantiriApp(session: session));
 }
@@ -233,13 +243,31 @@ bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirecti
       : (vertical ? view.bottom - cur.bottom : view.right - cur.right) - 8;
   final by = [pos.viewportDimension * 0.4, room, keep].reduce((a, b) => a < b ? a : b);
   if (by < 40) return false;
+  // A nudge that leads to another nudge is fine a few times (a long way to
+  // the next row), but never without end: when the list didn't actually
+  // move, or after 8 in a row, stop. (An endless chain of these, each one
+  // measuring every card on the page, froze the Streamer until Android
+  // closed the app.)
+  final now = DateTime.now();
+  if (_nudgeAt == null || now.difference(_nudgeAt!) > const Duration(seconds: 1)) _nudgeChain = 0;
+  _nudgeAt = now;
+  if (++_nudgeChain > 8) return false;
+  final from = pos.pixels;
   pos.animateTo(pos.pixels + (forward ? by : -by), duration: const Duration(milliseconds: 160), curve: Curves.easeOut).then((_) {
-    if (node.hasPrimaryFocus && node.context != null) {
-      FocusTraversalGroup.maybeOf(node.context!)?.inDirection(node, direction);
-    }
+    if ((pos.pixels - from).abs() < 1) return;
+    // After the new items are built and laid out, not straight away.
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (node.hasPrimaryFocus && node.context != null && node.context!.mounted) {
+        FocusTraversalGroup.maybeOf(node.context!)?.inDirection(node, direction);
+      }
+    });
+    SchedulerBinding.instance.ensureVisualUpdate();
   });
   return true;
 }
+
+DateTime? _nudgeAt;
+int _nudgeChain = 0;
 
 ScrollableState? _verticalList(BuildContext? ctx) {
   if (ctx == null) return null;
