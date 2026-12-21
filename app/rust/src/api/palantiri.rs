@@ -180,6 +180,8 @@ pub struct Film {
     pub position_secs: f64,
     pub duration_secs: Option<f64>,
     pub watched: bool,
+    /// Size of the file, for downloads.
+    pub size_bytes: i64,
     pub collection_id: Option<i32>,
     pub collection_name: Option<String>,
     /// YouTube key of the trailer.
@@ -444,6 +446,7 @@ fn film(c: &core::Client, m: core::Movie) -> Film {
         position_secs: m.position_secs.unwrap_or(0.0),
         duration_secs: m.duration_secs,
         watched: m.watched.unwrap_or(false),
+        size_bytes: m.size_bytes,
         collection_id: m.collection_id.map(|i| i as i32),
         collection_name: m.collection_name,
         trailer: m.trailer,

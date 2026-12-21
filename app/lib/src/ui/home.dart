@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
+import '../downloads.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../updates.dart';
 import 'account.dart';
 import 'discover.dart';
+import 'downloads_ui.dart';
 import 'collection_page.dart';
 import 'film_page.dart';
 import 'livetv.dart';
@@ -132,6 +134,7 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       if (mounted) setState(() => _error = 'Could not reach your server.');
     }
+    unawaited(Downloads.instance.load());
     try {
       final arrived = await s.arrived();
       if (mounted) setState(() => _arrived = arrived);
@@ -264,6 +267,7 @@ class _HomePageState extends State<HomePage> {
             for (final (i, f) in home.continueWatching.indexed) Reveal(index: i, child: ResumeCard(film: f, onTap: () => _play(f))),
           ],
         ),
+      if (Downloads.supported) SliverToBoxAdapter(child: DownloadsRow(pad: pad)),
       if (home.nextUp.isNotEmpty)
         _Row(
           title: 'Next up',
@@ -397,6 +401,8 @@ class _HomePageState extends State<HomePage> {
                 Text(_error!, style: const TextStyle(color: Pal.quiet, fontSize: 16)),
                 const SizedBox(height: 16),
                 OutlinedButton(onPressed: _load, child: const Text('Try again')),
+                // Away from home: what's on the phone still plays.
+                DownloadsRow(pad: pad),
               ]),
             ),
           )

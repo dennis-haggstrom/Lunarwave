@@ -965,6 +965,9 @@ class Film {
   final double positionSecs;
   final double? durationSecs;
   final bool watched;
+
+  /// Size of the file, for downloads.
+  final PlatformInt64 sizeBytes;
   final int? collectionId;
   final String? collectionName;
 
@@ -988,6 +991,7 @@ class Film {
     required this.positionSecs,
     this.durationSecs,
     required this.watched,
+    required this.sizeBytes,
     this.collectionId,
     this.collectionName,
     this.trailer,
@@ -1009,6 +1013,7 @@ class Film {
       positionSecs.hashCode ^
       durationSecs.hashCode ^
       watched.hashCode ^
+      sizeBytes.hashCode ^
       collectionId.hashCode ^
       collectionName.hashCode ^
       trailer.hashCode ^
@@ -1032,6 +1037,7 @@ class Film {
           positionSecs == other.positionSecs &&
           durationSecs == other.durationSecs &&
           watched == other.watched &&
+          sizeBytes == other.sizeBytes &&
           collectionId == other.collectionId &&
           collectionName == other.collectionName &&
           trailer == other.trailer &&

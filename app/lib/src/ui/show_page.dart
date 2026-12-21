@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'downloads_ui.dart';
 import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
@@ -333,6 +334,7 @@ class _EpisodeRow extends StatelessWidget {
               ],
             ]),
           ),
+          EpisodeDownloadIcon(episode: e),
           IconButton(
             tooltip: e.watched ? 'Mark unwatched' : 'Mark watched',
             onPressed: onToggle,

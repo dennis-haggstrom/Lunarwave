@@ -2746,8 +2746,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   Film dco_decode_film(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 17)
-      throw Exception('unexpected arr length: expect 17 but see ${arr.length}');
+    if (arr.length != 18)
+      throw Exception('unexpected arr length: expect 18 but see ${arr.length}');
     return Film(
       id: dco_decode_i_32(arr[0]),
       title: dco_decode_String(arr[1]),
@@ -2762,10 +2762,11 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       positionSecs: dco_decode_f_64(arr[10]),
       durationSecs: dco_decode_opt_box_autoadd_f_64(arr[11]),
       watched: dco_decode_bool(arr[12]),
-      collectionId: dco_decode_opt_box_autoadd_i_32(arr[13]),
-      collectionName: dco_decode_opt_String(arr[14]),
-      trailer: dco_decode_opt_String(arr[15]),
-      certification: dco_decode_opt_String(arr[16]),
+      sizeBytes: dco_decode_i_64(arr[13]),
+      collectionId: dco_decode_opt_box_autoadd_i_32(arr[14]),
+      collectionName: dco_decode_opt_String(arr[15]),
+      trailer: dco_decode_opt_String(arr[16]),
+      certification: dco_decode_opt_String(arr[17]),
     );
   }
 
@@ -3575,6 +3576,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_positionSecs = sse_decode_f_64(deserializer);
     var var_durationSecs = sse_decode_opt_box_autoadd_f_64(deserializer);
     var var_watched = sse_decode_bool(deserializer);
+    var var_sizeBytes = sse_decode_i_64(deserializer);
     var var_collectionId = sse_decode_opt_box_autoadd_i_32(deserializer);
     var var_collectionName = sse_decode_opt_String(deserializer);
     var var_trailer = sse_decode_opt_String(deserializer);
@@ -3593,6 +3595,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       positionSecs: var_positionSecs,
       durationSecs: var_durationSecs,
       watched: var_watched,
+      sizeBytes: var_sizeBytes,
       collectionId: var_collectionId,
       collectionName: var_collectionName,
       trailer: var_trailer,
@@ -4585,6 +4588,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_f_64(self.positionSecs, serializer);
     sse_encode_opt_box_autoadd_f_64(self.durationSecs, serializer);
     sse_encode_bool(self.watched, serializer);
+    sse_encode_i_64(self.sizeBytes, serializer);
     sse_encode_opt_box_autoadd_i_32(self.collectionId, serializer);
     sse_encode_opt_String(self.collectionName, serializer);
     sse_encode_opt_String(self.trailer, serializer);

@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../downloads.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -29,6 +30,8 @@ class Playable {
   final double? introStart;
   final double? introEnd;
   final double? creditsStart;
+  /// A copy on this phone: plays without the server.
+  final String? localFile;
   const Playable({
     required this.kind,
     required this.id,
@@ -40,6 +43,7 @@ class Playable {
     this.introStart,
     this.introEnd,
     this.creditsStart,
+    this.localFile,
   });
 
   factory Playable.film(Film f) => Playable(
@@ -50,6 +54,16 @@ class Playable {
         positionSecs: f.positionSecs,
         watched: f.watched,
         lengthSecs: f.durationSecs ?? (f.runtimeMin == null ? null : f.runtimeMin! * 60.0),
+      );
+
+  factory Playable.download(Download d, {double positionSecs = 0}) => Playable(
+        kind: d.mediaKind,
+        id: d.id,
+        title: d.title,
+        subtitle: d.subtitle,
+        lengthSecs: d.lengthSecs,
+        positionSecs: positionSecs,
+        localFile: d.path,
       );
 
   factory Playable.episode(EpisodeInfo e) => Playable(
@@ -129,7 +143,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
-    _trick = Trickplay(_session, widget.item.kind, widget.item.id);
+    if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -143,19 +157,25 @@ class _PlayerPageState extends State<PlayerPage> {
     final item = widget.item;
     _device = await Device.get();
     final q = _session.quality;
-    _height = switch (q) {
-      'original' => null,
-      'auto' => _device!.av1 ? null : 1080,
-      _ => int.tryParse(q),
-    };
-    try {
-      _audio = await _session.audioStreams(item.kind, item.id);
-    } catch (_) {}
-    try {
-      _sideSubs = await _session.subtitles(item.kind, item.id);
-    } catch (_) {}
-    await _session.refreshMe();
-    if (item.kind == MediaKind.episode) {
+    final local = item.localFile != null;
+    _height = local
+        ? null
+        : switch (q) {
+            'original' => null,
+            'auto' => _device!.av1 ? null : 1080,
+            _ => int.tryParse(q),
+          };
+    // A downloaded copy plays without asking the server anything first.
+    if (!local) {
+      try {
+        _audio = await _session.audioStreams(item.kind, item.id);
+      } catch (_) {}
+      try {
+        _sideSubs = await _session.subtitles(item.kind, item.id);
+      } catch (_) {}
+      await _session.refreshMe();
+    }
+    if (item.kind == MediaKind.episode && !local) {
       try {
         _next = (await _session.episode(item.id)).next;
       } catch (_) {}
@@ -226,7 +246,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final item = widget.item;
     if (_height == null) {
       _offset = 0;
-      await _player.open(Media(_session.playUrl(item.kind, item.id), start: Duration(milliseconds: (start * 1000).round())));
+      await _player.open(Media(item.localFile ?? _session.playUrl(item.kind, item.id), start: Duration(milliseconds: (start * 1000).round())));
     } else {
       _offset = start;
       await _player.open(Media(_session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex)));
@@ -563,6 +583,9 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _save() async {
     final pos = _position;
     if (pos < 5) return;
+    if (widget.item.localFile != null) {
+      Downloads.instance.setPosition(widget.item.kind == MediaKind.movie ? 'movie' : 'episode', widget.item.id, pos);
+    }
     try {
       await _session.saveProgressFor(widget.item.kind, widget.item.id, pos, _duration);
     } catch (_) {}

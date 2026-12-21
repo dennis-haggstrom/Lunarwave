@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'collection_page.dart';
+import '../downloads.dart';
+import 'downloads_ui.dart';
 import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
@@ -94,6 +96,7 @@ class _FilmPageState extends State<FilmPage> {
             icon: Icon(f.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
             label: Text(f.watched ? 'Watched' : 'Mark watched'),
           ),
+          if (Downloads.supported) FilmDownloadButton(film: f),
           if (f.trailer != null)
             OutlinedButton.icon(
               onPressed: () => openTrailer(context, f.trailer!),

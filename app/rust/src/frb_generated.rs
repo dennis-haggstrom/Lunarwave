@@ -2573,6 +2573,7 @@ impl SseDecode for crate::api::palantiri::Film {
         let mut var_positionSecs = <f64>::sse_decode(deserializer);
         let mut var_durationSecs = <Option<f64>>::sse_decode(deserializer);
         let mut var_watched = <bool>::sse_decode(deserializer);
+        let mut var_sizeBytes = <i64>::sse_decode(deserializer);
         let mut var_collectionId = <Option<i32>>::sse_decode(deserializer);
         let mut var_collectionName = <Option<String>>::sse_decode(deserializer);
         let mut var_trailer = <Option<String>>::sse_decode(deserializer);
@@ -2591,6 +2592,7 @@ impl SseDecode for crate::api::palantiri::Film {
             position_secs: var_positionSecs,
             duration_secs: var_durationSecs,
             watched: var_watched,
+            size_bytes: var_sizeBytes,
             collection_id: var_collectionId,
             collection_name: var_collectionName,
             trailer: var_trailer,
@@ -3768,6 +3770,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::Film {
             self.position_secs.into_into_dart().into_dart(),
             self.duration_secs.into_into_dart().into_dart(),
             self.watched.into_into_dart().into_dart(),
+            self.size_bytes.into_into_dart().into_dart(),
             self.collection_id.into_into_dart().into_dart(),
             self.collection_name.into_into_dart().into_dart(),
             self.trailer.into_into_dart().into_dart(),
@@ -4485,6 +4488,7 @@ impl SseEncode for crate::api::palantiri::Film {
         <f64>::sse_encode(self.position_secs, serializer);
         <Option<f64>>::sse_encode(self.duration_secs, serializer);
         <bool>::sse_encode(self.watched, serializer);
+        <i64>::sse_encode(self.size_bytes, serializer);
         <Option<i32>>::sse_encode(self.collection_id, serializer);
         <Option<String>>::sse_encode(self.collection_name, serializer);
         <Option<String>>::sse_encode(self.trailer, serializer);

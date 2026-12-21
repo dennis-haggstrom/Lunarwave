@@ -37,6 +37,15 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "stopRequests" -> { ArrivedWorker.stop(this); result.success(null) }
+                "download" -> result.success(startDownload(
+                    call.argument<String>("url")!!, call.argument<String>("title")!!, call.argument<String>("name")!!))
+                "downloads" -> result.success(downloadStates(call.argument<List<Number>>("ids") ?: emptyList()))
+                "removeDownload" -> {
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                    dm.remove(call.argument<Number>("id")!!.toLong())
+                    result.success(null)
+                }
+                "freeSpace" -> result.success((getExternalFilesDir(null) ?: filesDir).usableSpace)
                 "toldRequests" -> {
                     ArrivedWorker.alreadyTold(this, call.argument<List<String>>("ids") ?: emptyList())
                     result.success(null)
@@ -54,6 +63,51 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /**
+     * Offline downloads go through Android's own download manager: it keeps
+     * going with the app closed, resumes after a dropped connection and
+     * shows its progress in the notifications. Files land in the app's own
+     * folder (no storage permission; removed with the app).
+     */
+    private fun startDownload(url: String, title: String, name: String): Long {
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val req = android.app.DownloadManager.Request(Uri.parse(url))
+            .setTitle(title)
+            .setDescription("Palantíri")
+            .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
+            .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_MOVIES, name)
+            .setAllowedOverMetered(true)
+            .setAllowedOverRoaming(false)
+        return dm.enqueue(req)
+    }
+
+    private fun downloadStates(ids: List<Number>): List<Map<String, Any?>> {
+        if (ids.isEmpty()) return emptyList()
+        val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+        val q = android.app.DownloadManager.Query().setFilterById(*ids.map { it.toLong() }.toLongArray())
+        val out = mutableListOf<Map<String, Any?>>()
+        dm.query(q)?.use { c ->
+            while (c.moveToNext()) {
+                val status = when (c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))) {
+                    android.app.DownloadManager.STATUS_SUCCESSFUL -> "done"
+                    android.app.DownloadManager.STATUS_FAILED -> "failed"
+                    android.app.DownloadManager.STATUS_PAUSED -> "paused"
+                    android.app.DownloadManager.STATUS_PENDING -> "waiting"
+                    else -> "running"
+                }
+                val uri = c.getString(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_LOCAL_URI))
+                out.add(mapOf(
+                    "id" to c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_ID)),
+                    "status" to status,
+                    "bytes" to c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                    "total" to c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                    "path" to uri?.let { Uri.parse(it).path },
+                ))
+            }
+        }
+        return out
     }
 
     private fun pipSupported(): Boolean =
