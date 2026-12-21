@@ -988,8 +988,14 @@ async function account(main) {
         <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
       <form class="panel" id="subf"><h3>Subtitles</h3><p class="muted small" style="margin-top:-6px">Subtitles in this language turn on by themselves whenever a film or episode has them.</p>
         ${subRow(me.sub_lang, 'Language')}<button class="btn wide">Save</button></form>
+      <div class="panel" id="appsp"><h3>Get the apps</h3><p class="muted small" style="margin-top:-6px">The newest apps this server carries. Once installed they update themselves.</p><div id="apps" class="muted small">Looking…</div></div>
     </div></div>`;
   $('#out').onclick = () => signOut();
+  api('/api/app/latest').then(r => {
+    const label = { windows: 'Windows (zip, unpack over the old folder)', 'android-arm64': 'Android phones', 'android-arm32': 'Google TV Streamer', 'android-arm32-lite': 'Chromecast 4K (lite)', 'android-x86_64': 'Android x86_64' };
+    $('#apps').innerHTML = !r || !r.files.length ? 'No apps in this server image yet.'
+      : `<div class="muted small" style="margin-bottom:8px">Build ${r.build}</div>` + r.files.map(f => `<div style="margin:6px 0"><a class="btn small" href="/api/app/download/${encodeURIComponent(f.name)}?token=${encodeURIComponent(token)}" download="${esc(f.name)}">${esc(label[f.kind] || f.name)}</a> <span class="muted small">${(f.size / 1048576).toFixed(0)} MB</span></div>`).join('');
+  }).catch(() => { $('#apps').textContent = 'Couldn’t ask the server.'; });
   const code = $('#tvf [name=code]');
   code.oninput = () => { let v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); code.value = v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v; };
   $('#tvf').onsubmit = async e => {
