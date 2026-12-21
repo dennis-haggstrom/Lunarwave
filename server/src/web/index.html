@@ -155,11 +155,11 @@
   .chart .col:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
     background: #fff; color: #000; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 8px; pointer-events: none; z-index: 5; }
   .posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
-  .poster { width: 100%; aspect-ratio: 2/3; border-radius: 12px; overflow: hidden; background: var(--glass2); position: relative; }
-  .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .poster span { position: absolute; inset: auto 0 0 0; padding: 6px 8px; font-size: 11.5px; font-weight: 600; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
-  .poster img + span { opacity: 0; transition: opacity .2s; }
-  .poster:hover img + span { opacity: 1; }
+  .posters .poster { width: 100%; aspect-ratio: 2/3; border-radius: 12px; overflow: hidden; background: var(--glass2); position: relative; }
+  .posters .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .posters .poster span { position: absolute; inset: auto 0 0 0; padding: 6px 8px; font-size: 11.5px; font-weight: 600; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .posters .poster img + span { opacity: 0; transition: opacity .2s; }
+  .posters .poster:hover img + span { opacity: 1; }
   .act .acticon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--glass2); font-size: 14px; }
   .act.alert .acticon { background: var(--ember); color: #000; font-weight: 700; }
   .act.alert .grow { color: #ffb38f; }
@@ -344,7 +344,7 @@ function toast(msg, undo) {
 
 const bytes = b => { const u = ['B','KB','MB','GB','TB','PB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i > 2 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
 const clock = s => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h} h ${m} min` : `${m} min`; };
-const ago = t => { if (!t) return 'never'; const d = (Date.now() - new Date(t)) / 1000; if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; return Math.floor(d / 86400) + ' days ago'; };
+const ago = t => { if (!t) return 'never'; const d = (Date.now() - new Date(t)) / 1000; if (d < 60) return 'just now'; if (d < 3600) return Math.floor(d / 60) + ' min ago'; if (d < 86400) return Math.floor(d / 3600) + ' h ago'; const n = Math.floor(d / 86400); return n === 1 ? 'yesterday' : n + ' days ago'; };
 const countUp = el => { const to = +el.dataset.n; const t0 = performance.now(); const f = n => { const p = Math.min(1, (n - t0) / 700); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString(); if (p < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); };
 
 /* ---------- sign in ---------- */
@@ -881,7 +881,7 @@ async function requests(main) {
   const hook = me.is_admin ? await api('/api/admin/hooks').catch(() => null) : null;
   const label = { requested: 'Asked for', sent: 'Being found', available: 'Here', failed: 'Problem' };
   main.innerHTML = `<div class="page"><div class="title"><h1>Requests</h1><span class="sub">${me.is_admin ? 'Everything the family asked for' : 'What has been asked for'}</span></div>
-    ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}')` : ''}"></div>
+    ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}?w=160')` : ''}"></div>
       <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? 'Film' : 'Show'}</span>
         <div class="muted small">${esc(r.requested_by)} · ${ago(r.created_at)}${r.error ? ` · <span style="color:#ff9e80">${esc(r.error)}</span>` : ''}</div></div>
       <span class="pill"><i class="dot ${r.status === 'available' ? '' : 'off'}" ${r.status === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${label[r.status] || esc(r.status)}</span>
