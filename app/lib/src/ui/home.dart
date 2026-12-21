@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import 'whats_new.dart';
+import 'profiles.dart';
+import 'search.dart';
 import '../downloads.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -212,10 +214,20 @@ class _HomePageState extends State<HomePage> {
     if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) {
+      // "Who's watching?" once per start, when this device has several people.
+      if (!_askedWho && s.askWho && s.profiles.length > 1) {
+        _askedWho = true;
+        await WhoIsWatching.open(context);
+        return;
+      }
+      _askedWho = true;
+      if (!mounted) return;
       await showWhatsNewOnce(context);
       if (mounted) unawaited(offerUpdateOnce(context, s));
     }
   }
+
+  static bool _askedWho = false;
 
   Future<void> _openLibrary(bool isShow, int id) async {
     final s = SessionScope.of(context);
@@ -236,10 +248,44 @@ class _HomePageState extends State<HomePage> {
     if (open && r.libraryId != null) await _openLibrary(r.isShow, r.libraryId!);
   }
 
-  Future<void> _open(Film f) async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilmPage(film: f)));
+  Future<void> _open(Film f, {String? hero}) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilmPage(film: f, hero: hero)));
     _refresh();
   }
+
+  Future<void> _openSearch() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => SearchPage(
+        films: _all ?? const [],
+        shows: _shows ?? const [],
+        onFilm: (f) => _open(f),
+        onShow: (x) => _openShow(x),
+        onEpisode: (e) => _playEpisode(e),
+      ),
+    ));
+  }
+
+  /// Off Continue watching: watched, or just forgotten (back to the start).
+  Future<void> _finish(Film f, bool watched) async {
+    setState(() => _home = _without(_home!, f.id));
+    try {
+      // Not watched = position back to 0, so it leaves the row too.
+      await SessionScope.of(context).setWatched(f.id, watched);
+    } catch (_) {}
+    _refresh();
+  }
+
+  static HomeView _without(HomeView h, int id) => HomeView(
+        nextUp: h.nextUp,
+        newShows: h.newShows,
+        showCount: h.showCount,
+        spotlight: h.spotlight,
+        continueWatching: [for (final x in h.continueWatching) if (x.id != id) x],
+        recentlyAdded: h.recentlyAdded,
+        shelves: h.shelves,
+        filmCount: h.filmCount,
+        collections: h.collections,
+      );
 
   Future<void> _openCollection(CollectionInfo c) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollectionPage(id: c.id, name: c.name)));
@@ -336,7 +382,21 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: 300 * 9 / 16 + 12,
           children: [
-            for (final (i, f) in home.continueWatching.indexed) Reveal(index: i, child: ResumeCard(film: f, onTap: () => _play(f))),
+            for (final (i, f) in home.continueWatching.indexed)
+              Reveal(
+                index: i,
+                child: HoldMenu(
+                  title: f.title,
+                  onTap: () => _play(f),
+                  actions: [
+                    (Icons.play_arrow_rounded, 'Resume', () => _play(f)),
+                    (Icons.info_outline_rounded, 'About the film', () => _open(f)),
+                    (Icons.check_circle_outline_rounded, 'Mark watched', () => _finish(f, true)),
+                    (Icons.remove_circle_outline_rounded, 'Remove from Continue watching', () => _finish(f, false)),
+                  ],
+                  child: ResumeCard(film: f, onTap: () => _play(f)),
+                ),
+              ),
           ],
         ),
       if (Downloads.supported) SliverToBoxAdapter(child: DownloadsRow(pad: pad)),
@@ -355,7 +415,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: posterRow,
           children: [
-            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, onTap: () => _open(f))),
+            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: 'new${f.id}', onTap: () => _open(f, hero: 'new${f.id}'))),
           ],
         ),
       if (home.newShows.isNotEmpty)
@@ -383,7 +443,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: posterRow,
           children: [
-            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, onTap: () => _open(f))),
+            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: '${shelf.id}${f.id}', onTap: () => _open(f, hero: '${shelf.id}${f.id}'))),
           ],
         ),
       const SliverToBoxAdapter(child: SizedBox(height: 48)),
@@ -403,7 +463,7 @@ class _HomePageState extends State<HomePage> {
       else if (all.isEmpty)
         _empty('No film matches “${_query.trim()}”.', pad)
       else
-        _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, onTap: () => _open(all[i]))),
+        _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, hero: 'all${all[i].id}', onTap: () => _open(all[i], hero: 'all${all[i].id}'))),
     ];
   }
 
@@ -446,7 +506,8 @@ class _HomePageState extends State<HomePage> {
 
     final tv = Device.isTv;
     final topBar = _TopBar(
-        name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600);
+        name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600,
+        onSearch: home != null && _error == null && width < 600 ? _openSearch : null);
     final sections = home == null || _error != null
         ? null
         : _Sections(
@@ -491,6 +552,8 @@ class _HomePageState extends State<HomePage> {
             SliverToBoxAdapter(
               child: Row(children: [
                 Expanded(child: sections ?? const SizedBox()),
+                _SearchButton(onTap: _openSearch),
+                const SizedBox(width: 10),
                 _AccountButton(name: session.user?.name ?? ''),
                 SizedBox(width: pad),
               ]),
@@ -548,6 +611,8 @@ class _HomePageState extends State<HomePage> {
                         const PalantirStone(size: 30, float: false),
                         const SizedBox(width: 4),
                         Expanded(child: sections ?? const SizedBox(height: 56)),
+                        _SearchButton(onTap: _openSearch),
+                        const SizedBox(width: 10),
                         _AccountButton(name: session.user?.name ?? ''),
                       ]),
                     ),
@@ -589,7 +654,9 @@ class _TopBar extends StatelessWidget {
   /// Only while the tabs aren't there yet (loading, error); otherwise the
   /// account button is on the tabs line.
   final bool account;
-  const _TopBar({required this.name, required this.onSignOut, required this.pad, this.account = false});
+  /// Phones: search sits beside the account button up here.
+  final VoidCallback? onSearch;
+  const _TopBar({required this.name, required this.onSignOut, required this.pad, this.account = false, this.onSearch});
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -601,8 +668,29 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
+            if (onSearch != null) ...[_SearchButton(onTap: onSearch!), const SizedBox(width: 10)],
             if (account) _AccountButton(name: name) else const SizedBox(height: 40),
           ]),
+        ),
+      );
+}
+
+class _SearchButton extends StatelessWidget {
+  final VoidCallback onTap;
+  const _SearchButton({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Search',
+        child: Material(
+          color: Pal.glassHigh,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            focusColor: const Color(0x55FFFFFF),
+            child: const SizedBox(width: 40, height: 40, child: Icon(Icons.search_rounded, size: 22, color: Colors.white)),
+          ),
         ),
       );
 }
@@ -787,7 +875,14 @@ class _SpotlightState extends State<_Spotlight> {
                       Text(resume ? 'CONTINUE WATCHING' : 'TONIGHT IN THE STONE',
                           style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 10),
-                      Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+                      if (film.logoUrl != null)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 120),
+                          child: netImage(film.logoUrl!, width: 480, fit: BoxFit.contain,
+                              fallback: Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
+                        )
+                      else
+                        Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
                       const SizedBox(height: 10),
                       Text(
                         [

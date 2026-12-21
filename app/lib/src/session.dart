@@ -21,6 +21,14 @@ class Session extends ChangeNotifier {
   /// server) without asking the server who you are first.
   set user(api.UserInfo? u) {
     _user = u;
+    // Remember who used this device, for "Who's watching?".
+    if (u != null && token != null) {
+      final list = profiles;
+      final old = list.where((p) => p['id'] == u.id).firstOrNull;
+      list.removeWhere((p) => p['id'] == u.id);
+      list.add({...?old, 'id': u.id, 'name': u.name, 'token': token, 'keeper': u.isAdmin});
+      _saveProfiles(list);
+    }
     if (u == null) {
       _prefs.remove('user');
     } else {
@@ -198,6 +206,8 @@ class Session extends ChangeNotifier {
 
   Future<void> signOut() async {
     unawaited(Device.stopRequests());
+    final me = user?.id;
+    _saveProfiles(profiles..removeWhere((p) => p['id'] == me));
     final t = token;
     token = null;
     user = null;
@@ -323,6 +333,93 @@ class Session extends ChangeNotifier {
   /// (subtitles 'sub', sound 'audio'), so the next episode starts the same.
   String? lastPick(String what, String group) => _prefs.getString('pick.$what.$group');
   void setLastPick(String what, String group, String v) => _prefs.setString('pick.$what.$group', v);
+  // ---- "Who's watching?" (shared TVs) ----
+
+  /// People who have used this device, with their sign-in, so switching
+  /// back needs no password: [{id, name, token, kid}].
+  List<Map<String, dynamic>> get profiles {
+    try {
+      return (jsonDecode(_prefs.getString('profiles') ?? '[]') as List).cast<Map<String, dynamic>>();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  void _saveProfiles(List<Map<String, dynamic>> list) => _prefs.setString('profiles', jsonEncode(list));
+
+  /// Seasonal touches (snow in December…), on by default.
+  bool get seasonal => _prefs.getBool('seasonal') ?? true;
+  set seasonal(bool v) {
+    _prefs.setBool('seasonal', v);
+    notifyListeners();
+  }
+
+  /// Phones: a light tap on presses. TVs: a click on each remote move (off by default).
+  bool get haptics => _prefs.getBool('haptics') ?? true;
+  set haptics(bool v) => _prefs.setBool('haptics', v);
+  bool get clicks => _prefs.getBool('clicks') ?? false;
+  set clicks(bool v) => _prefs.setBool('clicks', v);
+
+  /// Ask who's watching each time the app starts (set per device).
+  bool get askWho => _prefs.getBool('ask_who') ?? false;
+  set askWho(bool v) => _prefs.setBool('ask_who', v);
+
+  /// This person has an age limit (a kids profile), so the app looks
+  /// friendlier.
+  bool get isKid => profiles.any((p) => p['id'] == user?.id && p['kid'] == true);
+
+  /// Everyone this device can switch to: the family (a Keeper's device
+  /// sees all), plus whoever used it before.
+  Future<List<Map<String, dynamic>>> whoCanWatch() async {
+    final known = profiles;
+    final out = <int, Map<String, dynamic>>{for (final p in known) p['id'] as int: p};
+    if (user != null && token != null) {
+      out[user!.id] = {...?out[user!.id], 'id': user!.id, 'name': user!.name, 'token': token};
+    }
+    final keeper = known.where((p) => p['keeper'] == true).firstOrNull ?? (user?.isAdmin == true ? {'token': token} : null);
+    if (keeper != null) {
+      try {
+        final people = await api.people(baseUrl: serverUrl, token: keeper['token'] as String);
+        for (final x in people) {
+          out[x.id] = {...?out[x.id], 'id': x.id, 'name': x.name, 'kid': x.maxAge != null, 'keeper': x.isAdmin};
+        }
+      } catch (_) {}
+    }
+    final list = out.values.toList()..sort((a, b) => (a['name'] as String).compareTo(b['name'] as String));
+    _saveProfiles([for (final p in list) if (p['token'] != null) p]);
+    return list;
+  }
+
+  /// Become [p]: with the sign-in kept on this device, else the Keeper's
+  /// device asks the server for one.
+  Future<void> becomeProfile(Map<String, dynamic> p) async {
+    var t = p['token'] as String?;
+    api.UserInfo? u;
+    if (t != null) {
+      try {
+        u = await api.whoami(baseUrl: serverUrl, token: t);
+      } catch (_) {
+        t = null;
+      }
+    }
+    if (t == null) {
+      final keeper = profiles.where((x) => x['keeper'] == true && x['token'] != null).firstOrNull?['token'] as String? ??
+          (user?.isAdmin == true ? token : null);
+      if (keeper == null) throw Exception('Ask the Keeper to sign in on this device first.');
+      final r = await api.switchPerson(
+          baseUrl: serverUrl, token: keeper, userId: p['id'] as int, device: 'Palantíri for ${defaultTargetPlatform.name}');
+      t = r.token;
+      u = r.user;
+    }
+    final list = profiles..removeWhere((x) => x['id'] == u!.id);
+    list.add({...p, 'id': u!.id, 'name': u.name, 'token': t, 'keeper': u.isAdmin});
+    _saveProfiles(list);
+    token = t;
+    user = u;
+    await _prefs.setString('token', t);
+    notifyListeners();
+  }
+
   bool get autoplayNext => _prefs.getBool('autoplay') ?? true;
   set autoplayNext(bool v) => _prefs.setBool('autoplay', v);
   Future<void> saveProgress(int id, double position, double? duration) =>
@@ -337,6 +434,9 @@ class SessionScope extends InheritedWidget {
 
   static Session of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SessionScope>()!.session;
+
+  static Session? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SessionScope>()?.session;
 
   /// Without listening, for use in initState and callbacks.
   static Session read(BuildContext context) =>

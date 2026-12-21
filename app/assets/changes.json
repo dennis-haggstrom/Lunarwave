@@ -1,5 +1,20 @@
 [
   {
+    "id": 5,
+    "date": "2026-12-21",
+    "title": "A nicer-looking app",
+    "items": [
+      "Film and show pages: big backdrop, the title as artwork, cast, chapters and More like this.",
+      "Posters glide into the film page when you open them.",
+      "Search finds films, shows, episodes, channels and actors as you type, and remembers recent searches.",
+      "Continue watching shows time left; hold a card to remove it or mark it watched.",
+      "Player: chapter marks, flags beside languages, and a sleep timer.",
+      "Live TV: OK opens a mini guide, and number keys jump to a channel.",
+      "\"Who's watching?\" profiles on shared devices, with a brighter look for kids.",
+      "Snow in December (turn off under Account), vibration on phones, optional click sound on TV."
+    ]
+  },
+  {
     "id": 4,
     "date": "2026-12-21",
     "title": "The server keeps you posted",

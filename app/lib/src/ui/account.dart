@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../updates.dart';
+import 'profiles.dart';
 import 'theme.dart';
+import '../device.dart';
 
 /// Your account: sign in a TV, change your password, and (for the Keeper)
 /// the people who use this server.
@@ -225,6 +227,34 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
         text: s.autoplayNext ? 'Starts 15 seconds into the credits unless you stop it.' : 'The next episode card waits until you press it.',
         onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
       ),
+      _Tile(
+        icon: Icons.people_alt_rounded,
+        title: "Who's watching?",
+        text: s.profiles.length > 1
+            ? 'Switch to another person on this device (${s.profiles.length} here).'
+            : 'Add the people who use this device and switch between them.',
+        onTap: () => WhoIsWatching.open(context),
+      ),
+      _Tile(
+        icon: Icons.ac_unit_rounded,
+        title: 'Seasonal touches: ${s.seasonal ? 'on' : 'off'}',
+        text: 'Snow in December and other small surprises through the year.',
+        onTap: () => setState(() => s.seasonal = !s.seasonal),
+      ),
+      if (Device.isTv)
+        _Tile(
+          icon: Icons.volume_up_rounded,
+          title: 'Click sound: ${s.clicks ? 'on' : 'off'}',
+          text: 'A soft click when you move around with the remote.',
+          onTap: () => setState(() => s.clicks = !s.clicks),
+        )
+      else if (Device.isPhone)
+        _Tile(
+          icon: Icons.vibration_rounded,
+          title: 'Vibration: ${s.haptics ? 'on' : 'off'}',
+          text: 'A light tap when you press posters and buttons.',
+          onTap: () => setState(() => s.haptics = !s.haptics),
+        ),
     ]);
   }
 }

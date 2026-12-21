@@ -12,6 +12,8 @@ pub mod auth;
 pub mod backup;
 pub mod config;
 pub mod countries;
+pub mod details;
+pub mod find;
 pub mod error;
 pub mod extras;
 pub mod iptv;

@@ -29,6 +29,8 @@ class PlayerControls extends StatefulWidget {
   final List<Widget> buttons;
   final Trickplay? trick;
   final VoidCallback onBack;
+  /// Where chapters start (seconds), marked on the bar.
+  final List<double> chapters;
 
   /// Room the screen needs around the edges (rounded corners, gesture bar).
   final EdgeInsets safe;
@@ -47,6 +49,7 @@ class PlayerControls extends StatefulWidget {
     required this.trick,
     required this.onBack,
     required this.safe,
+    this.chapters = const [],
     super.key,
   });
 
@@ -260,6 +263,7 @@ class _PlayerControlsState extends State<PlayerControls> {
             _Timeline(
               position: pos,
               length: len,
+              chapters: widget.chapters,
               drag: _drag,
               hover: _hover,
               trick: widget.trick,
@@ -342,6 +346,7 @@ class _PlayerControlsState extends State<PlayerControls> {
 class _Timeline extends StatelessWidget {
   final double position;
   final double? length;
+  final List<double> chapters;
   final double? drag;
   final double? hover;
   final Trickplay? trick;
@@ -353,6 +358,7 @@ class _Timeline extends StatelessWidget {
   const _Timeline({
     required this.position,
     required this.length,
+    this.chapters = const [],
     required this.drag,
     required this.hover,
     required this.trick,
@@ -390,6 +396,8 @@ class _Timeline extends StatelessWidget {
               ),
             ),
           ),
+          if (len != null && len > 0)
+            Positioned(left: side, right: side, child: IgnorePointer(child: ChapterTicks(chapters: chapters, length: len, height: 9))),
           Positioned(
             left: side + w * shown - (active ? 11 : 8),
             child: AnimatedContainer(
@@ -483,5 +491,30 @@ class _Volume extends StatelessWidget {
             ),
           ]);
         },
+      );
+}
+
+/// Small gaps in the seek bar where chapters start.
+class ChapterTicks extends StatelessWidget {
+  final List<double> chapters;
+  final double length;
+  final double height;
+  const ChapterTicks({required this.chapters, required this.length, this.height = 8, super.key});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: LayoutBuilder(
+          builder: (context, c) => Stack(children: [
+            for (final s in chapters)
+              if (s > 1 && s < length - 1)
+                Positioned(
+                  left: c.maxWidth * s / length - 1.5,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 3, color: const Color(0xCC000000)),
+                ),
+          ]),
+        ),
       );
 }

@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `cache_file`, `client`, `collection_info`, `core`, `episode_info`, `err`, `film`, `found`, `home_view`, `programme`, `request_info`, `save_copy`, `saved_copy`, `show_info`, `tv_settings`, `user`
+// These functions are ignored because they are not marked as `pub`: `cache_file`, `chapter`, `client`, `collection_info`, `core`, `episode_info`, `err`, `film`, `found`, `home_view`, `person`, `programme`, `request_info`, `save_copy`, `saved_copy`, `show_info`, `tv_settings`, `user`
 
 Future<List<CollectionInfo>> collections({
   required String baseUrl,
@@ -635,6 +635,62 @@ Future<List<ProgrammeInfo>> channelProgrammes({
   channel: channel,
 );
 
+Future<FilmMoreView> filmMore({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriFilmMore(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+Future<ShowMoreView> showMore({
+  required String baseUrl,
+  required String token,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriShowMore(
+  baseUrl: baseUrl,
+  token: token,
+  id: id,
+);
+
+/// Chapters of a film or an episode (for the player's seek bar).
+Future<List<ChapterInfo>> chapters({
+  required String baseUrl,
+  required String token,
+  required MediaKind kind,
+  required int id,
+}) => RustLib.instance.api.crateApiPalantiriChapters(
+  baseUrl: baseUrl,
+  token: token,
+  kind: kind,
+  id: id,
+);
+
+Future<FindView> find({
+  required String baseUrl,
+  required String token,
+  required String query,
+}) => RustLib.instance.api.crateApiPalantiriFind(
+  baseUrl: baseUrl,
+  token: token,
+  query: query,
+);
+
+/// "Who's watching?": a Keeper's device becomes someone else (no password).
+Future<SignedIn> switchPerson({
+  required String baseUrl,
+  required String token,
+  required int userId,
+  required String device,
+}) => RustLib.instance.api.crateApiPalantiriSwitchPerson(
+  baseUrl: baseUrl,
+  token: token,
+  userId: userId,
+  device: device,
+);
+
 class AudioInfo {
   final int index;
   final String? codec;
@@ -668,6 +724,26 @@ class AudioInfo {
           channels == other.channels &&
           language == other.language &&
           title == other.title;
+}
+
+class CastInfo {
+  final String name;
+  final String? character;
+  final String? photoUrl;
+
+  const CastInfo({required this.name, this.character, this.photoUrl});
+
+  @override
+  int get hashCode => name.hashCode ^ character.hashCode ^ photoUrl.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is CastInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          character == other.character &&
+          photoUrl == other.photoUrl;
 }
 
 class ChannelInfo {
@@ -780,6 +856,25 @@ class ChannelListView {
           filtered == other.filtered &&
           groups == other.groups &&
           channels == other.channels;
+}
+
+class ChapterInfo {
+  /// Seconds from the start.
+  final double start;
+  final String? title;
+
+  const ChapterInfo({required this.start, this.title});
+
+  @override
+  int get hashCode => start.hashCode ^ title.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ChapterInfo &&
+          runtimeType == other.runtimeType &&
+          start == other.start &&
+          title == other.title;
 }
 
 /// A film series (two or more films).
@@ -1014,6 +1109,9 @@ class Film {
   /// Age rating, e.g. "11" or "PG-13".
   final String? certification;
 
+  /// The title as art (transparent picture), when TMDB has one.
+  final String? logoUrl;
+
   const Film({
     required this.id,
     required this.title,
@@ -1033,6 +1131,7 @@ class Film {
     this.collectionName,
     this.trailer,
     this.certification,
+    this.logoUrl,
   });
 
   @override
@@ -1054,7 +1153,8 @@ class Film {
       collectionId.hashCode ^
       collectionName.hashCode ^
       trailer.hashCode ^
-      certification.hashCode;
+      certification.hashCode ^
+      logoUrl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1078,7 +1178,62 @@ class Film {
           collectionId == other.collectionId &&
           collectionName == other.collectionName &&
           trailer == other.trailer &&
-          certification == other.certification;
+          certification == other.certification &&
+          logoUrl == other.logoUrl;
+}
+
+class FilmMoreView {
+  final List<CastInfo> cast;
+
+  /// From your own library, most alike first.
+  final List<Film> similar;
+  final List<ChapterInfo> chapters;
+
+  const FilmMoreView({
+    required this.cast,
+    required this.similar,
+    required this.chapters,
+  });
+
+  @override
+  int get hashCode => cast.hashCode ^ similar.hashCode ^ chapters.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FilmMoreView &&
+          runtimeType == other.runtimeType &&
+          cast == other.cast &&
+          similar == other.similar &&
+          chapters == other.chapters;
+}
+
+class FindView {
+  final List<Film> films;
+  final List<ShowInfo> shows;
+  final List<EpisodeInfo> episodes;
+  final List<FoundPersonInfo> people;
+
+  const FindView({
+    required this.films,
+    required this.shows,
+    required this.episodes,
+    required this.people,
+  });
+
+  @override
+  int get hashCode =>
+      films.hashCode ^ shows.hashCode ^ episodes.hashCode ^ people.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FindView &&
+          runtimeType == other.runtimeType &&
+          films == other.films &&
+          shows == other.shows &&
+          episodes == other.episodes &&
+          people == other.people;
 }
 
 /// A film or show from TMDB search or discover.
@@ -1141,6 +1296,34 @@ class FoundItem {
           libraryId == other.libraryId &&
           requestId == other.requestId &&
           requestStatus == other.requestStatus;
+}
+
+class FoundPersonInfo {
+  final String name;
+  final String? photoUrl;
+  final Int32List filmIds;
+  final Int32List showIds;
+
+  const FoundPersonInfo({
+    required this.name,
+    this.photoUrl,
+    required this.filmIds,
+    required this.showIds,
+  });
+
+  @override
+  int get hashCode =>
+      name.hashCode ^ photoUrl.hashCode ^ filmIds.hashCode ^ showIds.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FoundPersonInfo &&
+          runtimeType == other.runtimeType &&
+          name == other.name &&
+          photoUrl == other.photoUrl &&
+          filmIds == other.filmIds &&
+          showIds == other.showIds;
 }
 
 class GuideRowView {
@@ -1558,6 +1741,7 @@ class ShowInfo {
   final int seasonCount;
   final String? trailer;
   final String? certification;
+  final String? logoUrl;
 
   const ShowInfo({
     required this.id,
@@ -1573,6 +1757,7 @@ class ShowInfo {
     required this.seasonCount,
     this.trailer,
     this.certification,
+    this.logoUrl,
   });
 
   @override
@@ -1589,7 +1774,8 @@ class ShowInfo {
       watchedCount.hashCode ^
       seasonCount.hashCode ^
       trailer.hashCode ^
-      certification.hashCode;
+      certification.hashCode ^
+      logoUrl.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1608,7 +1794,26 @@ class ShowInfo {
           watchedCount == other.watchedCount &&
           seasonCount == other.seasonCount &&
           trailer == other.trailer &&
-          certification == other.certification;
+          certification == other.certification &&
+          logoUrl == other.logoUrl;
+}
+
+class ShowMoreView {
+  final List<CastInfo> cast;
+  final List<ShowInfo> similar;
+
+  const ShowMoreView({required this.cast, required this.similar});
+
+  @override
+  int get hashCode => cast.hashCode ^ similar.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShowMoreView &&
+          runtimeType == other.runtimeType &&
+          cast == other.cast &&
+          similar == other.similar;
 }
 
 class ShowPageView {

@@ -53,6 +53,9 @@ class Device {
     }
   }
 
+  /// A phone or tablet (Android or iOS, not a TV).
+  static bool get isPhone =>
+      !kIsWeb && !isTv && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
   static bool get canPip => _android && !isTv;
 
   static bool _watching = false;

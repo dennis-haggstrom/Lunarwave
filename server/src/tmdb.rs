@@ -104,7 +104,10 @@ impl Tmdb {
     pub async fn movie_extras(&self, id: i64) -> Result<crate::extras::MovieExtras> {
         Ok(self
             .get(format!("{}/movie/{id}", self.api))
-            .query(&[("append_to_response", "videos,release_dates")])
+            .query(&[
+                ("append_to_response", "videos,release_dates,credits,images"),
+                ("include_image_language", "en,sv,null"),
+            ])
             .send()
             .await?
             .error_for_status()?
@@ -115,7 +118,10 @@ impl Tmdb {
     pub async fn show_extras(&self, id: i64) -> Result<crate::extras::ShowExtras> {
         Ok(self
             .get(format!("{}/tv/{id}", self.api))
-            .query(&[("append_to_response", "videos,content_ratings")])
+            .query(&[
+                ("append_to_response", "videos,content_ratings,aggregate_credits,images"),
+                ("include_image_language", "en,sv,null"),
+            ])
             .send()
             .await?
             .error_for_status()?

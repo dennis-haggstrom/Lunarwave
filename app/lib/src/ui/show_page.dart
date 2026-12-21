@@ -1,9 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'downloads_ui.dart';
+import 'film_page.dart' show CastCard;
 import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
@@ -20,12 +22,62 @@ class ShowPage extends StatefulWidget {
 
 class _ShowPageState extends State<ShowPage> {
   ShowPageView? _page;
+  ShowMoreView? _more;
   int _season = -1;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_page == null) _load();
+    if (_more == null) _loadMore();
+  }
+
+  Future<void> _loadMore() async {
+    final s = SessionScope.read(context);
+    if (s.token == null) return;
+    try {
+      final m = await showMore(baseUrl: s.serverUrl, token: s.token!, id: widget.show.id);
+      if (mounted) setState(() => _more = m);
+    } catch (_) {}
+  }
+
+  /// Cast and "More like this" under the episodes.
+  Widget _extras(double pad) {
+    final m = _more;
+    if (m == null || (m.cast.isEmpty && m.similar.isEmpty)) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    Widget heading(String t) => Padding(
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
+          child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        );
+    final w = Device.isTv ? 128.0 : 140.0;
+    return SliverPadding(
+      padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
+      sliver: SliverToBoxAdapter(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (m.cast.isNotEmpty) ...[
+            heading('Cast'),
+            SideRow(height: 170, pad: 0, gap: 16, itemCount: m.cast.length, itemBuilder: (_, i) => CastCard(person: m.cast[i])),
+            const SizedBox(height: 28),
+          ],
+          if (m.similar.isNotEmpty) ...[
+            heading('More like this'),
+            SideRow(
+              height: w * 1.5 + 50,
+              pad: 0,
+              itemCount: m.similar.length,
+              itemBuilder: (_, i) {
+                final o = m.similar[i];
+                return ShowCard(
+                  show: o,
+                  width: w,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ShowPage(show: o))),
+                );
+              },
+            ),
+          ],
+        ]),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -127,7 +179,17 @@ class _ShowPageState extends State<ShowPage> {
                           ),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+                            if (show.logoUrl != null)
+                              Semantics(
+                                label: show.title,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(maxWidth: wide ? 460 : 300, maxHeight: wide ? 140 : 96),
+                                  child: netImage(show.logoUrl!, width: 480, fit: BoxFit.contain,
+                                      fallback: Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
+                                ),
+                              )
+                            else
+                              Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
                             const SizedBox(height: 12),
                             Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
                               if (show.certification != null) RatingBadge(show.certification!),
@@ -212,7 +274,7 @@ class _ShowPageState extends State<ShowPage> {
                 const SliverFillRemaining(child: Center(child: PalantirStone(size: 80)))
               else if (season != null)
                 SliverPadding(
-                  padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
+                  padding: EdgeInsets.fromLTRB(pad, 0, pad, 40),
                   sliver: SliverList.separated(
                     itemCount: season.episodes.length,
                     separatorBuilder: (_, _) => const SizedBox(height: 14),
@@ -226,6 +288,7 @@ class _ShowPageState extends State<ShowPage> {
                     },
                   ),
                 ),
+              if (p != null) _extras(pad),
             ]),
           ),
         ]),

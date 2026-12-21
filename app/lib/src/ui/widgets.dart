@@ -71,13 +71,19 @@ class _LiftState extends State<Lift> {
         setState(() => _focus = v);
         _rest(v);
         if (v && widget.item != null && Device.isTv) tvFocus.value = widget.item;
+        if (v && Device.isTv && (SessionScope.maybeOf(context)?.clicks ?? false)) {
+          SystemSound.play(SystemSoundType.click);
+        }
         // (Scrolling to it is done by the remote's move, smoothFocus in
         // main.dart; a second scroll here fought it and made moves jumpy.)
       },
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onTap())},
       mouseCursor: SystemMouseCursors.click,
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: () {
+          if (Device.isPhone && (SessionScope.maybeOf(context)?.haptics ?? false)) HapticFeedback.selectionClick();
+          widget.onTap();
+        },
         child: AnimatedScale(
           scale: up ? widget.grow : 1,
           duration: Duration(milliseconds: Device.lite ? 160 : 260),
@@ -196,7 +202,9 @@ class PosterCard extends StatelessWidget {
   final VoidCallback onTap;
   final double width;
   final bool autofocus;
-  const PosterCard({required this.film, required this.onTap, this.width = 150, this.autofocus = false, super.key});
+  /// The poster flies into the film page (same tag there); unique per row.
+  final String? hero;
+  const PosterCard({required this.film, required this.onTap, this.width = 150, this.autofocus = false, this.hero, super.key});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -213,7 +221,7 @@ class PosterCard extends StatelessWidget {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Poster(film, label: false),
+                    if (hero != null && !Device.lite) Hero(tag: hero!, child: Poster(film, label: false)) else Poster(film, label: false),
                     if (film.watched)
                       const Positioned(
                         top: 8,
@@ -236,6 +244,79 @@ class PosterCard extends StatelessWidget {
 }
 
 /// Landscape card with a progress line, for Continue watching.
+/// Long-press (phones), right-click (computers) or hold OK (TV remote) on
+/// [child] opens a small menu; a short OK press still does [onTap].
+class HoldMenu extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final String title;
+  final List<(IconData, String, VoidCallback)> actions;
+  const HoldMenu({required this.child, required this.onTap, required this.title, required this.actions, super.key});
+
+  @override
+  State<HoldMenu> createState() => _HoldMenuState();
+}
+
+class _HoldMenuState extends State<HoldMenu> {
+  Timer? _hold;
+  bool _held = false;
+
+  static bool _ok(LogicalKeyboardKey k) =>
+      k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.gameButtonA;
+
+  KeyEventResult _key(FocusNode _, KeyEvent e) {
+    if (!Device.isTv || !_ok(e.logicalKey)) return KeyEventResult.ignored;
+    if (e is KeyDownEvent) {
+      _held = false;
+      _hold?.cancel();
+      _hold = Timer(const Duration(milliseconds: 600), () {
+        _held = true;
+        _menu();
+      });
+    } else if (e is KeyUpEvent) {
+      _hold?.cancel();
+      if (!_held) widget.onTap();
+      _held = false;
+    }
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _menu() async {
+    final picked = await showDialog<VoidCallback>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        backgroundColor: const Color(0xF2141418),
+        children: [
+          for (final (i, (icon, label, run)) in widget.actions.indexed)
+            ListTile(
+              autofocus: i == 0 && Device.isTv,
+              leading: Icon(icon, size: 22),
+              title: Text(label),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              onTap: () => Navigator.pop(ctx, run),
+            ),
+        ],
+      ),
+    );
+    picked?.call();
+  }
+
+  @override
+  void dispose() {
+    _hold?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: _key,
+        child: GestureDetector(onLongPress: _menu, onSecondaryTap: _menu, child: widget.child),
+      );
+}
+
 class ResumeCard extends StatelessWidget {
   final Film film;
   final VoidCallback onTap;
@@ -482,7 +563,8 @@ class EpisodeCard extends StatelessWidget {
     final e = episode;
     final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
     final done = total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : 0.0;
-    final code = 'S${e.season} · E${e.episode}';
+    final left = total > 0 && e.positionSecs > 0 ? ((total - e.positionSecs) / 60).round() : null;
+    final code = 'S${e.season} E${e.episode}${left != null ? ' · ${left < 1 ? 'under a minute' : '$left min'} left' : ''}';
     return SizedBox(
       width: 300,
       child: Lift(

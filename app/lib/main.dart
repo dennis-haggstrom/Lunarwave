@@ -72,7 +72,7 @@ class PalantiriApp extends StatelessWidget {
           builder: (context, _) => AnimatedSwitcher(
             duration: const Duration(milliseconds: 600),
             switchInCurve: Curves.easeOutCubic,
-            child: session.signedIn ? const HomePage(key: ValueKey('home')) : const SignInPage(key: ValueKey('sign-in')),
+            child: session.signedIn ? HomePage(key: ValueKey('home-${session.user?.id}')) : const SignInPage(key: ValueKey('sign-in')),
           ),
         ),
       ),

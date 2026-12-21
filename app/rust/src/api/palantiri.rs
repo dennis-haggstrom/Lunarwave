@@ -188,6 +188,8 @@ pub struct Film {
     pub trailer: Option<String>,
     /// Age rating, e.g. "11" or "PG-13".
     pub certification: Option<String>,
+    /// The title as art (transparent picture), when TMDB has one.
+    pub logo_url: Option<String>,
 }
 
 /// A film series (two or more films).
@@ -236,6 +238,7 @@ pub struct ShowInfo {
     pub season_count: i32,
     pub trailer: Option<String>,
     pub certification: Option<String>,
+    pub logo_url: Option<String>,
 }
 
 pub struct EpisodeInfo {
@@ -344,6 +347,7 @@ fn show_info(c: &core::Client, s: core::Show) -> ShowInfo {
         season_count: s.season_count as i32,
         trailer: s.trailer,
         certification: s.certification,
+        logo_url: s.logo_url.map(|p| c.image_url(&p)),
     }
 }
 
@@ -451,6 +455,7 @@ fn film(c: &core::Client, m: core::Movie) -> Film {
         collection_name: m.collection_name,
         trailer: m.trailer,
         certification: m.certification,
+        logo_url: m.logo_url.map(|p| c.image_url(&p)),
     }
 }
 
@@ -1325,4 +1330,119 @@ pub async fn channel_programmes(base_url: String, token: String, channel: i32) -
         .into_iter()
         .map(programme)
         .collect())
+}
+
+// ---- film and show pages: cast, more like this, chapters ----
+
+pub struct CastInfo {
+    pub name: String,
+    pub character: Option<String>,
+    pub photo_url: Option<String>,
+}
+
+pub struct ChapterInfo {
+    /// Seconds from the start.
+    pub start: f64,
+    pub title: Option<String>,
+}
+
+pub struct FilmMoreView {
+    pub cast: Vec<CastInfo>,
+    /// From your own library, most alike first.
+    pub similar: Vec<Film>,
+    pub chapters: Vec<ChapterInfo>,
+}
+
+pub struct ShowMoreView {
+    pub cast: Vec<CastInfo>,
+    pub similar: Vec<ShowInfo>,
+}
+
+fn person(c: &core::Client, p: core::CastPerson) -> CastInfo {
+    CastInfo {
+        name: p.name,
+        character: p.character,
+        photo_url: p.photo_url.map(|u| c.image_url(&u)),
+    }
+}
+
+fn chapter(x: core::Chapter) -> ChapterInfo {
+    ChapterInfo { start: x.start, title: x.title }
+}
+
+pub async fn film_more(base_url: String, token: String, id: i32) -> anyhow::Result<FilmMoreView> {
+    let c = client(&base_url, Some(token));
+    let m = c.movie_more(id as i64).await.map_err(err)?;
+    Ok(FilmMoreView {
+        cast: m.cast.into_iter().map(|p| person(&c, p)).collect(),
+        similar: m.similar.into_iter().map(|f| film(&c, f)).collect(),
+        chapters: m.chapters.into_iter().map(chapter).collect(),
+    })
+}
+
+pub async fn show_more(base_url: String, token: String, id: i32) -> anyhow::Result<ShowMoreView> {
+    let c = client(&base_url, Some(token));
+    let m = c.show_more(id as i64).await.map_err(err)?;
+    Ok(ShowMoreView {
+        cast: m.cast.into_iter().map(|p| person(&c, p)).collect(),
+        similar: m.similar.into_iter().map(|s| show_info(&c, s)).collect(),
+    })
+}
+
+/// Chapters of a film or an episode (for the player's seek bar).
+pub async fn chapters(base_url: String, token: String, kind: MediaKind, id: i32) -> anyhow::Result<Vec<ChapterInfo>> {
+    let c = client(&base_url, Some(token));
+    let k = match kind {
+        MediaKind::Movie => "movies",
+        MediaKind::Episode => "episodes",
+    };
+    Ok(c.chapters(k, id as i64).await.map_err(err)?.into_iter().map(chapter).collect())
+}
+
+// ---- search everywhere ----
+
+pub struct FoundPersonInfo {
+    pub name: String,
+    pub photo_url: Option<String>,
+    pub film_ids: Vec<i32>,
+    pub show_ids: Vec<i32>,
+}
+
+pub struct FindView {
+    pub films: Vec<Film>,
+    pub shows: Vec<ShowInfo>,
+    pub episodes: Vec<EpisodeInfo>,
+    pub people: Vec<FoundPersonInfo>,
+}
+
+pub async fn find(base_url: String, token: String, query: String) -> anyhow::Result<FindView> {
+    let c = client(&base_url, Some(token));
+    let f = c.find(&query).await.map_err(err)?;
+    Ok(FindView {
+        films: f.films.into_iter().map(|m| film(&c, m)).collect(),
+        shows: f.shows.into_iter().map(|s| show_info(&c, s)).collect(),
+        episodes: f.episodes.into_iter().map(|e| episode_info(&c, e)).collect(),
+        people: f
+            .people
+            .into_iter()
+            .map(|p| FoundPersonInfo {
+                name: p.name,
+                photo_url: p.photo_url.map(|u| c.image_url(&u)),
+                film_ids: p.films.into_iter().map(|i| i as i32).collect(),
+                show_ids: p.shows.into_iter().map(|i| i as i32).collect(),
+            })
+            .collect(),
+    })
+}
+
+/// "Who's watching?": a Keeper's device becomes someone else (no password).
+pub async fn switch_person(base_url: String, token: String, user_id: i32, device: String) -> anyhow::Result<SignedIn> {
+    let s = client(&base_url, Some(token))
+        .switch_person(user_id as i64, &device)
+        .await
+        .map_err(err)?;
+    Ok(SignedIn {
+        token: s.token,
+        user: user(s.user),
+    })
 }

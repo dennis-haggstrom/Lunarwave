@@ -123,6 +123,8 @@ pub struct Movie {
     pub trailer: Option<String>,
     #[serde(default)]
     pub certification: Option<String>,
+    #[serde(default)]
+    pub logo_url: Option<String>,
 }
 
 /// A film series (two or more films).
@@ -156,6 +158,66 @@ pub struct Show {
     pub trailer: Option<String>,
     #[serde(default)]
     pub certification: Option<String>,
+    #[serde(default)]
+    pub logo_url: Option<String>,
+}
+
+/// Someone in the cast.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CastPerson {
+    pub name: String,
+    #[serde(default)]
+    pub character: Option<String>,
+    #[serde(default)]
+    pub photo_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Chapter {
+    pub start: f64,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MovieMore {
+    #[serde(default)]
+    pub cast: Vec<CastPerson>,
+    #[serde(default)]
+    pub similar: Vec<Movie>,
+    #[serde(default)]
+    pub chapters: Vec<Chapter>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryFound {
+    #[serde(default)]
+    pub films: Vec<Movie>,
+    #[serde(default)]
+    pub shows: Vec<Show>,
+    #[serde(default)]
+    pub episodes: Vec<Episode>,
+    #[serde(default)]
+    pub people: Vec<FoundPerson>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FoundPerson {
+    pub name: String,
+    #[serde(default)]
+    pub photo_url: Option<String>,
+    #[serde(default)]
+    pub films: Vec<i64>,
+    #[serde(default)]
+    pub shows: Vec<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShowMore {
+    #[serde(default)]
+    pub cast: Vec<CastPerson>,
+    #[serde(default)]
+    pub similar: Vec<Show>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -553,6 +615,16 @@ impl Client {
             .await
     }
 
+    /// The Keeper's device signs in as someone else in the family.
+    pub async fn switch_person(&self, user_id: i64, device: &str) -> Result<Session> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/auth/switch")
+            .json(&serde_json::json!({ "user_id": user_id, "device": device }))
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
     /// First run: creates the Keeper account.
     pub async fn setup(&mut self, name: &str, password: &str, device: &str) -> Result<Session> {
         self.sign_in_at("/api/setup", name, password, device).await
@@ -696,6 +768,26 @@ impl Client {
 
     pub async fn home(&self) -> Result<Home> {
         self.get("/api/home").await
+    }
+
+    /// Search your own library (films, shows, episodes, people).
+    pub async fn find(&self, q: &str) -> Result<LibraryFound> {
+        let url = reqwest::Url::parse_with_params(&format!("{}/api/find", self.base), &[("q", q)])
+            .map_err(|e| CoreError::Server(e.to_string()))?;
+        self.get(&format!("/api/find?{}", url.query().unwrap_or_default())).await
+    }
+
+    pub async fn movie_more(&self, id: i64) -> Result<MovieMore> {
+        self.get(&format!("/api/movies/{id}/more")).await
+    }
+
+    pub async fn show_more(&self, id: i64) -> Result<ShowMore> {
+        self.get(&format!("/api/shows/{id}/more")).await
+    }
+
+    /// kind: "movies" or "episodes".
+    pub async fn chapters(&self, kind: &str, id: i64) -> Result<Vec<Chapter>> {
+        self.get(&format!("/api/{kind}/{id}/chapters")).await
     }
 
     pub async fn movies(&self, sort: &str) -> Result<Vec<Movie>> {

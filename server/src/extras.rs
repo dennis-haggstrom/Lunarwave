@@ -16,6 +16,84 @@ pub struct MovieExtras {
     pub videos: Videos,
     #[serde(default)]
     pub release_dates: ReleaseDates,
+    #[serde(default)]
+    pub credits: Credits,
+    #[serde(default)]
+    pub images: Images,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct Credits {
+    #[serde(default)]
+    pub cast: Vec<CastMember>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct CastMember {
+    pub name: String,
+    #[serde(default)]
+    pub character: Option<String>,
+    /// TV (aggregate credits): the parts they played.
+    #[serde(default)]
+    pub roles: Vec<Role>,
+    pub profile_path: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Role {
+    #[serde(default)]
+    pub character: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct Images {
+    #[serde(default)]
+    pub logos: Vec<Logo>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Logo {
+    pub file_path: String,
+    #[serde(default)]
+    pub iso_639_1: Option<String>,
+    #[serde(default)]
+    pub vote_average: f64,
+}
+
+/// Bump to fetch every film and show's extras again (new things to fetch).
+const PASS: i64 = 2;
+
+/// The English title art (else Swedish, else one without words), best voted.
+pub fn pick_logo(logos: &[Logo]) -> Option<&str> {
+    let rank = |l: &Logo| match l.iso_639_1.as_deref() {
+        Some("en") => 0,
+        Some("sv") => 1,
+        None => 2,
+        _ => 3,
+    };
+    logos
+        .iter()
+        .filter(|l| rank(l) < 3)
+        .min_by(|a, b| rank(a).cmp(&rank(b)).then(b.vote_average.total_cmp(&a.vote_average)))
+        .map(|l| l.file_path.as_str())
+}
+
+/// The first 15 people of the cast as JSON, their photos saved locally.
+async fn cast_json(tmdb: &crate::tmdb::Tmdb, cast: &[CastMember], images: &std::path::Path) -> Option<String> {
+    let mut out = Vec::new();
+    for c in cast.iter().take(15) {
+        let photo = match &c.profile_path {
+            Some(p) => tmdb.cache_image(p, "w185", images).await.ok(),
+            None => None,
+        };
+        let character = c
+            .character
+            .clone()
+            .or_else(|| c.roles.first().and_then(|r| r.character.clone()))
+            .filter(|x| !x.is_empty());
+        out.push(serde_json::json!({ "name": c.name, "character": character, "photo": photo }));
+    }
+    (!out.is_empty()).then(|| serde_json::Value::Array(out).to_string())
 }
 
 #[derive(Debug, Deserialize)]
@@ -65,6 +143,10 @@ pub struct Release {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct ShowExtras {
+    #[serde(default)]
+    pub aggregate_credits: Credits,
+    #[serde(default)]
+    pub images: Images,
     #[serde(default)]
     pub videos: Videos,
     #[serde(default)]
@@ -159,8 +241,9 @@ pub fn pick_trailer(v: &Videos) -> Option<String> {
 async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
     let rows: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT id, tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL \
-         AND (extras_at IS NULL OR extras_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-30 days')) LIMIT 150",
+         AND (extras_at IS NULL OR extras_v < ? OR extras_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-30 days')) LIMIT 150",
     )
+    .bind(PASS)
     .fetch_all(&s.db)
     .await?;
     let images = s.config.data_dir.join("images");
@@ -193,9 +276,14 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
                 cbackdrop = tmdb.cache_image(p, "w1280", &images).await.ok();
             }
         }
+        let logo = match pick_logo(&x.images.logos) {
+            Some(p) => tmdb.cache_image(p, "w500", &images).await.ok(),
+            None => None,
+        };
+        let cast = cast_json(tmdb, &x.credits.cast, &images).await;
         sqlx::query(
             "UPDATE movies SET collection_id = ?, collection_name = ?, collection_poster = ?, collection_backdrop = ?, \
-             trailer = ?, certification = ?, age = ?, extras_at = ? WHERE id = ?",
+             trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ? WHERE id = ?",
         )
         .bind(x.belongs_to_collection.as_ref().map(|c| c.id))
         .bind(x.belongs_to_collection.as_ref().map(|c| c.name.clone()))
@@ -205,6 +293,9 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         .bind(rating.as_ref().map(|r| r.0.clone()))
         .bind(rating.as_ref().map(|r| r.1))
         .bind(now())
+        .bind(logo)
+        .bind(cast)
+        .bind(PASS)
         .bind(id)
         .execute(&s.db)
         .await?;
@@ -216,10 +307,12 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
 async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
     let rows: Vec<(i64, i64)> = sqlx::query_as(
         "SELECT id, tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL \
-         AND (extras_at IS NULL OR extras_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-30 days')) LIMIT 100",
+         AND (extras_at IS NULL OR extras_v < ? OR extras_at < strftime('%Y-%m-%dT%H:%M:%S', 'now', '-30 days')) LIMIT 100",
     )
+    .bind(PASS)
     .fetch_all(&s.db)
     .await?;
+    let images = s.config.data_dir.join("images");
     let mut done = 0;
     for (id, tmdb_id) in rows {
         let x: ShowExtras = match tmdb.show_extras(tmdb_id).await {
@@ -233,13 +326,21 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
             .map(|c| (c.iso_3166_1.clone(), c.rating.clone()))
             .collect();
         let rating = pick_rating(&ratings);
+        let logo = match pick_logo(&x.images.logos) {
+            Some(p) => tmdb.cache_image(p, "w500", &images).await.ok(),
+            None => None,
+        };
+        let cast = cast_json(tmdb, &x.aggregate_credits.cast, &images).await;
         sqlx::query(
-            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ? WHERE id = ?",
+            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ? WHERE id = ?",
         )
         .bind(pick_trailer(&x.videos))
         .bind(rating.as_ref().map(|r| r.0.clone()))
         .bind(rating.as_ref().map(|r| r.1))
         .bind(now())
+        .bind(logo)
+        .bind(cast)
+        .bind(PASS)
         .bind(id)
         .execute(&s.db)
         .await?;

@@ -37,3 +37,15 @@ bool isLanguage(String code, {String? language, String? title}) {
   final words = (title ?? '').toLowerCase().split(RegExp(r'[^a-zà-ÿ]+'));
   return words.any((w) => w.length > 2 && aliases.contains(w));
 }
+
+const _flags = {
+  'sv': '🇸🇪', 'en': '🇬🇧', 'no': '🇳🇴', 'da': '🇩🇰', 'fi': '🇫🇮', 'de': '🇩🇪', 'fr': '🇫🇷', 'es': '🇪🇸',
+};
+
+/// A flag for a track's language tag or title ("swe", "English"…), or ''.
+String flagFor({String? language, String? title}) {
+  for (final l in subtitleLanguages) {
+    if (isLanguage(l.code, language: language, title: title)) return _flags[l.code] ?? '';
+  }
+  return '';
+}

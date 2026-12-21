@@ -145,6 +145,11 @@ class TvDetails extends StatelessWidget {
           valueListenable: tvFocus,
           builder: (context, focused, _) {
             final item = focused ?? fallback;
+            final logo = switch (item) {
+              Film f => f.logoUrl,
+              ShowInfo s => s.logoUrl,
+              _ => null,
+            };
             final (title, facts, story, key) = switch (item) {
               Film f => (
                   f.title,
@@ -201,10 +206,14 @@ class TvDetails extends StatelessWidget {
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: math.max(420, MediaQuery.sizeOf(context).width * 0.5)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                      Text(title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1)),
+                      // The title as art when there is one (TMDB logo).
+                      if (logo != null)
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: 300, maxHeight: height > 150 ? 72 : 52),
+                          child: netImage(logo, width: 480, fit: BoxFit.contain, fallback: _titleText(title)),
+                        )
+                      else
+                        _titleText(title),
                       if (facts.isNotEmpty) ...[
                         const SizedBox(height: 6),
                         Text(facts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
@@ -224,6 +233,11 @@ class TvDetails extends StatelessWidget {
           },
         ),
       );
+
+  static Widget _titleText(String title) => Text(title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1));
 
   static String _runtime(int min) => min >= 60 ? '${min ~/ 60} h ${min % 60} min' : '$min min';
 }

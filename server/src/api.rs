@@ -34,6 +34,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/setup", post(setup))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
+        .route("/api/auth/switch", post(switch_person))
         .route("/api/me", get(me))
         .route("/api/home", get(home))
         .route("/api/movies", get(list_movies))
@@ -59,6 +60,8 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_admin::routes())
         .merge(crate::activity::routes())
         .merge(crate::version::routes())
+        .merge(crate::details::routes())
+        .merge(crate::find::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
@@ -222,6 +225,26 @@ pub(crate) async fn new_session(
         .execute(&s.db)
         .await?;
     Ok(Json(LoginResponse { token, user }))
+}
+
+#[derive(Deserialize)]
+struct Switch {
+    user_id: i64,
+    device: Option<String>,
+}
+
+/// "Who's watching?" on a shared TV: the Keeper's device may sign in as
+/// anyone in the family without their password.
+async fn switch_person(
+    State(s): State<AppState>,
+    AdminUser(keeper): AdminUser,
+    Json(w): Json<Switch>,
+) -> ApiResult<LoginResponse> {
+    let user = auth::user_by_id(&s.db, w.user_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    crate::activity::log(&s.db, "signin", format!("{} switched to {} on {}.", keeper.name, user.name, w.device.as_deref().unwrap_or("a device"))).await;
+    new_session(&s, user, w.device).await
 }
 
 pub(crate) fn check_password(p: &str) -> Result<(), ApiError> {
@@ -406,6 +429,11 @@ pub struct Movie {
     /// YouTube key of the trailer.
     pub trailer: Option<String>,
     pub certification: Option<String>,
+    #[serde(skip)]
+    pub logo: Option<String>,
+    /// The title as art (TMDB logo, transparent PNG).
+    #[sqlx(skip)]
+    pub logo_url: Option<String>,
     #[sqlx(flatten)]
     #[serde(flatten)]
     pub progress: Progress,
@@ -421,14 +449,15 @@ pub struct Progress {
     pub watched: Option<bool>,
 }
 
-const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview, m.tagline, m.runtime_min, m.rating, \
+pub(crate) const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview, m.tagline, m.runtime_min, m.rating, \
     m.genres, m.poster, m.backdrop, m.added_at, m.size_bytes, m.collection_id, m.collection_name, \
-    m.trailer, m.certification, p.position_secs, p.duration_secs, p.watched \
+    m.trailer, m.certification, m.logo, p.position_secs, p.duration_secs, p.watched \
     FROM movies m JOIN users u ON u.id = ? \
     LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = u.id \
     WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
 
-fn finish(mut m: Movie) -> Movie {
+pub(crate) fn finish(mut m: Movie) -> Movie {
+    m.logo_url = m.logo.as_ref().map(|p| format!("/images/{p}"));
     m.poster_url = m.poster.as_ref().map(|p| format!("/images/{p}"));
     m.backdrop_url = m.backdrop.as_ref().map(|p| format!("/images/{p}"));
     m

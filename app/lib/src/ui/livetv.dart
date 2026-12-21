@@ -863,8 +863,95 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   Timer? _hide;
   Timer? _zap;
   final _subs = <StreamSubscription<dynamic>>[];
+  /// The mini guide over the picture (OK opens it), and where its cursor is.
+  bool _guide = false;
+  int _cursor = 0;
+  Timer? _guideHide;
+  /// Channel number being typed with the number keys.
+  String _digits = '';
+  String? _digitNote;
+  Timer? _digitTimer;
 
   ChannelInfo get _channel => widget.channels[_index];
+
+  void _openGuide() {
+    setState(() {
+      _guide = true;
+      _cursor = _index;
+      _info = false;
+    });
+    _keepGuide();
+  }
+
+  /// The guide closes by itself after a while without a press.
+  void _keepGuide() {
+    _guideHide?.cancel();
+    _guideHide = Timer(const Duration(seconds: 12), () {
+      if (mounted) setState(() => _guide = false);
+    });
+  }
+
+  void _moveCursor(int by) {
+    final n = widget.channels.length;
+    setState(() => _cursor = ((_cursor + by) % n + n) % n);
+    _keepGuide();
+  }
+
+  void _jumpTo(int i) {
+    _guideHide?.cancel();
+    setState(() {
+      _guide = false;
+      _index = i;
+    });
+    _zap?.cancel();
+    _open();
+  }
+
+  /// Number keys: type a channel number; it switches a moment after the
+  /// last digit.
+  void _digit(int d) {
+    _digitTimer?.cancel();
+    setState(() {
+      _digits = '$_digits$d';
+      if (_digits.length > 4) _digits = _digits.substring(_digits.length - 4);
+      _digitNote = null;
+    });
+    _digitTimer = Timer(const Duration(milliseconds: 1500), () {
+      if (!mounted) return;
+      final n = int.tryParse(_digits) ?? -1;
+      final i = widget.channels.indexWhere((c) => c.number == n);
+      setState(() {
+        _digits = '';
+        _digitNote = i < 0 ? 'No channel $n here' : null;
+      });
+      if (i >= 0) {
+        _jumpTo(i);
+      } else {
+        _digitTimer = Timer(const Duration(seconds: 2), () {
+          if (mounted) setState(() => _digitNote = null);
+        });
+      }
+    });
+  }
+
+  static int? _digitOf(LogicalKeyboardKey k) {
+    const keys = [
+      [LogicalKeyboardKey.digit0, LogicalKeyboardKey.numpad0],
+      [LogicalKeyboardKey.digit1, LogicalKeyboardKey.numpad1],
+      [LogicalKeyboardKey.digit2, LogicalKeyboardKey.numpad2],
+      [LogicalKeyboardKey.digit3, LogicalKeyboardKey.numpad3],
+      [LogicalKeyboardKey.digit4, LogicalKeyboardKey.numpad4],
+      [LogicalKeyboardKey.digit5, LogicalKeyboardKey.numpad5],
+      [LogicalKeyboardKey.digit6, LogicalKeyboardKey.numpad6],
+      [LogicalKeyboardKey.digit7, LogicalKeyboardKey.numpad7],
+      [LogicalKeyboardKey.digit8, LogicalKeyboardKey.numpad8],
+      [LogicalKeyboardKey.digit9, LogicalKeyboardKey.numpad9],
+    ];
+    for (var d = 0; d < 10; d++) {
+      if (keys[d].contains(k)) return d;
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -923,6 +1010,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   void dispose() {
     _hide?.cancel();
     _zap?.cancel();
+    _guideHide?.cancel();
+    _digitTimer?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -933,6 +1022,29 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     final k = e.logicalKey;
     if (e is KeyUpEvent && k != LogicalKeyboardKey.escape && k != LogicalKeyboardKey.goBack) return KeyEventResult.ignored;
+    if (_digitOf(k) case final d? when e is KeyDownEvent) {
+      _digit(d);
+      return KeyEventResult.handled;
+    }
+    if (_guide) {
+      // The mini guide has the remote: up/down move, OK switches, back or
+      // left closes it.
+      if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp) {
+        _moveCursor(-1);
+      } else if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.channelDown) {
+        _moveCursor(1);
+      } else if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.arrowRight) {
+        if (e is KeyDownEvent) _jumpTo(_cursor);
+      } else if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.goBack || k == LogicalKeyboardKey.arrowLeft) {
+        // Back closes on release, so Android doesn't see a second back.
+        if (e is KeyUpEvent || k == LogicalKeyboardKey.arrowLeft) setState(() => _guide = false);
+      }
+      return KeyEventResult.handled;
+    }
+    if ((k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter) && e is KeyDownEvent && Device.isTv) {
+      _openGuide();
+      return KeyEventResult.handled;
+    }
     if (k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.channelUp || k == LogicalKeyboardKey.pageUp) {
       _step(-1);
       return KeyEventResult.handled;
@@ -974,13 +1086,25 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
         child: ExcludeFocus(
           excluding: Device.isTv,
           child: GestureDetector(
-          onTap: _showInfo,
+          onTap: () => _guide ? setState(() => _guide = false) : _showInfo(),
           onVerticalDragEnd: (d) {
             final v = d.primaryVelocity ?? 0;
             if (v.abs() > 300) _step(v < 0 ? 1 : -1);
           },
           child: Stack(fit: StackFit.expand, children: [
             Video(controller: _video, controls: NoVideoControls),
+            if (_guide) Positioned(left: 0, top: 0, bottom: 0, child: _MiniGuide(channels: widget.channels, cursor: _cursor, playing: _index, onPick: _jumpTo)),
+            if (_digits.isNotEmpty || _digitNote != null)
+              Positioned(
+                top: 28,
+                right: 36,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(16)),
+                  child: Text(_digitNote ?? _digits,
+                      style: TextStyle(fontSize: _digitNote == null ? 44 : 18, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
+                ),
+              ),
             if (_buffering && _error == null)
               const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
             if (_error != null)
@@ -1065,6 +1189,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                             ]),
                           ),
                           Column(mainAxisSize: MainAxisSize.min, children: [
+                            IconButton.filledTonal(tooltip: 'Channels', onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
+                            const SizedBox(height: 8),
                             IconButton.filledTonal(tooltip: 'Previous channel', onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
                             const SizedBox(height: 8),
                             IconButton.filledTonal(tooltip: 'Next channel', onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
@@ -1080,6 +1206,75 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
         ),
         ),
       ),
+    );
+  }
+}
+
+/// Over the playing channel: the channels around it with what's on, so you
+/// can look before switching (OK on a TV, or the list button).
+class _MiniGuide extends StatelessWidget {
+  final List<ChannelInfo> channels;
+  final int cursor;
+  final int playing;
+  final void Function(int) onPick;
+  const _MiniGuide({required this.channels, required this.cursor, required this.playing, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _nowSecs();
+    final h = MediaQuery.sizeOf(context).height;
+    const rowH = 64.0;
+    final shown = ((h - 80) / rowH).floor().clamp(3, 11);
+    final n = channels.length;
+    final first = (cursor - shown ~/ 2).clamp(0, (n - shown).clamp(0, n));
+    return Container(
+      width: 420,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(colors: [Color(0xF2000000), Color(0xCC000000), Color(0x00000000)], stops: [0, 0.75, 1]),
+      ),
+      padding: const EdgeInsets.fromLTRB(28, 40, 40, 40),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('CHANNELS', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 10),
+        for (var i = first; i < (first + shown).clamp(0, n); i++)
+          GestureDetector(
+            onTap: () => onPick(i),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              height: rowH - 6,
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: i == cursor ? Colors.white : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(children: [
+                SizedBox(
+                  width: 34,
+                  child: Text('${channels[i].number}',
+                      style: TextStyle(color: i == cursor ? Colors.black54 : Pal.quiet, fontWeight: FontWeight.w600)),
+                ),
+                ChannelLogo(channels[i], size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(channels[i].name + (i == playing ? '  ●' : ''),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontWeight: FontWeight.w600, color: i == cursor ? Colors.black : Colors.white)),
+                    if (channels[i].now case final now? when now.stop > t)
+                      Text(now.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 12.5, color: i == cursor ? Colors.black54 : Pal.quiet)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        const Spacer(),
+        const Text('▲ ▼  move    OK  watch    ◀  close', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+      ]),
     );
   }
 }

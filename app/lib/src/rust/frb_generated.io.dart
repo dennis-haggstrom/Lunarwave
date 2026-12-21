@@ -61,10 +61,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_box_autoadd_u_32(dynamic raw);
 
   @protected
+  CastInfo dco_decode_cast_info(dynamic raw);
+
+  @protected
   ChannelInfo dco_decode_channel_info(dynamic raw);
 
   @protected
   ChannelListView dco_decode_channel_list_view(dynamic raw);
+
+  @protected
+  ChapterInfo dco_decode_chapter_info(dynamic raw);
 
   @protected
   CollectionInfo dco_decode_collection_info(dynamic raw);
@@ -88,7 +94,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Film dco_decode_film(dynamic raw);
 
   @protected
+  FilmMoreView dco_decode_film_more_view(dynamic raw);
+
+  @protected
+  FindView dco_decode_find_view(dynamic raw);
+
+  @protected
   FoundItem dco_decode_found_item(dynamic raw);
+
+  @protected
+  FoundPersonInfo dco_decode_found_person_info(dynamic raw);
 
   @protected
   GuideRowView dco_decode_guide_row_view(dynamic raw);
@@ -112,7 +127,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AudioInfo> dco_decode_list_audio_info(dynamic raw);
 
   @protected
+  List<CastInfo> dco_decode_list_cast_info(dynamic raw);
+
+  @protected
   List<ChannelInfo> dco_decode_list_channel_info(dynamic raw);
+
+  @protected
+  List<ChapterInfo> dco_decode_list_chapter_info(dynamic raw);
 
   @protected
   List<CollectionInfo> dco_decode_list_collection_info(dynamic raw);
@@ -130,10 +151,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundItem> dco_decode_list_found_item(dynamic raw);
 
   @protected
+  List<FoundPersonInfo> dco_decode_list_found_person_info(dynamic raw);
+
+  @protected
   List<GuideRowView> dco_decode_list_guide_row_view(dynamic raw);
 
   @protected
   List<PersonInfo> dco_decode_list_person_info(dynamic raw);
+
+  @protected
+  Int32List dco_decode_list_prim_i_32_strict(dynamic raw);
 
   @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
@@ -226,6 +253,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShowInfo dco_decode_show_info(dynamic raw);
 
   @protected
+  ShowMoreView dco_decode_show_more_view(dynamic raw);
+
+  @protected
   ShowPageView dco_decode_show_page_view(dynamic raw);
 
   @protected
@@ -303,10 +333,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
 
   @protected
+  CastInfo sse_decode_cast_info(SseDeserializer deserializer);
+
+  @protected
   ChannelInfo sse_decode_channel_info(SseDeserializer deserializer);
 
   @protected
   ChannelListView sse_decode_channel_list_view(SseDeserializer deserializer);
+
+  @protected
+  ChapterInfo sse_decode_chapter_info(SseDeserializer deserializer);
 
   @protected
   CollectionInfo sse_decode_collection_info(SseDeserializer deserializer);
@@ -330,7 +366,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Film sse_decode_film(SseDeserializer deserializer);
 
   @protected
+  FilmMoreView sse_decode_film_more_view(SseDeserializer deserializer);
+
+  @protected
+  FindView sse_decode_find_view(SseDeserializer deserializer);
+
+  @protected
   FoundItem sse_decode_found_item(SseDeserializer deserializer);
+
+  @protected
+  FoundPersonInfo sse_decode_found_person_info(SseDeserializer deserializer);
 
   @protected
   GuideRowView sse_decode_guide_row_view(SseDeserializer deserializer);
@@ -354,7 +399,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<AudioInfo> sse_decode_list_audio_info(SseDeserializer deserializer);
 
   @protected
+  List<CastInfo> sse_decode_list_cast_info(SseDeserializer deserializer);
+
+  @protected
   List<ChannelInfo> sse_decode_list_channel_info(SseDeserializer deserializer);
+
+  @protected
+  List<ChapterInfo> sse_decode_list_chapter_info(SseDeserializer deserializer);
 
   @protected
   List<CollectionInfo> sse_decode_list_collection_info(
@@ -376,12 +427,20 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<FoundItem> sse_decode_list_found_item(SseDeserializer deserializer);
 
   @protected
+  List<FoundPersonInfo> sse_decode_list_found_person_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<GuideRowView> sse_decode_list_guide_row_view(
     SseDeserializer deserializer,
   );
 
   @protected
   List<PersonInfo> sse_decode_list_person_info(SseDeserializer deserializer);
+
+  @protected
+  Int32List sse_decode_list_prim_i_32_strict(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -486,6 +545,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ShowInfo sse_decode_show_info(SseDeserializer deserializer);
 
   @protected
+  ShowMoreView sse_decode_show_more_view(SseDeserializer deserializer);
+
+  @protected
   ShowPageView sse_decode_show_page_view(SseDeserializer deserializer);
 
   @protected
@@ -579,6 +641,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_cast_info(CastInfo self, SseSerializer serializer);
+
+  @protected
   void sse_encode_channel_info(ChannelInfo self, SseSerializer serializer);
 
   @protected
@@ -586,6 +651,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     ChannelListView self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_chapter_info(ChapterInfo self, SseSerializer serializer);
 
   @protected
   void sse_encode_collection_info(
@@ -618,7 +686,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_film(Film self, SseSerializer serializer);
 
   @protected
+  void sse_encode_film_more_view(FilmMoreView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_find_view(FindView self, SseSerializer serializer);
+
+  @protected
   void sse_encode_found_item(FoundItem self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_found_person_info(
+    FoundPersonInfo self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_guide_row_view(GuideRowView self, SseSerializer serializer);
@@ -645,8 +725,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_cast_info(List<CastInfo> self, SseSerializer serializer);
+
+  @protected
   void sse_encode_list_channel_info(
     List<ChannelInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_chapter_info(
+    List<ChapterInfo> self,
     SseSerializer serializer,
   );
 
@@ -678,6 +767,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_found_person_info(
+    List<FoundPersonInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_guide_row_view(
     List<GuideRowView> self,
     SseSerializer serializer,
@@ -686,6 +781,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_person_info(
     List<PersonInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_i_32_strict(
+    Int32List self,
     SseSerializer serializer,
   );
 
@@ -820,6 +921,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_show_info(ShowInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_show_more_view(ShowMoreView self, SseSerializer serializer);
 
   @protected
   void sse_encode_show_page_view(ShowPageView self, SseSerializer serializer);

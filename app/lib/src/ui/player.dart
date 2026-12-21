@@ -94,7 +94,9 @@ class Playable {
 class PlayerPage extends StatefulWidget {
   final Playable item;
   final bool resume;
-  const PlayerPage({required this.item, required this.resume, super.key});
+  /// Start here (seconds), e.g. a chapter, instead of where it was left.
+  final double? startAt;
+  const PlayerPage({required this.item, required this.resume, this.startAt, super.key});
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -114,6 +116,11 @@ class _PlayerPageState extends State<PlayerPage> {
   double _offset = 0;
   int? _audioIndex;
   List<AudioInfo> _audio = const [];
+  List<ChapterInfo> _chapters = const [];
+  /// Sleep timer: pause at this time, or at the end of this episode/film.
+  DateTime? _sleepAt;
+  bool _sleepAtEnd = false;
+  Timer? _sleepTimer;
   List<SubtitleInfo> _sideSubs = const [];
   bool _audioPicked = false;
   bool _subsPicked = false;
@@ -185,6 +192,8 @@ class _PlayerPageState extends State<PlayerPage> {
         _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
         _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
         _session.refreshMe(),
+        chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
+            .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
@@ -194,7 +203,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title)).toList());
-    final start = widget.resume && !item.watched ? item.positionSecs : 0.0;
+    final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
     await _open(start);
 
     _subs.add(_player.stream.tracks.listen((t) {
@@ -310,6 +319,51 @@ class _PlayerPageState extends State<PlayerPage> {
     if (side.isNotEmpty) _useSideSub(side.first);
   }
 
+  /// The chapter playing at [secs], e.g. "Chapter 4 · The Mines", or null.
+  String? _chapterAt(double secs) {
+    if (_chapters.isEmpty) return null;
+    var i = -1;
+    for (var k = 0; k < _chapters.length; k++) {
+      if (_chapters[k].start <= secs + 0.5) i = k;
+    }
+    if (i < 0) return null;
+    final t = _chapters[i].title;
+    return t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? 'Chapter ${i + 1}' : 'Chapter ${i + 1} · $t';
+  }
+
+  static String _langName(String? code) {
+    if (code == null || code.isEmpty) return 'Subtitle';
+    for (final l in subtitleLanguages) {
+      if (isLanguage(l.code, language: code)) return l.name;
+    }
+    return code.toUpperCase();
+  }
+
+  String? _sleepLabel() {
+    if (_sleepAtEnd) return 'Stops at the end';
+    final at = _sleepAt;
+    if (at == null) return null;
+    final m = at.difference(DateTime.now()).inMinutes + 1;
+    return 'Stops in $m min';
+  }
+
+  /// 0 = off, -1 = at the end, else minutes from now.
+  void _setSleep(int mins) {
+    _sleepTimer?.cancel();
+    setState(() {
+      _sleepAtEnd = mins == -1;
+      _sleepAt = mins > 0 ? DateTime.now().add(Duration(minutes: mins)) : null;
+    });
+    if (mins > 0) {
+      _sleepTimer = Timer(Duration(minutes: mins), () {
+        if (!mounted) return;
+        _player.pause();
+        _save();
+        setState(() => _sleepAt = null);
+      });
+    }
+  }
+
   void _remember(String what, String v) {
     final g = widget.item.group;
     if (g != null) _session.setLastPick(what, g, v);
@@ -347,7 +401,8 @@ class _PlayerPageState extends State<PlayerPage> {
   /// The Next episode card; it counts down and plays on by itself when the
   /// person has "play the next episode" on.
   void _showNext(int seconds) {
-    if (_next == null) return;
+    // Sleep timer "at the end": no next episode.
+    if (_next == null || _sleepAtEnd) return;
     _countdownTimer?.cancel();
     final auto = _session.autoplayNext;
     setState(() {
@@ -581,6 +636,10 @@ class _PlayerPageState extends State<PlayerPage> {
                 Text(item.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
                 if (item.subtitle != null)
                   Text(item.subtitle!, style: const TextStyle(fontSize: 17, color: Pal.quiet)),
+                if (_chapterAt(pos) case final ch?)
+                  Text(ch, style: const TextStyle(fontSize: 15, color: Pal.quiet)),
+                if (_sleepLabel() case final z?)
+                  Padding(padding: const EdgeInsets.only(top: 4), child: Text('☾  $z', style: const TextStyle(fontSize: 14, color: Pal.quiet))),
                 const Spacer(),
                 Center(
                   child: AnimatedScale(
@@ -622,7 +681,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: ClipRRect(
+                    child: Stack(alignment: Alignment.center, children: [
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(99),
                       child: LinearProgressIndicator(
                         value: len == null || len <= 0 ? null : (pos / len).clamp(0, 1),
@@ -631,6 +691,8 @@ class _PlayerPageState extends State<PlayerPage> {
                         color: Colors.white,
                       ),
                     ),
+                    if (len != null && len > 0) ChapterTicks(chapters: [for (final c in _chapters) c.start], length: len, height: 6),
+                    ]),
                   ),
                   const SizedBox(width: 16),
                   Text(len == null ? '' : '-${_clock((len - pos).clamp(0, len))}',
@@ -677,6 +739,11 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _ended() {
     _save();
+    if (_sleepAtEnd) {
+      // Sleep timer "end of this one": no next episode.
+      _sleepAtEnd = false;
+      return;
+    }
     if (_next == null || _nextDismissed) return;
     // Already counting down from the credits: let it run.
     if (_nextShown && _countdown != null) return;
@@ -701,6 +768,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _sleepTimer?.cancel();
     _infoTimer?.cancel();
     _hideOverlay?.cancel();
     _seekCommit?.cancel();
@@ -750,7 +818,7 @@ class _PlayerPageState extends State<PlayerPage> {
             ? [
                 for (final a in t.audio.where((a) => a.id != 'auto' && a.id != 'no'))
                   row(
-                    [a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · '),
+                    '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
                     current.audio.id == a.id,
                     () {
                       _player.setAudioTrack(a);
@@ -761,7 +829,7 @@ class _PlayerPageState extends State<PlayerPage> {
             : [
                 for (final a in _audio)
                   row(
-                    [a.title ?? a.language ?? 'Track ${a.index + 1}', chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · '),
+                    '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.index + 1}', chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
                     _audioIndex == a.index,
                     () {
                       _audioIndex = a.index;
@@ -782,7 +850,7 @@ class _PlayerPageState extends State<PlayerPage> {
               _player.setSubtitleTrack(SubtitleTrack.no());
             }),
             for (final s in embedded)
-              row(s.title ?? s.language ?? 'Subtitle ${s.id}', current.subtitle.id == s.id, () {
+              row('${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(), current.subtitle.id == s.id, () {
                 _sideSub = null;
                 if (s.language != null) _remember('sub', s.language!);
                 _player.setSubtitleTrack(s);
@@ -791,13 +859,16 @@ class _PlayerPageState extends State<PlayerPage> {
             // original plays; a converted stream gets them from the server.
             for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
               row(
-                '${s.language?.toUpperCase() ?? 'Subtitle'}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}',
+                '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}'.trim(),
                 current.subtitle.id == s.url,
                 () {
                   if (s.language != null) _remember('sub', s.language!);
                   _useSideSub(s);
                 },
               ),
+            head('SLEEP TIMER'),
+            for (final (label, mins) in [('Off', 0), ('In 15 minutes', 15), ('In 30 minutes', 30), ('In 45 minutes', 45), ('In an hour', 60), ('At the end of this one', -1)])
+              row(label, mins == 0 ? _sleepAt == null && !_sleepAtEnd : mins == -1 ? _sleepAtEnd : false, () => _setSleep(mins)),
             const SizedBox(height: 12),
           ]),
         );
@@ -925,6 +996,7 @@ class _PlayerPageState extends State<PlayerPage> {
             jump: _jump,
             buttons: buttons,
             trick: _trick,
+            chapters: [for (final c in _chapters) c.start],
             onBack: () => Navigator.of(context).maybePop(),
             // Away from rounded corners and the gesture bar on phones.
             safe: _desktop ? EdgeInsets.zero : MediaQuery.paddingOf(context) + const EdgeInsets.fromLTRB(8, 0, 8, 6),
