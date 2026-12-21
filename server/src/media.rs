@@ -120,11 +120,34 @@ async fn vaapi_works(device: &str, low_power: bool) -> bool {
 }
 
 pub async fn direct(path: String, req: Request) -> Result<Response, ApiError> {
+    mark_play();
     let res = ServeFile::new(path)
         .oneshot(req)
         .await
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(res.into_response())
+}
+
+/// When someone last fetched a film or episode, or saved progress (Unix
+/// seconds). Background work (subtitle fixes) waits while anyone watches.
+static LAST_PLAY: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+/// Someone is playing something now.
+pub fn mark_play() {
+    LAST_PLAY.store(unix_now(), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Something played in the last 45 seconds, or a conversion is running.
+pub fn playing_now() -> bool {
+    unix_now().saturating_sub(LAST_PLAY.load(std::sync::atomic::Ordering::Relaxed)) < 45
+        || STREAMS.lock().map(|v| !v.is_empty()).unwrap_or(false)
 }
 
 #[derive(Deserialize)]

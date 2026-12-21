@@ -354,6 +354,7 @@ async fn save_progress(
     Path(id): Path<i64>,
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
+    crate::media::mark_play();
     find(&s, &user, id).await?;
     let secs = crate::api_admin::note_playing(&user, "episode", id, p.position_secs, p.duration_secs);
     crate::activity::add_watch(&s.db, user.id, "episode", id, secs).await;
