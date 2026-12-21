@@ -1,0 +1,1177 @@
+//! Fixes a video's subtitles so they follow the rules (see subcheck.rs):
+//! one English and one Swedish track, no SDH, embedded and named
+//! "English" / "Swedish" ("English (Forced)" for forced ones).
+//!
+//! For each language, in this order:
+//! 1. an embedded full track is kept as it is (only renamed),
+//! 2. else a subtitle file next to the video is used,
+//! 3. else an SDH track or file is cleaned (sound descriptions and
+//!    speaker names taken out),
+//! 4. else one is fetched from OpenSubtitles (never SDH, never machine
+//!    translated; a match on the file's own hash first).
+//!
+//! Anything that comes from outside the file is checked against the film
+//! before it goes in: its lines must line up with the speech (or with the
+//! other language's subtitles). An offset or a 25/23.976 fps drift is
+//! corrected; a subtitle that doesn't line up at all is not used.
+//!
+//! The result is a subtitle-only remux into MKV. Video and audio are
+//! copied, never encoded, and their stream hashes must match the original
+//! before the new file replaces it. The original goes to the recycle bin.
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use axum::extract::{Path as AxPath, State};
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use tokio::process::Command;
+use tokio::sync::Mutex;
+
+use crate::error::ApiError;
+use crate::subcheck::{lang_code, sdh_title};
+use crate::{AppState, auth::AdminUser, now};
+
+static LOCK: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+static STOP: AtomicBool = AtomicBool::new(false);
+static ALL_RUNNING: AtomicBool = AtomicBool::new(false);
+
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/api/admin/subtitles/fixes", get(fixes))
+        .route("/api/admin/subtitles/fix/{kind}/{id}", post(fix_one))
+        .route("/api/admin/subtitles/fix-all", post(fix_all))
+        .route("/api/admin/subtitles/fix-stop", post(fix_stop))
+}
+
+// ---------------------------------------------------------------- SRT
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cue {
+    pub start: i64,
+    pub end: i64,
+    pub text: String,
+}
+
+fn parse_time(t: &str) -> Option<i64> {
+    let t = t.trim().replace(',', ".");
+    let mut parts = t.split(':');
+    let h: i64 = parts.next()?.trim().parse().ok()?;
+    let m: i64 = parts.next()?.trim().parse().ok()?;
+    let s: f64 = parts.next()?.trim().parse().ok()?;
+    Some(h * 3_600_000 + m * 60_000 + (s * 1000.0).round() as i64)
+}
+
+pub fn parse_srt(text: &str) -> Vec<Cue> {
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = Vec::new();
+    for block in text.split("\n\n") {
+        let lines: Vec<&str> = block.lines().filter(|l| !l.trim().is_empty() || false).collect();
+        let Some(ti) = lines.iter().position(|l| l.contains("-->")) else {
+            continue;
+        };
+        let mut se = lines[ti].split("-->");
+        let (Some(a), Some(b)) = (se.next(), se.next()) else {
+            continue;
+        };
+        let b = b.split_whitespace().next().unwrap_or("");
+        let (Some(start), Some(end)) = (parse_time(a), parse_time(b)) else {
+            continue;
+        };
+        let body = lines[ti + 1..].join("\n");
+        if end > start {
+            out.push(Cue { start, end, text: body });
+        }
+    }
+    out.sort_by_key(|c| c.start);
+    out
+}
+
+fn fmt_time(ms: i64) -> String {
+    let ms = ms.max(0);
+    format!(
+        "{:02}:{:02}:{:02},{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
+pub fn write_srt(cues: &[Cue]) -> String {
+    let mut s = String::new();
+    for (i, c) in cues.iter().enumerate() {
+        s.push_str(&format!(
+            "{}\n{} --> {}\n{}\n\n",
+            i + 1,
+            fmt_time(c.start),
+            fmt_time(c.end),
+            c.text.trim()
+        ));
+    }
+    s
+}
+
+/// Takes the hearing-impaired extras out of an SDH subtitle: [door
+/// creaks], (laughs), ♪ music lines and "JOHN:" speaker names.
+pub fn clean_sdh(cues: &[Cue]) -> Vec<Cue> {
+    static BRACKETS: LazyLock<regex::Regex> =
+        LazyLock::new(|| regex::Regex::new(r"\[[^\]]*\]|\([^)]*\)|\{\\[^}]*\}").unwrap());
+    static SPEAKER: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"^(-\s*)?(<[^>]+>)?[A-ZÅÄÖ][A-ZÅÄÖ0-9 .'#&-]{1,30}:\s*").unwrap()
+    });
+    let mut out = Vec::new();
+    for c in cues {
+        let text = BRACKETS.replace_all(&c.text, "");
+        let mut lines = Vec::new();
+        for l in text.lines() {
+            let l = SPEAKER.replace(l.trim(), "$1").to_string();
+            let bare = l
+                .replace(['♪', '♫', '#', '-', ' '], "")
+                .replace("<i>", "")
+                .replace("</i>", "");
+            if bare.trim().is_empty() {
+                continue;
+            }
+            lines.push(l.trim().to_string());
+        }
+        if !lines.is_empty() {
+            out.push(Cue {
+                start: c.start,
+                end: c.end,
+                text: lines.join("\n"),
+            });
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------- sync
+
+/// Frames of 100 ms.
+const FRAME: i64 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Sync {
+    /// Shift to add, in ms (after scaling).
+    pub offset: i64,
+    pub scale: f64,
+    /// How clearly the best fit stands out (standard deviations).
+    pub score: f64,
+}
+
+/// A 0/1 signal per frame: is a subtitle showing?
+pub fn cue_signal(cues: &[Cue], frames: usize) -> Vec<f32> {
+    let mut v = vec![0f32; frames];
+    for c in cues {
+        let a = (c.start / FRAME).max(0) as usize;
+        let b = ((c.end / FRAME).max(0) as usize).min(frames);
+        for x in v.iter_mut().take(b).skip(a) {
+            *x = 1.0;
+        }
+    }
+    v
+}
+
+/// The best shift (±120 s) and frame-rate fix that lines `cues` up with
+/// `reference` (speech or other subtitles, one value per 100 ms).
+pub fn find_sync(cues: &[Cue], reference: &[f32]) -> Option<Sync> {
+    if cues.len() < 20 || reference.len() < 600 {
+        return None;
+    }
+    let mean = reference.iter().map(|&x| x as f64).sum::<f64>() / reference.len() as f64;
+    let mut prefix = Vec::with_capacity(reference.len() + 1);
+    prefix.push(0f64);
+    for &x in reference {
+        prefix.push(prefix.last().unwrap() + x as f64 - mean);
+    }
+    let n = reference.len() as i64;
+    let at = |f: i64| prefix[f.clamp(0, n) as usize];
+    let mut best: Option<Sync> = None;
+    for scale in [1.0, 25.0 / 23.976, 23.976 / 25.0, 24.0 / 23.976, 23.976 / 24.0, 25.0 / 24.0, 24.0 / 25.0] {
+        let starts: Vec<(f64, f64)> = cues
+            .iter()
+            .map(|c| (c.start as f64 * scale / FRAME as f64, c.end as f64 * scale / FRAME as f64))
+            .collect();
+        let mut scores = Vec::with_capacity(2401);
+        for off in -1200i64..=1200 {
+            let mut sum = 0.0;
+            for &(a, b) in &starts {
+                sum += at(a.round() as i64 + off) - at(b.round() as i64 + off);
+            }
+            scores.push(-sum);
+        }
+        let m = scores.iter().sum::<f64>() / scores.len() as f64;
+        let sd = (scores.iter().map(|s| (s - m).powi(2)).sum::<f64>() / scores.len() as f64).sqrt();
+        if sd <= 0.0 {
+            continue;
+        }
+        let (i, top) = scores
+            .iter()
+            .enumerate()
+            .fold((0, f64::MIN), |acc, (i, &s)| if s > acc.1 { (i, s) } else { acc });
+        let z = (top - m) / sd;
+        // A frame-rate fix must win clearly over keeping the speed.
+        let z_cmp = if scale == 1.0 { z } else { z - 1.0 };
+        if best.is_none_or(|b| z_cmp > b.score + if b.scale == 1.0 { 0.0 } else { 1.0 }) {
+            best = Some(Sync {
+                offset: (i as i64 - 1200) * FRAME,
+                scale,
+                score: z,
+            });
+        }
+    }
+    best
+}
+
+pub fn apply_sync(cues: &[Cue], s: Sync) -> Vec<Cue> {
+    cues.iter()
+        .map(|c| Cue {
+            start: (c.start as f64 * s.scale).round() as i64 + s.offset,
+            end: (c.end as f64 * s.scale).round() as i64 + s.offset,
+            text: c.text.clone(),
+        })
+        .filter(|c| c.end > 0)
+        .collect()
+}
+
+/// Below this the fit is no better than chance.
+const MIN_SCORE: f64 = 5.0;
+
+/// Speech activity per 100 ms: the centre channel of a surround track
+/// (where dialogue lives), else the first track, band-passed to voice.
+async fn speech_signal(path: &str) -> anyhow::Result<Vec<f32>> {
+    let audio = crate::media::audio_streams(path).await.unwrap_or_default();
+    let (idx, pan) = match audio.iter().position(|a| a.channels.unwrap_or(2) >= 6) {
+        Some(i) => (i, "pan=mono|c0=FC,"),
+        None => (0, ""),
+    };
+    let out = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i", path, "-map"])
+        .arg(format!("0:a:{idx}"))
+        .args(["-vn", "-sn", "-af"])
+        .arg(format!("{pan}highpass=f=250,lowpass=f=3500"))
+        .args(["-ac", "1", "-ar", "8000", "-f", "s16le", "-"])
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    anyhow::ensure!(!out.stdout.is_empty(), "ffmpeg read no sound");
+    let per = (8000 * FRAME / 1000) as usize;
+    let mut energy: Vec<f32> = out
+        .stdout
+        .chunks(per * 2)
+        .map(|ch| {
+            let mut e = 0f64;
+            for s in ch.chunks_exact(2) {
+                let v = i16::from_le_bytes([s[0], s[1]]) as f64;
+                e += v * v;
+            }
+            ((e / (ch.len() / 2).max(1) as f64) + 1.0).log10() as f32
+        })
+        .collect();
+    // 0 below the quiet 30 %, 1 above the loud 10 %, a ramp between.
+    let mut sorted = energy.clone();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let lo = sorted[sorted.len() * 3 / 10];
+    let hi = sorted[sorted.len() * 9 / 10].max(lo + 0.01);
+    for e in &mut energy {
+        *e = ((*e - lo) / (hi - lo)).clamp(0.0, 1.0);
+    }
+    Ok(energy)
+}
+
+// ------------------------------------------------------- OpenSubtitles
+
+struct Os {
+    http: reqwest::Client,
+    base: String,
+    key: String,
+    token: Option<String>,
+}
+
+#[derive(Deserialize, Debug)]
+struct OsList {
+    #[serde(default)]
+    data: Vec<OsItem>,
+}
+#[derive(Deserialize, Debug)]
+struct OsItem {
+    attributes: OsAttr,
+}
+#[derive(Deserialize, Debug, Default)]
+#[serde(default)]
+struct OsAttr {
+    language: Option<String>,
+    hearing_impaired: bool,
+    machine_translated: bool,
+    ai_translated: bool,
+    foreign_parts_only: bool,
+    moviehash_match: bool,
+    from_trusted: bool,
+    download_count: i64,
+    release: Option<String>,
+    files: Vec<OsFile>,
+}
+#[derive(Deserialize, Debug)]
+struct OsFile {
+    file_id: i64,
+}
+
+pub struct Found {
+    pub file_id: i64,
+    pub release: String,
+    pub hash_match: bool,
+}
+
+impl Os {
+    fn from_env() -> Option<Os> {
+        let key = std::env::var("OPENSUBTITLES_API_KEY").ok().filter(|k| !k.trim().is_empty())?;
+        let base = std::env::var("OPENSUBTITLES_API_URL")
+            .ok()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| "https://api.opensubtitles.com/api/v1".into());
+        Some(Os {
+            http: reqwest::Client::builder()
+                .user_agent("Palantiri v1.0")
+                .timeout(std::time::Duration::from_secs(40))
+                .build()
+                .ok()?,
+            base: base.trim_end_matches('/').into(),
+            key: key.trim().into(),
+            token: None,
+        })
+    }
+
+    fn req(&self, m: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
+        let r = self
+            .http
+            .request(m, format!("{}{path}", self.base))
+            .header("Api-Key", &self.key)
+            .header("Accept", "application/json");
+        match &self.token {
+            Some(t) => r.bearer_auth(t),
+            None => r,
+        }
+    }
+
+    /// Signing in gives more downloads a day (and is needed for any on
+    /// some accounts). Without a login, the key alone is tried.
+    async fn login(&mut self) -> anyhow::Result<()> {
+        let (Ok(user), Ok(pass)) = (
+            std::env::var("OPENSUBTITLES_USER"),
+            std::env::var("OPENSUBTITLES_PASSWORD"),
+        ) else {
+            return Ok(());
+        };
+        if user.trim().is_empty() {
+            return Ok(());
+        }
+        #[derive(Deserialize)]
+        struct Login {
+            token: String,
+            base_url: Option<String>,
+        }
+        let r = self
+            .req(reqwest::Method::POST, "/login")
+            .json(&serde_json::json!({ "username": user.trim(), "password": pass }))
+            .send()
+            .await?;
+        anyhow::ensure!(r.status().is_success(), "OpenSubtitles sign-in failed ({})", r.status());
+        let l: Login = r.json().await?;
+        self.token = Some(l.token);
+        // Paying accounts get their own API host.
+        if let Some(b) = l.base_url.filter(|b| !b.is_empty() && !self.base.contains("127.0.0.1")) {
+            let host = b.trim_start_matches("https://").trim_end_matches('/');
+            self.base = format!("https://{host}/api/v1");
+        }
+        Ok(())
+    }
+
+    /// Candidates for one language, best first.
+    async fn search(&self, q: &[(&str, String)], lang: &str) -> anyhow::Result<Vec<Found>> {
+        // The API wants its parameters sorted and lower case.
+        let mut q: Vec<(&str, String)> = q.to_vec();
+        q.push(("languages", lang.into()));
+        q.push(("hearing_impaired", "exclude".into()));
+        q.push(("machine_translated", "exclude".into()));
+        q.push(("ai_translated", "exclude".into()));
+        q.push(("foreign_parts_only", "exclude".into()));
+        q.sort_by(|a, b| a.0.cmp(b.0));
+        let r = self.req(reqwest::Method::GET, "/subtitles").query(&q).send().await?;
+        anyhow::ensure!(r.status().is_success(), "OpenSubtitles search failed ({})", r.status());
+        let list: OsList = r.json().await?;
+        let mut items: Vec<OsAttr> = list
+            .data
+            .into_iter()
+            .map(|i| i.attributes)
+            .filter(|a| {
+                a.language.as_deref().and_then(lang_code) == Some(lang)
+                    && !a.hearing_impaired
+                    && !a.machine_translated
+                    && !a.ai_translated
+                    && !a.foreign_parts_only
+                    && !a.files.is_empty()
+                    && !a.release.as_deref().is_some_and(sdh_title)
+            })
+            .collect();
+        items.sort_by_key(|a| {
+            (
+                std::cmp::Reverse(a.moviehash_match),
+                std::cmp::Reverse(a.from_trusted),
+                std::cmp::Reverse(a.download_count),
+            )
+        });
+        Ok(items
+            .into_iter()
+            .map(|a| Found {
+                file_id: a.files[0].file_id,
+                release: a.release.unwrap_or_default(),
+                hash_match: a.moviehash_match,
+            })
+            .collect())
+    }
+
+    /// Returns the SRT text and how many downloads are left today.
+    async fn download(&self, file_id: i64) -> anyhow::Result<(String, Option<i64>)> {
+        #[derive(Deserialize)]
+        struct Dl {
+            link: Option<String>,
+            remaining: Option<i64>,
+            message: Option<String>,
+        }
+        let r = self
+            .req(reqwest::Method::POST, "/download")
+            .json(&serde_json::json!({ "file_id": file_id, "sub_format": "srt" }))
+            .send()
+            .await?;
+        let status = r.status();
+        let d: Dl = r.json().await.unwrap_or(Dl {
+            link: None,
+            remaining: None,
+            message: None,
+        });
+        if status.as_u16() == 406 || d.remaining.is_some_and(|n| n < 0) {
+            anyhow::bail!(QUOTA);
+        }
+        let Some(link) = d.link else {
+            anyhow::bail!(
+                "OpenSubtitles download failed ({status}{})",
+                d.message.map(|m| format!(": {m}")).unwrap_or_default()
+            );
+        };
+        let bytes = self.http.get(&link).send().await?.error_for_status()?.bytes().await?;
+        Ok((decode_text(&bytes), d.remaining))
+    }
+}
+
+const QUOTA: &str = "OpenSubtitles download limit for today is used up";
+
+/// UTF-8, or Windows-1252 / Latin-1 for old Swedish files.
+fn decode_text(b: &[u8]) -> String {
+    match std::str::from_utf8(b) {
+        Ok(s) => s.to_string(),
+        Err(_) => b.iter().map(|&c| c as char).collect(),
+    }
+}
+
+/// OpenSubtitles' file hash: size + the 64-bit words of the first and
+/// last 64 KiB.
+pub fn movie_hash(path: &Path) -> std::io::Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(path)?;
+    let size = f.metadata()?.len();
+    let chunk = 65536u64.min(size);
+    let mut hash = size;
+    let mut buf = vec![0u8; chunk as usize];
+    let add = |buf: &[u8], hash: &mut u64| {
+        for w in buf.chunks_exact(8) {
+            *hash = hash.wrapping_add(u64::from_le_bytes(w.try_into().unwrap()));
+        }
+    };
+    f.read_exact(&mut buf)?;
+    add(&buf, &mut hash);
+    f.seek(SeekFrom::Start(size - chunk))?;
+    f.read_exact(&mut buf)?;
+    add(&buf, &mut hash);
+    Ok(format!("{hash:016x}"))
+}
+
+// ---------------------------------------------------------------- fix
+
+struct Log(Vec<String>);
+impl Log {
+    fn line(&mut self, s: impl Into<String>) {
+        let s = s.into();
+        tracing::info!("subtitles: {s}");
+        self.0.push(s);
+    }
+}
+
+/// One embedded subtitle stream.
+struct Stream {
+    sidx: usize,
+    lang: Option<&'static str>,
+    forced: bool,
+    sdh: bool,
+    image: bool,
+    title: Option<String>,
+}
+
+async fn streams(path: &str) -> Vec<Stream> {
+    crate::media::embedded_subtitles(path)
+        .await
+        .into_iter()
+        .enumerate()
+        .map(|(sidx, s)| {
+            let title = s.tags.get("title").cloned();
+            let lt = title.as_deref().map(str::to_ascii_lowercase);
+            Stream {
+                sidx,
+                lang: s.tags.get("language").and_then(|l| lang_code(l)),
+                forced: s.disposition.forced == 1 || lt.as_deref().is_some_and(|t| t.contains("forced")),
+                sdh: s.disposition.hearing_impaired == 1 || title.as_deref().is_some_and(sdh_title),
+                image: matches!(
+                    s.codec_name.as_deref(),
+                    Some("hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub")
+                ),
+                title,
+            }
+        })
+        .collect()
+}
+
+/// A text subtitle as SRT cues: an embedded stream or any file ffmpeg reads.
+async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-nostdin", "-v", "error", "-i", input]);
+    if let Some(i) = sidx {
+        cmd.arg("-map").arg(format!("0:s:{i}"));
+    }
+    let out = cmd.args(["-f", "srt", "-"]).kill_on_drop(true).output().await?;
+    anyhow::ensure!(out.status.success(), "ffmpeg couldn't read the subtitle");
+    Ok(parse_srt(&decode_text(&out.stdout)))
+}
+
+/// What goes into the new file for one language.
+enum Source {
+    /// An embedded stream, kept as it is.
+    Keep(usize),
+    /// New text (from a file, a cleaned SDH track or OpenSubtitles).
+    New(Vec<Cue>, String),
+}
+
+struct Want {
+    code: &'static str,
+    iso: &'static str,
+    name: &'static str,
+}
+const LANGS: [Want; 2] = [
+    Want { code: "en", iso: "eng", name: "English" },
+    Want { code: "sv", iso: "swe", name: "Swedish" },
+];
+
+pub struct Outcome {
+    pub status: &'static str,
+    pub log: Vec<String>,
+}
+
+/// Fixes one video. Never touches video or audio.
+pub async fn fix(s: &AppState, kind: &str, id: i64) -> Outcome {
+    let mut log = Log(Vec::new());
+    let status = match fix_inner(s, kind, id, &mut log).await {
+        Ok(st) => st,
+        Err(e) => {
+            log.line(format!("Failed: {e:#}"));
+            "failed"
+        }
+    };
+    Outcome { status, log: log.0 }
+}
+
+async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::Result<&'static str> {
+    // Where it is and what OpenSubtitles knows it as.
+    let (path, query): (String, Vec<(&str, String)>) = if kind == "movie" {
+        let (path, tmdb): (String, Option<i64>) =
+            sqlx::query_as("SELECT path, tmdb_id FROM movies WHERE id = ? AND missing = 0")
+                .bind(id)
+                .fetch_one(&s.db)
+                .await?;
+        (path, tmdb.map(|t| vec![("tmdb_id", t.to_string())]).unwrap_or_default())
+    } else {
+        let (path, tmdb, season, episode): (String, Option<i64>, i64, i64) = sqlx::query_as(
+            "SELECT e.path, sh.tmdb_id, e.season, e.episode FROM episodes e JOIN shows sh ON sh.id = e.show_id \
+             WHERE e.id = ? AND e.missing = 0",
+        )
+        .bind(id)
+        .fetch_one(&s.db)
+        .await?;
+        (
+            path,
+            tmdb.map(|t| {
+                vec![
+                    ("parent_tmdb_id", t.to_string()),
+                    ("season_number", season.to_string()),
+                    ("episode_number", episode.to_string()),
+                ]
+            })
+            .unwrap_or_default(),
+        )
+    };
+    log.line(format!("File: {path}"));
+    let src = PathBuf::from(&path);
+    if !src.extension().is_some_and(|e| e.eq_ignore_ascii_case("mkv")) {
+        log.line("Only MKV files get subtitles embedded. Convert this one first (Processing).");
+        return Ok("skipped");
+    }
+    let busy: Option<(i64,)> =
+        sqlx::query_as("SELECT id FROM jobs WHERE path = ? AND status IN ('running', 'queued') LIMIT 1")
+            .bind(&path)
+            .fetch_optional(&s.db)
+            .await?;
+    if busy.is_some() {
+        log.line("Processing has this file in its queue: try again when it's done.");
+        return Ok("skipped");
+    }
+
+    let embedded = streams(&path).await;
+    let side = crate::subtitles::find(&src);
+    let mut os: Option<Os> = None;
+    let mut speech: Option<Vec<f32>> = None;
+    let mut chosen: Vec<(&Want, bool, Source)> = Vec::new(); // (lang, forced, source)
+    let mut used_files: Vec<PathBuf> = Vec::new();
+    let mut changed = false;
+    let mut missing = Vec::new();
+
+    for w in &LANGS {
+        let of: Vec<&Stream> = embedded.iter().filter(|e| e.lang == Some(w.code)).collect();
+        let full = of.iter().find(|e| !e.forced && !e.sdh && !e.image).or_else(|| of.iter().find(|e| !e.forced && !e.sdh));
+        let forced = of.iter().find(|e| e.forced && !e.sdh);
+        if of.len() > full.iter().len() + forced.iter().len() {
+            log.line(format!("{}: {} extra embedded track(s) dropped (SDH or duplicates)", w.name, of.len() - full.iter().len() - forced.iter().len()));
+            changed = true;
+        }
+        if let Some(f) = forced {
+            chosen.push((w, true, Source::Keep(f.sidx)));
+        } else if let Some(f) = side.iter().find(|x| x.forced && !x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+            match read_subtitle(&f.path.to_string_lossy(), None).await {
+                Ok(c) if !c.is_empty() => {
+                    log.line(format!("{} (Forced): from {}", w.name, f.path.display()));
+                    used_files.push(f.path.clone());
+                    chosen.push((w, true, Source::New(c, "file".into())));
+                    changed = true;
+                }
+                _ => log.line(format!("{} (Forced): couldn't read {}", w.name, f.path.display())),
+            }
+        }
+        if let Some(f) = full {
+            if f.image {
+                log.line(format!("{}: embedded picture subtitle kept (text recognition isn't built yet)", w.name));
+            } else {
+                log.line(format!("{}: embedded track kept", w.name));
+            }
+            chosen.push((w, false, Source::Keep(f.sidx)));
+            // Files next to it are duplicates now.
+            for x in side.iter().filter(|x| !x.forced && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                used_files.push(x.path.clone());
+                changed = true;
+                log.line(format!("{}: file {} is a duplicate of the embedded track", w.name, x.path.display()));
+            }
+            continue;
+        }
+        // Not embedded: candidates in order of preference.
+        let mut candidates: Vec<(Vec<Cue>, String, bool, Option<PathBuf>)> = Vec::new(); // cues, from, trusted timing, file
+        for x in side.iter().filter(|x| !x.forced && !x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+            if let Ok(c) = read_subtitle(&x.path.to_string_lossy(), None).await {
+                candidates.push((c, format!("file {}", x.path.display()), false, Some(x.path.clone())));
+            }
+        }
+        for x in side.iter().filter(|x| !x.forced && x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+            if let Ok(c) = read_subtitle(&x.path.to_string_lossy(), None).await {
+                candidates.push((clean_sdh(&c), format!("cleaned SDH file {}", x.path.display()), false, Some(x.path.clone())));
+            }
+        }
+        if let Some(e) = of.iter().find(|e| e.sdh && !e.image) {
+            if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
+                // From the file itself: its timing is right already.
+                candidates.push((clean_sdh(&c), "cleaned embedded SDH track".into(), true, None));
+            }
+        }
+        // Reference for the sync check: the other language inside the file, else speech.
+        let mut picked: Option<(Vec<Cue>, String, Option<PathBuf>)> = None;
+        let try_one = |cues: Vec<Cue>, from: String, trusted: bool, file: Option<PathBuf>, reference: &[f32], log: &mut Log| -> Option<(Vec<Cue>, String, Option<PathBuf>)> {
+            if cues.len() < 20 {
+                log.line(format!("{}: {from} has too few lines", w.name));
+                return None;
+            }
+            if trusted {
+                return Some((cues, from, file));
+            }
+            match find_sync(&cues, reference) {
+                Some(sy) if sy.score >= MIN_SCORE => {
+                    if sy.offset.abs() <= 200 && sy.scale == 1.0 {
+                        log.line(format!("{}: {from} is in sync (fit {:.1})", w.name, sy.score));
+                        Some((cues, from, file))
+                    } else {
+                        log.line(format!(
+                            "{}: {from} moved {:+.1} s{} (fit {:.1})",
+                            w.name,
+                            sy.offset as f64 / 1000.0,
+                            if sy.scale != 1.0 { format!(", speed ×{:.4}", sy.scale) } else { String::new() },
+                            sy.score
+                        ));
+                        Some((apply_sync(&cues, sy), from, file))
+                    }
+                }
+                other => {
+                    log.line(format!(
+                        "{}: {from} doesn't line up with the film (fit {:.1}), not used",
+                        w.name,
+                        other.map(|s| s.score).unwrap_or(0.0)
+                    ));
+                    None
+                }
+            }
+        };
+        let need_ref = !candidates.iter().all(|c| c.2);
+        let mut reference: Vec<f32> = Vec::new();
+        let load_reference = async |speech: &mut Option<Vec<f32>>, log: &mut Log| -> Vec<f32> {
+            // Text subtitles of another language inside the file.
+            for e in embedded.iter().filter(|e| e.lang.is_some() && e.lang != Some(w.code) && !e.image && !e.forced) {
+                if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
+                    if c.len() >= 50 {
+                        let frames = (c.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
+                        log.line(format!("{}: timing checked against the embedded {} track", w.name, e.lang.unwrap_or("?")));
+                        return cue_signal(&c, frames);
+                    }
+                }
+            }
+            if speech.is_none() {
+                match speech_signal(&path).await {
+                    Ok(v) => *speech = Some(v),
+                    Err(e) => log.line(format!("Couldn't read the sound for the timing check: {e:#}")),
+                }
+            }
+            speech.clone().unwrap_or_default()
+        };
+        if need_ref {
+            reference = load_reference(&mut speech, log).await;
+        }
+        for (cues, from, trusted, file) in candidates {
+            if let Some(p) = try_one(cues, from, trusted, file, &reference, log) {
+                picked = Some(p);
+                break;
+            }
+        }
+        if picked.is_none() && !query.is_empty() {
+            if os.is_none() {
+                match Os::from_env() {
+                    Some(mut o) => {
+                        if let Err(e) = o.login().await {
+                            log.line(format!("{e:#}; trying with the key alone"));
+                        }
+                        os = Some(o);
+                    }
+                    None => log.line("OpenSubtitles isn't set up (OPENSUBTITLES_API_KEY)."),
+                }
+            }
+            if let Some(o) = &os {
+                let mut q = query.clone();
+                let p2 = src.clone();
+                if let Ok(Ok(h)) = tokio::task::spawn_blocking(move || movie_hash(&p2)).await {
+                    q.push(("moviehash", h));
+                }
+                let found = o.search(&q, w.code).await?;
+                log.line(format!("{}: OpenSubtitles has {} candidate(s)", w.name, found.len()));
+                if reference.is_empty() && !found.is_empty() {
+                    reference = load_reference(&mut speech, log).await;
+                }
+                for f in found.into_iter().take(4) {
+                    let (text, left) = o.download(f.file_id).await?;
+                    if let Some(n) = left {
+                        log.line(format!("Downloaded \"{}\" ({n} downloads left today)", f.release));
+                    }
+                    let cues = parse_srt(&text);
+                    let from = format!("OpenSubtitles \"{}\"{}", f.release, if f.hash_match { " (matches this file)" } else { "" });
+                    if let Some(p) = try_one(cues, from, false, None, &reference, log) {
+                        picked = Some(p);
+                        break;
+                    }
+                }
+            }
+        } else if picked.is_none() {
+            log.line(format!("{}: no TMDB id for this item, so OpenSubtitles can't be searched", w.name));
+        }
+        match picked {
+            Some((cues, from, file)) => {
+                if let Some(f) = file {
+                    used_files.push(f);
+                }
+                // Other files of this language go too (duplicates).
+                for x in side.iter().filter(|x| !x.forced && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                    if !used_files.contains(&x.path) {
+                        used_files.push(x.path.clone());
+                    }
+                }
+                log.line(format!("{}: using {from}", w.name));
+                chosen.push((w, false, Source::New(cues, from)));
+                changed = true;
+            }
+            None => missing.push(w.name),
+        }
+    }
+
+    // Titles and languages as they should be.
+    for (w, forced, src_) in &chosen {
+        if let Source::Keep(i) = src_ {
+            let want = if *forced { format!("{} (Forced)", w.name) } else { w.name.to_string() };
+            if embedded[*i].title.as_deref() != Some(want.as_str()) {
+                changed = true;
+            }
+        }
+    }
+    // Other languages inside the file are dropped (only English and Swedish stay).
+    let others = embedded.iter().filter(|e| e.lang.is_none_or(|l| !LANGS.iter().any(|w| w.code == l))).count();
+    if others > 0 {
+        log.line(format!("{others} subtitle track(s) in other languages dropped"));
+        changed = true;
+    }
+    if !changed {
+        log.line("Nothing to change.");
+        return Ok(if missing.is_empty() { "done" } else { "missing" });
+    }
+    if chosen.is_empty() && embedded.is_empty() {
+        log.line("Nothing found to add.");
+        return Ok("missing");
+    }
+
+    // Write new subtitles next to the remux, then remux.
+    let dir = src.parent().unwrap_or(Path::new("/"));
+    let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let tmp = dir.join(format!(".{stem}.subtitles.mkv"));
+    let mut temps: Vec<PathBuf> = Vec::new();
+    let mut args: Vec<String> = vec!["-nostdin".into(), "-v".into(), "error".into(), "-y".into(), "-i".into(), path.clone()];
+    let mut maps: Vec<String> = vec!["-map".into(), "0:v".into(), "-map".into(), "0:a".into(), "-map".into(), "0:t?".into()];
+    let mut meta: Vec<String> = Vec::new();
+    // English full, English forced, Swedish full, Swedish forced.
+    chosen.sort_by_key(|(w, forced, _)| (LANGS.iter().position(|x| x.code == w.code), *forced));
+    let mut input = 1;
+    for (out_i, (w, forced, source)) in chosen.iter().enumerate() {
+        match source {
+            Source::Keep(i) => {
+                maps.push("-map".into());
+                maps.push(format!("0:s:{i}"));
+            }
+            Source::New(cues, _) => {
+                let f = std::env::temp_dir().join(format!("palantiri-sub-{}-{}-{}.srt", std::process::id(), w.code, out_i));
+                tokio::fs::write(&f, write_srt(cues)).await?;
+                args.push("-i".into());
+                args.push(f.to_string_lossy().into());
+                temps.push(f);
+                maps.push("-map".into());
+                maps.push(format!("{input}:0"));
+                input += 1;
+            }
+        }
+        let title = if *forced { format!("{} (Forced)", w.name) } else { w.name.to_string() };
+        meta.extend([
+            format!("-metadata:s:s:{out_i}"),
+            format!("language={}", w.iso),
+            format!("-metadata:s:s:{out_i}"),
+            format!("title={title}"),
+            format!("-disposition:s:{out_i}"),
+            if *forced { "forced".into() } else { "0".into() },
+        ]);
+    }
+    args.extend(maps);
+    args.extend(["-map_metadata".into(), "0".into(), "-map_chapters".into(), "0".into(), "-c".into(), "copy".into()]);
+    args.extend(meta);
+    args.push(tmp.to_string_lossy().into());
+    log.line("Writing the new file (subtitles only; video and audio copied)…");
+    let out = Command::new("ffmpeg").args(&args).kill_on_drop(true).output().await;
+    for t in &temps {
+        let _ = tokio::fs::remove_file(t).await;
+    }
+    let out = out?;
+    if !out.status.success() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!("ffmpeg: {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or(""));
+    }
+    log.line("Checking that video and audio are bit for bit the same…");
+    let tmp_s = tmp.to_string_lossy().to_string();
+    let (a, b) = tokio::join!(stream_hash(&path), stream_hash(&tmp_s));
+    let (a, b) = (a?, b?);
+    if a != b || a.is_empty() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!("video/audio hashes differ, the original was left alone");
+    }
+    log.line(format!("Hashes match ({} streams).", a.lines().count()));
+
+    // Swap in. The original and the files that went in go to the recycle bin.
+    retire(s, &src, log).await?;
+    tokio::fs::rename(&tmp, &src).await?;
+    for f in used_files {
+        if f.exists() {
+            let _ = retire(s, &f, log).await;
+        }
+    }
+    crate::processing::mark_processed(s, &path).await;
+    log.line("Saved.");
+    if !missing.is_empty() {
+        log.line(format!("Still missing: {}", missing.join(", ")));
+        return Ok("missing");
+    }
+    Ok("done")
+}
+
+/// MD5 of each video and audio stream's packets.
+async fn stream_hash(path: &str) -> anyhow::Result<String> {
+    let out = Command::new("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])
+        .kill_on_drop(true)
+        .output()
+        .await?;
+    anyhow::ensure!(out.status.success(), "ffmpeg couldn't hash {path}");
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+async fn retire(s: &AppState, f: &Path, log: &mut Log) -> anyhow::Result<()> {
+    let Some(bin) = &s.config.recycle_dir else {
+        tokio::fs::remove_file(f).await?;
+        log.line(format!("Deleted {} (no recycle bin set)", f.display()));
+        return Ok(());
+    };
+    tokio::fs::create_dir_all(bin).await?;
+    let name = f.file_name().unwrap_or_default().to_string_lossy();
+    let t = now().replace([':', '-'], "");
+    let dest = bin.join(format!("{}.{name}", &t[..15.min(t.len())]));
+    if tokio::fs::rename(f, &dest).await.is_err() {
+        tokio::fs::copy(f, &dest).await?;
+        tokio::fs::remove_file(f).await?;
+    }
+    log.line(format!("Moved {} to the recycle bin", f.display()));
+    Ok(())
+}
+
+// ---------------------------------------------------------------- API
+
+async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
+    let _g = LOCK.lock().await;
+    let path: Option<(String,)> = sqlx::query_as(if kind == "movie" {
+        "SELECT path FROM movies WHERE id = ?"
+    } else {
+        "SELECT path FROM episodes WHERE id = ?"
+    })
+    .bind(id)
+    .fetch_optional(&s.db)
+    .await
+    .ok()
+    .flatten();
+    let row = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO subtitle_fixes (kind, item_id, path, status, log, started_at) VALUES (?, ?, ?, 'running', '', ?) RETURNING id",
+    )
+    .bind(kind)
+    .bind(id)
+    .bind(path.map(|p| p.0).unwrap_or_default())
+    .bind(now())
+    .fetch_one(&s.db)
+    .await;
+    let o = fix(s, kind, id).await;
+    if let Ok(row) = row {
+        let _ = sqlx::query("UPDATE subtitle_fixes SET status = ?, log = ?, finished_at = ? WHERE id = ?")
+            .bind(o.status)
+            .bind(o.log.join("\n"))
+            .bind(now())
+            .bind(row)
+            .execute(&s.db)
+            .await;
+    }
+    let _ = crate::subcheck::run(s, false).await;
+    o.status
+}
+
+async fn fix_one(
+    State(s): State<AppState>,
+    _: AdminUser,
+    AxPath((kind, id)): AxPath<(String, i64)>,
+) -> Result<StatusCode, ApiError> {
+    let kind = if kind == "movie" { "movie" } else { "episode" };
+    tokio::spawn(async move {
+        run_fix(&s, kind, id).await;
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Every video the check flagged, one at a time.
+async fn fix_all(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, ApiError> {
+    if ALL_RUNNING.swap(true, Ordering::SeqCst) {
+        return Ok(StatusCode::ACCEPTED);
+    }
+    STOP.store(false, Ordering::SeqCst);
+    tokio::spawn(async move {
+        let items: Vec<(String, i64)> = sqlx::query_as(
+            "SELECT kind, item_id FROM subtitle_checks WHERE status != 'ok' \
+             ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 ELSE 2 END, path",
+        )
+        .fetch_all(&s.db)
+        .await
+        .unwrap_or_default();
+        for (kind, id) in items {
+            if STOP.load(Ordering::SeqCst) {
+                break;
+            }
+            let kind = if kind == "movie" { "movie" } else { "episode" };
+            run_fix(&s, kind, id).await;
+            let quota: Option<(i64,)> = sqlx::query_as(
+                "SELECT id FROM subtitle_fixes WHERE id = (SELECT MAX(id) FROM subtitle_fixes) AND log LIKE ?",
+            )
+            .bind(format!("%{QUOTA}%"))
+            .fetch_optional(&s.db)
+            .await
+            .ok()
+            .flatten();
+            if quota.is_some() {
+                tracing::info!("subtitles: OpenSubtitles limit reached, fix-all stops for today");
+                break;
+            }
+        }
+        ALL_RUNNING.store(false, Ordering::SeqCst);
+    });
+    Ok(StatusCode::ACCEPTED)
+}
+
+async fn fix_stop(_: AdminUser) -> StatusCode {
+    STOP.store(true, Ordering::SeqCst);
+    StatusCode::NO_CONTENT
+}
+
+#[derive(Serialize)]
+struct FixRow {
+    id: i64,
+    kind: String,
+    item_id: i64,
+    path: String,
+    status: String,
+    log: String,
+    started_at: String,
+    finished_at: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Fixes {
+    all_running: bool,
+    opensubtitles: bool,
+    items: Vec<FixRow>,
+}
+
+async fn fixes(State(s): State<AppState>, _: AdminUser) -> Result<Json<Fixes>, ApiError> {
+    let rows: Vec<(i64, String, i64, String, String, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, kind, item_id, path, status, log, started_at, finished_at FROM subtitle_fixes ORDER BY id DESC LIMIT 100",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    Ok(Json(Fixes {
+        all_running: ALL_RUNNING.load(Ordering::SeqCst),
+        opensubtitles: std::env::var("OPENSUBTITLES_API_KEY").is_ok_and(|k| !k.trim().is_empty()),
+        items: rows
+            .into_iter()
+            .map(|(id, kind, item_id, path, status, log, started_at, finished_at)| FixRow {
+                id,
+                kind,
+                item_id,
+                path,
+                status,
+                log,
+                started_at,
+                finished_at,
+            })
+            .collect(),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cues(n: usize, seed: u64) -> Vec<Cue> {
+        let mut x = seed;
+        let mut t = 5000i64;
+        (0..n)
+            .map(|_| {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let gap = 500 + (x >> 33) as i64 % 6000;
+                let len = 800 + (x >> 20) as i64 % 3500;
+                t += gap;
+                let c = Cue { start: t, end: t + len, text: "Hej".into() };
+                t += len;
+                c
+            })
+            .collect()
+    }
+
+    #[test]
+    fn srt_round_trip() {
+        let s = "\u{feff}1\r\n00:00:01,500 --> 00:00:03,000\r\nHello\r\nthere\r\n\r\n2\r\n00:01:00.000 --> 00:01:02,250 X1:0\r\n<i>Bye</i>\r\n";
+        let c = parse_srt(s);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].start, 1500);
+        assert_eq!(c[0].text, "Hello\nthere");
+        assert_eq!(c[1].end, 62250);
+        assert_eq!(parse_srt(&write_srt(&c)), c);
+    }
+
+    #[test]
+    fn sdh_cleaned() {
+        let c = vec![
+            Cue { start: 0, end: 1, text: "[DOOR CREAKS]".into() },
+            Cue { start: 1, end: 2, text: "JOHN: Where are you?\n(sighs) Here.".into() },
+            Cue { start: 2, end: 3, text: "♪ La la la ♪".into() },
+            Cue { start: 3, end: 4, text: "- MARY: Hi.\n- Hello.".into() },
+        ];
+        let o = clean_sdh(&c);
+        assert_eq!(o.len(), 3);
+        assert_eq!(o[0].text, "Where are you?\nHere.");
+        assert_eq!(o[1].text, "♪ La la la ♪");
+        assert_eq!(o[2].text, "- Hi.\n- Hello.");
+    }
+
+    #[test]
+    fn sync_found() {
+        let truth = cues(400, 7);
+        let frames = (truth.last().unwrap().end / FRAME + 2000) as usize;
+        // Speech that is noisy: the reference has holes and extra bits.
+        let mut reference = cue_signal(&truth, frames);
+        for (i, r) in reference.iter_mut().enumerate() {
+            if i % 7 == 0 {
+                *r = 1.0 - *r;
+            }
+        }
+        // In sync.
+        let s = find_sync(&truth, &reference).unwrap();
+        assert!(s.offset.abs() <= 100 && s.scale == 1.0, "{s:?}");
+        assert!(s.score > MIN_SCORE);
+        // 3.4 s late.
+        let late: Vec<Cue> = truth.iter().map(|c| Cue { start: c.start + 3400, end: c.end + 3400, text: c.text.clone() }).collect();
+        let s = find_sync(&late, &reference).unwrap();
+        assert!((s.offset + 3400).abs() <= 100, "{s:?}");
+        // Made for 25 fps (PAL), running fast, and early.
+        let pal: Vec<Cue> = truth
+            .iter()
+            .map(|c| Cue {
+                start: (c.start as f64 * 23.976 / 25.0) as i64 - 1000,
+                end: (c.end as f64 * 23.976 / 25.0) as i64 - 1000,
+                text: c.text.clone(),
+            })
+            .collect();
+        let s = find_sync(&pal, &reference).unwrap();
+        assert!((s.scale - 25.0 / 23.976).abs() < 1e-6, "{s:?}");
+        let fixed = apply_sync(&pal, s);
+        assert!((fixed[200].start - truth[200].start).abs() <= 250, "{} vs {}", fixed[200].start, truth[200].start);
+        // A subtitle for something else doesn't fit.
+        let other = cues(400, 99);
+        let s = find_sync(&other, &reference).unwrap();
+        assert!(s.score < MIN_SCORE, "{s:?}");
+    }
+}

@@ -32,6 +32,7 @@ Future<void> main(List<String> args) async {
   MediaKit.ensureInitialized();
   await RustLib.init();
   await Device.get(); // TV or not, before the first screen
+  if (Device.isTv) _calmTheRemote();
   final session = await Session.restore();
   runApp(PalantiriApp(session: session));
 }
@@ -317,4 +318,33 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
     }
     s = Scrollable.maybeOf(s.context);
   }
+}
+
+/// TVs: a held arrow repeats ~30 times a second, and every step moves focus,
+/// scrolls and loads pictures. That froze (and on small TVs crashed) the app
+/// when holding left/right along a row. Held arrows now step at most every
+/// 110 ms, and pictures in memory are kept to a size a TV can hold.
+void _calmTheRemote() {
+  final cache = PaintingBinding.instance.imageCache;
+  cache.maximumSizeBytes = (Device.lite ? 40 : 80) << 20;
+  cache.maximumSize = Device.lite ? 300 : 600;
+  var last = Duration.zero;
+  final arrows = {
+    LogicalKeyboardKey.arrowLeft,
+    LogicalKeyboardKey.arrowRight,
+    LogicalKeyboardKey.arrowUp,
+    LogicalKeyboardKey.arrowDown,
+  };
+  HardwareKeyboard.instance.addHandler((e) {
+    if (!arrows.contains(e.logicalKey)) return false;
+    if (e is KeyDownEvent) {
+      last = e.timeStamp;
+      return false;
+    }
+    if (e is KeyRepeatEvent) {
+      if (e.timeStamp - last < const Duration(milliseconds: 110)) return true; // swallowed
+      last = e.timeStamp;
+    }
+    return false;
+  });
 }

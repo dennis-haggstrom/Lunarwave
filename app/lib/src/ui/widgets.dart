@@ -114,6 +114,9 @@ class Poster extends StatelessWidget {
     return CachedNetworkImage(
       imageUrl: url,
       fit: BoxFit.cover,
+      // Decode at card size, not the full picture: fast scrolling on a TV
+      // otherwise fills its memory with big images.
+      memCacheWidth: wide ? 720 : 360,
       fadeInDuration: const Duration(milliseconds: 400),
       placeholder: (_, _) => placeholder,
       errorWidget: (_, _, _) => placeholder,
@@ -266,6 +269,7 @@ class Art extends StatelessWidget {
     return CachedNetworkImage(
       imageUrl: url!,
       fit: BoxFit.cover,
+      memCacheWidth: 480,
       fadeInDuration: const Duration(milliseconds: 400),
       placeholder: (_, _) => placeholder,
       errorWidget: (_, _, _) => placeholder,

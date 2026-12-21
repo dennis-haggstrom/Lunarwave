@@ -21,6 +21,7 @@ pub mod processing;
 pub mod scanner;
 pub mod shows;
 pub mod subcheck;
+pub mod subfix;
 pub mod subtitles;
 pub mod thumbs;
 pub mod tmdb;
