@@ -1446,3 +1446,11 @@ pub async fn switch_person(base_url: String, token: String, user_id: i32, device
         user: user(s.user),
     })
 }
+
+/// Tells the server about a crash or error in the app.
+pub async fn report_problem(base_url: String, token: String, reason: String, device: String, build: Option<i32>, details: String) -> anyhow::Result<()> {
+    client(&base_url, Some(token))
+        .report_problem(&reason, &device, build.map(|b| b as i64), &details)
+        .await
+        .map_err(err)
+}

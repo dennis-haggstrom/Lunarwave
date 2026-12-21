@@ -7,6 +7,7 @@ import 'whats_new.dart';
 import 'profiles.dart';
 import 'search.dart';
 import '../downloads.dart';
+import '../problems.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../updates.dart';
@@ -211,6 +212,7 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _arrived = arrived);
       unawaited(Device.toldRequests([for (final r in arrived) r.id]));
     } catch (_) {}
+    if (s.token != null) unawaited(Problems.start(s));
     if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) {
@@ -608,7 +610,7 @@ class _HomePageState extends State<HomePage> {
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(pad, 12, pad, 4),
                       child: Row(children: [
-                        const PalantirStone(size: 30, float: false),
+                        const PalantirStone(size: 30, float: false, ground: false),
                         const SizedBox(width: 4),
                         Expanded(child: sections ?? const SizedBox(height: 56)),
                         _SearchButton(onTap: _openSearch),
@@ -664,7 +666,7 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 6),
           child: Row(children: [
-            const PalantirStone(size: 34, float: false),
+            const PalantirStone(size: 34, float: false, ground: false),
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),

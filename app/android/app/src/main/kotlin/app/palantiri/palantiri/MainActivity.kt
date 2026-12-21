@@ -20,6 +20,48 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    /**
+     * Why the app last stopped, if it was a crash, a freeze (ANR) or the
+     * system running out of memory: reason, Android's description and the
+     * start of the trace. Each one is told only once.
+     */
+    private fun lastExit(): Map<String, String>? {
+        if (Build.VERSION.SDK_INT < 30) return null
+        return try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val info = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return null
+            val prefs = getSharedPreferences("palantiri_exits", Context.MODE_PRIVATE)
+            if (prefs.getLong("told", 0L) == info.timestamp) return null
+            prefs.edit().putLong("told", info.timestamp).apply()
+            val reason = when (info.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH -> "crash"
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
+                android.app.ApplicationExitInfo.REASON_ANR -> "froze (ANR)"
+                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${info.status})"
+                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "too much CPU or memory"
+                else -> return null
+            }
+            var trace = ""
+            try {
+                info.traceInputStream?.use { st ->
+                    val buf = ByteArray(6000)
+                    val n = st.read(buf)
+                    if (n > 0) trace = String(buf, 0, n, Charsets.UTF_8)
+                }
+            } catch (_: Exception) {}
+            mapOf(
+                "reason" to reason,
+                "description" to (info.description ?: ""),
+                "pss_mb" to (info.pss / 1024).toString(),
+                "rss_mb" to (info.rss / 1024).toString(),
+                "at" to info.timestamp.toString(),
+                "trace" to trace,
+                "device" to "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})",
+            )
+        } catch (_: Exception) { null }
+    }
+
     private var channel: MethodChannel? = null
     /** True while a film plays on a phone: leaving the app shrinks it into a small window. */
     private var pipReady = false
@@ -32,6 +74,7 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "pipReady" -> { setPipReady(call.argument<Boolean>("ready") == true); result.success(null) }
                 "pipNow" -> result.success(enterPip())
+                "lastExit" -> result.success(lastExit())
                 "watchRequests" -> {
                     ArrivedWorker.start(this, call.argument<String>("server")!!, call.argument<String>("token")!!)
                     result.success(null)

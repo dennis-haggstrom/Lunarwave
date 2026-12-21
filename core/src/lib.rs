@@ -625,6 +625,17 @@ impl Client {
         Ok(Self::check(res).await?.json().await?)
     }
 
+    /// Tells the server about a crash or error in the app (shown to the Keeper).
+    pub async fn report_problem(&self, reason: &str, device: &str, build: Option<i64>, details: &str) -> Result<()> {
+        let res = self
+            .req(reqwest::Method::POST, "/api/app/problem")
+            .json(&serde_json::json!({ "reason": reason, "device": device, "build": build, "details": details }))
+            .send()
+            .await?;
+        Self::check(res).await?;
+        Ok(())
+    }
+
     /// First run: creates the Keeper account.
     pub async fn setup(&mut self, name: &str, password: &str, device: &str) -> Result<Session> {
         self.sign_in_at("/api/setup", name, password, device).await

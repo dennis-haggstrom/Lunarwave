@@ -15,7 +15,9 @@ class PalantirStone extends StatefulWidget {
   final bool float;
   /// Shadow below and glow around the stone (off for the bare orb, e.g. icons).
   final bool ground;
-  const PalantirStone({this.size = 200, this.float = false, this.ground = true, super.key});
+  /// The soft orange/blue light around the stone (off for the icon tool).
+  final bool glow;
+  const PalantirStone({this.size = 200, this.float = false, this.ground = true, this.glow = true, super.key});
 
   @override
   State<PalantirStone> createState() => _PalantirStoneState();
@@ -56,7 +58,9 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
     return RepaintBoundary(
       child: SizedBox(
         width: s,
-        height: s * 1.2,
+        // Without the ground shadow the box is just the stone, so a row
+        // centres the stone itself (the TV bar, the phone top bar).
+        height: widget.ground ? s * 1.2 : s,
         child: ValueListenableBuilder<double>(
           valueListenable: _time,
           builder: (context, t, _) {
@@ -80,13 +84,13 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
                   ),
                 ),
                 Positioned(
-                  top: s * 0.04 - bob * s * 0.035,
+                  top: widget.ground ? s * 0.04 - bob * s * 0.035 : 0,
                   child: Container(
                     width: s,
                     height: s,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      boxShadow: !widget.ground || Device.lite ? null : [
+                      boxShadow: !widget.glow || Device.lite ? null : [
                         BoxShadow(color: const Color(0xFFF25C0F).withValues(alpha: 0.10), blurRadius: s * 0.5),
                         BoxShadow(color: const Color(0xFF7D8BB0).withValues(alpha: 0.10), blurRadius: s * 0.25),
                       ],

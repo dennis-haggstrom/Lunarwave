@@ -691,6 +691,23 @@ Future<SignedIn> switchPerson({
   device: device,
 );
 
+/// Tells the server about a crash or error in the app.
+Future<void> reportProblem({
+  required String baseUrl,
+  required String token,
+  required String reason,
+  required String device,
+  int? build,
+  required String details,
+}) => RustLib.instance.api.crateApiPalantiriReportProblem(
+  baseUrl: baseUrl,
+  token: token,
+  reason: reason,
+  device: device,
+  build: build,
+  details: details,
+);
+
 class AudioInfo {
   final int index;
   final String? codec;

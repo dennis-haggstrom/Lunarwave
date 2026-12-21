@@ -27,7 +27,7 @@ Future<void> main(List<String> args) async {
   if (const bool.fromEnvironment('PALANTIRI_RENDER_STONE')) {
     runApp(const ColoredBox(
       color: Color(0xFF00FF00),
-      child: Center(child: PalantirStone(size: 800, float: false, ground: false)),
+      child: Center(child: PalantirStone(size: 800, float: false, ground: false, glow: false)),
     ));
     return;
   }

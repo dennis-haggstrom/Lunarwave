@@ -491,6 +491,9 @@ class ChannelLogo extends StatelessWidget {
           : CachedNetworkImage(
               imageUrl: channel.logo!,
               fit: BoxFit.contain,
+              // Providers' logos can be huge; decode them small, so racing
+              // down the list doesn't fill the TV's memory.
+              memCacheWidth: (size * 3).round(),
               placeholder: (_, _) => fallback,
               errorWidget: (_, _, _) => fallback,
             ),

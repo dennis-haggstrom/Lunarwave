@@ -533,10 +533,10 @@ async function version() {
 }
 
 /* ---------- activity ---------- */
-const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health']];
+const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health'], ['app', 'App problems']];
 const ACT_ICON = { signin: '⎆', request: '＋', arrived: '★', convert: '⟳', subtitles: '¶', backup: '⛁', scan: '⌕', health: '♥' };
 const actRow = e => `<div class="row act ${e.level === 'alert' ? 'alert' : ''}"><span class="acticon" aria-hidden="true">${e.level === 'alert' ? '!' : ACT_ICON[e.kind] || '•'}</span>
-  <div class="grow">${esc(e.text)}</div><span class="muted small" title="${esc(new Date(e.at).toLocaleString())}" style="white-space:nowrap">${esc(ago(e.at))}</span></div>`;
+  <div class="grow">${(([first, ...rest]) => esc(first) + (rest.length ? `<details><summary class="muted small">Details</summary><pre class="log">${esc(rest.join('\n'))}</pre></details>` : ''))(String(e.text).split('\n'))}</div><span class="muted small" title="${esc(new Date(e.at).toLocaleString())}" style="white-space:nowrap">${esc(ago(e.at))}</span></div>`;
 let actKind = '', actQ = '';
 async function activity(main) {
   const qs = () => `/api/admin/activity?limit=100${actKind ? '&kind=' + actKind : ''}${actQ ? '&q=' + encodeURIComponent(actQ) : ''}`;
@@ -807,7 +807,7 @@ function listen() {
     let e; try { e = JSON.parse(m.data); } catch { return; }
     const what = e.type === 'activity' ? ['activity', e.entry.kind === 'request' || e.entry.kind === 'arrived' ? 'requests' : ''] :
       e.type === 'pulse' ? [e.jobs && 'jobs', e.streams && 'streams', e.subtitles && 'subtitles'] : [e.what];
-    if (e.type === 'activity' && (e.entry.level === 'alert' || e.entry.kind === 'arrived')) toast(e.entry.text);
+    if (e.type === 'activity' && (e.entry.level === 'alert' || e.entry.kind === 'arrived')) toast(String(e.entry.text).split('\n')[0]);
     const key = location.hash.replace(/^#\/?/, '') || 'overview';
     if (!(LIVE[key] || []).some(w => what.includes(w))) return;
     // At most one quiet re-draw every 2.5 s, and never under an open dialog.

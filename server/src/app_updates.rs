@@ -17,6 +17,7 @@ use crate::error::ApiError;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/app/latest", get(latest))
+        .route("/api/app/problem", axum::routing::post(problem))
         .route("/api/app/download/{name}", get(download))
 }
 
@@ -137,4 +138,37 @@ mod tests {
         assert_eq!(kind_of("Palantiri-windows.zip"), Some("windows"));
         assert_eq!(kind_of("version.json"), None);
     }
+}
+
+#[derive(Deserialize)]
+struct Problem {
+    /// "crash", "native crash", "froze (ANR)", "out of memory", "error" ...
+    reason: String,
+    #[serde(default)]
+    device: String,
+    #[serde(default)]
+    build: Option<i64>,
+    /// Android's description, memory use, the start of a trace or a Dart error.
+    #[serde(default)]
+    details: String,
+}
+
+/// The app tells the server why it stopped last time (from Android's exit
+/// history) or about an error it caught; it shows under Activity › Problems.
+async fn problem(
+    axum::extract::State(s): axum::extract::State<AppState>,
+    CurrentUser(user, _): CurrentUser,
+    Json(p): Json<Problem>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let details: String = p.details.chars().take(6000).collect();
+    let reason: String = p.reason.chars().take(60).collect();
+    let device: String = p.device.chars().take(120).collect();
+    let build = p.build.map(|b| format!(" (app {b})")).unwrap_or_default();
+    let mut text = format!("App on {device} for {}: {reason}{build}", user.name);
+    if !details.is_empty() {
+        text.push_str("\n");
+        text.push_str(&details);
+    }
+    crate::activity::alert(&s.db, "app", text).await;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
