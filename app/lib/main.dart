@@ -334,8 +334,8 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
 /// 110 ms, and pictures in memory are kept to a size a TV can hold.
 void _calmTheRemote() {
   final cache = PaintingBinding.instance.imageCache;
-  cache.maximumSizeBytes = (Device.lite ? 40 : 80) << 20;
-  cache.maximumSize = Device.lite ? 300 : 600;
+  cache.maximumSizeBytes = (Device.lite ? 40 : 56) << 20;
+  cache.maximumSize = Device.lite ? 300 : 400;
   var last = Duration.zero;
   final arrows = {
     LogicalKeyboardKey.arrowLeft,

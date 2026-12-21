@@ -46,14 +46,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
-        <!-- Keep Android's main thread apart from Flutter's UI thread, so
-             remote presses are always taken at once even when a frame is
-             slow (merged threads let the Streamer close the app for not
-             answering a key within 5 s). Engine flags are read from the
-             application's meta-data, not the activity's. -->
-        <meta-data
-            android:name="io.flutter.embedding.android.DisableMergedPlatformUIThread"
-            android:value="true" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

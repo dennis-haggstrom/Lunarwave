@@ -52,9 +52,11 @@ class MainActivity : FlutterActivity() {
             var trace = ""
             try {
                 info.traceInputStream?.use { st ->
-                    val buf = ByteArray(6000)
-                    val n = st.read(buf)
-                    if (n > 0) trace = String(buf, 0, n, Charsets.UTF_8)
+                    // An ANR trace lists every thread; what matters is the
+                    // main thread (what kept it from taking the key).
+                    val all = st.readBytes().toString(Charsets.UTF_8)
+                    val main = Regex("(?s)\n\"main\".*?\n\n").find(all)?.value?.trim()
+                    trace = if (main != null) main.take(5000) else all.take(5000)
                 }
             } catch (_: Exception) {}
             mapOf(
