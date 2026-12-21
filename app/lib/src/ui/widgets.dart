@@ -16,6 +16,17 @@ import 'theme.dart';
 /// Google TV.
 final tvFocus = ValueNotifier<Object?>(null);
 
+/// [tvFocus] once the remote has rested on it for a moment. The details
+/// above the rows follow this one, so racing along a row doesn't load and
+/// lay out the title art of every card passed on the way.
+final tvFocusSettled = ValueNotifier<Object?>(null);
+Timer? _settle;
+void setTvFocus(Object? item) {
+  tvFocus.value = item;
+  _settle?.cancel();
+  _settle = Timer(const Duration(milliseconds: 160), () => tvFocusSettled.value = item);
+}
+
 /// Lifts and brightens on mouse hover; shows a soft white ring only when
 /// reached with a keyboard or TV remote.
 class Lift extends StatefulWidget {
@@ -70,7 +81,7 @@ class _LiftState extends State<Lift> {
       onShowFocusHighlight: (v) {
         setState(() => _focus = v);
         _rest(v);
-        if (v && widget.item != null && Device.isTv) tvFocus.value = widget.item;
+        if (v && widget.item != null && Device.isTv) setTvFocus(widget.item);
         if (v && Device.isTv && (SessionScope.maybeOf(context)?.clicks ?? false)) {
           SystemSound.play(SystemSoundType.click);
         }

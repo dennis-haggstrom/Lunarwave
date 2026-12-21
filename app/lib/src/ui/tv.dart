@@ -142,7 +142,7 @@ class TvDetails extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
         height: height,
         child: ValueListenableBuilder<Object?>(
-          valueListenable: tvFocus,
+          valueListenable: tvFocusSettled,
           builder: (context, focused, _) {
             final item = focused ?? fallback;
             final logo = switch (item) {

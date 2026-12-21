@@ -517,7 +517,7 @@ class _HomePageState extends State<HomePage> {
             selected: _shownSection(session),
             hidden: _hiddenSections(session),
             onSelect: (i) {
-              tvFocus.value = null;
+              setTvFocus(null);
               setState(() {
                 _section = i;
                 _search.clear();
@@ -591,7 +591,7 @@ class _HomePageState extends State<HomePage> {
       canPop: shown == 0,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && shown != 0) {
-          tvFocus.value = null;
+          setTvFocus(null);
           setState(() => _section = 0);
         }
       },
