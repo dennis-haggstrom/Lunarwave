@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -745,6 +746,112 @@ class _TvKeyboardState extends State<TvKeyboard> {
           ),
         ),
       ),
+    );
+  }
+}
+
+
+/// A sideways row of cards. With a mouse it can be dragged, and arrow
+/// buttons show at its ends while the pointer is over it.
+class SideRow extends StatefulWidget {
+  final double height;
+  final double pad;
+  final int itemCount;
+  final IndexedWidgetBuilder itemBuilder;
+  final double gap;
+  const SideRow({required this.height, required this.pad, required this.itemCount, required this.itemBuilder, this.gap = 20, super.key});
+
+  @override
+  State<SideRow> createState() => _SideRowState();
+}
+
+class _SideRowState extends State<SideRow> {
+  final _c = ScrollController();
+  bool _hover = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _page(int dir) {
+    if (!_c.hasClients) return;
+    final p = _c.position;
+    final to = (p.pixels + dir * p.viewportDimension * 0.8).clamp(p.minScrollExtent, p.maxScrollExtent);
+    _c.animateTo(to, duration: const Duration(milliseconds: 450), curve: Curves.easeOutCubic);
+  }
+
+  Widget _arrow(int dir) {
+    final p = _c.hasClients ? _c.position : null;
+    final show = _hover &&
+        p != null &&
+        p.hasContentDimensions &&
+        (dir < 0 ? p.pixels > p.minScrollExtent + 4 : p.pixels < p.maxScrollExtent - 4);
+    return Positioned(
+      left: dir < 0 ? 6 : null,
+      right: dir > 0 ? 6 : null,
+      top: 0,
+      bottom: 0,
+      child: Center(
+        child: AnimatedOpacity(
+          opacity: show ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: IgnorePointer(
+            ignoring: !show,
+            child: Material(
+              color: const Color(0xCC16161B),
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _page(dir),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Icon(dir < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 30),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = ScrollConfiguration(
+      behavior: ScrollConfiguration.of(context).copyWith(dragDevices: {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+      }),
+      child: ListView.separated(
+        controller: _c,
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: EdgeInsets.symmetric(horizontal: widget.pad, vertical: 8),
+        itemCount: widget.itemCount,
+        separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+        itemBuilder: widget.itemBuilder,
+      ),
+    );
+    final mouse = !Device.isTv;
+    return SizedBox(
+      height: widget.height + 24,
+      child: !mouse
+          ? list
+          : MouseRegion(
+              onEnter: (_) => setState(() => _hover = true),
+              onExit: (_) => setState(() => _hover = false),
+              child: Stack(clipBehavior: Clip.none, children: [Positioned.fill(child: list), _arrow(-1), _arrow(1)]),
+            ),
     );
   }
 }

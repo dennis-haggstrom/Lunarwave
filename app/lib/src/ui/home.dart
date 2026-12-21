@@ -783,17 +783,7 @@ class _Row extends StatelessWidget {
             padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 14, pad, 6) : EdgeInsets.fromLTRB(pad, 28, pad, 14),
             child: Text(title, style: TextStyle(fontSize: Device.isTv ? 18 : 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           ),
-          SizedBox(
-            height: height + 24,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              padding: EdgeInsets.symmetric(horizontal: pad, vertical: 8),
-              itemCount: children.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 20),
-              itemBuilder: (_, i) => children[i],
-            ),
-          ),
+          SideRow(height: height, pad: pad, itemCount: children.length, itemBuilder: (_, i) => children[i]),
         ]),
       );
 }
