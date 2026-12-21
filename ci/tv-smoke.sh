@@ -37,8 +37,16 @@ PALANTIRI_LISTEN=127.0.0.1:$PORT PALANTIRI_DATA="$WORK/data" PALANTIRI_MOVIES="$
   PALANTIRI_HWACCEL=none RUST_LOG=info,tower_http=debug "$SERVER_BIN" >"$OUT/server.log" 2>&1 &
 SRV_PID=$!
 for i in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1; done
-TOKEN=$(curl -s -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
-  -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' | tee "$OUT/setup.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+# The first scan may still hold the database for a moment: try a few times.
+TOKEN=""
+for i in $(seq 30); do
+  curl -s -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
+    -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' >"$OUT/setup.json" || true
+  TOKEN=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("token",""))' "$OUT/setup.json" 2>/dev/null || true)
+  [ -n "$TOKEN" ] && break
+  sleep 1
+done
+[ -n "$TOKEN" ] || { echo "Could not create the Keeper account:"; cat "$OUT/setup.json"; exit 1; }
 for i in $(seq 60); do
   n=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' || echo 0)
   [ "$n" -ge 64 ] && break; sleep 1
