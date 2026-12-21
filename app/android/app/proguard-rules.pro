@@ -4,3 +4,4 @@
 -keep class androidx.work.impl.WorkDatabase_Impl { *; }
 -keep class androidx.work.** { *; }
 -keep class app.palantiri.palantiri.ArrivedWorker { *; }
+-keep class com.felnanuke.google_cast.** { *; }

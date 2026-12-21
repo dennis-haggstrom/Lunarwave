@@ -427,10 +427,19 @@ pub(crate) async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
         .unwrap_or_default()
 }
 
+#[derive(Deserialize, Default)]
+pub struct SubQuery {
+    /// Give WebVTT whose cues are this many seconds earlier, for a
+    /// converted stream that starts part-way in (Google Cast can't delay
+    /// subtitles itself). Any format becomes WebVTT when it is set.
+    pub shift: Option<f64>,
+}
+
 pub async fn subtitle_file(
     config: &crate::Config,
     path: &str,
     index: usize,
+    q: SubQuery,
 ) -> Result<Response, ApiError> {
     let sub = subtitle_list(path)
         .await
@@ -443,6 +452,31 @@ pub async fn subtitle_file(
             .map_err(|_| ApiError::NotFound)?,
         Some(stream) => extract_subtitle(config, path, stream).await?,
     };
+    if let Some(shift) = q.shift {
+        let vtt = if sub.format == "vtt" {
+            String::from_utf8_lossy(&bytes).into_owned()
+        } else if sub.format == "srt" {
+            srt_to_vtt(&String::from_utf8_lossy(&bytes))
+        } else {
+            let out = Command::new("ffmpeg")
+                .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
+                .arg(&sub.path)
+                .args(["-f", "webvtt", "pipe:1"])
+                .kill_on_drop(true)
+                .output()
+                .await
+                .map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?;
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        return Ok((
+            [
+                (header::CONTENT_TYPE, "text/vtt; charset=utf-8"),
+                (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            ],
+            shift_vtt(&vtt, shift),
+        )
+            .into_response());
+    }
     Ok((
         [(header::CONTENT_TYPE, subtitles::content_type(&sub.format))],
         bytes,
@@ -550,4 +584,90 @@ pub async fn audio_streams(path: &str) -> Result<Vec<AudioStream>, ApiError> {
             title: s.tags.get("title").cloned(),
         })
         .collect())
+}
+
+/// SubRip to WebVTT: a header, and dots in the times.
+pub(crate) fn srt_to_vtt(srt: &str) -> String {
+    let mut out = String::from("WEBVTT\n\n");
+    for line in srt.trim_start_matches('\u{feff}').lines() {
+        if line.contains("-->") {
+            out.push_str(&line.replace(',', "."));
+        } else {
+            out.push_str(line);
+        }
+        out.push('\n');
+    }
+    out
+}
+
+fn vtt_secs(t: &str) -> Option<f64> {
+    let t = t.trim();
+    let parts: Vec<&str> = t.split(':').collect();
+    let (h, m, s) = match parts.as_slice() {
+        [h, m, s] => (h.parse::<f64>().ok()?, m.parse::<f64>().ok()?, *s),
+        [m, s] => (0.0, m.parse::<f64>().ok()?, *s),
+        _ => return None,
+    };
+    Some(h * 3600.0 + m * 60.0 + s.replace(',', ".").parse::<f64>().ok()?)
+}
+
+fn vtt_time(secs: f64) -> String {
+    let ms = (secs.max(0.0) * 1000.0).round() as u64;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
+/// Moves every cue `shift` seconds earlier and drops the ones that are
+/// over before the new start.
+pub(crate) fn shift_vtt(vtt: &str, shift: f64) -> String {
+    let text = vtt.replace("\r\n", "\n");
+    let mut blocks = text.split("\n\n");
+    let mut out = String::from("WEBVTT\n\n");
+    let _ = blocks.next(); // the header
+    for block in blocks {
+        let lines: Vec<&str> = block.lines().collect();
+        let Some(i) = lines.iter().position(|l| l.contains("-->")) else {
+            continue;
+        };
+        let (a, rest) = lines[i].split_once("-->").unwrap_or_default();
+        let rest = rest.trim();
+        let (b, settings) = rest.split_once(' ').unwrap_or((rest, ""));
+        let (Some(a), Some(b)) = (vtt_secs(a), vtt_secs(b)) else {
+            continue;
+        };
+        if b - shift <= 0.0 {
+            continue;
+        }
+        out.push_str(&format!("{} --> {}", vtt_time(a - shift), vtt_time(b - shift)));
+        if !settings.is_empty() {
+            out.push(' ');
+            out.push_str(settings);
+        }
+        out.push('\n');
+        for l in &lines[i + 1..] {
+            out.push_str(l);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[cfg(test)]
+mod shift_tests {
+    use super::*;
+
+    #[test]
+    fn srt_becomes_shifted_vtt() {
+        let srt = "1\r\n00:00:05,000 --> 00:00:07,500\r\nHello\r\n\r\n2\r\n00:01:00,000 --> 00:01:02,000\r\nWorld\r\n";
+        let out = shift_vtt(&srt_to_vtt(srt), 30.0);
+        assert!(!out.contains("Hello"));
+        assert!(out.contains("00:00:30.000 --> 00:00:32.000\nWorld"));
+        assert!(out.starts_with("WEBVTT"));
+    }
 }

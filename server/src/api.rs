@@ -853,8 +853,9 @@ async fn movie_sub_file(
     State(s): State<AppState>,
     _: CurrentUser,
     Path((id, index)): Path<(i64, usize)>,
+    axum::extract::Query(q): axum::extract::Query<crate::media::SubQuery>,
 ) -> Result<Response, ApiError> {
-    crate::media::subtitle_file(&s.config, &movie_path(&s, id).await?, index).await
+    crate::media::subtitle_file(&s.config, &movie_path(&s, id).await?, index, q).await
 }
 
 #[derive(Deserialize)]

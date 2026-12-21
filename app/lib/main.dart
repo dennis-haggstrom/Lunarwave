@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'src/cast.dart';
 import 'src/device.dart';
 import 'src/rust/api/palantiri.dart' show setCacheDir;
 import 'src/rust/frb_generated.dart';
@@ -53,6 +54,8 @@ Future<void> main(List<String> args) async {
   }
   final session = await Session.restore();
   runApp(PalantiriApp(session: session));
+  // Finds Chromecasts and Google TVs in the background (phones, tablets).
+  unawaited(Cast.init());
 }
 
 class PalantiriApp extends StatelessWidget {

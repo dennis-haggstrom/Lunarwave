@@ -45,6 +45,7 @@ dependencies:
   flutter_rust_bridge: 2.13.0
   archive: ^4.7.1
   url_launcher: ^6.3.3
+  flutter_chrome_cast: ^2.0.0
   path_provider: ^2.1.5
 
 dev_dependencies:

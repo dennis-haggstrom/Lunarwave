@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../cast.dart';
 import '../device.dart';
 import '../video_config.dart';
 import '../downloads.dart';
@@ -37,8 +38,11 @@ class Playable {
   final String? localFile;
   /// Choices made in the player are remembered per film or per show.
   final String? group;
+  /// Poster or still, shown while it plays on a Cast device.
+  final String? image;
   const Playable({
     this.group,
+    this.image,
     required this.kind,
     required this.id,
     required this.title,
@@ -54,6 +58,7 @@ class Playable {
 
   factory Playable.film(Film f) => Playable(
         group: 'm${f.id}',
+        image: f.posterUrl ?? f.backdropUrl,
         kind: MediaKind.movie,
         id: f.id,
         title: f.title,
@@ -75,6 +80,7 @@ class Playable {
 
   factory Playable.episode(EpisodeInfo e) => Playable(
         group: 's${e.showId}',
+        image: e.stillUrl ?? e.backdropUrl,
         kind: MediaKind.episode,
         id: e.id,
         title: e.showTitle,
@@ -99,8 +105,11 @@ class PlayerPage extends StatefulWidget {
   final double? startAt;
   const PlayerPage({required this.item, required this.resume, this.startAt, super.key});
 
+  /// With a Chromecast or Google TV connected it plays there, and the
+  /// phone shows the controls instead.
   @override
-  State<PlayerPage> createState() => _PlayerPageState();
+  // ignore: no_logic_in_create_state
+  State<PlayerPage> createState() => Cast.connected && item.localFile == null ? CastPlayerState() : _PlayerPageState();
 }
 
 class _PlayerPageState extends State<PlayerPage> {

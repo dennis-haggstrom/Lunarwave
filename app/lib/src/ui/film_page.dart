@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../cast.dart';
 import '../device.dart';
 
 import '../rust/api/palantiri.dart';
@@ -180,11 +181,15 @@ class _FilmPageState extends State<FilmPage> {
             child: SingleChildScrollView(
               padding: EdgeInsets.fromLTRB(wide ? 56 : 22, 12, wide ? 56 : 22, 40),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                IconButton.filledTonal(
-                  onPressed: () => Navigator.of(context).pop(),
-                  style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
-                  icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                ),
+                Row(children: [
+                  IconButton.filledTonal(
+                    onPressed: () => Navigator.of(context).pop(),
+                    style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
+                    icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                  ),
+                  const Spacer(),
+                  const CastButton(filled: true),
+                ]),
                 SizedBox(height: wide ? size.height * 0.16 : 24),
                 Reveal(
                   index: 0,

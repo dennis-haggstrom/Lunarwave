@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../cast.dart';
 import '../device.dart';
 import 'whats_new.dart';
 import 'profiles.dart';
@@ -554,6 +555,7 @@ class _HomePageState extends State<HomePage> {
             SliverToBoxAdapter(
               child: Row(children: [
                 Expanded(child: sections ?? const SizedBox()),
+                const CastButton(),
                 _SearchButton(onTap: _openSearch),
                 const SizedBox(width: 10),
                 _AccountButton(name: session.user?.name ?? ''),
@@ -670,6 +672,7 @@ class _TopBar extends StatelessWidget {
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
+            const CastButton(),
             if (onSearch != null) ...[_SearchButton(onTap: onSearch!), const SizedBox(width: 10)],
             if (account) _AccountButton(name: name) else const SizedBox(height: 40),
           ]),

@@ -337,8 +337,9 @@ async fn sub_file(
     State(s): State<AppState>,
     _: CurrentUser,
     Path((id, index)): Path<(i64, usize)>,
+    axum::extract::Query(q): axum::extract::Query<crate::media::SubQuery>,
 ) -> Result<Response, ApiError> {
-    media::subtitle_file(&s.config, &path_of(&s, id).await?, index).await
+    media::subtitle_file(&s.config, &path_of(&s, id).await?, index, q).await
 }
 
 #[derive(Deserialize)]

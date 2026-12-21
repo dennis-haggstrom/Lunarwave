@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../cast.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -146,11 +147,15 @@ class _ShowPageState extends State<ShowPage> {
                 padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
                 sliver: SliverToBoxAdapter(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    IconButton.filledTonal(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
-                      icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                    ),
+                    Row(children: [
+                      IconButton.filledTonal(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
+                        icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+                      ),
+                      const Spacer(),
+                      const CastButton(filled: true),
+                    ]),
                     SizedBox(height: wide ? size.height * 0.14 : 20),
                     Reveal(
                       index: 0,
