@@ -705,17 +705,6 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 candidates.push((c, format!("file {}", x.path.display()), false, Some(x.path.clone())));
             }
         }
-        for x in side.iter().filter(|x| !x.forced && x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
-            if let Ok(c) = read_subtitle(&x.path.to_string_lossy(), None).await {
-                candidates.push((clean_sdh(&c), format!("cleaned SDH file {}", x.path.display()), false, Some(x.path.clone())));
-            }
-        }
-        if let Some(e) = of.iter().find(|e| e.sdh && !e.image) {
-            if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
-                // From the file itself: its timing is right already.
-                candidates.push((clean_sdh(&c), "cleaned embedded SDH track".into(), true, None));
-            }
-        }
         // Reference for the sync check: the other language inside the file, else speech.
         let mut picked: Option<(Vec<Cue>, String, Option<PathBuf>)> = None;
         let try_one = |cues: Vec<Cue>, from: String, trusted: bool, file: Option<PathBuf>, reference: &[f32], log: &mut Log| -> Option<(Vec<Cue>, String, Option<PathBuf>)> {
@@ -835,6 +824,32 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             }
         } else if picked.is_none() {
             log.line(format!("{}: no TMDB id for this item, so OpenSubtitles can't be searched", w.name));
+        }
+        // Last resort: an SDH subtitle with the sound descriptions and
+        // speaker names taken out (a proper one from OpenSubtitles is better).
+        if picked.is_none() {
+            let mut sdh: Vec<(Vec<Cue>, String, bool, Option<PathBuf>)> = Vec::new();
+            for x in side.iter().filter(|x| !x.forced && x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                if let Ok(c) = read_subtitle(&x.path.to_string_lossy(), None).await {
+                    sdh.push((clean_sdh(&c), format!("cleaned SDH file {}", x.path.display()), false, Some(x.path.clone())));
+                }
+            }
+            if let Some(e) = of.iter().find(|e| e.sdh && !e.image) {
+                log.line(format!("{}: reading the embedded SDH track to clean it…", w.name));
+                if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
+                    // From the file itself: its timing is right already.
+                    sdh.push((clean_sdh(&c), "cleaned embedded SDH track".into(), true, None));
+                }
+            }
+            if reference.is_empty() && sdh.iter().any(|c| !c.2) {
+                reference = load_reference(&mut speech, log).await;
+            }
+            for (cues, from, trusted, file) in sdh {
+                if let Some(p) = try_one(cues, from, trusted, file, &reference, log) {
+                    picked = Some(p);
+                    break;
+                }
+            }
         }
         match picked {
             Some((cues, from, file)) => {
