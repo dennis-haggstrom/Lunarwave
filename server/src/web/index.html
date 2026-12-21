@@ -337,7 +337,7 @@ function dialog(html, onSubmit) {
 
 /* ---------- overview ---------- */
 async function overview(main) {
-  const [o, scan, tv] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'), api('/api/livetv/settings').catch(() => null)]);
+  const [o, scan, tv, live] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'), api('/api/livetv/settings').catch(() => null), api('/api/streams').catch(() => [])]);
   const c = o.counts;
   const services = [['Posters (TMDB)', o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], ['Live TV', tv && tv.configured]];
   const rep = scan.last_report;
@@ -348,6 +348,10 @@ async function overview(main) {
       ${[['Films', c.films], ['Shows', c.shows], ['Episodes', c.episodes], ['Channels', c.channels], ['People', c.people], ['Waiting requests', c.requests_waiting]]
         .map(([n, v]) => `<div class="tile"><b data-n="${v}">0</b><span>${n}</span></div>`).join('')}
     </div>
+    ${live.length ? `<div class="panel" style="margin-top:14px"><h3>Converting now</h3>${live.map(x => `<div class="item" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="ellipsis"><b>${esc(x.file)}</b></div>
+        <div class="muted small">${esc(x.user)} · ${x.height}p on ${esc(x.converter)} · ${x.fps != null ? Math.round(x.fps) + ' fps' : 'starting…'}</div></div>
+        <span class="pill" style="${x.speed != null && x.speed < 1.05 ? 'color:#f25c0f' : ''}" title="Above 1.0× it keeps up with playback">${x.speed != null ? x.speed.toFixed(2) + '×' : '…'}</span></div>`).join('')}
+        <div class="muted small" style="margin-top:6px">Speed must stay above 1.0× or playback stutters.</div></div>` : ''}
     <div class="grid two" style="margin-top:14px">
       <div class="panel"><h3>Watching now</h3>
         ${o.watching.length ? o.watching.map(w => `<div class="row"><div class="avatar">${esc(w.user[0] || '?')}</div><div class="grow">
@@ -385,7 +389,7 @@ async function overview(main) {
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
   $('#bnow').onclick = async () => { const r = await api('/api/admin/backup', { method: 'POST' }); toast(r ? 'Backed up' : 'Today\'s backup is already there'); route(true); };
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
-  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(true); }, 30000);
+  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(true); }, live.length ? 4000 : 30000);
 }
 
 /* ---------- people ---------- */

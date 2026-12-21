@@ -30,6 +30,7 @@ pub fn router(state: AppState) -> Router {
             get(|| async { png(include_bytes!("favicon.png")) }),
         )
         .route("/api/health", get(health))
+        .route("/api/streams", get(streams))
         .route("/api/setup", post(setup))
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
@@ -784,11 +785,11 @@ async fn stream_movie(
 /// Converted on the fly, for devices that can't play AV1 or slow links.
 async fn convert_movie(
     State(s): State<AppState>,
-    _: CurrentUser,
+    CurrentUser(who, _): CurrentUser,
     Path(id): Path<i64>,
     Query(q): Query<crate::media::ConvertQuery>,
 ) -> Result<Response, ApiError> {
-    crate::media::convert(&s.config, movie_path(&s, id).await?, q).await
+    crate::media::convert(&s.config, movie_path(&s, id).await?, q, &who).await
 }
 
 async fn movie_audio(
@@ -910,4 +911,14 @@ async fn scan_status(State(s): State<AppState>, _: CurrentUser) -> ApiResult<Sca
         last_report: last.map(|l| l.1),
         movie_count,
     }))
+}
+
+/// Conversions running now: all of them for the Keeper, else your own.
+async fn streams(CurrentUser(who, _): CurrentUser) -> Json<Vec<crate::media::LiveStream>> {
+    Json(
+        crate::media::live_streams()
+            .into_iter()
+            .filter(|x| who.is_admin || x.user_id == who.id)
+            .collect(),
+    )
 }

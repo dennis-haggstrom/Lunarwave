@@ -305,11 +305,11 @@ async fn stream(
 
 async fn convert(
     State(s): State<AppState>,
-    _: CurrentUser,
+    CurrentUser(who, _): CurrentUser,
     Path(id): Path<i64>,
     Query(q): Query<media::ConvertQuery>,
 ) -> Result<Response, ApiError> {
-    media::convert(&s.config, path_of(&s, id).await?, q).await
+    media::convert(&s.config, path_of(&s, id).await?, q, &who).await
 }
 
 async fn audio(

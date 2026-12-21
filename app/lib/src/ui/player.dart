@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io' show HttpClient, HttpHeaders;
 import 'dart:io' show Platform;
 
 import 'package:flutter/services.dart';
@@ -128,6 +130,11 @@ class _PlayerPageState extends State<PlayerPage> {
   // TV remote: our own controls, since the touch ones don't work with a D-pad.
   bool get _tv => _device?.tv ?? false;
   bool _overlay = true;
+  /// Playback info (TV: ▲): what decodes the picture, dropped frames,
+  /// buffer, and how fast the server converts.
+  bool _info = false;
+  Timer? _infoTimer;
+  List<(String, String)> _infoRows = const [];
   Timer? _hideOverlay;
   /// Where a held left/right is heading on a converted stream; the
   /// conversion restarts there once the button is let go.
@@ -162,7 +169,8 @@ class _PlayerPageState extends State<PlayerPage> {
         ? null
         : switch (q) {
             'original' => null,
-            'auto' => _device!.av1 ? null : 1080,
+            // The Chromecast 4K (lite build) is slow and sits on a 720p TV.
+            'auto' => _device!.av1 ? null : (Device.lite ? 720 : 1080),
             _ => int.tryParse(q),
           };
     // A downloaded copy plays without asking the server anything first.
@@ -249,7 +257,9 @@ class _PlayerPageState extends State<PlayerPage> {
       await _player.open(Media(item.localFile ?? _session.playUrl(item.kind, item.id), start: Duration(milliseconds: (start * 1000).round())));
     } else {
       _offset = start;
-      await _player.open(Media(_session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex)));
+      var url = _session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex);
+      if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
+      await _player.open(Media(url));
       // A new conversion starts at 0, so the subtitles move back with it.
       await _subDelay();
       final sub = _sideSub;
@@ -459,7 +469,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _closeNext();
         return KeyEventResult.handled;
       }
-      _poke();
+      if (!repeat) _toggleInfo();
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowDown || k == LogicalKeyboardKey.info || k == LogicalKeyboardKey.contextMenu) {
@@ -471,6 +481,55 @@ class _PlayerPageState extends State<PlayerPage> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  void _toggleInfo() {
+    setState(() => _info = !_info);
+    _infoTimer?.cancel();
+    if (_info) {
+      _refreshInfo();
+      _infoTimer = Timer.periodic(const Duration(seconds: 2), (_) => _refreshInfo());
+    }
+  }
+
+  Future<void> _refreshInfo() async {
+    final rows = <(String, String)>[];
+    final np = _player.platform;
+    if (np is NativePlayer) {
+      Future<String> p(String name) => np.getProperty(name).catchError((_) => '');
+      final w = await p('video-params/w'), h = await p('video-params/h');
+      final hw = await p('hwdec-current');
+      rows.add(('Picture', '${(await p('video-codec')).split(' / ').first}  ${w}x$h'));
+      rows.add(('Decoder', hw.isEmpty || hw == 'no' ? 'software (CPU)' : 'hardware ($hw)'));
+      rows.add(('Frame rate', double.tryParse(await p('estimated-vf-fps'))?.toStringAsFixed(1) ?? '?'));
+      rows.add(('Dropped frames', 'player ${await p('frame-drop-count')} · decoder ${await p('decoder-frame-drop-count')}'));
+      final cache = double.tryParse(await p('demuxer-cache-duration'));
+      rows.add(('Buffered', cache == null ? '?' : '${cache.toStringAsFixed(1)} s'));
+      rows.add(('Sound', '${await p('audio-codec-name')} · ${await p('audio-params/channel-count')} ch'));
+    }
+    if (_height == null) {
+      rows.add(('Server', 'playing the original file'));
+    } else {
+      try {
+        final c = HttpClient()..connectionTimeout = const Duration(seconds: 4);
+        final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/streams'));
+        req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
+        final res = await req.close();
+        final list = jsonDecode(await res.transform(utf8.decoder).join()) as List;
+        c.close();
+        if (list.isEmpty) {
+          rows.add(('Server', 'no conversion running'));
+        } else {
+          final x = list.last as Map;
+          final speed = (x['speed'] as num?)?.toDouble();
+          rows.add(('Server', '${x['height']}p on ${x['converter']}'));
+          rows.add(('Converting at', speed == null ? 'starting…' : '${speed.toStringAsFixed(2)}× ${speed < 1.05 ? '(too slow!)' : ''}'));
+        }
+      } catch (e) {
+        rows.add(('Server', 'couldn\'t ask ($e)'));
+      }
+    }
+    if (mounted && _info) setState(() => _infoRows = rows);
   }
 
   static String _clock(double secs) {
@@ -568,6 +627,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     'OK  play / pause',
                     '◀ ▶  back 10 s / forward 30 s (hold to keep going)',
                     '▼  audio and subtitles',
+                    '▲  playback info',
                     if (_next != null) '⏭  next episode',
                   ].join('      '),
                   style: const TextStyle(color: Pal.quiet, fontSize: 13.5),
@@ -626,6 +686,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _infoTimer?.cancel();
     _hideOverlay?.cancel();
     _seekCommit?.cancel();
     FocusManager.instance.removeListener(_keepKeys);
@@ -784,6 +845,7 @@ class _PlayerPageState extends State<PlayerPage> {
           child: Stack(children: [
             Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
             Positioned.fill(child: _tvControls()),
+            if (_info) Positioned(top: 32, right: 40, child: _InfoPanel(rows: _infoRows)),
             if (_inIntro && !_nextShown && _seekTarget == null)
               // Pressed with OK; it never takes the focus itself.
               Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: true, onSkip: _skipIntro))),
@@ -932,5 +994,31 @@ class _NextCard extends StatelessWidget {
             ]),
           ]),
         ),
+      );
+}
+
+
+class _InfoPanel extends StatelessWidget {
+  final List<(String, String)> rows;
+  const _InfoPanel({required this.rows});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 420,
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: const Color(0xE0101014), borderRadius: BorderRadius.circular(16)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          const Text('Playback info', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 10),
+          if (rows.isEmpty) const Text('Looking…', style: TextStyle(color: Pal.quiet)),
+          for (final (k, v) in rows)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 130, child: Text(k, style: const TextStyle(color: Pal.quiet, fontSize: 13.5))),
+                Expanded(child: Text(v, style: const TextStyle(color: Colors.white, fontSize: 13.5))),
+              ]),
+            ),
+        ]),
       );
 }

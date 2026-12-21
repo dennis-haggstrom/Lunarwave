@@ -134,13 +134,53 @@ pub struct ConvertQuery {
     /// Start this many seconds in (seeking restarts the conversion).
     pub start: Option<f64>,
     pub audio: Option<u32>,
+    /// Speakers on the device: 6 or 8 keeps surround (as AAC 5.1), else stereo.
+    pub channels: Option<u32>,
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
+/// A conversion that is running now, for the web Overview and the
+/// player's Playback info.
+#[derive(Clone, serde::Serialize)]
+pub struct LiveStream {
+    pub id: u64,
+    pub user_id: i64,
+    pub user: String,
+    pub file: String,
+    pub height: u32,
+    pub converter: String,
+    pub started: String,
+    /// How fast ffmpeg works compared with playing (1.0 = just in time).
+    pub speed: Option<f32>,
+    pub fps: Option<f32>,
+    /// Seconds of film converted so far (from the start point).
+    pub done_secs: Option<f64>,
+    pub start: f64,
+}
+
+static STREAMS: std::sync::LazyLock<std::sync::Mutex<Vec<LiveStream>>> =
+    std::sync::LazyLock::new(|| std::sync::Mutex::new(Vec::new()));
+static NEXT_STREAM: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+pub fn live_streams() -> Vec<LiveStream> {
+    STREAMS.lock().map(|v| v.clone()).unwrap_or_default()
+}
+
+/// Removes the stream from the list when the player hangs up.
+struct StreamGuard(u64);
+impl Drop for StreamGuard {
+    fn drop(&mut self) {
+        if let Ok(mut v) = STREAMS.lock() {
+            v.retain(|x| x.id != self.0);
+        }
+    }
+}
+
 pub async fn convert(
     config: &crate::Config,
     path: String,
     q: ConvertQuery,
+    who: &crate::auth::User,
 ) -> Result<Response, ApiError> {
     let height = q.height.unwrap_or(720).clamp(240, 2160);
     let bitrate = match height {
@@ -245,11 +285,17 @@ pub async fn convert(
     video.extend(["-g".into(), "48".into()]);
     cmd.args(&video);
     cmd.args(["-maxrate", bitrate, "-bufsize", "8000k"]);
-    // Audio: Opus is kept as Opus (mpv plays it everywhere), only the
-    // channels are kept as they are.
-    cmd.args(["-c:a", "copy", "-f", "mpegts", "pipe:1"]);
+    // Audio: AAC, which every TV decodes in hardware (Opus 7.1 in a TS
+    // stream played badly or silently on the Chromecast 4K). Stereo unless
+    // the device has surround speakers.
+    if q.channels.unwrap_or(2) >= 6 {
+        cmd.args(["-c:a", "aac", "-ac", "6", "-b:a", "384k"]);
+    } else {
+        cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
+    }
+    cmd.args(["-progress", "pipe:2", "-stats_period", "2", "-f", "mpegts", "pipe:1"]);
     cmd.stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::piped())
         .kill_on_drop(true);
     let mut child = cmd
         .spawn()
@@ -258,12 +304,57 @@ pub async fn convert(
         .stdout
         .take()
         .ok_or_else(|| anyhow::anyhow!("no ffmpeg output"))?;
+    let id = NEXT_STREAM.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let start = q.start.unwrap_or(0.0).max(0.0);
+    if let Ok(mut v) = STREAMS.lock() {
+        v.push(LiveStream {
+            id,
+            user_id: who.id,
+            user: who.name.clone(),
+            file: PathBuf::from(&path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            height,
+            converter: hw.label().to_string(),
+            started: crate::now(),
+            speed: None,
+            fps: None,
+            done_secs: None,
+            start,
+        });
+    }
+    // ffmpeg's progress (speed, fps) every 2 s; anything else is an error message.
+    if let Some(err) = child.stderr.take() {
+        tokio::spawn(async move {
+            use tokio::io::AsyncBufReadExt;
+            let mut lines = tokio::io::BufReader::new(err).lines();
+            while let Ok(Some(l)) = lines.next_line().await {
+                let Some((k, v)) = l.split_once('=') else {
+                    tracing::warn!("convert: {l}");
+                    continue;
+                };
+                let v = v.trim();
+                if let Ok(mut all) = STREAMS.lock() {
+                    let Some(x) = all.iter_mut().find(|x| x.id == id) else { break };
+                    match k {
+                        "speed" => x.speed = v.trim_end_matches('x').parse().ok(),
+                        "fps" => x.fps = v.parse().ok(),
+                        "out_time_us" | "out_time_ms" => {
+                            x.done_secs = v.parse::<f64>().ok().filter(|n| *n > 0.0).map(|n| n / 1_000_000.0)
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        });
+    }
     // The child is moved into the stream so ffmpeg stops when the player hangs up.
     let stream = futures_util::stream::unfold(
-        (ReaderStream::new(stdout), child),
-        |(mut r, c)| async move {
+        (ReaderStream::new(stdout), child, StreamGuard(id)),
+        |(mut r, c, g)| async move {
             use futures_util::StreamExt;
-            r.next().await.map(|chunk| (chunk, (r, c)))
+            r.next().await.map(|chunk| (chunk, (r, c, g)))
         },
     );
     Ok((
