@@ -1,4 +1,5 @@
 target
 .git
-app
+app/*
+!app/assets/changes.json
 data

@@ -68,9 +68,18 @@ jobs:
           tags="ghcr.io/${GITHUB_REPOSITORY_OWNER}/palantiri-server:${branch}"
           if [ "$BRANCH" = "${{ github.event.repository.default_branch }}" ]; then tags="$tags,ghcr.io/${GITHUB_REPOSITORY_OWNER}/palantiri-server:latest"; fi
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
+      - id: meta
+        run: |
+          echo "changes=$(jq -c '.[0:8]' app/assets/changes.json | base64 -w0)" >> "$GITHUB_OUTPUT"
+          echo "repo=${GITHUB_REPOSITORY_OWNER,,}/palantiri-server" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
+          build-args: |
+            PALANTIRI_IMAGE=${{ github.run_number }}
+            PALANTIRI_IMAGE_REPO=${{ steps.meta.outputs.repo }}
+          labels: |
+            palantiri.changes=${{ steps.meta.outputs.changes }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha

@@ -43,14 +43,23 @@ static PLAYING: LazyLock<Mutex<HashMap<i64, Playing>>> =
 
 /// The apps save progress every 10 seconds while playing: that is how we
 /// know who is watching what.
+/// Returns the seconds watched since the last save of the same item.
 pub fn note_playing(
     user: &User,
     kind: &'static str,
     id: i64,
     position: f64,
     duration: Option<f64>,
-) {
+) -> f64 {
     let mut map = PLAYING.lock().unwrap();
+    let watched = match map.get(&user.id) {
+        Some(p) if p.kind == kind && p.id == id && p.seen.elapsed() < Duration::from_secs(90) => {
+            let d = position - p.position;
+            // Not more than the time that passed (a jump forward isn't watching).
+            if d > 0.0 && d <= p.seen.elapsed().as_secs_f64() + 5.0 { d } else { 0.0 }
+        }
+        _ => 0.0,
+    };
     map.insert(
         user.id,
         Playing {
@@ -62,6 +71,7 @@ pub fn note_playing(
             seen: Instant::now(),
         },
     );
+    watched
 }
 
 #[derive(Serialize)]
@@ -123,7 +133,7 @@ async fn count(s: &AppState, sql: &str) -> i64 {
 }
 
 /// Total and free bytes of the disk a folder is on, from `df`.
-async fn disk(path: &std::path::Path) -> Option<(u64, u64)> {
+pub(crate) async fn disk(path: &std::path::Path) -> Option<(u64, u64)> {
     let out = tokio::process::Command::new("df")
         .arg("-kP")
         .arg(path)

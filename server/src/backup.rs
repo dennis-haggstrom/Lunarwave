@@ -88,9 +88,12 @@ pub async fn run_forever(s: AppState) {
     tokio::time::sleep(Duration::from_secs(60)).await;
     loop {
         match make(&s).await {
-            Ok(Some(b)) => tracing::info!("database backup {} ({} bytes)", b.name, b.bytes),
+            Ok(Some(b)) => {
+                tracing::info!("database backup {} ({} bytes)", b.name, b.bytes);
+                crate::activity::log(&s.db, "backup", format!("Database backed up ({}).", b.name)).await;
+            }
             Ok(None) => {}
-            Err(e) => tracing::warn!("database backup failed: {e:#}"),
+            Err(e) => crate::activity::alert(&s.db, "backup", format!("The nightly database backup failed: {e:#}")).await,
         }
         // Checked every hour; a new day means a new copy.
         tokio::time::sleep(Duration::from_secs(3600)).await;

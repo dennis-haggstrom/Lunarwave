@@ -213,6 +213,13 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     crate::subcheck::spawn(state, false);
 
     tracing::info!(?report, "library scan finished");
+    if report.added > 0 || report.shows_added > 0 || report.removed > 0 {
+        let mut parts = Vec::new();
+        if report.added > 0 { parts.push(format!("{} new film{}", report.added, if report.added == 1 { "" } else { "s" })); }
+        if report.shows_added > 0 { parts.push(format!("{} new show{}", report.shows_added, if report.shows_added == 1 { "" } else { "s" })); }
+        if report.removed > 0 { parts.push(format!("{} film{} gone", report.removed, if report.removed == 1 { "" } else { "s" })); }
+        crate::activity::log(&state.db, "scan", format!("Library scan: {}.", parts.join(", "))).await;
+    }
     *state.last_scan.lock().await = Some((now(), report.clone()));
     Ok(report)
 }

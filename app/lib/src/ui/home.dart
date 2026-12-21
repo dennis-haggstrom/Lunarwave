@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
+import 'whats_new.dart';
 import '../downloads.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -210,7 +211,10 @@ class _HomePageState extends State<HomePage> {
     } catch (_) {}
     if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
-    if (mounted && _error == null) unawaited(offerUpdateOnce(context, s));
+    if (mounted && _error == null) {
+      await showWhatsNewOnce(context);
+      if (mounted) unawaited(offerUpdateOnce(context, s));
+    }
   }
 
   Future<void> _openLibrary(bool isShow, int id) async {

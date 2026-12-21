@@ -341,7 +341,7 @@ pub async fn run_forever(s: AppState) {
             // workers never pick the same file.
             let next: Option<(i64,)> = sqlx::query_as(
                 "UPDATE jobs SET status = 'running' WHERE id = \
-                 (SELECT id FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1) RETURNING id",
+                 (SELECT id FROM jobs WHERE status = 'queued' ORDER BY priority DESC, id LIMIT 1) RETURNING id",
             )
             .fetch_optional(&s.db)
             .await
@@ -517,6 +517,13 @@ pub async fn run_job(s: &AppState, id: i64) {
         }
     }
     s.processing.live.lock().await.retain(|l| l.job_id != id);
+    let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    match status {
+        "failed" => crate::activity::log(&s.db, "convert", format!("Processing {name} failed: {note}")).await,
+        "cancelled" => {}
+        _ => crate::activity::log(&s.db, "convert", format!("Processed {name}{}.", if note.is_empty() { String::new() } else { format!(": {note}") })).await,
+    }
+    crate::activity::changed("jobs");
     s.processing.cancel.lock().unwrap().remove(&id);
 }
 

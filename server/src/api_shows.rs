@@ -349,7 +349,8 @@ async fn save_progress(
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
     find(&s, &user, id).await?;
-    crate::api_admin::note_playing(&user, "episode", id, p.position_secs, p.duration_secs);
+    let secs = crate::api_admin::note_playing(&user, "episode", id, p.position_secs, p.duration_secs);
+    crate::activity::add_watch(&s.db, user.id, "episode", id, secs).await;
     // Episodes end with credits: past 92% counts as watched.
     let watched = p
         .duration_secs

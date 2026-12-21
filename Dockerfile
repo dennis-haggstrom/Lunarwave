@@ -4,6 +4,8 @@ WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY server server
 COPY core core
+# What's new (shown on the web and in the apps) is built into the server.
+COPY app/assets/changes.json app/assets/changes.json
 RUN cargo build --release -p palantiri-server
 
 FROM ubuntu:24.04
@@ -30,7 +32,12 @@ COPY --from=build /src/target/release/palantiri-server /usr/local/bin/palantiri-
 # The apps for phones, TVs and Windows (filled in by CI), offered to the apps
 # as updates.
 COPY apps /opt/palantiri/apps
-ENV PALANTIRI_DATA=/data \
+# This image's build number and name, for "a new version is ready".
+ARG PALANTIRI_IMAGE=""
+ARG PALANTIRI_IMAGE_REPO=""
+ENV PALANTIRI_IMAGE=$PALANTIRI_IMAGE \
+    PALANTIRI_IMAGE_REPO=$PALANTIRI_IMAGE_REPO \
+    PALANTIRI_DATA=/data \
     PALANTIRI_MOVIES=/media/movies \
     PALANTIRI_LISTEN=0.0.0.0:8420 \
     RUST_LOG=info,sqlx=warn
@@ -40,6 +47,7 @@ EXPOSE 8420
 # container that was not added from the template.
 LABEL net.unraid.docker.webui="http://[IP]:[PORT:8420]/" \
       net.unraid.docker.icon="http://192.168.68.57:8420/icon.png" \
-      org.opencontainers.image.title="Palantíri server"
+      org.opencontainers.image.title="Palantíri server" \
+      palantiri.image="$PALANTIRI_IMAGE"
 HEALTHCHECK --interval=60s --timeout=5s CMD ["/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/8420 || exit 1"]
 ENTRYPOINT ["/usr/bin/tini", "--", "palantiri-server"]

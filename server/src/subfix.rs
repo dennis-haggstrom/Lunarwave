@@ -1038,7 +1038,17 @@ async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
     }
     if let Some(p) = &fixed_path {
         let _ = crate::subcheck::check_one(s, kind, p, id).await;
+        let name = Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let what = match o.status {
+            "done" => "Subtitles fixed in",
+            "failed" => "Fixing subtitles failed for",
+            _ => "",
+        };
+        if !what.is_empty() {
+            crate::activity::log(&s.db, "subtitles", format!("{what} {name}.")).await;
+        }
     }
+    crate::activity::changed("subtitles");
     o.status
 }
 

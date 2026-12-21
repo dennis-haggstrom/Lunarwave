@@ -143,6 +143,28 @@
   dialog form { padding: 26px; }
   dialog h2 { font-size: 21px; margin-bottom: 6px; }
   dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+  .newver { margin-bottom: 14px; background: linear-gradient(135deg, rgba(242,92,15,.16), var(--glass)); }
+  .changes { margin: 6px 0 0; padding-left: 20px; color: #cfcfd6; }
+  a.plain { text-decoration: none; }
+  a.plain:hover { text-decoration: underline; }
+  .bar.warn i { background: var(--ember); }
+  .chart { display: flex; align-items: flex-end; gap: 2px; height: 90px; margin: 14px 0 6px; }
+  .chart .col { flex: 1; height: 100%; display: flex; align-items: flex-end; position: relative; cursor: default; }
+  .chart .col i { display: block; width: 100%; background: #d9d9e0; border-radius: 4px 4px 0 0; transition: height .5s cubic-bezier(.2,.8,.2,1), background .15s; }
+  .chart .col:hover i { background: #fff; }
+  .chart .col:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); white-space: nowrap;
+    background: #fff; color: #000; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 8px; pointer-events: none; z-index: 5; }
+  .posters { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; }
+  .poster { width: 100%; aspect-ratio: 2/3; border-radius: 12px; overflow: hidden; background: var(--glass2); position: relative; }
+  .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .poster span { position: absolute; inset: auto 0 0 0; padding: 6px 8px; font-size: 11.5px; font-weight: 600; background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  .poster img + span { opacity: 0; transition: opacity .2s; }
+  .poster:hover img + span { opacity: 1; }
+  .act .acticon { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--glass2); font-size: 14px; }
+  .act.alert .acticon { background: var(--ember); color: #000; font-weight: 700; }
+  .act.alert .grow { color: #ffb38f; }
+  .search { background: var(--glass2); border: 0; border-radius: 999px; padding: 8px 16px; outline: none; min-width: 200px; }
+  .search:focus { box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
   .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; padding: 12px 20px; border-radius: 999px;
            background: #fff; color: #000; font-weight: 600; transition: all .35s cubic-bezier(.2,.8,.2,1); z-index: 50; pointer-events: none; }
   .toast.show { transform: translate(-50%, 0); opacity: 1; }
@@ -280,7 +302,9 @@ $('#signin-form').addEventListener('submit', async e => {
 });
 async function signOut(tell = true) {
   if (tell && token) { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} }
-  token = null; me = null; localStorage.removeItem('palantiri-token'); showSignIn();
+  token = null; me = null; localStorage.removeItem('palantiri-token');
+  if (liveSrc) { liveSrc.close(); liveSrc = null; }
+  showSignIn();
 }
 
 /* ---------- shell ---------- */
@@ -291,6 +315,7 @@ const pages = {
   subtitles: { name: 'Subtitles', keeper: true, render: subtitles },
   processing: { name: 'Processing', keeper: true, render: processing },
   livetv: { name: 'Live TV', keeper: true, render: livetv },
+  activity: { name: 'Activity', keeper: true, render: activity },
   account: { name: 'Account', render: account },
 };
 async function start() {
@@ -299,6 +324,7 @@ async function start() {
   $('#signin').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
   route();
+  listen();
 }
 window.addEventListener('hashchange', route);
 let refreshTimer;
@@ -337,44 +363,77 @@ function dialog(html, onSubmit) {
 
 /* ---------- overview ---------- */
 async function overview(main) {
-  const [o, scan, tv, live] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'), api('/api/livetv/settings').catch(() => null), api('/api/streams').catch(() => [])]);
+  const [o, scan, tv, live, proc, stats, acts, reqs, home, ver] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'),
+    api('/api/livetv/settings').catch(() => null), api('/api/streams').catch(() => []), api('/api/admin/processing').catch(() => null),
+    api('/api/admin/stats').catch(() => null), api('/api/admin/activity?limit=8').catch(() => []), api('/api/requests').catch(() => []),
+    api('/api/home').catch(() => null), version()]);
   const c = o.counts;
   const services = [['Posters (TMDB)', o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], ['Live TV', tv && tv.configured]];
   const rep = scan.last_report;
+  const newer = ver && ver.latest && ver.image && ver.latest > ver.image;
+  const jobs = proc ? proc.live : [];
+  const maxH = stats ? Math.max(0.5, ...stats.days.map(d => d[1])) : 1;
+  const weekH = stats ? stats.days.slice(-7).reduce((t, d) => t + d[1], 0) : 0;
+  const hrs = h => h >= 10 ? Math.round(h) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(h * 60) + ' min';
+  const recent = home ? home.recently_added.slice(0, 6) : [];
   main.innerHTML = `<div class="page">
     <div class="title"><h1>Overview</h1><span class="pill"><i class="dot"></i>Running · ${esc(clock(o.uptime_secs))}</span>
+      ${ver && ver.image ? `<span class="pill" title="Server image build">Version ${ver.image}</span>` : ''}
       <div class="actions"><button class="btn small" id="scan">${scan.scanning ? 'Scanning…' : 'Scan library'}</button></div></div>
+    ${newer ? `<div class="panel newver"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Version ${ver.latest} is ready</h3>
+        <span class="muted small">You have ${ver.image}. In Unraid: Docker › Palantíri › Force update (not while something converts).</span></div>
+        ${ver.changes.filter(x => x.id > (ver.current_change || 0)).map(x => `<div style="margin-top:10px"><b>${esc(x.title)}</b><ul class="changes">${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
     <div class="grid tiles">
       ${[['Films', c.films], ['Shows', c.shows], ['Episodes', c.episodes], ['Channels', c.channels], ['People', c.people], ['Waiting requests', c.requests_waiting]]
         .map(([n, v]) => `<div class="tile"><b data-n="${v}">0</b><span>${n}</span></div>`).join('')}
     </div>
-    ${live.length ? `<div class="panel" style="margin-top:14px"><h3>Converting now</h3>${live.map(x => `<div class="item" style="padding:8px 0"><div style="flex:1;min-width:0"><div class="ellipsis"><b>${esc(x.file)}</b></div>
-        <div class="muted small">${esc(x.user)} · ${x.height}p on ${esc(x.converter)} · ${x.fps != null ? Math.round(x.fps) + ' fps' : 'starting…'}</div></div>
-        <span class="pill" style="${x.speed != null && x.speed < 1.05 ? 'color:#f25c0f' : ''}" title="Above 1.0× it keeps up with playback">${x.speed != null ? x.speed.toFixed(2) + '×' : '…'}</span></div>`).join('')}
-        <div class="muted small" style="margin-top:6px">Speed must stay above 1.0× or playback stutters.</div></div>` : ''}
     <div class="grid two" style="margin-top:14px">
-      <div class="panel"><h3>Watching now</h3>
-        ${o.watching.length ? o.watching.map(w => `<div class="row"><div class="avatar">${esc(w.user[0] || '?')}</div><div class="grow">
+      <div class="panel"><h3>Playing now</h3>
+        ${o.watching.length || live.length ? '' : '<div class="muted">Nobody is watching right now.</div>'}
+        ${o.watching.map(w => `<div class="row"><div class="avatar">${esc(w.user[0] || '?')}</div><div class="grow">
           <div class="name ellipsis">${esc(w.title)}</div><div class="muted small">${esc(w.user)}${w.duration ? ' · ' + Math.round(100 * w.position / w.duration) + '%' : ''}</div>
-          ${w.duration ? `<div class="bar"><i style="width:${Math.min(100, 100 * w.position / w.duration)}%"></i></div>` : ''}</div></div>`).join('')
-          : '<div class="muted">Nobody is watching right now.</div>'}
+          ${w.duration ? `<div class="bar"><i style="width:${Math.min(100, 100 * w.position / w.duration)}%"></i></div>` : ''}</div></div>`).join('')}
+        ${live.map(x => `<div class="row"><div class="grow"><div class="ellipsis"><b>${esc(x.file)}</b></div>
+          <div class="muted small">Converted for ${esc(x.user)} · ${x.height}p on ${esc(x.converter)} · ${x.fps != null ? Math.round(x.fps) + ' fps' : 'starting…'}</div></div>
+          <span class="pill" style="${x.speed != null && x.speed < 1.05 ? 'color:#f25c0f' : ''}" title="Above 1.0× it keeps up with playback">${x.speed != null ? x.speed.toFixed(2) + '×' : '…'}</span></div>`).join('')}
+        ${live.length ? '<div class="muted small" style="margin-top:6px">A conversion must stay above 1.0× or playback stutters.</div>' : ''}
+      </div>
+      <div class="panel"><h3><a href="#/processing" class="plain">Working on</a></h3>
+        ${jobs.length ? jobs.map(x => `<div style="margin-top:10px"><div style="display:flex;gap:10px"><b class="ellipsis" style="flex:1">${esc(fname(x.path))}</b><b>${x.percent.toFixed(0)}%</b></div>
+          <div class="muted small">${esc(x.step)}${x.eta_secs ? ' · ' + dur(x.eta_secs) + ' left' : ''}</div><div class="bar"><i style="width:${x.percent}%"></i></div></div>`).join('')
+          : `<div class="muted">${proc && proc.paused ? 'Processing is paused.' : 'Nothing is being converted.'}</div>`}
+        ${proc ? `<div class="row" style="margin-top:8px"><div class="grow">Waiting to be converted</div><span>${proc.queued_count}</span></div>` : ''}
+        <div class="row"><div class="grow">Failed in the last day</div><span class="pill"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${o.health.failed_24h}</span></div>
+      </div>
+      ${stats ? `<div class="panel"><h3>Watching</h3>
+        <div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:28px">${hrs(weekH)}</b><span class="muted small">watched the last 7 days</span></div>
+        <div class="chart" role="img" aria-label="Hours watched per day, last 14 days">${stats.days.map(([d, h]) => `<div class="col" data-tip="${esc(new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${hrs(h)}"><i style="height:${h > 0 ? Math.max(3, 100 * h / maxH) : 0}%"></i></div>`).join('')}</div>
+        <div class="muted small" style="display:flex"><span>${esc(new Date(stats.days[0][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span><span style="margin-left:auto">Today</span></div>
+        ${stats.people.filter(p => p.month_hours > 0).map(p => `<div class="row"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="min-width:0"><div class="name">${esc(p.name)} <span class="muted small">${hrs(p.week_hours)} this week · ${hrs(p.month_hours)} in 30 days</span></div>
+          <div class="muted small ellipsis">${p.last_title ? 'Last watched: ' + esc(p.last_title) : ''}</div></div></div>`).join('')}
+        ${stats.top.length ? `<div class="muted small" style="letter-spacing:.14em;font-weight:600;margin:14px 0 2px">MOST WATCHED, 30 DAYS</div>${stats.top.map(t => `<div class="row"><div class="grow ellipsis">${esc(t.title)} <span class="muted small">${t.kind}</span></div><span class="muted small">${hrs(t.hours)}${t.people > 1 ? ' · ' + t.people + ' people' : ''}</span></div>`).join('')}` : ''}
+      </div>` : ''}
+      <div class="panel"><h3><a href="#/activity" class="plain">Activity</a></h3>
+        ${acts.length ? acts.map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}
+        <a href="#/activity" class="btn small" style="margin-top:10px;display:inline-block;text-decoration:none">Everything</a>
+      </div>
+      ${recent.length ? `<div class="panel"><h3>Just added</h3><div class="posters">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=160" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
+      <div class="panel"><h3><a href="#/requests" class="plain">Requests</a></h3>
+        ${reqs.length ? reqs.slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
+          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? 'Problem' : r.status === 'sent' ? 'Downloading' : 'Waiting')}</span></div>`).join('') : '<div class="muted">Nothing waiting. Everything asked for has arrived.</div>'}
       </div>
       <div class="panel"><h3>Disk space</h3>
         ${o.disks.map(d => { const used = d.total_bytes - d.free_bytes; const p = d.total_bytes ? 100 * used / d.total_bytes : 0;
           return `<div style="margin-bottom:14px"><div style="display:flex"><b>${esc(d.name)}</b><span class="muted small" style="margin-left:auto">${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}</span></div>
-          <div class="bar"><i data-w="${p.toFixed(1)}"></i></div></div>`; }).join('') || '<div class="muted">Not known.</div>'}
-      </div>
-      <div class="panel"><h3>Server</h3>
-        <div class="row"><div class="grow">Video conversion</div><span class="pill">${esc(o.converter)}</span></div>
-        <div class="row"><div class="grow">Version</div><span class="muted">${esc(o.version)}</span></div>
-        <div class="row"><div class="grow">Address for the apps</div><span class="muted">${esc(location.origin)}</span></div>
-        ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
+          <div class="bar ${p > 95 ? 'warn' : ''}"><i data-w="${p.toFixed(1)}"></i></div></div>`; }).join('') || '<div class="muted">Not known.</div>'}
       </div>
       <div class="panel"><h3>Health</h3>
-        <div class="row"><div class="grow">Processing</div><span class="muted">${o.health.running} running · ${o.health.waiting} waiting</span></div>
-        <div class="row"><div class="grow">Failed in the last day</div><span class="pill"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${o.health.failed_24h}</span></div>
         <div class="row"><div class="grow">Database backup<div class="muted small">${o.health.last_backup ? esc(o.health.last_backup.name) + ' · ' + bytes(o.health.last_backup.bytes) + ' · ' + o.health.backups + ' kept (two weeks), in the data folder under backups' : 'None yet; one is made every night.'}</div></div>
           <button class="btn small" id="bnow">Back up now</button></div>
+        <div class="row"><div class="grow">Video conversion</div><span class="pill">${esc(o.converter)}</span></div>
+        ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
+        <div class="row"><div class="grow">Address for the apps</div><span class="muted">${esc(location.origin)}</span></div>
+        <div class="muted small" style="margin-top:8px">Problems (full disk, failed backup, Radarr/Sonarr down, failing conversions) also show on the Keeper's phone.</div>
       </div>
       <div class="panel"><h3>Last library scan</h3>
         ${rep ? `<div class="row"><div class="grow">When</div><span class="muted">${esc(ago(scan.last_scan_at))}</span></div>
@@ -385,11 +444,67 @@ async function overview(main) {
           : '<div class="muted">No scan since the server started.</div>'}
       </div>
     </div></div>`;
-  main.querySelectorAll('[data-n]').forEach(countUp);
+  main.querySelectorAll('[data-n]').forEach(el => main.classList.contains('quiet') ? el.textContent = (+el.dataset.n).toLocaleString() : countUp(el));
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
   $('#bnow').onclick = async () => { const r = await api('/api/admin/backup', { method: 'POST' }); toast(r ? 'Backed up' : 'Today\'s backup is already there'); route(true); };
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
-  refreshTimer = setInterval(() => { if (!$('#dlg').open) route(true); }, live.length ? 4000 : 30000);
+  // Live updates arrive by themselves (see listen()); this is only a fallback.
+  refreshTimer = setInterval(() => { if (!$('#dlg').open && !liveOk) route(true); }, live.length || jobs.length ? 4000 : 30000);
+}
+
+/* ---------- server version (cached for the page's life, the server checks hourly) ---------- */
+let verCache = null;
+async function version() {
+  if (verCache && Date.now() - verCache.t < 10 * 60 * 1000) return verCache.v;
+  const v = await api('/api/admin/version').catch(() => null);
+  verCache = { t: Date.now(), v };
+  return v;
+}
+
+/* ---------- activity ---------- */
+const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health']];
+const ACT_ICON = { signin: '⎆', request: '＋', arrived: '★', convert: '⟳', subtitles: '¶', backup: '⛁', scan: '⌕', health: '♥' };
+const actRow = e => `<div class="row act ${e.level === 'alert' ? 'alert' : ''}"><span class="acticon" aria-hidden="true">${e.level === 'alert' ? '!' : ACT_ICON[e.kind] || '•'}</span>
+  <div class="grow">${esc(e.text)}</div><span class="muted small" title="${esc(new Date(e.at).toLocaleString())}" style="white-space:nowrap">${esc(ago(e.at))}</span></div>`;
+let actKind = '', actQ = '';
+async function activity(main) {
+  const qs = () => `/api/admin/activity?limit=100${actKind ? '&kind=' + actKind : ''}${actQ ? '&q=' + encodeURIComponent(actQ) : ''}`;
+  let rows = await api(qs());
+  main.innerHTML = `<div class="page"><div class="title"><h1>Activity</h1><span class="sub">Everything the server did, newest first</span></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
+      <nav style="margin:0">${ACT_KINDS.map(([k, n]) => `<a href="#/activity" data-k="${k}" class="${k === actKind ? 'on' : ''}">${n}</a>`).join('')}</nav>
+      <input id="actq" class="search" placeholder="Search" value="${esc(actQ)}" style="margin-left:auto"></div>
+    <div class="panel" id="acts">${rows.length ? rows.map(actRow).join('') : '<div class="muted">Nothing here yet.</div>'}</div>
+    ${rows.length === 100 ? '<button class="btn small" id="actmore" style="margin-top:12px">Older</button>' : ''}</div>`;
+  main.querySelectorAll('[data-k]').forEach(a => a.onclick = e => { e.preventDefault(); actKind = a.dataset.k; route(); });
+  let h; $('#actq').oninput = e => { clearTimeout(h); h = setTimeout(() => { actQ = e.target.value.trim(); route(true).then(() => { const q = $('#actq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }); }, 300); };
+  if ($('#actmore')) $('#actmore').onclick = async () => {
+    const more = await api(qs() + '&before=' + rows[rows.length - 1].id);
+    rows = rows.concat(more); $('#acts').insertAdjacentHTML('beforeend', more.map(actRow).join(''));
+    if (more.length < 100) $('#actmore').remove();
+  };
+}
+
+/* ---------- live updates (server-sent events) ---------- */
+let liveOk = false, liveSrc = null, liveTimer = null;
+// Which pages show what: they re-draw quietly when it changes.
+const LIVE = { overview: ['jobs', 'streams', 'activity', 'subtitles', 'requests'], processing: ['jobs'], subtitles: ['subtitles'], activity: ['activity'], requests: ['requests', 'activity'] };
+function listen() {
+  if (liveSrc || !me || !me.is_admin) return;
+  liveSrc = new EventSource('/api/admin/events?token=' + encodeURIComponent(token));
+  liveSrc.onopen = () => { liveOk = true; };
+  liveSrc.onerror = () => { liveOk = false; };
+  liveSrc.onmessage = m => {
+    let e; try { e = JSON.parse(m.data); } catch { return; }
+    const what = e.type === 'activity' ? ['activity', e.entry.kind === 'request' || e.entry.kind === 'arrived' ? 'requests' : ''] :
+      e.type === 'pulse' ? [e.jobs && 'jobs', e.streams && 'streams', e.subtitles && 'subtitles'] : [e.what];
+    if (e.type === 'activity' && (e.entry.level === 'alert' || e.entry.kind === 'arrived')) toast(e.entry.text);
+    const key = location.hash.replace(/^#\/?/, '') || 'overview';
+    if (!(LIVE[key] || []).some(w => what.includes(w))) return;
+    // At most one quiet re-draw every 2.5 s, and never under an open dialog.
+    if (liveTimer) return;
+    liveTimer = setTimeout(() => { liveTimer = null; if (!$('#dlg').open && !document.querySelector('.flow-editor')) route(true); }, 2500);
+  };
 }
 
 /* ---------- people ---------- */
@@ -562,7 +677,7 @@ async function subtitles(main) {
   if ($('#fixstop')) $('#fixstop').onclick = async () => { await api('/api/admin/subtitles/fix-stop', { method: 'POST' }); toast('Stops after the one it is on'); };
   main.querySelectorAll('[data-f]').forEach(a => a.onclick = e => { e.preventDefault(); subFilter = a.dataset.f; route(); });
   $('#recheck').onclick = async () => { await api('/api/admin/subtitles/check', { method: 'POST' }); toast('Checking every film and episode'); setTimeout(route, 1500); };
-  if (o.running || c.waiting || fx.all_running || fixing.size) refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('subtitles')) route(true); }, 8000);
+  if (o.running || c.waiting || fx.all_running || fixing.size) refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('subtitles') && !liveOk) route(true); }, 8000);
 }
 
 /* ---------- processing ---------- */
@@ -583,7 +698,7 @@ async function processing(main) {
         <div class="muted small ellipsis">${esc(j.library || (j.action !== 'flow' ? 'Commentary fix' : ''))}${j.flows_used ? ' · ' + esc(j.flows_used) : ''}${j.note ? ' · ' + esc(j.note) : ''}</div>
         <div class="muted small">${j.finished_at ? ago(j.finished_at) : 'added ' + ago(j.created_at)}${j.size_before && j.size_after ? ' · ' + bytes(j.size_before) + ' → ' + bytes(j.size_after) : ''}</div></div>
         ${statusPill(j.status)}<button class="btn small" data-log="${j.id}">Log</button>
-        ${j.status === 'queued' ? `<button class="btn small" data-cancel="${j.id}">Remove</button>` : ''}
+        ${j.status === 'queued' ? `<button class="btn small" data-next="${j.id}" title="Convert this one before the others">Do next</button><button class="btn small" data-cancel="${j.id}">Remove</button>` : ''}
         ${['failed', 'cancelled', 'skipped', 'done'].includes(j.status) ? `<button class="btn small" data-retry="${j.id}">Run again</button>` : ''}</div>`;
     main.innerHTML = `<div class="page">${head(`<button class="btn small" id="pscan">Look for new files</button><button class="btn small ${o.paused ? 'primary' : ''}" id="ppause">${o.paused ? 'Resume' : 'Pause'}</button>`)}
       <div class="grid tiles">${[['Waiting', o.queued_count], ['Done', c.done], ['Skipped', c.skipped], ['Failed', c.failed]].map(([n, v]) => `<div class="tile"><b>${v}</b><span>${n}</span></div>`).join('')}
@@ -608,13 +723,14 @@ async function processing(main) {
     if ($('#pclear')) $('#pclear').onclick = async () => { await api('/api/admin/processing/history', { method: 'DELETE' }); route(); };
     main.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.cancel}/cancel`, { method: 'POST' }); toast('Stopped'); setTimeout(route, 800); });
     main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Queued again'); route(); });
+    main.querySelectorAll('[data-next]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.next}/next`, { method: 'POST' }); toast('That one goes next'); route(true); });
     main.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
       const j = await api('/api/admin/processing/jobs/' + b.dataset.log);
       dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(j.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(j.path)}</div><pre class="log">${esc(j.log || 'No log yet.')}</pre>
         <div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {});
     });
     main.querySelectorAll('[data-workers]').forEach(b => b.onclick = async () => { await api('/api/admin/processing/workers', { method: 'POST', body: { workers: +b.dataset.workers } }); toast(b.dataset.workers === '1' ? 'One file at a time' : b.dataset.workers + ' files at the same time'); route(true); });
-    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing')) route(true); }, l.length ? 3000 : 15000);
+    if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing') && !liveOk) route(true); }, l.length ? 3000 : 15000);
     return;
   }
   if (procTab === 'flows') {

@@ -59,13 +59,44 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
                 told.add(id)
             }
             prefs.edit().putString("told", told.takeLast(300).joinToString(",")).apply()
+            checkAlerts(server, token)
             Result.success()
         } catch (_: Exception) {
             Result.retry()
         }
     }
 
+    /**
+     * Keepers only: problems on the server (disk nearly full, backup
+     * failed, Radarr/Sonarr not answering, conversions failing). Others get
+     * a 403 and nothing happens.
+     */
+    private fun checkAlerts(server: String, token: String) {
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getLong("alert", -1L)
+        try {
+            val url = if (last < 0) "$server/api/alerts" else "$server/api/alerts?after=$last"
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (conn.responseCode != 200) return
+            val list = JSONArray(conn.inputStream.bufferedReader().readText())
+            var newest = last
+            for (i in 0 until list.length()) {
+                val a = list.getJSONObject(i)
+                val id = a.getLong("id")
+                if (id > newest) newest = id
+                // The first time only learns where the log is; old alerts stay quiet.
+                if (last >= 0) notify(applicationContext, (id % 100000).toInt() + 500000, "Palantíri server", a.optString("text"), ALERTS)
+            }
+            if (last < 0 && list.length() == 0) newest = 0
+            if (newest != last) prefs.edit().putLong("alert", newest).apply()
+        } catch (_: Exception) { }
+    }
+
     companion object {
+        private const val ALERTS = "alerts"
         const val PREFS = "palantiri_arrivals"
         private const val WORK = "palantiri-arrivals"
         private const val CHANNEL = "arrivals"
@@ -92,20 +123,22 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
             prefs.edit().putString("told", told.takeLast(300).joinToString(",")).apply()
         }
 
-        private fun notify(context: Context, id: Int, title: String, text: String) {
+        private fun notify(context: Context, id: Int, title: String, text: String, channel: String = CHANNEL) {
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Requests that arrived", NotificationManager.IMPORTANCE_DEFAULT))
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(channel) == null) {
+                val name = if (channel == ALERTS) "Server problems (Keepers)" else "Requests that arrived"
+                nm.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
                 ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pending = PendingIntent.getActivity(context, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            val n = NotificationCompat.Builder(context, CHANNEL)
+            val n = NotificationCompat.Builder(context, channel)
                 .setSmallIcon(R.drawable.ic_stat_palantiri)
                 .setContentTitle(title)
                 .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setContentIntent(pending)
                 .setAutoCancel(true)
                 .build()

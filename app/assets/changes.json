@@ -1,0 +1,46 @@
+[
+  {
+    "id": 4,
+    "date": "2026-12-21",
+    "title": "The server keeps you posted",
+    "items": [
+      "Activity log on the web: sign-ins, requests, arrivals, conversions, subtitle fixes, backups and scans.",
+      "Alerts on the Keeper's phone when a disk is nearly full, a backup fails, Radarr or Sonarr stops answering, or conversions keep failing.",
+      "Web pages update live, with moving progress bars.",
+      "New dashboard with what's playing, jobs, new arrivals, requests and watch stats.",
+      "\"Do next\" moves a waiting conversion to the front of the queue.",
+      "The web tells you when a newer server version is ready, and what's in it.",
+      "This \"What's new\" sheet after each app update."
+    ]
+  },
+  {
+    "id": 3,
+    "date": "2026-12-21",
+    "title": "A faster app",
+    "items": [
+      "Opens at once on what Home looked like last time, then freshens it.",
+      "Works away from the server: the last Home and your downloads.",
+      "Smaller pictures made for your screen, with a soft preview while they load.",
+      "Films and shows get ready while you rest on their poster.",
+      "The player starts sooner and remembers your subtitle and sound choice per film or show.",
+      "Picture quality, sound and next-episode settings on Account."
+    ]
+  },
+  {
+    "id": 2,
+    "date": "2026-12-21",
+    "title": "Chromecast 4K plays smoothly",
+    "items": [
+      "Converted films now have AAC sound (stereo, or 5.1 with surround speakers) and 720p picture on the Chromecast 4K.",
+      "Press ▲ while a film plays on a TV to see playback info."
+    ]
+  },
+  {
+    "id": 1,
+    "date": "2026-12-21",
+    "title": "Subtitles fixed for you",
+    "items": [
+      "The server keeps exactly one English and one Swedish subtitle in every film, fetches missing ones from OpenSubtitles, syncs them and embeds them."
+    ]
+  }
+]

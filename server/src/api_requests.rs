@@ -271,6 +271,7 @@ async fn create(
     .fetch_one(&s.db)
     .await?;
     tracing::info!("{} requested {kind} {:?}", me.name, f.title);
+    crate::activity::log(&s.db, "request", format!("{} asked for {}{}.", me.name, f.title, f.year.map(|y| format!(" ({y})")).unwrap_or_default())).await;
     send(&s, id).await;
     Ok((StatusCode::CREATED, Json(load(&s, me.id, id).await?)))
 }
@@ -472,6 +473,13 @@ pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
                 .bind(id)
                 .execute(&s.db)
                 .await?;
+            let title: Option<String> = sqlx::query_scalar("SELECT title FROM requests WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&s.db)
+                .await
+                .ok()
+                .flatten();
+            crate::activity::log(&s.db, "arrived", format!("{} arrived in the library.", title.unwrap_or_else(|| "A request".into()))).await;
             continue;
         }
         match status.as_str() {

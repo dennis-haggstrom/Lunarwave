@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod api;
 pub mod api_accounts;
 pub mod api_admin;
@@ -26,6 +27,7 @@ pub mod subfix;
 pub mod subtitles;
 pub mod thumbs;
 pub mod tmdb;
+pub mod version;
 
 use std::sync::Arc;
 

@@ -28,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/admin/processing/jobs/{id}", get(job))
         .route("/api/admin/processing/jobs/{id}/cancel", post(cancel))
         .route("/api/admin/processing/jobs/{id}/retry", post(retry))
+        .route("/api/admin/processing/jobs/{id}/next", post(do_next))
         .route("/api/admin/flows", get(list_flows).post(add_flow))
         .route("/api/admin/flows/{id}", put(save_flow).delete(remove_flow))
         .route("/api/admin/flows/test", post(test_flow))
@@ -88,7 +89,7 @@ struct Counts {
 
 async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview> {
     let queued = sqlx::query_as::<_, JobRow>(&format!(
-        "SELECT {JOB_COLS} WHERE j.status = 'queued' ORDER BY j.id LIMIT 200"
+        "SELECT {JOB_COLS} WHERE j.status = 'queued' ORDER BY j.priority DESC, j.id LIMIT 200"
     ))
     .fetch_all(&s.db)
     .await?;
@@ -231,6 +232,23 @@ async fn cancel(
             .execute(&s.db)
             .await?;
     }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// "Do next": this waiting job goes before every other.
+async fn do_next(
+    State(s): State<AppState>,
+    _: AdminUser,
+    Path(id): Path<i64>,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query(
+        "UPDATE jobs SET priority = (SELECT COALESCE(MAX(priority), 0) + 1 FROM jobs WHERE status = 'queued') \
+         WHERE id = ? AND status = 'queued'",
+    )
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    crate::activity::changed("jobs");
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -57,6 +57,8 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_livetv::routes())
         .merge(crate::api_accounts::routes())
         .merge(crate::api_admin::routes())
+        .merge(crate::activity::routes())
+        .merge(crate::version::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
@@ -280,9 +282,11 @@ async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
             let user = auth::user_by_id(&s.db, id)
                 .await?
                 .ok_or(ApiError::NotFound)?;
+            crate::activity::log(&s.db, "signin", format!("{} signed in on {}.", user.name, c.device.as_deref().unwrap_or("a device"))).await;
             new_session(&s, user, c.device).await
         }
         _ => {
+            crate::activity::log(&s.db, "signin", format!("A sign-in as “{}” failed (wrong name or password).", c.name.trim())).await;
             // Slow down password guessing.
             tokio::time::sleep(std::time::Duration::from_millis(700)).await;
             Err(ApiError::BadRequest("wrong name or password".into()))
@@ -837,7 +841,8 @@ async fn save_progress(
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
     find_movie(&s, &user, id).await?;
-    crate::api_admin::note_playing(&user, "movie", id, p.position_secs, p.duration_secs);
+    let secs = crate::api_admin::note_playing(&user, "movie", id, p.position_secs, p.duration_secs);
+    crate::activity::add_watch(&s.db, user.id, "movie", id, secs).await;
     // Past 90% counts as watched, and the film leaves Continue watching.
     let watched = p
         .duration_secs

@@ -45,6 +45,8 @@ async fn main() -> anyhow::Result<()> {
     // Shows: find intros and end credits for "Skip intro" / "Next episode".
     tokio::spawn(palantiri_server::markers::run_forever(state.clone()));
     tokio::spawn(palantiri_server::backup::run_forever(state.clone()));
+    tokio::spawn(palantiri_server::activity::health_forever(state.clone()));
+    tokio::spawn(palantiri_server::activity::pulse_forever(state.clone()));
     tokio::spawn(palantiri_server::extras::run_forever(state.clone()));
     tokio::spawn(palantiri_server::thumbs::run_forever(state.clone()));
     palantiri_server::subfix::after_restart(&state).await;
