@@ -93,7 +93,9 @@ class Device {
         final m = await _channel.invokeMapMethod<String, Object?>('capabilities');
         if (m != null) {
           d = Device(
-            av1: m['av1'] == true,
+            // The lite build is only for the Chromecast with Google TV 4K,
+            // whose chip reports an AV1 decoder it can't run smoothly.
+            av1: m['av1'] == true && !lite,
             channels: (m['channels'] as int?) ?? 2,
             tv: m['tv'] == true,
             model: (m['model'] as String?) ?? 'Android',

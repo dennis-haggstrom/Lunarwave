@@ -174,7 +174,9 @@ class MainActivity : FlutterActivity() {
     /** What this phone or TV can do: AV1 in hardware, how many speakers, TV or not. */
     private fun capabilities(): Map<String, Any> {
         val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        val av1 = codecs.any { info ->
+        // Chromecast with Google TV 4K ("sabrina", 2020): its Amlogic chip
+        // lists an AV1 decoder, but 4K AV1 stutters and drops sound there.
+        val av1 = Build.DEVICE != "sabrina" && codecs.any { info ->
             !info.isEncoder &&
                 info.supportedTypes.any { it.equals("video/av01", ignoreCase = true) } &&
                 (if (Build.VERSION.SDK_INT >= 29) info.isHardwareAccelerated
