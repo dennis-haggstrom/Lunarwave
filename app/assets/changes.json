@@ -4,6 +4,7 @@
     "date": "2026-12-21",
     "title": "TV fixes",
     "items": [
+      "Racing through rows and the channel list no longer closes the app on the Google TV Streamer.",
       "The stone sits level with the tabs on TV.",
       "Channel logos use less memory.",
       "If the app crashes or freezes, it tells the server why, so it can be fixed."

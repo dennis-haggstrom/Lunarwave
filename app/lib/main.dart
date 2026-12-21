@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:path_provider/path_provider.dart';
@@ -341,16 +343,29 @@ void _calmTheRemote() {
     LogicalKeyboardKey.arrowUp,
     LogicalKeyboardKey.arrowDown,
   };
+  // A move waits for its frame: arrows that arrive while the last move is
+  // still being drawn are dropped instead of piling up. A pile of queued
+  // presses kept the app busy so long that Android closed it for not
+  // answering the remote (Google TV Streamer, Dec 21).
+  var busy = false;
+  final clock = Stopwatch()..start();
+  var lastAt = -1000;
   HardwareKeyboard.instance.addHandler((e) {
     if (!arrows.contains(e.logicalKey)) return false;
-    if (e is KeyDownEvent) {
-      last = e.timeStamp;
-      return false;
-    }
+    if (e is KeyUpEvent) return false;
+    final now = clock.elapsedMilliseconds;
+    if (e is KeyDownEvent) last = e.timeStamp;
     if (e is KeyRepeatEvent) {
       if (e.timeStamp - last < const Duration(milliseconds: 110)) return true; // swallowed
       last = e.timeStamp;
     }
+    if (busy || now - lastAt < 70) return true; // swallowed
+    lastAt = now;
+    busy = true;
+    SchedulerBinding.instance.addPostFrameCallback((_) => busy = false);
+    SchedulerBinding.instance.ensureVisualUpdate();
+    // Never stay stuck if no frame comes (nothing changed on screen).
+    Timer(const Duration(milliseconds: 400), () => busy = false);
     return false;
   });
 }

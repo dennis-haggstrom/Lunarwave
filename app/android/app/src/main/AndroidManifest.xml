@@ -31,6 +31,13 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Keep Android's main thread apart from Flutter's UI thread, so
+                 remote presses are always taken at once even when a frame is
+                 slow (merged threads let the Streamer close the app for not
+                 answering a key within 5 s). -->
+            <meta-data
+              android:name="io.flutter.embedding.android.DisableMergedPlatformUIThread"
+              android:value="true" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
