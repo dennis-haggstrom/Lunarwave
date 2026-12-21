@@ -92,6 +92,23 @@ where
                 .map(str::to_owned)
         });
         let token = header.or(query).ok_or(ApiError::Unauthorized)?;
+        // A read-only key (PALANTIRI_READONLY_TOKEN, at least 24 characters):
+        // sees what the Keeper sees, but can only look (GET), never change.
+        if let Ok(ro) = std::env::var("PALANTIRI_READONLY_TOKEN") {
+            let ro = ro.trim();
+            if ro.len() >= 24 && same(ro.as_bytes(), token.as_bytes()) {
+                if parts.method != axum::http::Method::GET {
+                    return Err(ApiError::Forbidden);
+                }
+                let user = sqlx::query_as::<_, User>(&format!(
+                    "SELECT {USER_COLS} FROM users WHERE is_admin = 1 ORDER BY id LIMIT 1"
+                ))
+                .fetch_optional(&state.db)
+                .await?
+                .ok_or(ApiError::Unauthorized)?;
+                return Ok(CurrentUser(user, token));
+            }
+        }
         match user_for_token(&state.db, &token).await? {
             Some(user) => Ok(CurrentUser(user, token)),
             None => Err(ApiError::Unauthorized),
@@ -116,4 +133,9 @@ where
             Err(ApiError::Forbidden)
         }
     }
+}
+
+/// Compares without stopping at the first difference.
+fn same(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
