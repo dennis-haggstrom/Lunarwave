@@ -501,12 +501,24 @@ pub fn movie_hash(path: &Path) -> std::io::Result<String> {
 
 // ---------------------------------------------------------------- fix
 
-struct Log(Vec<String>);
+/// The fix's log; with a row, every line is saved at once so the web
+/// page can show it while the fix runs.
+struct Log(Vec<String>, Option<(sqlx::SqlitePool, i64)>);
 impl Log {
     fn line(&mut self, s: impl Into<String>) {
         let s = s.into();
         tracing::info!("subtitles: {s}");
         self.0.push(s);
+        if let Some((db, id)) = &self.1 {
+            let (db, id, text) = (db.clone(), *id, self.0.join("\n"));
+            tokio::spawn(async move {
+                let _ = sqlx::query("UPDATE subtitle_fixes SET log = ? WHERE id = ? AND status = 'running'")
+                    .bind(text)
+                    .bind(id)
+                    .execute(&db)
+                    .await;
+            });
+        }
     }
 }
 
@@ -579,8 +591,8 @@ pub struct Outcome {
 }
 
 /// Fixes one video. Never touches video or audio.
-pub async fn fix(s: &AppState, kind: &str, id: i64) -> Outcome {
-    let mut log = Log(Vec::new());
+pub async fn fix(s: &AppState, kind: &str, id: i64, row: Option<i64>) -> Outcome {
+    let mut log = Log(Vec::new(), row.map(|r| (s.db.clone(), r)));
     let status = match fix_inner(s, kind, id, &mut log).await {
         Ok(st) => st,
         Err(e) => {
@@ -757,6 +769,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             speech.clone().unwrap_or_default()
         };
         if need_ref {
+            log.line(format!("{}: reading the film's sound for the timing check…", w.name));
             reference = load_reference(&mut speech, log).await;
         }
         for (cues, from, trusted, file) in candidates {
@@ -978,7 +991,7 @@ async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
     .bind(now())
     .fetch_one(&s.db)
     .await;
-    let o = fix(s, kind, id).await;
+    let o = fix(s, kind, id, row.as_ref().ok().copied()).await;
     if let Ok(row) = row {
         let _ = sqlx::query("UPDATE subtitle_fixes SET status = ?, log = ?, finished_at = ? WHERE id = ?")
             .bind(o.status)
