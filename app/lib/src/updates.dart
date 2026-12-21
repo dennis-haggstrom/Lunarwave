@@ -133,23 +133,13 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     }
     final exe = Platform.resolvedExecutable;
     final home = File(exe).parent.path;
-    final log = windowsUpdateLog;
-    // Wait for this app to close, copy the new files over the old ones
-    // (robocopy retries files that are still locked), start again.
-    final script = File('${dir.path}\\update.cmd');
-    await script.writeAsString([
-      '@echo off',
-      'chcp 65001 >nul',
-      'echo Updating to ${u.build} > "$log"',
-      ':wait',
-      'tasklist /FI "PID eq $pid" 2>nul | find " $pid " >nul && (ping -n 2 127.0.0.1 >nul & goto wait)',
-      'robocopy "$stage" "$home" /E /R:15 /W:1 /NP /NJH >> "$log"',
-      'if %ERRORLEVEL% GEQ 8 (echo FAILED >> "$log") else (echo DONE >> "$log")',
-      'start "" "$exe"',
-      '',
-    ].join('\r\n'));
-    // A folder like Program Files needs administrator rights: then Windows
-    // asks once (UAC) before the copy.
+    final name = File(exe).uri.pathSegments.last;
+    final staged = '$stage\\$name';
+    File(windowsUpdateLog).writeAsStringSync('Updating to ${u.build}\r\n');
+    // The new app itself finishes the job: it waits for this one to close,
+    // copies its files over the old ones and starts the old place again.
+    // (A batch script stalled on some PCs, and Dart handles any path.)
+    final args = ['--finish-update', '$pid', stage, home, name];
     var writable = true;
     try {
       final probe = File('$home\\.palantiri-write-test');
@@ -159,18 +149,67 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
       writable = false;
     }
     if (writable) {
-      await Process.start('cmd.exe', ['/c', script.path], mode: ProcessStartMode.detached);
+      await Process.start(staged, args, mode: ProcessStartMode.detached, workingDirectory: stage);
     } else {
-      final p = script.path.replaceAll("'", "''");
+      // A folder like Program Files needs administrator rights: Windows asks
+      // once (UAC). The command goes base64 so no path can break the quoting.
+      String q(String v) => "'${v.replaceAll("'", "''")}'";
+      final cmd = 'Start-Process -FilePath ${q(staged)} -Verb RunAs -ArgumentList @(${args.map((a) => q('"$a"')).join(',')})';
+      final utf16 = <int>[];
+      for (final c in cmd.codeUnits) {
+        utf16..add(c & 0xff)..add(c >> 8);
+      }
       await Process.start(
         'powershell',
-        ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', "Start-Process cmd.exe -Verb RunAs -WindowStyle Hidden -ArgumentList '/c', '\"$p\"'"],
+        ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', base64.encode(utf16)],
         mode: ProcessStartMode.detached,
       );
     }
     exit(0);
   }
   return 'Updates aren’t available on this device.';
+}
+
+/// Run by the NEW app from the download folder: wait for the old app (pid)
+/// to close, copy every file over the old folder, start the old folder's app.
+Future<void> finishWindowsUpdate(List<String> args) async {
+  final log = File(windowsUpdateLog);
+  void say(String line) {
+    try {
+      log.writeAsStringSync('$line\r\n', mode: FileMode.append, flush: true);
+    } catch (_) {}
+  }
+
+  final stage = args[2], home = args[3], name = args[4];
+  say('Copying $stage -> $home');
+  final files = Directory(stage).listSync(recursive: true).whereType<File>().toList();
+  Object? last;
+  // The old app may need a moment to let go of its files: retry for 2 min.
+  for (var attempt = 0; attempt < 120; attempt++) {
+    try {
+      for (final f in files) {
+        final rel = f.path.substring(stage.length);
+        final to = File('$home$rel');
+        to.parent.createSync(recursive: true);
+        f.copySync(to.path);
+      }
+      last = null;
+      break;
+    } catch (e) {
+      last = e;
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
+  if (last != null) {
+    say('FAILED: $last');
+  } else {
+    say('DONE (${files.length} files)');
+  }
+  try {
+    await Process.start('$home\\$name', const [], mode: ProcessStartMode.detached, workingDirectory: home);
+  } catch (e) {
+    say('FAILED to start: $e');
+  }
 }
 
 bool _offered = false;

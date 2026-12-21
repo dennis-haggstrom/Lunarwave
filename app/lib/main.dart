@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -6,13 +8,18 @@ import 'package:media_kit/media_kit.dart';
 import 'src/device.dart';
 import 'src/rust/frb_generated.dart';
 import 'src/session.dart';
+import 'src/updates.dart';
 import 'src/ui/home.dart';
 import 'src/ui/sign_in.dart';
 import 'src/ui/stone.dart';
 import 'src/ui/theme.dart';
 import 'src/ui/tv.dart';
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
+  if (Platform.isWindows && args.length >= 5 && args.first == '--finish-update') {
+    await finishWindowsUpdate(args);
+    exit(0);
+  }
   WidgetsFlutterBinding.ensureInitialized();
   // Tool mode for making the app icon: draws only the bare stone.
   if (const bool.fromEnvironment('PALANTIRI_RENDER_STONE')) {
