@@ -63,6 +63,8 @@ step "Race along the row and back (fast presses must not pile up)"
 xdotool key --delay 25 $(printf 'Right %.0s' $(seq 40)); sleep 1; alive
 xdotool key --delay 25 $(printf 'Left %.0s' $(seq 40)); sleep 1; alive; shot 04b-after-race
 xdotool key --delay 25 $(printf 'Down Up %.0s' $(seq 15)); sleep 2; alive
+# Fast presses may be dropped, so find the first row again slowly.
+key Up Up Down Left Left
 
 step "OK opens the film"
 before=$(grep -c 'GET /api/movies/[0-9]*/more\|uri=/api/movies/[0-9]*/more' "$OUT/server.log" || true)
