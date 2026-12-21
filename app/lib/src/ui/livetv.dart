@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'catchup.dart';
@@ -855,7 +856,7 @@ class TvPlayerPage extends StatefulWidget {
 
 class _TvPlayerPageState extends State<TvPlayerPage> {
   late final Player _player = Player();
-  late final VideoController _video = VideoController(_player);
+  late final VideoController _video = VideoController(_player, configuration: videoConfig());
   late int _index = widget.index;
   bool _info = true;
   bool _buffering = true;

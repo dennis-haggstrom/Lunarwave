@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# A real TV test run: the Linux app in TV mode (--dart-define=PALANTIRI_FORCE_TV=true)
+# at Google TV's size (960x540) against a fresh server with a few test films,
+# driven only by remote keys (arrows, OK, Back) through xdotool.
+#
+# Fails when the app crashes, the remote can't open a film, or playback
+# never reaches the server. Screenshots of every step land in $OUT.
+#
+# Usage: ci/tv-smoke.sh <server binary> <app bundle dir> <out dir>
+set -euo pipefail
+SERVER_BIN=$(realpath "$1"); APP_DIR=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
+WORK=$(mktemp -d); PORT=${PORT:-8431}; BASE=http://127.0.0.1:$PORT
+export DISPLAY=${DISPLAY_NUM:-:91}
+cleanup() { kill ${APP_PID:-} ${SRV_PID:-} ${XVFB_PID:-} 2>/dev/null || true; }
+trap cleanup EXIT
+
+step() { echo "== $*"; }
+shot() { import -window root "$OUT/$1.png" 2>/dev/null || true; }
+key() { for k in "$@"; do xdotool key --clearmodifiers "$k"; sleep 0.7; done; }
+alive() { kill -0 "$APP_PID" 2>/dev/null || { echo "The app crashed"; tail -50 "$OUT/app.log"; exit 1; }; }
+
+step "Test films"
+mkdir -p "$WORK/movies" "$WORK/shows" "$WORK/data"
+for t in "Amber Road (2019)" "Blue Harbour (2021)" "Copper Sky (2022)" "Dark Meadow (2018)"; do
+  mkdir -p "$WORK/movies/$t"
+  ffmpeg -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=24:duration=90" -f lavfi -i "sine=frequency=440:duration=90" \
+    -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest "$WORK/movies/$t/${t%% (*}.mkv"
+done
+
+step "Server"
+PALANTIRI_LISTEN=127.0.0.1:$PORT PALANTIRI_DATA="$WORK/data" PALANTIRI_MOVIES="$WORK/movies" PALANTIRI_SHOWS="$WORK/shows" \
+  PALANTIRI_HWACCEL=none RUST_LOG=info,tower_http=debug "$SERVER_BIN" >"$OUT/server.log" 2>&1 &
+SRV_PID=$!
+for i in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1; done
+TOKEN=$(curl -sf -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
+  -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+for i in $(seq 60); do
+  n=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' || echo 0)
+  [ "$n" -ge 4 ] && break; sleep 1
+done
+echo "films in the library: $n"; [ "$n" -ge 4 ]
+
+step "App, signed in, at TV size"
+export XDG_DATA_HOME="$WORK/xdg"; mkdir -p "$XDG_DATA_HOME/app.palantiri.palantiri"
+cat >"$XDG_DATA_HOME/app.palantiri.palantiri/shared_preferences.json" <<JSON
+{"flutter.server":"$BASE","flutter.token":"$TOKEN","flutter.seen_change":9999,"flutter.ask_who":false,"flutter.seasonal":false}
+JSON
+Xvfb "$DISPLAY" -screen 0 960x540x24 >/dev/null 2>&1 & XVFB_PID=$!
+sleep 2
+"$APP_DIR/palantiri" >"$OUT/app.log" 2>&1 & APP_PID=$!
+sleep 20; alive; shot 01-home
+# Give the window the keyboard focus.
+xdotool search --sync --onlyvisible --class palantiri windowactivate --sync 2>/dev/null || xdotool mousemove 480 270 click 1
+sleep 1
+
+step "Move around Home with the arrows"
+key Down; shot 02-tabs-focused
+key Down; shot 03-first-poster
+key Right Right; alive; shot 04-third-poster
+key Left; alive
+
+step "OK opens the film"
+before=$(grep -c 'GET /api/movies/[0-9]*/more\|uri=/api/movies/[0-9]*/more' "$OUT/server.log" || true)
+key Return; sleep 3; alive; shot 05-film
+after=$(grep -c 'GET /api/movies/[0-9]*/more\|uri=/api/movies/[0-9]*/more' "$OUT/server.log" || true)
+if [ "$after" -le "$before" ]; then echo "OK did not open a film page"; exit 1; fi
+
+step "OK on Play plays it"
+key Return; sleep 15; alive; shot 06-playing
+key Escape; sleep 3; alive; shot 07-back-on-film
+played=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(max(f.get("position_secs") or 0 for f in json.load(sys.stdin)))')
+echo "furthest position: $played s"
+python3 -c "import sys; sys.exit(0 if float('$played') >= 3 else 1)" || { echo "Playback never reached the server"; exit 1; }
+
+step "Back goes home, and Films tab works"
+key Escape; sleep 2; alive; shot 08-home-again
+key Up Up Up Right Return; sleep 3; alive; shot 09-films
+key Down Right Down; alive; shot 10-films-moved
+
+step "Screensaver-free idle and still alive"
+sleep 5; alive
+echo "TV test passed"

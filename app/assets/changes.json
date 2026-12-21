@@ -1,5 +1,13 @@
 [
   {
+    "id": 7,
+    "date": "2026-12-21",
+    "title": "Smoother on the Chromecast",
+    "items": [
+      "On the Chromecast with Google TV the picture now goes straight from the decoder to the screen, without an extra copy of every frame."
+    ]
+  },
+  {
     "id": 6,
     "date": "2026-12-21",
     "title": "A better web page",

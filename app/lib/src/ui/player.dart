@@ -9,6 +9,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
@@ -104,7 +105,7 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   late final Player _player = Player();
-  late final VideoController _video = VideoController(_player);
+  late final VideoController _video = VideoController(_player, configuration: videoConfig());
   late Session _session;
   Device? _device;
   Timer? _saver;
