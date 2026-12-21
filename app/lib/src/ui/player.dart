@@ -214,6 +214,13 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title)).toList());
     final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
+    // Google TV: HDR films go to Android's own player, which hands HDR10
+    // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
+    // path showed green, blocky pictures on the Streamer).
+    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && await _isHdr()) {
+      await _playHdr(start);
+      return;
+    }
     await _open(start);
 
     _subs.add(_player.stream.tracks.listen((t) {
@@ -248,6 +255,70 @@ class _PlayerPageState extends State<PlayerPage> {
       _poke();
       FocusManager.instance.addListener(_keepKeys);
     }
+  }
+
+  Future<bool> _isHdr() async {
+    final item = widget.item;
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final path = item.kind == MediaKind.movie ? 'movies' : 'episodes';
+      final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/$path/${item.id}/video'));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
+      final res = await req.close().timeout(const Duration(seconds: 8));
+      final body = await res.transform(utf8.decoder).join();
+      if (res.statusCode != 200) return false;
+      return (jsonDecode(body) as Map)['hdr'] == true;
+    } catch (_) {
+      return false;
+    } finally {
+      c.close();
+    }
+  }
+
+  static const _native = MethodChannel('palantiri/device');
+
+  /// Plays in HdrPlayerActivity and saves where it got to.
+  Future<void> _playHdr(double start) async {
+    final item = widget.item;
+    final group = item.group;
+    final last = group == null ? null : _session.lastPick('sub', group);
+    final want = last == 'off' ? '' : (last ?? _session.user?.subLang ?? '');
+    final side = _sideSubs.where((s) => !s.embedded).toList();
+    Future<void> saveAt(Map m) async {
+      final pos = ((m['pos'] as num?) ?? 0) / 1000.0;
+      final len = ((m['len'] as num?) ?? 0) / 1000.0;
+      if (pos < 5) return;
+      try {
+        await _session.saveProgressFor(item.kind, item.id, pos, len > 0 ? len : item.lengthSecs);
+      } catch (_) {}
+    }
+    _native.setMethodCallHandler((call) async {
+      if (call.method == 'hdrProgress') await saveAt(call.arguments as Map);
+    });
+    screensaverHold.value = true;
+    try {
+      final r = await _native.invokeMapMethod<String, Object?>('playHdr', {
+        'url': _session.playUrl(item.kind, item.id),
+        'title': item.subtitle == null ? item.title : '${item.title} · ${item.subtitle}',
+        'startMs': (start * 1000).round(),
+        'subLang': want,
+        'subUrls': [for (final s in side) s.url],
+        'subLangs': [for (final s in side) s.language ?? ''],
+        'subFormats': [for (final s in side) s.format],
+      });
+      if (r != null) {
+        await saveAt(r);
+        if (r['ended'] == true) {
+          try {
+            await _session.setWatchedFor(item.kind, item.id, true);
+          } catch (_) {}
+        }
+      }
+    } catch (e) {
+      debugPrint('HDR player: $e');
+    }
+    screensaverHold.value = false;
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   /// Surround on a surround TV, the stereo track everywhere else, unless

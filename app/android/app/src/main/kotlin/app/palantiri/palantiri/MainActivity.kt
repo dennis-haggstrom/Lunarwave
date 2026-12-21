@@ -111,6 +111,26 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "capabilities" -> result.success(capabilities())
+                "playHdr" -> {
+                    // The answer comes when the HDR player closes.
+                    HdrPlayerActivity.onProgress = { pos, len, end ->
+                        runOnUiThread { channel?.invokeMethod("hdrProgress", mapOf("pos" to pos, "len" to len, "ended" to end)) }
+                    }
+                    HdrPlayerActivity.onDone = { pos, len, end ->
+                        HdrPlayerActivity.onDone = null
+                        HdrPlayerActivity.onProgress = null
+                        runOnUiThread { result.success(mapOf("pos" to pos, "len" to len, "ended" to end)) }
+                    }
+                    val i = Intent(this, HdrPlayerActivity::class.java)
+                        .putExtra("url", call.argument<String>("url"))
+                        .putExtra("title", call.argument<String>("title"))
+                        .putExtra("startMs", (call.argument<Number>("startMs") ?: 0).toLong())
+                        .putExtra("subLang", call.argument<String>("subLang"))
+                        .putExtra("subUrls", (call.argument<List<String>>("subUrls") ?: emptyList()).toTypedArray())
+                        .putExtra("subLangs", (call.argument<List<String>>("subLangs") ?: emptyList()).toTypedArray())
+                        .putExtra("subFormats", (call.argument<List<String>>("subFormats") ?: emptyList()).toTypedArray())
+                    startActivity(i)
+                }
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "install" -> result.success(install(call.argument<String>("path")!!))
                 else -> result.notImplemented()
@@ -248,6 +268,13 @@ class MainActivity : FlutterActivity() {
             pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
             pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION) ||
             !pm.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
-        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
+        // The screen (TV over HDMI) takes HDR10: HDR films go to the
+        // HDR player so the TV switches mode.
+        val hdr = try {
+            @Suppress("DEPRECATION")
+            val types = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
+            types.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10)
+        } catch (_: Throwable) { false }
+        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
     }
 }

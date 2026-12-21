@@ -72,4 +72,7 @@ dependencies {
     implementation("androidx.core:core:1.13.1")
     // Checks for requests that arrived while the app is closed.
     implementation("androidx.work:work-runtime:2.9.1")
+    // HDR films on Google TV play with Android's own player (real HDR10).
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-ui:1.8.0")
 }

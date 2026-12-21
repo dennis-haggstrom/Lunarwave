@@ -9,7 +9,9 @@ class Device {
   final int channels;
   final bool tv;
   final String model;
-  const Device({required this.av1, required this.channels, required this.tv, required this.model});
+  /// The screen takes HDR10 (Android TV over HDMI).
+  final bool hdr;
+  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false});
 
   static Device? _cached;
 
@@ -102,6 +104,7 @@ class Device {
             channels: (m['channels'] as int?) ?? 2,
             tv: m['tv'] == true,
             model: (m['model'] as String?) ?? 'Android',
+            hdr: m['hdr'] == true,
           );
         }
       } catch (_) {}
