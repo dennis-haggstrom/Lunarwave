@@ -40,12 +40,13 @@ class MainActivity : FlutterActivity() {
                 android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
                 android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${info.status})"
                 android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "too much CPU or memory"
-                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "closed itself (status ${info.status})"
+                // Closing normally or swiping the app away isn't a problem.
+                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> if (info.status == 0) return null else "closed itself (status ${info.status})"
                 android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to start"
                 android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "a service it needs died"
                 android.app.ApplicationExitInfo.REASON_OTHER -> "stopped by the system (other)"
                 android.app.ApplicationExitInfo.REASON_UNKNOWN -> "stopped (unknown reason)"
-                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "stopped from settings or the task list"
+                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> return null
                 android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> return null
                 else -> "stopped (reason ${info.reason})"
             }
