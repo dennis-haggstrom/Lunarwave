@@ -136,6 +136,9 @@ pub struct ConvertQuery {
     pub audio: Option<u32>,
     /// Speakers on the device: 6 or 8 keeps surround (as AAC 5.1), else stereo.
     pub channels: Option<u32>,
+    /// "mp4": fragmented MP4 that browsers play in a <video> tag (the web
+    /// player); otherwise MPEG-TS for mpv.
+    pub format: Option<String>,
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
@@ -293,7 +296,13 @@ pub async fn convert(
     } else {
         cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
     }
-    cmd.args(["-progress", "pipe:2", "-stats_period", "2", "-f", "mpegts", "pipe:1"]);
+    let mp4 = q.format.as_deref() == Some("mp4");
+    cmd.args(["-progress", "pipe:2", "-stats_period", "2"]);
+    if mp4 {
+        cmd.args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]);
+    } else {
+        cmd.args(["-f", "mpegts", "pipe:1"]);
+    }
     cmd.stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true);
@@ -358,7 +367,7 @@ pub async fn convert(
         },
     );
     Ok((
-        [(header::CONTENT_TYPE, "video/mp2t")],
+        [(header::CONTENT_TYPE, if mp4 { "video/mp4" } else { "video/mp2t" })],
         Body::from_stream(stream),
     )
         .into_response())

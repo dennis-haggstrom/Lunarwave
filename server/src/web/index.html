@@ -91,7 +91,7 @@
 
   .grid { display: grid; gap: 14px; }
   .tiles { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
-  .two { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+  .two { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
   .panel { background: var(--glass); border-radius: var(--r); padding: 20px 22px; transition: transform .25s, background .25s; }
   .panel h3 { font-size: 15px; color: var(--quiet); font-weight: 600; letter-spacing: .02em; margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
   .tile { background: var(--glass); border-radius: var(--r); padding: 18px 20px; transition: transform .25s cubic-bezier(.2,.8,.2,1), background .25s; }
@@ -173,6 +173,71 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(10px); } }
   @media (max-width: 700px) { nav { margin-left: 0; order: 3; width: 100%; } header { flex-wrap: wrap; } .me span { display: none; } }
+
+  /* Undo, filters, sortable tables, shortcuts */
+  .going, .filtered { display: none !important; }
+  .toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 20px; }
+  .toast .undo { border: 0; background: #000; color: #fff; font-weight: 700; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+  .ltools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; }
+  .tscroll { overflow-x: auto; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: #fff; }
+  th[data-dir=asc]::after { content: " ▲"; font-size: 10px; } th[data-dir=desc]::after { content: " ▼"; font-size: 10px; }
+  kbd { font: 600 12.5px ui-monospace, Menlo, monospace; background: var(--glass2); border-radius: 8px; padding: 4px 9px; min-width: 120px; text-align: center; }
+  .keys { border: 0; background: var(--glass); color: var(--quiet); width: 38px; height: 38px; border-radius: 50%; cursor: pointer; font-weight: 700; }
+
+  /* Watch in the browser */
+  .wh { margin: 10px 0 12px; font-size: 17px; }
+  .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; margin-bottom: 26px; }
+  .wcard { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; font: inherit; }
+  .wposter { aspect-ratio: 2/3; border-radius: 14px; overflow: hidden; background: var(--glass2); position: relative; margin-bottom: 6px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; display: grid; place-items: center; }
+  .wposter span { padding: 10px; text-align: center; color: var(--quiet); font-size: 13px; }
+  .wposter img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .wcard:hover .wposter, .wcard:focus-visible .wposter { transform: translateY(-4px) scale(1.03); box-shadow: 0 14px 40px rgba(0,0,0,.6); }
+  .wcard:focus-visible { outline: none; } .wcard:focus-visible .wposter { box-shadow: 0 0 0 3px #fff; }
+  .wprog { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.25); overflow: hidden; }
+  .wprog i { display: block; height: 100%; background: #fff; }
+  .wdone { position: absolute; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #000; font-style: normal; font-weight: 700; font-size: 13px; display: grid; place-items: center; }
+  .whero { margin: -26px -26px 0; height: 230px; border-radius: 28px 28px 0 0; background: #1c1c22 center/cover; display: flex; align-items: flex-end; padding: 22px 26px; }
+  .whero h2 { font-size: 30px; margin: 0; }
+  .wlogo { max-width: 60%; max-height: 110px; object-fit: contain; object-position: left bottom; }
+  #wplayer { position: fixed; inset: 0; z-index: 60; background: #000; display: grid; }
+  #wplayer video { width: 100%; height: 100%; object-fit: contain; grid-area: 1/1; }
+  #wplayer .wtop, #wplayer .wbar { position: fixed; left: 0; right: 0; display: flex; align-items: center; gap: 12px; padding: 16px 20px; transition: opacity .3s; }
+  #wplayer .wtop { top: 0; background: linear-gradient(rgba(0,0,0,.8), transparent); font-size: 17px; }
+  #wplayer .wbar { bottom: 0; background: linear-gradient(transparent, rgba(0,0,0,.85)); font-variant-numeric: tabular-nums; font-size: 14px; }
+  #wplayer .wbar input[type=range] { flex: 1; accent-color: #fff; padding: 0; background: none; }
+  #wplayer select { width: auto; padding: 7px 12px; border-radius: 12px; }
+  #wplayer.idle .wtop, #wplayer.idle .wbar { opacity: 0; } #wplayer.idle { cursor: none; }
+  .wbtn { border: 0; background: rgba(255,255,255,.14); color: #fff; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; font-size: 15px; flex: none; }
+  .wbtn:hover { background: rgba(255,255,255,.28); }
+  .wspin { grid-area: 1/1; place-self: center; width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin 1s linear infinite; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #wplayer.loading .wspin { opacity: 1; }
+  video::cue { background: rgba(0,0,0,.55); font-size: clamp(16px, 2.6vw, 34px); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Phones */
+  @media (max-width: 700px) {
+    header { padding: 12px 14px; gap: 10px; } header .wm { font-size: 14px; letter-spacing: .24em; }
+    nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; width: calc(100% + 28px) !important; }
+    nav::-webkit-scrollbar { display: none; }
+    nav a { flex: none; padding: 8px 14px; }
+    main { padding: 4px 14px 50px; }
+    .title { margin: 12px 0 16px; } .title h1 { font-size: 25px; } .title .actions { margin-left: 0; flex-wrap: wrap; width: 100%; }
+    .title .actions .search { flex: 1; min-width: 0; }
+    .tiles { grid-template-columns: repeat(2, 1fr); } .tile { padding: 14px 16px; } .tile b { font-size: 24px; }
+    .panel { padding: 16px; }
+    .list .item { flex-wrap: wrap; padding: 12px 14px; }
+    .list .item > div[style*="flex:1"] { flex-basis: calc(100% - 70px) !important; }
+    .search { min-width: 0; flex: 1; }
+    dialog { width: calc(100vw - 16px); border-radius: 22px; } dialog form { padding: 20px; }
+    .whero { margin: -20px -20px 0; height: 170px; border-radius: 22px 22px 0 0; }
+    .wgrid { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+    .toast { max-width: 92vw; border-radius: 18px; text-align: center; }
+    .keys { display: none; }
+    .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .seg button { flex: none; }
+    #wplayer .wbar { flex-wrap: wrap; } #wplayer .wbar input[type=range] { order: -1; flex-basis: 100%; }
+  }
   /* Flow editor: boxes and wires */
   .fe { position: fixed; inset: 0; z-index: 40; background: var(--bg); display: grid; grid-template-rows: auto 1fr; }
   .fe-top { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
@@ -240,7 +305,7 @@
   <header>
     <div class="logo" id="logo"></div><div class="wm">PALANTÍRI</div>
     <nav id="nav"></nav>
-    <div class="me"><span id="me-name"></span><div class="avatar" id="me-avatar"></div></div>
+    <div class="me"><button class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><div class="avatar" id="me-avatar"></div></div>
   </header>
   <main id="main"></main>
 </section>
@@ -269,9 +334,12 @@ async function api(path, opts = {}) {
   return res.status === 204 || res.status === 202 ? null : res.json();
 }
 
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600);
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.innerHTML = esc(msg) + (undo ? '<button class="undo">Undo</button>' : '');
+  t.classList.toggle('act', !!undo); t.classList.add('show');
+  if (undo) t.querySelector('.undo').onclick = () => { clearTimeout(toast.h); t.classList.remove('show'); undo(); };
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), undo ? 6000 : 2600);
 }
 
 const bytes = b => { const u = ['B','KB','MB','GB','TB','PB']; let i = 0; while (b >= 1024 && i < u.length - 1) { b /= 1024; i++; } return (i > 2 ? b.toFixed(1) : Math.round(b)) + ' ' + u[i]; };
@@ -310,6 +378,7 @@ async function signOut(tell = true) {
 /* ---------- shell ---------- */
 const pages = {
   overview: { name: 'Overview', keeper: true, render: overview },
+  watch: { name: 'Watch', render: watch },
   people: { name: 'People', keeper: true, render: people },
   requests: { name: 'Requests', render: requests },
   subtitles: { name: 'Subtitles', keeper: true, render: subtitles },
@@ -327,6 +396,7 @@ async function start() {
   listen();
 }
 window.addEventListener('hashchange', route);
+$('#keys').onclick = () => shortcutsHelp();
 let refreshTimer;
 // quiet: an automatic refresh, so keep what's shown until the new page is ready, without animation.
 async function route(quiet) {
@@ -338,10 +408,11 @@ async function route(quiet) {
   $('#nav').innerHTML = Object.entries(pages).filter(([, p]) => !p.keeper || me.is_admin)
     .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}">${p.name}</a>`).join('');
   const main = $('#main');
+  main.onclick = null;
   main.classList.toggle('quiet', quiet);
   const y = window.scrollY;
   if (!quiet) main.innerHTML = '<div class="page"><div class="empty">Loading…</div></div>';
-  try { await pages[key].render(main); } catch (e) { if (!quiet) main.innerHTML = `<div class="page"><div class="empty">${esc(e.message)}</div></div>`; }
+  try { await pages[key].render(main); enhance(main, key); } catch (e) { if (!quiet) main.innerHTML = `<div class="page"><div class="empty">${esc(e.message)}</div></div>`; }
   if (quiet) window.scrollTo(0, y);
 }
 
@@ -485,6 +556,244 @@ async function activity(main) {
   };
 }
 
+/* ---------- toasts with undo ---------- */
+// Removing something waits 6 s with an Undo button before it happens.
+let pendingUndo = null;
+function later(msg, sel, act) {
+  if (pendingUndo) pendingUndo.run();
+  const p = { sel, done: false };
+  p.run = async () => {
+    if (p.done) return; p.done = true; clearTimeout(p.t); if (pendingUndo === p) pendingUndo = null;
+    try { await act(); } catch (e) { toast(e.message); }
+    route(true);
+  };
+  p.t = setTimeout(p.run, 6000);
+  pendingUndo = p; hidePending();
+  toast(msg, () => { p.done = true; clearTimeout(p.t); pendingUndo = null; document.querySelectorAll('.going').forEach(x => x.classList.remove('going')); });
+}
+function hidePending() {
+  if (!pendingUndo) return;
+  const el = document.querySelector(pendingUndo.sel);
+  if (el) (el.closest('.item') || el).classList.add('going');
+}
+window.addEventListener('pagehide', () => { if (pendingUndo) pendingUndo.run(); });
+
+/* ---------- lists: filter and order ---------- */
+const listState = {};
+function enhance(main, key) {
+  main.querySelectorAll('.list').forEach((list, i) => {
+    const items = [...list.children].filter(x => x.classList.contains('item'));
+    if (items.length < 8 || list.dataset.plain != null) return;
+    const id = key + i, st = listState[id] || (listState[id] = { q: '', order: '' });
+    items.forEach((x, n) => { x.dataset.n = n; });
+    const bar = document.createElement('div'); bar.className = 'ltools';
+    bar.innerHTML = `<input class="search" type="search" placeholder="Filter ${items.length}" value="${esc(st.q)}">
+      <div class="seg">${[['', 'As listed'], ['az', 'A–Z'], ['za', 'Z–A']].map(([k, n]) => `<button type="button" data-o="${k}" class="${st.order === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <span class="muted small" data-count></span>`;
+    list.before(bar);
+    const name = x => (x.querySelector('b')?.textContent || x.textContent).trim().toLowerCase();
+    const apply = () => {
+      const words = st.q.toLowerCase().split(/\s+/).filter(Boolean); let shown = 0;
+      for (const x of items) { const hit = words.every(w => x.textContent.toLowerCase().includes(w)); x.classList.toggle('filtered', !hit); if (hit) shown++; }
+      const sorted = [...items].sort((a, b) => st.order === 'az' ? name(a).localeCompare(name(b)) : st.order === 'za' ? name(b).localeCompare(name(a)) : a.dataset.n - b.dataset.n);
+      sorted.forEach(x => list.appendChild(x));
+      bar.querySelector('[data-count]').textContent = words.length ? `${shown} of ${items.length}` : '';
+    };
+    bar.querySelector('input').oninput = e => { st.q = e.target.value; apply(); };
+    bar.querySelectorAll('[data-o]').forEach(b => b.onclick = () => { st.order = b.dataset.o; bar.querySelectorAll('[data-o]').forEach(y => y.classList.toggle('on', y === b)); apply(); });
+    apply();
+  });
+  // Tables: click a heading to sort; wide ones scroll sideways on phones.
+  main.querySelectorAll('table').forEach(t => {
+    if (!t.parentElement.classList.contains('tscroll')) { const w = document.createElement('div'); w.className = 'tscroll'; t.before(w); w.appendChild(t); }
+    t.querySelectorAll('th').forEach((th, col) => {
+      th.classList.add('sortable');
+      th.onclick = () => {
+        const dir = th.dataset.dir === 'asc' ? 'desc' : 'asc';
+        t.querySelectorAll('th').forEach(x => delete x.dataset.dir); th.dataset.dir = dir;
+        const body = t.tBodies[0]; const val = r => { const c = r.cells[col]; const inp = c?.querySelector('input,select'); const v = inp ? (inp.type === 'checkbox' ? (inp.checked ? '1' : '0') : inp.value) : c?.textContent.trim() || ''; return v; };
+        [...body.rows].sort((a, b) => { const x = val(a), y = val(b); const nx = parseFloat(x), ny = parseFloat(y);
+          const c = !isNaN(nx) && !isNaN(ny) ? nx - ny : x.localeCompare(y); return dir === 'asc' ? c : -c; }).forEach(r => body.appendChild(r));
+      };
+    });
+  });
+  hidePending();
+}
+
+/* ---------- keyboard shortcuts ---------- */
+const GO = { o: 'overview', w: 'watch', p: 'people', r: 'requests', s: 'subtitles', c: 'processing', l: 'livetv', a: 'activity', u: 'account' };
+let gAt = 0;
+function shortcutsHelp() {
+  const rows = [['/', 'Search or filter on this page'], ['1 – 9', 'Go to the 1st – 9th page'],
+    ...Object.entries(GO).filter(([, k]) => pages[k] && (!pages[k].keeper || me.is_admin)).map(([c, k]) => ['g then ' + c, pages[k].name]),
+    ['Shift + R', 'Refresh this page'], ['?', 'This list'], ['In the player', 'Space play/pause · ← → 10 s · F full screen · Esc close']];
+  dialog(`<h2>Keyboard shortcuts</h2><div style="margin-top:12px">${rows.map(([k, t]) => `<div class="row"><kbd>${esc(k)}</kbd><div class="grow">${esc(t)}</div></div>`).join('')}</div>
+    <div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {});
+}
+document.addEventListener('keydown', e => {
+  if (!me || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable) { if (e.key === 'Escape') t.blur(); return; }
+  if ($('#dlg').open || document.querySelector('.fe') || $('#wplayer')) return;
+  if (e.key === '/') { const f = $('#main input.search'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
+  if (e.key === '?') { e.preventDefault(); return shortcutsHelp(); }
+  if (e.key === 'R') { e.preventDefault(); return route(true); }
+  if (e.key === 'g') { gAt = Date.now(); return; }
+  if (Date.now() - gAt < 1500 && GO[e.key]) { gAt = 0; const k = GO[e.key]; if (pages[k] && (!pages[k].keeper || me.is_admin)) location.hash = '#/' + k; return; }
+  if (/^[1-9]$/.test(e.key)) { const a = document.querySelectorAll('#nav a')[+e.key - 1]; if (a) location.hash = a.getAttribute('href'); }
+});
+
+/* ---------- watch in the browser ---------- */
+let watchTab = 'films', watchQ = '', watchCache = null;
+const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const img = (u, w) => u ? u + (u.includes('?') ? '&' : '?') + 'w=' + w : '';
+async function watch(main) {
+  const [films, shows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : []]);
+  watchCache = { films, shows };
+  if (!films.length && shows.length) watchTab = 'shows';
+  const going = films.filter(f => f.position_secs > 60 && !f.watched).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  main.innerHTML = `<div class="page"><div class="title"><h1>Watch</h1><span class="sub">Films and shows, right here in the browser</span>
+      <div class="actions"><div class="seg">${[['films', 'Films ' + films.length], ['shows', 'Shows ' + shows.length]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <input class="search" id="wq" type="search" placeholder="Search" value="${esc(watchQ)}"></div></div>
+    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">Continue watching</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film')).join('')}</div><h3 class="wh">All films</h3>` : ''}
+    <div class="wgrid" id="wall"></div></div>`;
+  const draw = () => {
+    const words = fold(watchQ).split(/\s+/).filter(Boolean);
+    const list = (watchTab === 'films' ? films : shows).filter(x => words.every(w => fold(x.title + ' ' + (x.year || '') + ' ' + (x.genres || '')).includes(w)));
+    $('#wall').innerHTML = list.length ? list.map(x => card(x, watchTab === 'films' ? 'film' : 'show')).join('') : '<div class="empty" style="grid-column:1/-1">Nothing matches.</div>';
+  };
+  draw();
+  main.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { watchTab = b.dataset.wt; route(true); });
+  $('#wq').oninput = e => { watchQ = e.target.value; draw(); };
+  main.onclick = e => { const c = e.target.closest('[data-open]'); if (!c) return; const [k, id] = c.dataset.open.split(':');
+    if (k === 'film') filmInfo(films.find(f => f.id == id)); else showInfo(shows.find(s => s.id == id)); };
+}
+function card(x, kind) {
+  const p = x.position_secs > 0 && x.duration_secs ? Math.min(100, x.position_secs / x.duration_secs * 100) : 0;
+  return `<button class="wcard" data-open="${kind}:${x.id}"><div class="wposter">${x.poster_url ? `<img loading="lazy" src="${esc(img(x.poster_url, 240))}" alt="">` : `<span>${esc(x.title)}</span>`}
+    ${x.watched ? '<i class="wdone">✓</i>' : ''}${p && !x.watched ? `<div class="wprog"><i style="width:${p}%"></i></div>` : ''}</div>
+    <b class="ellipsis">${esc(x.title)}</b><span class="muted small">${x.year ?? ''}</span></button>`;
+}
+const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#141418),url('${esc(img(x.backdrop_url, 960))}')` : ''}">
+  ${x.logo_url ? `<img src="${esc(img(x.logo_url, 480))}" alt="${esc(x.title)}" class="wlogo">` : `<h2>${esc(x.title)}</h2>`}</div>`;
+function filmInfo(f) {
+  const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, f.genres].filter(Boolean).join(' · ');
+  const resume = f.position_secs > 60 && !f.watched;
+  dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div>
+    ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0">${esc(f.overview || '')}</p>
+    <div class="btns"><button class="btn" value="cancel">Close</button>${resume ? '<button class="btn" value="start">From the start</button>' : ''}
+      <button class="btn primary" value="play">${resume ? 'Resume ' + clock(f.position_secs) : 'Play'}</button></div>`,
+    async (_, v) => playItem('movie', f, v === 'play' && resume ? f.position_secs : 0));
+}
+async function showInfo(s) {
+  const page = await api('/api/shows/' + s.id);
+  const next = page.next_up;
+  let season = next ? next.season : page.seasons[0]?.season;
+  dialog(`<div data-wide></div>${infoHead(s)}<p class="muted" style="margin:12px 0">${esc(s.overview || '')}</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="wseason">${page.seasons.map(x => `<option value="${x.season}" ${x.season === season ? 'selected' : ''}>${x.season ? 'Season ' + x.season : 'Specials'}</option>`).join('')}</select>
+      ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? 'Resume' : 'Play'} S${next.season} E${next.episode}</button>` : ''}</div>
+    <div id="weps" style="margin-top:10px;max-height:46vh;overflow:auto"></div>
+    <div class="btns"><button class="btn" value="cancel">Close</button></div>`,
+    async (_, v) => { if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 && !next.watched ? next.position_secs : 0); });
+  const draw = () => {
+    const eps = (page.seasons.find(x => x.season == season) || { episodes: [] }).episodes;
+    $('#weps').innerHTML = eps.map(e => `<div class="row"><div class="grow"><b>${e.episode}. ${esc(e.title || 'Episode ' + e.episode)}</b>
+      <div class="muted small">${e.runtime_min ? e.runtime_min + ' min' : ''}${e.watched ? ' · watched' : e.position_secs > 60 ? ' · ' + clock(e.position_secs) + ' in' : ''}</div></div>
+      <button type="button" class="btn small" data-ep="${e.id}">${e.position_secs > 60 && !e.watched ? 'Resume' : 'Play'}</button></div>`).join('');
+    $('#weps').querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { const e = eps.find(x => x.id == b.dataset.ep); $('#dlg').close(); playItem('episode', e, e.position_secs > 60 && !e.watched ? e.position_secs : 0); });
+  };
+  $('#wseason').onchange = e => { season = +e.target.value; draw(); };
+  draw();
+}
+
+// Plays a converted stream (H.264 + AAC in fragmented MP4, which every
+// browser plays). Seeking restarts the conversion at the new point.
+async function playItem(kind, it, startAt) {
+  const base = (kind === 'movie' ? '/api/movies/' : '/api/episodes/') + it.id;
+  const dur = it.duration_secs || (it.runtime_min || 0) * 60;
+  const height = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 1700 ? 1080 : 720;
+  const subs = (await api(base + '/subtitles').catch(() => [])).filter(s => s.format === 'srt' || s.format === 'vtt' || s.embedded);
+  const langOf = s => (s.language || '').toLowerCase();
+  const wanted = me.sub_lang ? subs.find(s => !s.forced && !s.sdh && (langOf(s).startsWith(me.sub_lang) || subName(me.sub_lang).toLowerCase() === langOf(s) || (me.sub_lang === 'sv' && langOf(s) === 'swe') || (me.sub_lang === 'en' && langOf(s) === 'eng'))) : null;
+  const title = kind === 'movie' ? it.title : `${it.show_title} · S${it.season} E${it.episode}${it.title ? ' · ' + it.title : ''}`;
+  const box = document.createElement('div'); box.id = 'wplayer';
+  box.innerHTML = `<video playsinline autoplay></video><div class="wspin"></div>
+    <div class="wtop"><button class="wbtn" data-x title="Close (Esc)">✕</button><b class="ellipsis">${esc(title)}</b></div>
+    <div class="wbar"><button class="wbtn" data-pp title="Play/pause (Space)">❚❚</button><span data-t>0:00</span>
+      <input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek><span data-d>${dur ? hms(dur) : ''}</span>
+      <select data-sub title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}</option>`).join('')}</select>
+      <button class="wbtn" data-fs title="Full screen (F)">⛶</button></div>`;
+  document.body.appendChild(box); document.body.style.overflow = 'hidden';
+  const v = box.querySelector('video'), seek = box.querySelector('[data-seek]');
+  let off = startAt, cues = [], track = null, dragging = false, idle;
+  const now = () => off + (v.currentTime || 0);
+  const load = at => { off = Math.max(0, Math.min(at, dur ? dur - 5 : at)); box.classList.add('loading');
+    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
+  const placeCues = () => {
+    if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
+    for (const c of [...(track.cues || [])]) track.removeCue(c);
+    for (const c of cues) if (c.e > off) track.addCue(new VTTCue(Math.max(0, c.s - off), c.e - off, c.t));
+    track.mode = cues.length ? 'showing' : 'hidden';
+  };
+  const pickSub = async idx => {
+    cues = [];
+    if (idx !== '') {
+      try { const r = await fetch(`${base}/subtitles/${idx}?token=${encodeURIComponent(token)}`); cues = parseCues(await r.text()); } catch {}
+      if (!cues.length) toast("These subtitles can't be shown in the browser");
+    }
+    placeCues();
+  };
+  let saved = 0;
+  const save = async (force) => { const p = now(); if (!force && Math.abs(p - saved) < 10) return; saved = p;
+    try { await api(base + '/progress', { method: 'PUT', body: { position_secs: p, duration_secs: dur || null } }); } catch {} };
+  const timer = setInterval(() => save(false), 15000);
+  const close = () => { save(true); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
+    document.removeEventListener('keydown', keys, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); route(true); };
+  let seekTimer;
+  const jump = d => { clearTimeout(seekTimer); seek.value = Math.round((+seek.dataset.to || now()) + d); seek.dataset.to = seek.value; box.querySelector('[data-t]').textContent = hms(+seek.value);
+    seekTimer = setTimeout(() => { delete seek.dataset.to; load(+seek.value); }, 600); };
+  const keys = e => {
+    if (e.target.tagName === 'SELECT') return;
+    const k = e.key; if (k === 'Escape' && !document.fullscreenElement) { e.preventDefault(); close(); }
+    else if (k === ' ' || k === 'k') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
+    else if (k === 'ArrowRight' || k === 'l') { e.preventDefault(); jump(10); }
+    else if (k === 'ArrowLeft' || k === 'j') { e.preventDefault(); jump(-10); }
+    else if (k === 'f') { e.preventDefault(); toggleFs(); }
+    else return;
+    wake();
+  };
+  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.().catch(() => {});
+  const wake = () => { box.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused) box.classList.add('idle'); }, 3000); };
+  document.addEventListener('keydown', keys, true);
+  box.onmousemove = wake; box.ontouchstart = wake;
+  box.querySelector('[data-x]').onclick = close;
+  box.querySelector('[data-fs]').onclick = toggleFs;
+  box.querySelector('[data-pp]').onclick = () => v.paused ? v.play() : v.pause();
+  v.onclick = () => v.paused ? v.play() : v.pause();
+  v.onplaying = () => box.classList.remove('loading');
+  v.onwaiting = () => box.classList.add('loading');
+  v.onplay = v.onpause = () => { box.querySelector('[data-pp]').textContent = v.paused ? '▶' : '❚❚'; wake(); };
+  v.ontimeupdate = () => { if (dragging || seek.dataset.to) return; seek.value = Math.round(now()); box.querySelector('[data-t]').textContent = hms(now()); };
+  v.onended = () => { save(true); if (dur && now() > dur - 60) close(); };
+  v.onerror = () => { box.classList.remove('loading'); if (v.getAttribute('src')) toast("The server couldn't convert this file for the browser"); };
+  seek.oninput = () => { dragging = true; box.querySelector('[data-t]').textContent = hms(+seek.value); };
+  seek.onchange = () => { dragging = false; load(+seek.value); };
+  box.querySelector('[data-sub]').onchange = e => pickSub(e.target.value);
+  load(startAt); if (wanted) pickSub(String(wanted.index)); wake();
+}
+const hms = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+// SRT or WebVTT text → [{s, e, t}] in seconds.
+function parseCues(txt) {
+  const out = [], ts = x => { const m = x.trim().replace(',', '.').match(/(?:(\d+):)?(\d+):(\d+(?:\.\d+)?)/); return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) : NaN; };
+  for (const block of txt.replace(/\r/g, '').split(/\n{2,}/)) {
+    const lines = block.split('\n'); const i = lines.findIndex(l => l.includes('-->')); if (i < 0) continue;
+    const [a, b] = lines[i].split('-->'); const s = ts(a), e = ts(b.trim().split(/\s+/)[0]);
+    const t = lines.slice(i + 1).join('\n').replace(/<(?!\/?[ib]>)[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+    if (!isNaN(s) && !isNaN(e) && t) out.push({ s, e, t });
+  }
+  return out;
+}
+
 /* ---------- live updates (server-sent events) ---------- */
 let liveOk = false, liveSrc = null, liveTimer = null;
 // Which pages show what: they re-draw quietly when it changes.
@@ -555,8 +864,7 @@ async function people(main) {
       <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
         if (action === 'remove') {
-          if (!confirm(`Remove ${p.name}? Their progress, favourites and requests go with them.`)) throw new Error('Kept.');
-          await api('/api/users/' + p.id, { method: 'DELETE' }); toast(p.name + ' was removed'); return route();
+          return later(p.name + ' removed', `[data-edit="${p.id}"]`, () => api('/api/users/' + p.id, { method: 'DELETE' }));
         }
         const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)), sub_lang: f.get('sub_lang') };
         if (f.get('password')) body.password = f.get('password');
@@ -589,7 +897,7 @@ async function requests(main) {
     $('#hook-copy').onclick = () => { $('#hook-url').select(); navigator.clipboard?.writeText($('#hook-url').value); toast('Copied'); };
   }
   main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Sent again'); route(); });
-  main.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { await api(`/api/requests/${b.dataset.del}`, { method: 'DELETE' }); toast('Removed'); route(); });
+  main.querySelectorAll('[data-del]').forEach(b => b.onclick = () => later('Request removed', `[data-del="${b.dataset.del}"]`, () => api(`/api/requests/${b.dataset.del}`, { method: 'DELETE' })));
 }
 
 /* ---------- live TV ---------- */
@@ -698,7 +1006,7 @@ async function processing(main) {
         <div class="muted small ellipsis">${esc(j.library || (j.action !== 'flow' ? 'Commentary fix' : ''))}${j.flows_used ? ' · ' + esc(j.flows_used) : ''}${j.note ? ' · ' + esc(j.note) : ''}</div>
         <div class="muted small">${j.finished_at ? ago(j.finished_at) : 'added ' + ago(j.created_at)}${j.size_before && j.size_after ? ' · ' + bytes(j.size_before) + ' → ' + bytes(j.size_after) : ''}</div></div>
         ${statusPill(j.status)}<button class="btn small" data-log="${j.id}">Log</button>
-        ${j.status === 'queued' ? `<button class="btn small" data-next="${j.id}" title="Convert this one before the others">Do next</button><button class="btn small" data-cancel="${j.id}">Remove</button>` : ''}
+        ${j.status === 'queued' ? `<button class="btn small" data-next="${j.id}" title="Convert this one before the others">Do next</button><button class="btn small" data-unqueue="${j.id}">Remove</button>` : ''}
         ${['failed', 'cancelled', 'skipped', 'done'].includes(j.status) ? `<button class="btn small" data-retry="${j.id}">Run again</button>` : ''}</div>`;
     main.innerHTML = `<div class="page">${head(`<button class="btn small" id="pscan">Look for new files</button><button class="btn small ${o.paused ? 'primary' : ''}" id="ppause">${o.paused ? 'Resume' : 'Pause'}</button>`)}
       <div class="grid tiles">${[['Waiting', o.queued_count], ['Done', c.done], ['Skipped', c.skipped], ['Failed', c.failed]].map(([n, v]) => `<div class="tile"><b>${v}</b><span>${n}</span></div>`).join('')}
@@ -715,13 +1023,14 @@ async function processing(main) {
       <h3 style="margin:22px 0 8px">Waiting</h3>
       ${o.queued.length ? `<div class="list">${o.queued.map(row).join('')}</div>${o.queued_count > o.queued.length ? `<div class="muted small">and ${o.queued_count - o.queued.length} more</div>` : ''}` : '<div class="empty">Nothing waiting. Turn on a library under Libraries, and new files show up here.</div>'}`
       : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">History</h3><button class="btn small" id="pclear" style="margin-left:auto">Clear</button></div>
-      ${o.history.length ? `<div class="list">${o.history.map(row).join('')}</div>` : '<div class="empty">Nothing yet.</div>'}`}
+      ${o.history.length ? `<div class="list" id="hist">${o.history.map(row).join('')}</div>` : '<div class="empty">Nothing yet.</div>'}`}
       <div class="muted small" style="margin-top:14px">${o.recycle_bin ? 'Originals go to ' + esc(o.recycle_bin) + '.' : 'No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.'}</div></div>`;
     wire();
     $('#pscan').onclick = async () => { const r = await api('/api/admin/processing/scan', { method: 'POST' }); toast(r.queued ? r.queued + ' files queued' : 'No new files'); route(); };
     $('#ppause').onclick = async () => { await api('/api/admin/processing/pause', { method: 'POST', body: { paused: !o.paused } }); route(); };
-    if ($('#pclear')) $('#pclear').onclick = async () => { await api('/api/admin/processing/history', { method: 'DELETE' }); route(); };
+    if ($('#pclear')) $('#pclear').onclick = () => later('History cleared', '#hist', () => api('/api/admin/processing/history', { method: 'DELETE' }));
     main.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.cancel}/cancel`, { method: 'POST' }); toast('Stopped'); setTimeout(route, 800); });
+    main.querySelectorAll('[data-unqueue]').forEach(b => b.onclick = () => later('Taken off the queue', `[data-unqueue="${b.dataset.unqueue}"]`, () => api(`/api/admin/processing/jobs/${b.dataset.unqueue}/cancel`, { method: 'POST' })));
     main.querySelectorAll('[data-retry]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.retry}/retry`, { method: 'POST' }); toast('Queued again'); route(); });
     main.querySelectorAll('[data-next]').forEach(b => b.onclick = async () => { await api(`/api/admin/processing/jobs/${b.dataset.next}/next`, { method: 'POST' }); toast('That one goes next'); route(true); });
     main.querySelectorAll('[data-log]').forEach(b => b.onclick = async () => {
@@ -767,7 +1076,7 @@ async function processing(main) {
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">On<div class="muted small">Turning on queues every video in the folder that isn't done yet.</div></div><input type="checkbox" class="toggle" name="enabled" ${l?.enabled ? 'checked' : ''}></label>
       <div class="btns">${l ? '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>' : ''}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
-        if (action === 'remove') { await api('/api/admin/libraries/' + l.id, { method: 'DELETE' }); toast('Removed'); return route(); }
+        if (action === 'remove') return later(l.name + ' removed', `[data-edit="${l.id}"]`, () => api('/api/admin/libraries/' + l.id, { method: 'DELETE' }));
         const body = { name: f.get('name'), path: f.get('path'), flow_id: +f.get('flow_id') || null, arr: f.get('arr') || null, arr_path: f.get('arr_path') || null, settle_min: +f.get('settle_min') || 0, enabled: f.get('enabled') === 'on' };
         await api('/api/admin/libraries' + (l ? '/' + l.id : ''), { method: l ? 'PUT' : 'POST', body }); toast('Saved'); route();
       });

@@ -1,5 +1,17 @@
 [
   {
+    "id": 6,
+    "date": "2026-12-21",
+    "title": "A better web page",
+    "items": [
+      "Watch films and shows right in the browser (new Watch page), with subtitles and resume.",
+      "Long lists get a filter box and A–Z sorting; table headings sort when clicked.",
+      "Removing something can be undone for a few seconds.",
+      "Keyboard shortcuts: press ? to see them (g then p for People, / to search).",
+      "Works properly on a phone."
+    ]
+  },
+  {
     "id": 5,
     "date": "2026-12-21",
     "title": "A nicer-looking app",
