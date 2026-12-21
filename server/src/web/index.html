@@ -486,7 +486,7 @@ async function overview(main) {
       </div>` : ''}
       <div class="panel"><h3><a href="#/activity" class="plain">Activity</a></h3>
         ${acts.length ? acts.map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}
-        <a href="#/activity" class="btn small" style="margin-top:10px;display:inline-block;text-decoration:none">Everything</a>
+        <a href="#/activity" class="btn small" style="margin-top:12px;text-decoration:none">All activity</a>
       </div>
       ${recent.length ? `<div class="panel"><h3>Just added</h3><div class="posters">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=160" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
       <div class="panel"><h3><a href="#/requests" class="plain">Requests</a></h3>
