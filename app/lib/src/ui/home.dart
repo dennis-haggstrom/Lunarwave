@@ -610,7 +610,7 @@ class _HomePageState extends State<HomePage> {
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(pad, 12, pad, 4),
                       child: Row(children: [
-                        const PalantirStone(size: 40, float: false, ground: false),
+                        const PalantirStone(size: 48, float: false, ground: false),
                         const SizedBox(width: 4),
                         Expanded(child: sections ?? const SizedBox(height: 56)),
                         _SearchButton(onTap: _openSearch),
