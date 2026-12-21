@@ -20,6 +20,7 @@ pub mod names;
 pub mod processing;
 pub mod scanner;
 pub mod shows;
+pub mod sized;
 pub mod subcheck;
 pub mod subfix;
 pub mod subtitles;

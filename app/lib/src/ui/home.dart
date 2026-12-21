@@ -112,27 +112,95 @@ class _HomePageState extends State<HomePage> {
     if (_home == null && _error == null) _load();
   }
 
+  /// Showing the saved copy because the server can't be reached.
+  bool _offline = false;
+  Timer? _retry;
+
+  void _fill(HomeView home, List<Film> all, List<ShowInfo> shows) {
+    _home = home;
+    _all = all;
+    _shows = shows;
+    screensaverArt
+      ..clear()
+      ..addAll([
+        for (final f in all)
+          if (f.backdropUrl != null) (f.backdropUrl!, f.title),
+        for (final s in shows)
+          if (s.backdropUrl != null) (s.backdropUrl!, s.title),
+      ]);
+  }
+
+  /// Back from a film or the player: only what can have changed (Home,
+  /// and the list on screen). Everything stays where it was meanwhile.
+  Future<void> _refresh() async {
+    if (_home == null) return _load();
+    final s = SessionScope.of(context);
+    final sec = _shownSection(s);
+    try {
+      final h = await s.home();
+      final all = sec == 1 ? await s.films(_sort) : _all!;
+      final shows = sec == 2 ? await s.shows(_showSort) : _shows!;
+      if (mounted) {
+        setState(() {
+          _fill(h, all, shows);
+          _offline = false;
+        });
+      }
+    } catch (_) {}
+  }
+
+  /// A list tab opened: freshen it quietly (watched marks may be old).
+  Future<void> _refreshList(int section) async {
+    final s = SessionScope.of(context);
+    try {
+      if (section == 1) {
+        final all = await s.films(_sort);
+        if (mounted) setState(() => _all = all);
+      } else if (section == 2) {
+        final shows = await s.shows(_showSort);
+        if (mounted) setState(() => _shows = shows);
+      }
+    } catch (_) {}
+  }
+
   Future<void> _load() async {
     final s = SessionScope.of(context);
+    _retry?.cancel();
+    // Open at once on what Home looked like last time; the fresh copy
+    // slides in when the server answers.
+    if (_home == null) {
+      try {
+        final saved = await Future.wait([s.savedHome(), s.savedFilms(_sort), s.savedShows(_showSort)]);
+        if (mounted && _home == null && saved.every((v) => v != null)) {
+          setState(() => _fill(saved[0] as HomeView, saved[1] as List<Film>, saved[2] as List<ShowInfo>));
+        }
+      } catch (_) {}
+    }
     try {
       final results = await Future.wait([s.home(), s.films(_sort), s.shows(_showSort)]);
       if (!mounted) return;
       setState(() {
-        _home = results[0] as HomeView;
-        _all = results[1] as List<Film>;
-        _shows = results[2] as List<ShowInfo>;
+        _fill(results[0] as HomeView, results[1] as List<Film>, results[2] as List<ShowInfo>);
         _error = null;
+        _offline = false;
       });
-      screensaverArt
-        ..clear()
-        ..addAll([
-          for (final f in _all!)
-            if (f.backdropUrl != null) (f.backdropUrl!, f.title),
-          for (final s in _shows!)
-            if (s.backdropUrl != null) (s.backdropUrl!, s.title),
-        ]);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not reach your server.');
+      if (!mounted) return;
+      setState(() {
+        if (_home != null) {
+          _offline = true;
+        } else {
+          _error = 'Could not reach your server.';
+        }
+      });
+      // Try again quietly now and then; home Wi-Fi may come back.
+      _retry = Timer(const Duration(seconds: 30), () {
+        if (mounted) _load();
+      });
+    }
+    if (_offline) {
+      unawaited(Downloads.instance.load());
+      return;
     }
     unawaited(Downloads.instance.load());
     try {
@@ -166,27 +234,27 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _open(Film f) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => FilmPage(film: f)));
-    _load();
+    _refresh();
   }
 
   Future<void> _openCollection(CollectionInfo c) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CollectionPage(id: c.id, name: c.name)));
-    _load();
+    _refresh();
   }
 
   Future<void> _play(Film f) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.film(f), resume: true)));
-    _load();
+    _refresh();
   }
 
   Future<void> _openShow(ShowInfo show) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShowPage(show: show)));
-    _load();
+    _refresh();
   }
 
   Future<void> _playEpisode(EpisodeInfo e) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlayerPage(item: Playable.episode(e), resume: true)));
-    _load();
+    _refresh();
   }
 
   Widget _sortButtons(String value, ValueChanged<String> onChanged) => SegmentedButton<String>(
@@ -354,6 +422,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _retry?.cancel();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
@@ -387,6 +456,7 @@ class _HomePageState extends State<HomePage> {
                 _search.clear();
                 _query = '';
               });
+              _refreshList(i);
             },
           );
     final list = CustomScrollView(
@@ -421,6 +491,7 @@ class _HomePageState extends State<HomePage> {
                 SizedBox(width: pad),
               ]),
             ),
+          if (_offline) SliverToBoxAdapter(child: _OfflineNote(pad: tv ? 12 : pad, onRetry: _load)),
           ...switch (_shownSection(session)) {
             1 => _filmSlivers(pad),
             2 => _showSlivers(pad),
@@ -914,4 +985,31 @@ class _ArrivedBanner extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Away from the server: the app shows what it saved last time.
+class _OfflineNote extends StatelessWidget {
+  final double pad;
+  final VoidCallback onRetry;
+  const _OfflineNote({required this.pad, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(pad, 6, pad, 6),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(14)),
+        child: Row(children: [
+          const Icon(Icons.cloud_off_rounded, size: 18, color: Pal.quiet),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text("Can't reach your server right now. This is what was here last time; downloads still play.",
+                style: TextStyle(color: Pal.quiet, fontSize: 13)),
+          ),
+          TextButton(onPressed: onRetry, child: const Text('Try again')),
+        ]),
+      ),
+    );
+  }
 }

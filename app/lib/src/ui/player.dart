@@ -34,7 +34,10 @@ class Playable {
   final double? creditsStart;
   /// A copy on this phone: plays without the server.
   final String? localFile;
+  /// Choices made in the player are remembered per film or per show.
+  final String? group;
   const Playable({
+    this.group,
     required this.kind,
     required this.id,
     required this.title,
@@ -49,6 +52,7 @@ class Playable {
   });
 
   factory Playable.film(Film f) => Playable(
+        group: 'm${f.id}',
         kind: MediaKind.movie,
         id: f.id,
         title: f.title,
@@ -69,6 +73,7 @@ class Playable {
       );
 
   factory Playable.episode(EpisodeInfo e) => Playable(
+        group: 's${e.showId}',
         kind: MediaKind.episode,
         id: e.id,
         title: e.showTitle,
@@ -174,19 +179,19 @@ class _PlayerPageState extends State<PlayerPage> {
             _ => int.tryParse(q),
           };
     // A downloaded copy plays without asking the server anything first.
+    // All asked at once (one after the other made the start slow on Wi-Fi).
     if (!local) {
-      try {
-        _audio = await _session.audioStreams(item.kind, item.id);
-      } catch (_) {}
-      try {
-        _sideSubs = await _session.subtitles(item.kind, item.id);
-      } catch (_) {}
-      await _session.refreshMe();
-    }
-    if (item.kind == MediaKind.episode && !local) {
-      try {
-        _next = (await _session.episode(item.id)).next;
-      } catch (_) {}
+      await Future.wait<void>([
+        _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
+        _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
+        _session.refreshMe(),
+      ]);
+      // The next episode only matters near the end: not worth waiting for.
+      if (item.kind == MediaKind.episode) {
+        _session.episode(item.id).then((p) {
+          if (mounted) setState(() => _next = p.next);
+        }, onError: (_) {});
+      }
     }
     _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title)).toList());
     final start = widget.resume && !item.watched ? item.positionSecs : 0.0;
@@ -230,7 +235,9 @@ class _PlayerPageState extends State<PlayerPage> {
   /// the user chose otherwise for this device.
   int? _pickAudio(List<(int, String?)> tracks) {
     if (tracks.isEmpty) return null;
-    final want = switch (_session.audioChoice) {
+    final group = widget.item.group;
+    final last = group == null ? null : _session.lastPick('audio', group);
+    final want = switch (last ?? _session.audioChoice) {
       'surround' => true,
       'stereo' => false,
       _ => (_device?.channels ?? 2) > 2,
@@ -284,7 +291,10 @@ class _PlayerPageState extends State<PlayerPage> {
   /// Turns on subtitles in the person's language, if the film has them:
   /// full subtitles before forced ones, the file's own before side files.
   void _pickSubtitles(List<SubtitleTrack> inFile) {
-    final want = _session.user?.subLang;
+    final group = widget.item.group;
+    final last = group == null ? null : _session.lastPick('sub', group);
+    if (last == 'off') return;
+    final want = last ?? _session.user?.subLang;
     if (want == null || want.isEmpty) return;
     bool forced(String? title) => (title ?? '').toLowerCase().contains('forced');
     final own = inFile.where((t) => isLanguage(want, language: t.language, title: t.title)).toList()
@@ -298,6 +308,11 @@ class _PlayerPageState extends State<PlayerPage> {
         .toList()
       ..sort((a, b) => (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
     if (side.isNotEmpty) _useSideSub(side.first);
+  }
+
+  void _remember(String what, String v) {
+    final g = widget.item.group;
+    if (g != null) _session.setLastPick(what, g, v);
   }
 
   double get _position => _offset + _player.state.position.inMilliseconds / 1000;
@@ -737,7 +752,10 @@ class _PlayerPageState extends State<PlayerPage> {
                   row(
                     [a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · '),
                     current.audio.id == a.id,
-                    () => _player.setAudioTrack(a),
+                    () {
+                      _player.setAudioTrack(a);
+                      _remember('audio', (a.channelscount ?? 2) > 2 ? 'surround' : 'stereo');
+                    },
                   ),
               ]
             : [
@@ -747,6 +765,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     _audioIndex == a.index,
                     () {
                       _audioIndex = a.index;
+                      _remember('audio', (a.channels ?? 2) > 2 ? 'surround' : 'stereo');
                       _open(_position);
                     },
                   ),
@@ -758,12 +777,14 @@ class _PlayerPageState extends State<PlayerPage> {
             ...audio,
             head('SUBTITLES'),
             row('Off', current.subtitle.id == 'no', () {
+              _remember('sub', 'off');
               _sideSub = null;
               _player.setSubtitleTrack(SubtitleTrack.no());
             }),
             for (final s in embedded)
               row(s.title ?? s.language ?? 'Subtitle ${s.id}', current.subtitle.id == s.id, () {
                 _sideSub = null;
+                if (s.language != null) _remember('sub', s.language!);
                 _player.setSubtitleTrack(s);
               }),
             // Subtitles inside the film come straight from it when the
@@ -772,7 +793,10 @@ class _PlayerPageState extends State<PlayerPage> {
               row(
                 '${s.language?.toUpperCase() ?? 'Subtitle'}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}',
                 current.subtitle.id == s.url,
-                () => _useSideSub(s),
+                () {
+                  if (s.language != null) _remember('sub', s.language!);
+                  _useSideSub(s);
+                },
               ),
             const SizedBox(height: 12),
           ]),

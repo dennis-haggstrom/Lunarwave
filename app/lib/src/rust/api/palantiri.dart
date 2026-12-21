@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `client`, `collection_info`, `core`, `episode_info`, `err`, `film`, `found`, `programme`, `request_info`, `show_info`, `tv_settings`, `user`
+// These functions are ignored because they are not marked as `pub`: `cache_file`, `client`, `collection_info`, `core`, `episode_info`, `err`, `film`, `found`, `home_view`, `programme`, `request_info`, `save_copy`, `saved_copy`, `show_info`, `tv_settings`, `user`
 
 Future<List<CollectionInfo>> collections({
   required String baseUrl,
@@ -187,8 +187,45 @@ Future<UserInfo> whoami({required String baseUrl, required String token}) =>
       token: token,
     );
 
+/// Where the saved copies go (the app's support folder). Without it nothing
+/// is saved.
+void setCacheDir({required String dir}) =>
+    RustLib.instance.api.crateApiPalantiriSetCacheDir(dir: dir);
+
+/// Forget every saved copy (signing out).
+void clearSaved() => RustLib.instance.api.crateApiPalantiriClearSaved();
+
 Future<HomeView> home({required String baseUrl, required String token}) =>
     RustLib.instance.api.crateApiPalantiriHome(baseUrl: baseUrl, token: token);
+
+/// The Home saved last time, if any.
+Future<HomeView?> savedHome({required String baseUrl, required String token}) =>
+    RustLib.instance.api.crateApiPalantiriSavedHome(
+      baseUrl: baseUrl,
+      token: token,
+    );
+
+/// All films in this order as saved last time, if any.
+Future<List<Film>?> savedFilms({
+  required String baseUrl,
+  required String token,
+  required String sort,
+}) => RustLib.instance.api.crateApiPalantiriSavedFilms(
+  baseUrl: baseUrl,
+  token: token,
+  sort: sort,
+);
+
+/// All shows in this order as saved last time, if any.
+Future<List<ShowInfo>?> savedShows({
+  required String baseUrl,
+  required String token,
+  required String sort,
+}) => RustLib.instance.api.crateApiPalantiriSavedShows(
+  baseUrl: baseUrl,
+  token: token,
+  sort: sort,
+);
 
 Future<List<Film>> films({
   required String baseUrl,

@@ -88,6 +88,7 @@ class AccountPage extends StatelessWidget {
                   }
                 },
               ),
+              const _PlaybackTiles(),
               if (keeper)
                 _Tile(
                   icon: Icons.group_rounded,
@@ -147,6 +148,87 @@ class _Avatar extends StatelessWidget {
 }
 
 /// A rounded row that lifts on hover and rings when reached with a remote.
+/// This device's playback choices: picture quality, sound, next episode.
+class _PlaybackTiles extends StatefulWidget {
+  const _PlaybackTiles();
+
+  @override
+  State<_PlaybackTiles> createState() => _PlaybackTilesState();
+}
+
+class _PlaybackTilesState extends State<_PlaybackTiles> {
+  static const _qualities = {
+    'auto': ('Automatic', 'The film as it is when this device can play it, otherwise converted to suit it.'),
+    'original': ('Original', 'Always the film as it is (some devices stutter).'),
+    '1080': ('1080p', 'Converted to 1080p (Full HD).'),
+    '720': ('720p', 'Converted to 720p: smoother on slow devices and Wi-Fi.'),
+    '480': ('480p', 'Converted to 480p: for poor connections away from home.'),
+  };
+  static const _sounds = {
+    'auto': ('Automatic', 'Surround when this device has surround speakers, else stereo.'),
+    'surround': ('Surround', 'The 5.1 or 7.1 track whenever there is one.'),
+    'stereo': ('Stereo', 'The stereo track (best for headphones and TV speakers).'),
+  };
+
+  Future<String?> _pick(String title, Map<String, (String, String)> options, String current) => showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+          title: Text(title),
+          backgroundColor: const Color(0xF2141418),
+          children: [
+            for (final e in options.entries)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, e.key),
+                child: Row(children: [
+                  Icon(e.key == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                      size: 20, color: e.key == current ? Colors.white : Pal.quiet),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(e.value.$1, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(e.value.$2, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                    ]),
+                  ),
+                ]),
+              ),
+          ],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final s = SessionScope.of(context);
+    final q = _qualities[s.quality] ?? _qualities['auto']!;
+    final a = _sounds[s.audioChoice] ?? _sounds['auto']!;
+    return Column(children: [
+      _Tile(
+        icon: Icons.high_quality_rounded,
+        title: 'Picture on this device: ${q.$1}',
+        text: q.$2,
+        onTap: () async {
+          final v = await _pick('Picture quality', _qualities, s.quality);
+          if (v != null) setState(() => s.quality = v);
+        },
+      ),
+      _Tile(
+        icon: Icons.surround_sound_rounded,
+        title: 'Sound on this device: ${a.$1}',
+        text: a.$2,
+        onTap: () async {
+          final v = await _pick('Sound', _sounds, s.audioChoice);
+          if (v != null) setState(() => s.audioChoice = v);
+        },
+      ),
+      _Tile(
+        icon: Icons.skip_next_rounded,
+        title: 'Next episode: ${s.autoplayNext ? 'plays by itself' : 'waits for you'}',
+        text: s.autoplayNext ? 'Starts 15 seconds into the credits unless you stop it.' : 'The next episode card waits until you press it.',
+        onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
+      ),
+    ]);
+  }
+}
+
 class _Tile extends StatelessWidget {
   final IconData icon;
   final String title;

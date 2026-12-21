@@ -85,7 +85,7 @@ class _ShowPageState extends State<ShowPage> {
                   stops: [0.3, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
-                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: show.backdropUrl!, fit: BoxFit.cover)),
+                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, 1280), memCacheWidth: 1280, fit: BoxFit.cover)),
               ),
             ),
           SafeArea(
@@ -119,7 +119,7 @@ class _ShowPageState extends State<ShowPage> {
                                     borderRadius: BorderRadius.circular(20),
                                     child: show.posterUrl == null
                                         ? const ColoredBox(color: Color(0xFF1A1A1F))
-                                        : CachedNetworkImage(imageUrl: show.posterUrl!, fit: BoxFit.cover),
+                                        : netImage(show.posterUrl!, width: 360, fallback: const ColoredBox(color: Color(0xFF1A1A1F))),
                                   ),
                                 ),
                               ),
@@ -277,7 +277,7 @@ class _EpisodeRow extends StatelessWidget {
                   decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF26262C), Color(0xFF121216)])),
                   child: Icon(Icons.tv_rounded, color: Color(0x33FFFFFF), size: 30),
                 )
-              : CachedNetworkImage(imageUrl: e.stillUrl!, fit: BoxFit.cover),
+              : netImage(e.stillUrl!, width: 480, fallback: const ColoredBox(color: Color(0xFF1A1A1F))),
           if (part > 0)
             Positioned(
               left: 10,

@@ -66,6 +66,10 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             access_guard,
         ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::sized::sized_images,
+        ))
         .layer(CorsLayer::permissive())
         .layer(TraceLayer::new_for_http())
         .with_state(state)

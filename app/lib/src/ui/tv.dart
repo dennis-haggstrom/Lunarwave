@@ -79,12 +79,12 @@ class _TvBackdropState extends State<TvBackdrop> {
                   ? const SizedBox.expand(key: ValueKey('none'))
                   : CachedNetworkImage(
                       key: ValueKey(url),
-                      imageUrl: url,
+                      imageUrl: sized(url, Device.lite ? 960 : 1280),
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
                       fadeInDuration: Duration.zero,
                       // Enough for a TV, and much less memory on a stick.
-                      memCacheWidth: 1280,
+                      memCacheWidth: Device.lite ? 960 : 1280,
                       errorWidget: (_, _, _) => const SizedBox.expand(),
                     ),
             ),
@@ -385,7 +385,7 @@ class _SaverState extends State<_Saver> {
           child: KeyedSubtree(
             key: ValueKey(_i),
             child: Device.lite
-                ? CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, memCacheWidth: 1280, errorWidget: (_, _, _) => const SizedBox())
+                ? CachedNetworkImage(imageUrl: sized(url, 1280), fit: BoxFit.cover, memCacheWidth: 1280, errorWidget: (_, _, _) => const SizedBox())
                 : TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
                     duration: _each + const Duration(seconds: 2),
@@ -393,7 +393,7 @@ class _SaverState extends State<_Saver> {
                       offset: dir * (18 * t),
                       child: Transform.scale(scale: 1.06 + 0.08 * t, child: c),
                     ),
-                    child: CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, memCacheWidth: 1280, errorWidget: (_, _, _) => const SizedBox()),
+                    child: CachedNetworkImage(imageUrl: sized(url, 1280), fit: BoxFit.cover, memCacheWidth: 1280, errorWidget: (_, _, _) => const SizedBox()),
                   ),
           ),
         ),

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
@@ -6,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../rust/api/palantiri.dart';
 import '../device.dart';
+import '../session.dart';
 import 'theme.dart';
 
 /// On a TV: the film, show or episode the remote is on. The home page
@@ -36,6 +39,23 @@ class Lift extends StatefulWidget {
 
 class _LiftState extends State<Lift> {
   bool _hover = false;
+  Timer? _linger;
+
+  /// Resting on a card a moment (not racing past it) starts loading what
+  /// opening it will show, so the page is ready when OK is pressed.
+  void _rest(bool on) {
+    _linger?.cancel();
+    if (!on || widget.item == null) return;
+    _linger = Timer(const Duration(milliseconds: 350), () {
+      if (mounted) prefetchItem(context, widget.item!);
+    });
+  }
+
+  @override
+  void dispose() {
+    _linger?.cancel();
+    super.dispose();
+  }
   bool _focus = false;
 
   @override
@@ -43,9 +63,13 @@ class _LiftState extends State<Lift> {
     final up = _hover || _focus;
     return FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
-      onShowHoverHighlight: (v) => setState(() => _hover = v),
+      onShowHoverHighlight: (v) {
+        setState(() => _hover = v);
+        _rest(v);
+      },
       onShowFocusHighlight: (v) {
         setState(() => _focus = v);
+        _rest(v);
         if (v && widget.item != null && Device.isTv) tvFocus.value = widget.item;
         // (Scrolling to it is done by the remote's move, smoothFocus in
         // main.dart; a second scroll here fought it and made moves jumpy.)
@@ -84,6 +108,57 @@ class _LiftState extends State<Lift> {
   }
 }
 
+/// The server makes each picture in the size asked for (`?w=`, WebP), so
+/// a TV poster is a few KB instead of a full-size JPEG. Older servers just
+/// ignore it.
+String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width' : url;
+
+/// A server picture at [width] pixels. While it loads, a 32-pixel copy
+/// (a few hundred bytes) is stretched over the card, which looks like a
+/// blurred preview of it.
+Widget netImage(String url, {required int width, required Widget fallback, BoxFit fit = BoxFit.cover}) {
+  final tiny = sized(url, 32);
+  return CachedNetworkImage(
+    imageUrl: sized(url, width),
+    fit: fit,
+    // Decode at card size, not the full picture: fast scrolling on a TV
+    // otherwise fills its memory with big images.
+    memCacheWidth: width,
+    fadeInDuration: const Duration(milliseconds: 300),
+    placeholder: (_, _) => tiny == url
+        ? fallback
+        : Stack(fit: StackFit.expand, children: [
+            fallback,
+            CachedNetworkImage(
+              imageUrl: tiny,
+              fit: fit,
+              filterQuality: FilterQuality.medium,
+              fadeInDuration: const Duration(milliseconds: 120),
+              errorWidget: (_, _, _) => const SizedBox(),
+            ),
+          ]),
+    errorWidget: (_, _, _) => fallback,
+  );
+}
+
+/// Warm the pictures (and a show's episode list) a card's page opens with.
+void prefetchItem(BuildContext context, Object item) {
+  void warm(String? url, int width) {
+    if (url == null) return;
+    precacheImage(ResizeImage.resizeIfNeeded(width, null, CachedNetworkImageProvider(sized(url, width))), context, onError: (_, _) {});
+  }
+
+  switch (item) {
+    case Film f:
+      warm(f.backdropUrl ?? f.posterUrl, 720);
+    case ShowInfo s:
+      warm(s.backdropUrl, 1280);
+      SessionScope.of(context).prefetchShow(s.id);
+    case EpisodeInfo e:
+      warm(e.backdropUrl, 720);
+  }
+}
+
 /// A poster image, or a dark card with the title when there is none.
 class Poster extends StatelessWidget {
   final Film film;
@@ -112,16 +187,7 @@ class Poster extends StatelessWidget {
           : const Icon(Icons.movie_outlined, color: Color(0x33FFFFFF), size: 36),
     );
     if (url == null) return placeholder;
-    return CachedNetworkImage(
-      imageUrl: url,
-      fit: BoxFit.cover,
-      // Decode at card size, not the full picture: fast scrolling on a TV
-      // otherwise fills its memory with big images.
-      memCacheWidth: wide ? 720 : 360,
-      fadeInDuration: const Duration(milliseconds: 400),
-      placeholder: (_, _) => placeholder,
-      errorWidget: (_, _, _) => placeholder,
-    );
+    return netImage(url, width: wide ? 720 : (Device.lite ? 240 : 360), fallback: placeholder);
   }
 }
 
@@ -267,14 +333,7 @@ class Art extends StatelessWidget {
           : Icon(icon, color: const Color(0x33FFFFFF), size: 36),
     );
     if (url == null) return placeholder;
-    return CachedNetworkImage(
-      imageUrl: url!,
-      fit: BoxFit.cover,
-      memCacheWidth: 480,
-      fadeInDuration: const Duration(milliseconds: 400),
-      placeholder: (_, _) => placeholder,
-      errorWidget: (_, _, _) => placeholder,
-    );
+    return netImage(url!, width: 480, fallback: placeholder);
   }
 }
 

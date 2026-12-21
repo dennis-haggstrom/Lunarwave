@@ -707,13 +707,63 @@ pub async fn whoami(base_url: String, token: String) -> anyhow::Result<UserInfo>
     ))
 }
 
-pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
-    let c = client(&base_url, Some(token));
-    let h = c.home().await.map_err(err)?;
-    let list = |v: Vec<core::Movie>| v.into_iter().map(|m| film(&c, m)).collect::<Vec<_>>();
-    Ok(HomeView {
-        next_up: h.next_up.into_iter().map(|e| episode_info(&c, e)).collect(),
-        new_shows: h.new_shows.into_iter().map(|s| show_info(&c, s)).collect(),
+// ---- A saved copy of Home, Films and Shows, so the app opens at once
+// (and still opens when the server can't be reached).
+
+static CACHE_DIR: std::sync::Mutex<Option<std::path::PathBuf>> = std::sync::Mutex::new(None);
+
+/// Where the saved copies go (the app's support folder). Without it nothing
+/// is saved.
+#[flutter_rust_bridge::frb(sync)]
+pub fn set_cache_dir(dir: String) {
+    let p = std::path::PathBuf::from(dir).join("saved");
+    let _ = std::fs::create_dir_all(&p);
+    *CACHE_DIR.lock().unwrap() = Some(p);
+}
+
+fn cache_file(base_url: &str, token: &str, what: &str) -> Option<std::path::PathBuf> {
+    let dir = CACHE_DIR.lock().unwrap().clone()?;
+    // FNV-1a: the same name on every build (std's hasher may change).
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in base_url.bytes().chain([0]).chain(token.bytes()) {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    let mut what_s = String::new();
+    for ch in what.chars() {
+        what_s.push(if ch.is_ascii_alphanumeric() { ch } else { '_' });
+    }
+    Some(dir.join(format!("{h:016x}-{what_s}.json")))
+}
+
+fn save_copy<T: serde::Serialize>(base_url: &str, token: &str, what: &str, v: &T) {
+    let Some(path) = cache_file(base_url, token, what) else { return };
+    let Ok(bytes) = serde_json::to_vec(v) else { return };
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, bytes).is_ok() {
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+fn saved_copy<T: serde::de::DeserializeOwned>(base_url: &str, token: &str, what: &str) -> Option<T> {
+    let path = cache_file(base_url, token, what)?;
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+/// Forget every saved copy (signing out).
+#[flutter_rust_bridge::frb(sync)]
+pub fn clear_saved() {
+    if let Some(dir) = CACHE_DIR.lock().unwrap().clone() {
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+    }
+}
+
+fn home_view(c: &core::Client, h: core::Home) -> HomeView {
+    let list = |v: Vec<core::Movie>| v.into_iter().map(|m| film(c, m)).collect::<Vec<_>>();
+    HomeView {
+        next_up: h.next_up.into_iter().map(|e| episode_info(c, e)).collect(),
+        new_shows: h.new_shows.into_iter().map(|s| show_info(c, s)).collect(),
         show_count: h.show_count as i32,
         spotlight: list(h.spotlight),
         continue_watching: list(h.continue_watching),
@@ -728,16 +778,42 @@ pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
             })
             .collect(),
         film_count: h.film_count as i32,
-        collections: h.collections.into_iter().map(|k| collection_info(&c, k)).collect(),
-    })
+        collections: h.collections.into_iter().map(|k| collection_info(c, k)).collect(),
+    }
+}
+
+pub async fn home(base_url: String, token: String) -> anyhow::Result<HomeView> {
+    let c = client(&base_url, Some(token.clone()));
+    let h = c.home().await.map_err(err)?;
+    save_copy(&base_url, &token, "home", &h);
+    Ok(home_view(&c, h))
+}
+
+/// The Home saved last time, if any.
+pub async fn saved_home(base_url: String, token: String) -> Option<HomeView> {
+    let h: core::Home = saved_copy(&base_url, &token, "home")?;
+    Some(home_view(&client(&base_url, Some(token)), h))
+}
+
+/// All films in this order as saved last time, if any.
+pub async fn saved_films(base_url: String, token: String, sort: String) -> Option<Vec<Film>> {
+    let v: Vec<core::Movie> = saved_copy(&base_url, &token, &format!("films-{sort}"))?;
+    let c = client(&base_url, Some(token));
+    Some(v.into_iter().map(|m| film(&c, m)).collect())
+}
+
+/// All shows in this order as saved last time, if any.
+pub async fn saved_shows(base_url: String, token: String, sort: String) -> Option<Vec<ShowInfo>> {
+    let v: Vec<core::Show> = saved_copy(&base_url, &token, &format!("shows-{sort}"))?;
+    let c = client(&base_url, Some(token));
+    Some(v.into_iter().map(|s| show_info(&c, s)).collect())
 }
 
 pub async fn films(base_url: String, token: String, sort: String) -> anyhow::Result<Vec<Film>> {
-    let c = client(&base_url, Some(token));
-    Ok(c.movies(&sort)
-        .await
-        .map_err(err)?
-        .into_iter()
+    let c = client(&base_url, Some(token.clone()));
+    let v = c.movies(&sort).await.map_err(err)?;
+    save_copy(&base_url, &token, &format!("films-{sort}"), &v);
+    Ok(v.into_iter()
         .map(|m| film(&c, m))
         .collect())
 }
@@ -774,11 +850,10 @@ pub async fn set_watched(
 }
 
 pub async fn shows(base_url: String, token: String, sort: String) -> anyhow::Result<Vec<ShowInfo>> {
-    let c = client(&base_url, Some(token));
-    Ok(c.shows(&sort)
-        .await
-        .map_err(err)?
-        .into_iter()
+    let c = client(&base_url, Some(token.clone()));
+    let v = c.shows(&sort).await.map_err(err)?;
+    save_copy(&base_url, &token, &format!("shows-{sort}"), &v);
+    Ok(v.into_iter()
         .map(|s| show_info(&c, s))
         .collect())
 }

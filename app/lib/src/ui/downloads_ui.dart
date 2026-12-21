@@ -183,7 +183,7 @@ class DownloadsRow extends StatelessWidget {
                       borderRadius: BorderRadius.circular(18),
                       child: Stack(fit: StackFit.expand, children: [
                         if (img != null)
-                          CachedNetworkImage(imageUrl: img, fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: Pal.glass))
+                          CachedNetworkImage(imageUrl: img, memCacheWidth: 480, fit: BoxFit.cover, errorWidget: (_, _, _) => const ColoredBox(color: Pal.glass))
                         else
                           const ColoredBox(color: Pal.glass),
                         const DecoratedBox(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +14,46 @@ class Session extends ChangeNotifier {
   final SharedPreferences _prefs;
   String serverUrl;
   String? token;
-  api.UserInfo? user;
+  api.UserInfo? _user;
+  api.UserInfo? get user => _user;
+
+  /// Kept on the device too, so the app opens at once (and away from the
+  /// server) without asking the server who you are first.
+  set user(api.UserInfo? u) {
+    _user = u;
+    if (u == null) {
+      _prefs.remove('user');
+    } else {
+      _prefs.setString(
+          'user',
+          jsonEncode({
+            'id': u.id,
+            'name': u.name,
+            'admin': u.isAdmin,
+            'films': u.canFilms,
+            'shows': u.canShows,
+            'livetv': u.canLivetv,
+            'sub': u.subLang,
+          }));
+    }
+  }
+
+  static api.UserInfo? _savedUser(SharedPreferences prefs) {
+    try {
+      final m = jsonDecode(prefs.getString('user') ?? '') as Map<String, dynamic>;
+      return api.UserInfo(
+        id: m['id'] as int,
+        name: m['name'] as String,
+        isAdmin: m['admin'] as bool,
+        canFilms: m['films'] as bool,
+        canShows: m['shows'] as bool,
+        canLivetv: m['livetv'] as bool,
+        subLang: m['sub'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
 
   Session._(this._prefs, this.serverUrl, this.token);
 
@@ -22,7 +62,12 @@ class Session extends ChangeNotifier {
   static Future<Session> restore() async {
     final prefs = await SharedPreferences.getInstance();
     final s = Session._(prefs, prefs.getString('server') ?? defaultServer, prefs.getString('token'));
-    if (s.token != null && s.serverUrl.isNotEmpty) {
+    final saved = _savedUser(prefs);
+    if (s.token != null && s.serverUrl.isNotEmpty && saved != null) {
+      // Open at once with who signed in last time; ask the server quietly.
+      s._user = saved;
+      unawaited(s._recheck());
+    } else if (s.token != null && s.serverUrl.isNotEmpty) {
       try {
         s.user = await api.whoami(baseUrl: s.serverUrl, token: s.token!);
       } catch (_) {
@@ -32,6 +77,17 @@ class Session extends ChangeNotifier {
       }
     }
     return s;
+  }
+
+  /// Signed out on the server (or removed): back to sign-in. Not being able
+  /// to reach the server is fine, the saved copies keep the app useful.
+  Future<void> _recheck() async {
+    try {
+      user = await api.whoami(baseUrl: serverUrl, token: token!);
+      notifyListeners();
+    } catch (e) {
+      if (e.toString().contains('sign in first')) await signOut();
+    }
   }
 
   bool get signedIn => token != null && user != null;
@@ -146,6 +202,7 @@ class Session extends ChangeNotifier {
     token = null;
     user = null;
     await _prefs.remove('token');
+    api.clearSaved();
     notifyListeners();
     if (t != null) {
       try {
@@ -156,6 +213,11 @@ class Session extends ChangeNotifier {
 
   Future<api.HomeView> home() => api.home(baseUrl: serverUrl, token: token!);
   Future<List<api.Film>> films([String sort = 'title']) => api.films(baseUrl: serverUrl, token: token!, sort: sort);
+
+  /// What Home, Films and Shows looked like last time (null: nothing saved).
+  Future<api.HomeView?> savedHome() => api.savedHome(baseUrl: serverUrl, token: token!);
+  Future<List<api.Film>?> savedFilms([String sort = 'title']) => api.savedFilms(baseUrl: serverUrl, token: token!, sort: sort);
+  Future<List<api.ShowInfo>?> savedShows([String sort = 'title']) => api.savedShows(baseUrl: serverUrl, token: token!, sort: sort);
   Future<api.ThumbsInfo> thumbs(api.MediaKind kind, int id) => api.thumbs(baseUrl: serverUrl, token: token!, kind: kind, id: id);
   Future<api.Film> film(int id) => api.filmDetails(baseUrl: serverUrl, token: token!, id: id);
   Future<List<api.CollectionInfo>> collections() => api.collections(baseUrl: serverUrl, token: token!);
@@ -164,7 +226,25 @@ class Session extends ChangeNotifier {
 
   // ---- shows and episodes ----
   Future<List<api.ShowInfo>> shows([String sort = 'title']) => api.shows(baseUrl: serverUrl, token: token!, sort: sort);
-  Future<api.ShowPageView> show(int id) => api.showPage(baseUrl: serverUrl, token: token!, id: id);
+  Future<api.ShowPageView> show(int id) {
+    // Fetched a moment ago when its poster was focused: use that.
+    final early = _earlyShows.remove(id);
+    if (early != null && DateTime.now().difference(early.$1) < const Duration(seconds: 45)) return early.$2;
+    return api.showPage(baseUrl: serverUrl, token: token!, id: id);
+  }
+
+  final Map<int, (DateTime, Future<api.ShowPageView>)> _earlyShows = {};
+
+  /// Start fetching a show's page before it is opened (focus/hover).
+  void prefetchShow(int id) {
+    if (token == null || _earlyShows.containsKey(id)) return;
+    if (_earlyShows.length > 6) _earlyShows.remove(_earlyShows.keys.first);
+    final f = api.showPage(baseUrl: serverUrl, token: token!, id: id);
+    f.then((_) {}, onError: (_) {
+      _earlyShows.remove(id);
+    });
+    _earlyShows[id] = (DateTime.now(), f);
+  }
   Future<api.EpisodePageView> episode(int id) => api.episodePage(baseUrl: serverUrl, token: token!, id: id);
   Future<void> setShowWatched(int id, bool watched) =>
       api.setShowWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
@@ -239,6 +319,10 @@ class Session extends ChangeNotifier {
   /// auto, surround or stereo.
   String get audioChoice => _prefs.getString('audio') ?? 'auto';
   set audioChoice(String v) => _prefs.setString('audio', v);
+  /// What was picked in the player last time for a film or a show
+  /// (subtitles 'sub', sound 'audio'), so the next episode starts the same.
+  String? lastPick(String what, String group) => _prefs.getString('pick.$what.$group');
+  void setLastPick(String what, String group, String v) => _prefs.setString('pick.$what.$group', v);
   bool get autoplayNext => _prefs.getBool('autoplay') ?? true;
   set autoplayNext(bool v) => _prefs.setBool('autoplay', v);
   Future<void> saveProgress(int id, double position, double? duration) =>

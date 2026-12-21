@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'src/device.dart';
+import 'src/rust/api/palantiri.dart' show setCacheDir;
 import 'src/rust/frb_generated.dart';
 import 'src/session.dart';
 import 'src/updates.dart';
@@ -31,6 +33,10 @@ Future<void> main(List<String> args) async {
   }
   MediaKit.ensureInitialized();
   await RustLib.init();
+  // Saved copies of Home, Films and Shows: the app opens on them at once.
+  try {
+    setCacheDir(dir: (await getApplicationSupportDirectory()).path);
+  } catch (_) {}
   await Device.get(); // TV or not, before the first screen
   if (Device.isTv) _calmTheRemote();
   final session = await Session.restore();
