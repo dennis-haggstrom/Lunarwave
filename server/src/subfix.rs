@@ -252,7 +252,7 @@ async fn speech_signal(path: &str) -> anyhow::Result<Vec<f32>> {
         Some(i) => (i, "pan=mono|c0=FC,"),
         None => (0, ""),
     };
-    let out = Command::new("ffmpeg")
+    let out = ffmpeg()
         .args(["-nostdin", "-v", "error", "-i", path, "-map"])
         .arg(format!("0:a:{idx}"))
         .args(["-vn", "-sn", "-af"])
@@ -562,7 +562,7 @@ async fn streams(path: &str) -> Vec<Stream> {
 
 /// A text subtitle as SRT cues: an embedded stream or any file ffmpeg reads.
 async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = ffmpeg();
     cmd.args(["-nostdin", "-v", "error", "-i", input]);
     if let Some(i) = sidx {
         cmd.arg("-map").arg(format!("0:s:{i}"));
@@ -937,7 +937,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     args.extend(meta);
     args.push(tmp.to_string_lossy().into());
     log.line("Writing the new file (subtitles only; video and audio copied)…");
-    let out = Command::new("ffmpeg").args(&args).kill_on_drop(true).output().await;
+    let out = ffmpeg().args(&args).kill_on_drop(true).output().await;
     for t in &temps {
         let _ = tokio::fs::remove_file(t).await;
     }
@@ -975,7 +975,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
 
 /// MD5 of each video and audio stream's packets.
 async fn stream_hash(path: &str) -> anyhow::Result<String> {
-    let out = Command::new("ffmpeg")
+    let out = ffmpeg()
         .args(["-nostdin", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])
         .kill_on_drop(true)
         .output()
@@ -1021,10 +1021,11 @@ async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
     )
     .bind(kind)
     .bind(id)
-    .bind(path.map(|p| p.0).unwrap_or_default())
+    .bind(path.as_ref().map(|p| p.0.clone()).unwrap_or_default())
     .bind(now())
     .fetch_one(&s.db)
     .await;
+    let fixed_path = path.map(|p| p.0);
     let o = fix(s, kind, id, row.as_ref().ok().copied()).await;
     if let Ok(row) = row {
         let _ = sqlx::query("UPDATE subtitle_fixes SET status = ?, log = ?, finished_at = ? WHERE id = ?")
@@ -1035,7 +1036,9 @@ async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
             .execute(&s.db)
             .await;
     }
-    let _ = crate::subcheck::run(s, false).await;
+    if let Some(p) = &fixed_path {
+        let _ = crate::subcheck::check_one(s, kind, p, id).await;
+    }
     o.status
 }
 
@@ -1212,5 +1215,21 @@ mod tests {
         let other = cues(400, 99);
         let s = find_sync(&other, &reference).unwrap();
         assert!(s.score < MIN_SCORE, "{s:?}");
+    }
+}
+
+/// ffmpeg at low CPU and disk priority, so playback and the web page stay
+/// quick while a fix reads a whole film.
+fn ffmpeg() -> Command {
+    static NICE: LazyLock<bool> = LazyLock::new(|| {
+        std::process::Command::new("ionice").arg("--version").output().is_ok()
+            && std::process::Command::new("nice").arg("--version").output().is_ok()
+    });
+    if *NICE {
+        let mut c = Command::new("nice");
+        c.args(["-n", "15", "ionice", "-c", "2", "-n", "7", "ffmpeg"]);
+        c
+    } else {
+        Command::new("ffmpeg")
     }
 }

@@ -230,6 +230,30 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
         if !force && known.get(path) == Some(&st) {
             continue;
         }
+        save_check(s, kind, path, *id, &st).await?;
+        checked += 1;
+    }
+    // Videos that are gone.
+    sqlx::query(
+        "DELETE FROM subtitle_checks WHERE path NOT IN \
+         (SELECT path FROM movies WHERE missing = 0 UNION SELECT path FROM episodes WHERE missing = 0)",
+    )
+    .execute(&s.db)
+    .await?;
+    if checked > 0 {
+        tracing::info!("subtitle check: {checked} videos checked");
+    }
+    Ok(checked)
+}
+
+/// Checks one video again (after its subtitles were fixed).
+pub async fn check_one(s: &AppState, kind: &str, path: &str, id: i64) -> anyhow::Result<()> {
+    let p = path.to_string();
+    let st = tokio::task::spawn_blocking(move || stamp(&p)).await?;
+    save_check(s, kind, path, id, &st).await
+}
+
+async fn save_check(s: &AppState, kind: &str, path: &str, id: i64, st: &str) -> anyhow::Result<()> {
         let tracks = tracks_of(path).await;
         let v = judge(&tracks);
         sqlx::query(
@@ -248,19 +272,7 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
         .bind(serde_json::to_string(&tracks)?)
         .execute(&s.db)
         .await?;
-        checked += 1;
-    }
-    // Videos that are gone.
-    sqlx::query(
-        "DELETE FROM subtitle_checks WHERE path NOT IN \
-         (SELECT path FROM movies WHERE missing = 0 UNION SELECT path FROM episodes WHERE missing = 0)",
-    )
-    .execute(&s.db)
-    .await?;
-    if checked > 0 {
-        tracing::info!("subtitle check: {checked} videos checked");
-    }
-    Ok(checked)
+    Ok(())
 }
 
 /// Starts a check in the background (after a scan or on request).
