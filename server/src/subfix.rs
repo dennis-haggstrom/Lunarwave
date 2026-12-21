@@ -252,14 +252,15 @@ async fn speech_signal(path: &str) -> anyhow::Result<Vec<f32>> {
         Some(i) => (i, "pan=mono|c0=FC,"),
         None => (0, ""),
     };
-    let mut cmd = ffmpeg();
-    cmd.args(["-nostdin", "-v", "error", "-i", path, "-map"])
+    let out = ffmpeg()
+        .args(["-nostdin", "-v", "error", "-i", path, "-map"])
         .arg(format!("0:a:{idx}"))
         .args(["-vn", "-sn", "-af"])
         .arg(format!("{pan}highpass=f=250,lowpass=f=3500"))
         .args(["-ac", "1", "-ar", "8000", "-f", "s16le", "-"])
-        .kill_on_drop(true);
-    let out = run(&mut cmd).await?;
+        .kill_on_drop(true)
+        .output()
+        .await?;
     anyhow::ensure!(!out.stdout.is_empty(), "ffmpeg read no sound");
     let per = (8000 * FRAME / 1000) as usize;
     let mut energy: Vec<f32> = out
@@ -566,8 +567,7 @@ async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<C
     if let Some(i) = sidx {
         cmd.arg("-map").arg(format!("0:s:{i}"));
     }
-    cmd.args(["-f", "srt", "-"]).kill_on_drop(true);
-    let out = run(&mut cmd).await?;
+    let out = cmd.args(["-f", "srt", "-"]).kill_on_drop(true).output().await?;
     anyhow::ensure!(out.status.success(), "ffmpeg couldn't read the subtitle");
     Ok(parse_srt(&decode_text(&out.stdout)))
 }
@@ -937,9 +937,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     args.extend(meta);
     args.push(tmp.to_string_lossy().into());
     log.line("Writing the new file (subtitles only; video and audio copied)…");
-    let mut cmd = ffmpeg();
-    cmd.args(&args).kill_on_drop(true);
-    let out = run(&mut cmd).await;
+    let out = ffmpeg().args(&args).kill_on_drop(true).output().await;
     for t in &temps {
         let _ = tokio::fs::remove_file(t).await;
     }
@@ -977,10 +975,11 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
 
 /// MD5 of each video and audio stream's packets.
 async fn stream_hash(path: &str) -> anyhow::Result<String> {
-    let mut cmd = ffmpeg();
-    cmd.args(["-nostdin", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])
-        .kill_on_drop(true);
-    let out = run(&mut cmd).await?;
+    let out = ffmpeg()
+        .args(["-nostdin", "-v", "error", "-i", path, "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "streamhash", "-hash", "md5", "-"])
+        .kill_on_drop(true)
+        .output()
+        .await?;
     anyhow::ensure!(out.status.success(), "ffmpeg couldn't hash {path}");
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
@@ -1088,10 +1087,6 @@ async fn fix_all(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, 
                 break;
             }
             let kind = if kind == "movie" { "movie" } else { "episode" };
-            wait_for_quiet().await;
-            if STOP.load(Ordering::SeqCst) {
-                break;
-            }
             run_fix(&s, kind, id).await;
         }
         ALL_RUNNING.store(false, Ordering::SeqCst);
@@ -1230,41 +1225,6 @@ mod tests {
         let other = cues(400, 99);
         let s = find_sync(&other, &reference).unwrap();
         assert!(s.score < MIN_SCORE, "{s:?}");
-    }
-}
-
-/// Runs ffmpeg for a fix, but freezes it (SIGSTOP) while anyone watches
-/// something, so a fix reading a whole film off the array never starves
-/// playback; it carries on (SIGCONT) once playing stops.
-async fn run(cmd: &mut Command) -> std::io::Result<std::process::Output> {
-    use std::process::Stdio;
-    let child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    let pid = child.id();
-    let wait = child.wait_with_output();
-    tokio::pin!(wait);
-    let mut stopped = false;
-    let mut tick = tokio::time::interval(std::time::Duration::from_secs(2));
-    loop {
-        tokio::select! {
-            out = &mut wait => return out,
-            _ = tick.tick() => {
-                let Some(pid) = pid else { continue };
-                let play = crate::media::playing_now();
-                if play != stopped {
-                    let sig = if play { "-STOP" } else { "-CONT" };
-                    let _ = Command::new("kill").args([sig, &pid.to_string()]).status().await;
-                    stopped = play;
-                    tracing::info!("subtitles: fix {} while something plays", if play { "paused" } else { "resumed" });
-                }
-            }
-        }
-    }
-}
-
-/// Waits while anyone watches something (or until Stop is pressed).
-async fn wait_for_quiet() {
-    while crate::media::playing_now() && !STOP.load(Ordering::SeqCst) {
-        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
     }
 }
 

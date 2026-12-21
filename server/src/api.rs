@@ -50,6 +50,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/movies/{id}/convert", get(convert_movie))
         .route("/api/movies/{id}/subtitles", get(movie_subs))
         .route("/api/movies/{id}/audio", get(movie_audio))
+        .route("/api/movies/{id}/video", get(movie_video))
         .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
         .merge(crate::api_shows::routes())
         .merge(crate::app_updates::routes())
@@ -961,4 +962,12 @@ async fn streams(CurrentUser(who, _): CurrentUser) -> Json<Vec<crate::media::Liv
             .filter(|x| who.is_admin || x.user_id == who.id)
             .collect(),
     )
+}
+
+async fn movie_video(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<crate::media::VideoInfo> {
+    Ok(Json(crate::media::video_info(&movie_path(&s, id).await?).await))
 }

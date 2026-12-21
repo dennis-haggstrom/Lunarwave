@@ -576,6 +576,75 @@ pub(crate) struct Disposition {
     pub hearing_impaired: i32,
 }
 
+/// The picture of a file: codec, size and whether it is HDR (HDR10/HLG;
+/// Dolby Vision files carry an HDR10 base layer in practice).
+#[derive(serde::Serialize, Clone, Default)]
+pub struct VideoInfo {
+    pub codec: Option<String>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// "smpte2084" (PQ, HDR10), "arib-std-b67" (HLG) or SDR names.
+    pub transfer: Option<String>,
+    pub hdr: bool,
+    pub dolby_vision: bool,
+}
+
+#[derive(Deserialize)]
+struct VideoProbe {
+    #[serde(default)]
+    streams: Vec<VideoProbeStream>,
+}
+
+#[derive(Deserialize)]
+struct VideoProbeStream {
+    codec_name: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
+    color_transfer: Option<String>,
+    #[serde(default)]
+    side_data_list: Vec<serde_json::Value>,
+}
+
+pub async fn video_info(path: &str) -> VideoInfo {
+    let Ok(out) = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-select_streams",
+            "V:0",
+            "-show_entries",
+            "stream=codec_name,width,height,color_transfer:stream_side_data",
+            "-of",
+            "json",
+        ])
+        .arg(path)
+        .output()
+        .await
+    else {
+        return VideoInfo::default();
+    };
+    let Some(v) = serde_json::from_slice::<VideoProbe>(&out.stdout)
+        .ok()
+        .and_then(|p| p.streams.into_iter().next())
+    else {
+        return VideoInfo::default();
+    };
+    let dv = v.side_data_list.iter().any(|d| {
+        d.get("side_data_type")
+            .and_then(|t| t.as_str())
+            .is_some_and(|t| t.contains("DOVI"))
+    });
+    let hdr = matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
+    VideoInfo {
+        codec: v.codec_name,
+        width: v.width,
+        height: v.height,
+        transfer: v.color_transfer,
+        hdr,
+        dolby_vision: dv,
+    }
+}
+
 /// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo
 /// before a conversion starts.
 pub async fn audio_streams(path: &str) -> Result<Vec<AudioStream>, ApiError> {

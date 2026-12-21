@@ -27,6 +27,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/episodes/{id}/convert", get(convert))
         .route("/api/episodes/{id}/subtitles", get(subs))
         .route("/api/episodes/{id}/audio", get(audio))
+        .route("/api/episodes/{id}/video", get(video))
         .route("/api/episodes/{id}/subtitles/{index}", get(sub_file))
         .route("/api/episodes/{id}/progress", put(save_progress))
         .route("/api/episodes/{id}/watched", post(set_watched))
@@ -432,4 +433,12 @@ async fn mark(s: &AppState, user: &User, ids: &[i64], watched: bool) -> Result<(
     }
     tx.commit().await?;
     Ok(())
+}
+
+async fn video(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path(id): Path<i64>,
+) -> ApiResult<media::VideoInfo> {
+    Ok(Json(media::video_info(&path_of(&s, id).await?).await))
 }
