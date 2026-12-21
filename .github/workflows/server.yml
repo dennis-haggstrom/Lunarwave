@@ -12,6 +12,12 @@ on:
     workflows: [App]
     types: [completed]
 
+# One image build at a time per branch, newest wins: an older build that
+# finished later used to overwrite :latest with older code.
+concurrency:
+  group: server-image-${{ github.event.workflow_run.head_branch || github.ref_name }}
+  cancel-in-progress: true
+
 jobs:
   test:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
