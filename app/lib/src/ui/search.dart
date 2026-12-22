@@ -10,6 +10,7 @@ import 'film_page.dart' show CastCard;
 import 'livetv.dart' show TvPlayerPage;
 import 'stone.dart' show Backdrop;
 import 'theme.dart';
+import 'discover.dart';
 import 'widgets.dart';
 
 /// Search everywhere: films, shows, episodes, people and channels, as you
@@ -39,6 +40,8 @@ class _SearchPageState extends State<SearchPage> {
   FindView? _found;
   List<ChannelInfo> _allChannels = const [];
   List<ChannelInfo> _channels = const [];
+  /// Found on TMDB but not in the library: can be requested from here.
+  List<FoundItem> _toRequest = const [];
   List<String> _recent = const [];
   String _shownFor = '';
   bool _busy = false;
@@ -90,6 +93,7 @@ class _SearchPageState extends State<SearchPage> {
       setState(() {
         _found = null;
         _channels = const [];
+        _toRequest = const [];
         _shownFor = '';
         _person = null;
       });
@@ -99,6 +103,11 @@ class _SearchPageState extends State<SearchPage> {
     setState(() => _busy = true);
     final words = _fold(q).split(RegExp(r'\s+'));
     final ch = [for (final c in _allChannels) if (words.every(_fold(c.name).contains)) c].take(20).toList();
+    // Discover is asked at the same time; its answer fills in when it comes.
+    s.search(q).then((r) {
+      if (!mounted || _text.text.trim() != q) return;
+      setState(() => _toRequest = [for (final x in r) if (x.libraryId == null) x].take(20).toList());
+    }, onError: (_) {});
     try {
       final f = await find(baseUrl: s.serverUrl, token: s.token!, query: q);
       if (!mounted || _text.text.trim() != q) return;
@@ -154,7 +163,8 @@ class _SearchPageState extends State<SearchPage> {
     final p = _person;
     final films = p == null ? (f?.films ?? const <Film>[]) : [for (final x in widget.films) if (p.filmIds.contains(x.id)) x];
     final shows = p == null ? (f?.shows ?? const <ShowInfo>[]) : [for (final x in widget.shows) if (p.showIds.contains(x.id)) x];
-    final nothing = f != null && films.isEmpty && shows.isEmpty && f.episodes.isEmpty && f.people.isEmpty && _channels.isEmpty;
+    final nothing = f != null && films.isEmpty && shows.isEmpty && f.episodes.isEmpty && f.people.isEmpty && _channels.isEmpty && _toRequest.isEmpty;
+    final me = SessionScope.of(context).user;
 
     Widget heading(String t) => Padding(
           padding: EdgeInsets.fromLTRB(pad, 26, pad, 12),
@@ -328,6 +338,22 @@ class _SearchPageState extends State<SearchPage> {
                     ),
                   );
                 },
+              ),
+            ],
+            if (p == null && f != null && _toRequest.isNotEmpty) ...[
+              SliverToBoxAdapter(child: heading('Not here yet: request it')),
+              SliverToBoxAdapter(
+                child: row(pw * 1.5 + 50, _toRequest.length, (_, i) => FoundCard(
+                      item: _toRequest[i],
+                      width: pw,
+                      onTap: () async {
+                        _keep();
+                        final x = _toRequest[i];
+                        final changed = await showFoundSheet(context, x,
+                            canRequest: me == null || me.isAdmin || (x.isShow ? me.canShows : me.canFilms), onOpen: (_, _) {});
+                        if (changed == true) _search(_shownFor);
+                      },
+                    )),
               ),
             ],
             const SliverToBoxAdapter(child: SizedBox(height: 60)),

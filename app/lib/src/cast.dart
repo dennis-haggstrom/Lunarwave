@@ -626,9 +626,26 @@ class CastPlayerState extends State<PlayerPage> {
       final len = item.lengthSecs;
       if (len == null || _position > len - 300) {
         _session.setWatchedFor(item.kind, item.id, true).catchError((_) {});
-        Navigator.of(context).maybePop();
+        _onToNext();
       }
     }
+  }
+
+  /// An episode ended on the TV: the next one goes to the TV straight
+  /// away (unless the person turned that off), so a season plays on.
+  Future<void> _onToNext() async {
+    if (item.kind == MediaKind.episode && _session.autoplayNext) {
+      try {
+        final next = (await _session.episode(item.id)).next;
+        if (next != null && mounted && Cast.connected) {
+          await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+            builder: (_) => PlayerPage(item: Playable.episode(next), resume: true),
+          ));
+          return;
+        }
+      } catch (_) {}
+    }
+    if (mounted) Navigator.of(context).maybePop();
   }
 
   Future<void> _save() async {
