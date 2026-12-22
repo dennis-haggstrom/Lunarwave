@@ -675,7 +675,7 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 6),
           child: Row(children: [
-            const PalantirStone(size: 34, float: false, ground: false, tapEye: true),
+            const PalantirStone(size: 34, float: false, ground: false, tapEye: false), // eye: waiting for Dennis's look
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),

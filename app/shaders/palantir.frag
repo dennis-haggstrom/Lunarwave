@@ -90,34 +90,35 @@ void main() {
   vec3 col = glass + smoke * 0.85 + uEmber * ember;
   col += vec3(1.0, 0.95, 0.85) * pow(max(ember - 0.9, 0.0), 2.0) * 0.6; // hot core whitens
 
-  // The eye: a burning almond of fire with a black slit, flames licking
-  // out from it, seen through the smoke. It opens with uEye.
+  // The eye: grows out of the ember and shows dimly through the smoke, a
+  // ragged ring of fire round a tall, slightly tilted slit whose edges burn
+  // brightest. Only light is added: the stone stays as it is.
   if (uEye > 0.001) {
     float open = smoothstep(0.0, 1.0, uEye);
-    vec2 e = lens * vec2(1.3, 1.3);
-    e.y += 0.02 * sin(1.7 * t);
-    float lid = 0.36 * open * (1.0 - e.x * e.x / 0.80);       // half-height of the almond
+    vec2 c = mix(ec, vec2(0.02, 0.04), open);                 // drifts from the ember to the middle
+    vec2 e = rot(-0.18) * (lens - c);
+    e.y *= 0.92;
+    float r = length(e * vec2(1.0, 0.82));
     float ang = atan(e.y, e.x);
-    float rr = length(e * vec2(1.0, 1.7));
-    float fl = fbm(vec2(ang * 3.0, rr * 5.0 - t * 2.2));
-    float fl2 = fbm(vec2(ang * 6.0 + 3.0, rr * 3.0 - t * 3.0));
-    float inside = smoothstep(0.06, -0.04, abs(e.y) - lid) * smoothstep(0.92, 0.80, abs(e.x));
-    // flames around the almond, stronger at its tips
-    float out1 = max(abs(e.y) - lid, 0.0);
-    float halo = exp(-out1 * 9.0) * smoothstep(1.0, 0.3, abs(e.x)) * (0.35 + fl2) * open;
-    // the slit: narrow, a little wider in the middle, breathing
-    float sw = (0.075 + 0.015 * sin(1.3 * t)) * (1.0 - 0.6 * abs(e.y) / max(lid, 0.05));
-    float pupil = smoothstep(sw, sw * 0.35, abs(e.x + 0.01 * sin(0.8 * t))) * smoothstep(lid + 0.04, lid * 0.5, abs(e.y));
-    vec3 deep = vec3(0.85, 0.18, 0.01);
-    vec3 hot = vec3(1.0, 0.72, 0.28);
-    // fire streams toward the slit
-    float streak = fbm(vec2(e.x * 9.0 - sign(e.x) * t * 1.5, e.y * 2.5));
-    vec3 fire = mix(deep, hot, clamp(fl * 0.9 + streak * 0.6 - 0.3, 0.0, 1.0));
-    vec3 eye = fire * inside * (0.55 + 0.9 * fl) + deep * halo * 0.9;
-    eye += hot * inside * smoothstep(sw * 3.0, sw * 1.2, abs(e.x)) * 0.45;  // white-hot round the slit
-    eye *= 1.0 - 0.985 * pupil;
-    eye *= 1.0 - 0.45 * wisps;                                      // smoke still drifts across
-    col = mix(col, col * 0.35 + eye * 1.25, open);
+    float burn = fbm(vec2(ang * 2.5 + 0.3 * t, r * 6.0 - t * 0.9));
+    float lick = fbm(vec2(ang * 7.0 - 0.5 * t, r * 3.0 - t * 1.6));
+    float rad = 0.40 * (0.55 + 0.45 * open);
+    float ring = exp(-pow((r - rad) / (0.10 + 0.05 * lick), 2.0)) * (0.35 + 0.9 * burn * burn);
+    float iris = smoothstep(rad + 0.05, 0.0, r) * (0.18 + 0.4 * burn) * (0.6 + 0.4 * lick);
+    // the slit: tall and narrow, dark inside with burning edges
+    float h = 0.36 * (0.6 + 0.4 * open);
+    float yy = clamp(abs(e.y) / h, 0.0, 1.0);
+    float w = (0.045 + 0.008 * sin(1.1 * t)) * (1.0 - yy * yy);
+    float dx = abs(e.x + 0.015 * sin(0.7 * t + e.y * 3.0));
+    float slitIn = smoothstep(w, w * 0.5, dx) * step(abs(e.y), h);
+    float edge = exp(-pow((dx - w) / 0.025, 2.0)) * (1.0 - yy) * (0.7 + 0.6 * burn);
+    float light = ring * 0.9 + iris + edge * 1.4;
+    light *= 1.0 - 0.95 * slitIn;
+    light *= 1.0 - 0.55 * wisps - 0.3 * body;                 // behind the smoke, like the ember
+    light *= open * flicker;
+    vec3 fire = mix(uEmber, vec3(1.0, 0.62, 0.22), clamp(burn + edge * 0.5, 0.0, 1.0));
+    col += fire * light * 0.85;
+    col *= 1.0 - 0.6 * slitIn * open * (1.0 - wisps);         // the slit is a hole in the fire
   }
 
   // Darker toward the edge of the glass, with a pale blue reflection along the lower left rim and
