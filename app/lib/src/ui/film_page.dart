@@ -95,12 +95,6 @@ class _FilmPageState extends State<FilmPage> {
     // TV: everything (poster, details, buttons) fits on the first screen.
     final tv = Device.isTv;
     final resume = f.positionSecs > 0 && !f.watched;
-    final facts = [
-      if (f.year != null) '${f.year}',
-      if (f.runtimeMin != null) '${f.runtimeMin! ~/ 60 > 0 ? '${f.runtimeMin! ~/ 60} h ' : ''}${f.runtimeMin! % 60} min',
-      if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
-    ].join('   ·   ');
-
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -110,21 +104,15 @@ class _FilmPageState extends State<FilmPage> {
             url: f.logoUrl!,
             title: f.title,
             maxWidth: tv ? 340 : (wide ? 460 : 300),
-            height: tv ? 84 : (wide ? 140 : 96),
+            height: tv ? 64 : (wide ? 120 : 96),
             style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
           )
         else
           Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
-        if (tv && (facts.isNotEmpty || f.certification != null))
-          Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            if (f.certification != null) RatingBadge(f.certification!),
-            if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
-          ]),
-        // Phones and computers: the facts as small chips, like on Home.
-        if (!tv)
-          Wrap(spacing: 8, runSpacing: 6, children: [
+        // The facts as small chips, like on Home.
+        Wrap(spacing: 8, runSpacing: 6, children: [
             for (final m in [
               if (f.year != null) '${f.year}',
               if (f.certification != null && f.certification!.isNotEmpty) f.certification!,
@@ -138,7 +126,7 @@ class _FilmPageState extends State<FilmPage> {
                 child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
               ),
           ]),
-        if (f.tagline != null && !tv) ...[
+        if (f.tagline != null && !wide) ...[
           const SizedBox(height: 20),
           Text(f.tagline!, style: const TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: Color(0xFFCFCFD6))),
         ],
@@ -147,8 +135,8 @@ class _FilmPageState extends State<FilmPage> {
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 640),
             child: Text(f.overview!,
-                maxLines: tv ? 4 : null,
-                overflow: tv ? TextOverflow.ellipsis : null,
+                maxLines: tv ? 3 : (wide ? 4 : null),
+                overflow: wide ? TextOverflow.ellipsis : null,
                 style: TextStyle(fontSize: tv ? 14.5 : 16, height: 1.5, color: const Color(0xFFD5D5DB))),
           ),
         ],
@@ -260,32 +248,16 @@ class _FilmPageState extends State<FilmPage> {
                   const Spacer(),
                   const CastButton(filled: true),
                 ]),
-                // The details sit low on the picture, as on Home; a TV keeps
-                // the poster beside them.
-                SizedBox(height: tv ? size.height * 0.12 : (wide ? size.height * 0.30 : size.height * 0.26)),
+                // TV and wide windows: everything on one screen, the cast
+                // beside the details and more like this below them.
+                SizedBox(height: tv ? size.height * 0.06 : (wide ? (size.height * 0.12).clamp(24.0, 140.0) : size.height * 0.26)),
                 Reveal(
                   index: 0,
-                  child: wide && tv
-                      ? Row(crossAxisAlignment: tv ? CrossAxisAlignment.center : CrossAxisAlignment.end, children: [
-                          SizedBox(
-                            // TV: as tall as the details beside it.
-                            width: tv ? (size.height * 0.62 * 2 / 3).clamp(150.0, 300.0) : 240,
-                            child: AspectRatio(
-                              aspectRatio: 2 / 3,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 40, offset: Offset(0, 20))],
-                                ),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(20),
-                                  child: widget.hero != null && !Device.lite ? Hero(tag: widget.hero!, child: Poster(f)) : Poster(f),
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(width: tv ? 36 : 44),
-                          Expanded(child: info),
+                  child: wide && (_more?.cast.isNotEmpty ?? false)
+                      ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(flex: 6, child: info),
+                          SizedBox(width: tv ? 28 : 40),
+                          Expanded(flex: 4, child: _castGrid(tv)),
                         ])
                       : info,
                 ),
@@ -298,15 +270,68 @@ class _FilmPageState extends State<FilmPage> {
     );
   }
 
+  /// The cast in a small grid beside the details (TV and wide windows).
+  Widget _castGrid(bool tv) {
+    final cast = _more!.cast.take(tv ? 6 : 8).toList();
+    final face = tv ? 52.0 : 68.0;
+    return ExcludeFocus(
+      // The remote goes from the buttons straight down to more like this.
+      excluding: tv,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Cast', style: TextStyle(fontSize: tv ? 16 : 19, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        SizedBox(height: tv ? 8 : 12),
+        Wrap(spacing: tv ? 10 : 14, runSpacing: tv ? 8 : 14, children: [
+          for (final p in cast)
+            SizedBox(
+              width: face + 26,
+              child: Column(children: [
+                ClipOval(
+                  child: SizedBox(
+                    width: face,
+                    height: face,
+                    child: p.photoUrl == null
+                        ? Container(color: Pal.glassHigh)
+                        : netImage(p.photoUrl!, width: 200, fallback: Container(color: Pal.glassHigh)),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: tv ? 11.5 : 12.5, fontWeight: FontWeight.w600)),
+                if (p.character != null)
+                  Text(p.character!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: tv ? 10.5 : 11.5, color: Pal.quiet)),
+              ]),
+            ),
+        ]),
+      ]),
+    );
+  }
+
   /// Below the details: chapters, the cast, and more like this.
   List<Widget> _extras(bool wide) {
     final m = _more;
     if (m == null) return const [];
     Widget heading(String t) => Padding(
-          padding: const EdgeInsets.fromLTRB(0, 36, 0, 14),
+          padding: wide ? EdgeInsets.fromLTRB(0, Device.isTv ? 14 : 28, 0, Device.isTv ? 8 : 12) : const EdgeInsets.fromLTRB(0, 36, 0, 14),
           child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         );
+    final castInline = wide && m.cast.isNotEmpty;
+    final similar = <Widget>[
+      if (m.similar.isNotEmpty) ...[
+        heading('More like this'),
+        SideRow(
+          height: (Device.isTv ? 104 : 128) * 1.5 + 46,
+          pad: 0,
+          itemCount: m.similar.length,
+          itemBuilder: (_, i) {
+            final f = m.similar[i];
+            return PosterCard(film: f, width: Device.isTv ? 104 : 128, hero: 'like${f.id}', onTap: () => _openOther(f));
+          },
+        ),
+      ],
+    ];
     return [
+      if (wide) ...similar,
       if (m.chapters.isNotEmpty) ...[
         heading('Chapters'),
         SideRow(
@@ -333,7 +358,7 @@ class _FilmPageState extends State<FilmPage> {
           },
         ),
       ],
-      if (m.cast.isNotEmpty) ...[
+      if (m.cast.isNotEmpty && !castInline) ...[
         heading('Cast'),
         SideRow(
           height: 170,
@@ -343,7 +368,7 @@ class _FilmPageState extends State<FilmPage> {
           itemBuilder: (_, i) => CastCard(person: m.cast[i]),
         ),
       ],
-      if (m.similar.isNotEmpty) ...[
+      if (m.similar.isNotEmpty && !wide) ...[
         heading('More like this'),
         SideRow(
           height: (Device.isTv ? 128 : 140) * 1.5 + 50,
