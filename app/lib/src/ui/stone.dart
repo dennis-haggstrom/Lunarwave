@@ -4,8 +4,46 @@ import 'dart:ui' as ui;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:media_kit/media_kit.dart';
+
 import '../device.dart';
 import '../session.dart';
+
+/// The eye in the stone: tap the orb in the top bar and an eye of fire opens
+/// behind the smoke in every stone on screen, while the server's orb sound
+/// plays (a Keeper uploads it on the web page; without it, silence).
+class Eye {
+  Eye._();
+  static final level = ValueNotifier(0.0);
+  static Ticker? _ticker;
+  static Player? _sound;
+  static bool get busy => _ticker != null;
+
+  static Future<void> open(BuildContext context) async {
+    if (busy) return;
+    final session = SessionScope.of(context);
+    var secs = 19.0;
+    try {
+      final p = _sound ??= Player();
+      await p.setVolume(100);
+      await p.open(Media('${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}'));
+      final d = p.state.duration.inMilliseconds;
+      if (d > 3000) secs = d / 1000;
+    } catch (_) {}
+    // Opens over 2 s, burns, closes over the last 2.5 s.
+    _ticker = Ticker((e) {
+      final t = e.inMicroseconds / 1e6;
+      final v = t < 2 ? t / 2 : t > secs - 2.5 ? (secs - t) / 2.5 : 1.0;
+      level.value = v.clamp(0.0, 1.0);
+      if (t >= secs) {
+        _ticker?.dispose();
+        _ticker = null;
+        level.value = 0;
+      }
+    })
+      ..start();
+  }
+}
 
 /// The floating palantír: dark smoky glass with an ember drifting inside,
 /// drawn live by shaders/palantir.frag. It stands still above its shadow; only
@@ -17,7 +55,9 @@ class PalantirStone extends StatefulWidget {
   final bool ground;
   /// The soft orange/blue light around the stone (off for the icon tool).
   final bool glow;
-  const PalantirStone({this.size = 200, this.float = false, this.ground = true, this.glow = true, super.key});
+  /// Tapping it opens the eye (the top bar's stone).
+  final bool tapEye;
+  const PalantirStone({this.size = 200, this.float = false, this.ground = true, this.glow = true, this.tapEye = false, super.key});
 
   @override
   State<PalantirStone> createState() => _PalantirStoneState();
@@ -55,15 +95,16 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
   @override
   Widget build(BuildContext context) {
     final s = widget.size;
-    return RepaintBoundary(
+    final stone = RepaintBoundary(
       child: SizedBox(
         width: s,
         // Without the ground shadow the box is just the stone, so a row
         // centres the stone itself (the TV bar, the phone top bar).
         height: widget.ground ? s * 1.2 : s,
-        child: ValueListenableBuilder<double>(
-          valueListenable: _time,
-          builder: (context, t, _) {
+        child: ListenableBuilder(
+          listenable: Listenable.merge([_time, Eye.level]),
+          builder: (context, _) {
+            final t = _time.value;
             final bob = widget.float ? math.sin(t * 2 * math.pi / 6) : 0.0;
             // (float is off everywhere: Dennis wants the stone still.)
             return Stack(
@@ -95,7 +136,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
                         BoxShadow(color: const Color(0xFF7D8BB0).withValues(alpha: 0.10), blurRadius: s * 0.25),
                       ],
                     ),
-                    child: CustomPaint(painter: _OrbPainter(_shader, t)),
+                    child: CustomPaint(painter: _OrbPainter(_shader, t, Eye.level.value)),
                   ),
                 ),
               ],
@@ -104,13 +145,20 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
         ),
       ),
     );
+    // Phones, tablets, Windows and Linux only: TVs have no taps.
+    if (!widget.tapEye || Device.isTv) return stone;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Eye.open(context), child: stone),
+    );
   }
 }
 
 class _OrbPainter extends CustomPainter {
   final ui.FragmentShader? shader;
   final double t;
-  _OrbPainter(this.shader, this.t);
+  final double eye;
+  _OrbPainter(this.shader, this.t, this.eye);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -138,12 +186,13 @@ class _OrbPainter extends CustomPainter {
       ..setFloat(4, 0.95)
       ..setFloat(5, 0.36)
       ..setFloat(6, 0.06)
-      ..setFloat(7, 0);
+      ..setFloat(7, 0)
+      ..setFloat(8, eye);
     canvas.drawRect(Rect.fromCircle(center: c, radius: r + 1), Paint()..shader = s);
   }
 
   @override
-  bool shouldRepaint(_OrbPainter old) => old.t != t || old.shader != shader;
+  bool shouldRepaint(_OrbPainter old) => old.t != t || old.shader != shader || old.eye != eye;
 }
 
 /// Deep black behind every page. A kids profile gets soft colour in the

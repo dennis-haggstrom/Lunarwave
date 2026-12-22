@@ -675,11 +675,12 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 6),
           child: Row(children: [
-            const PalantirStone(size: 34, float: false, ground: false),
+            const PalantirStone(size: 34, float: false, ground: false, tapEye: true),
             const SizedBox(width: 12),
             const Wordmark(size: 18),
             const Spacer(),
-            const CastButton(),
+            // Wide windows have it on the tabs line instead.
+            if (account) const CastButton(),
             if (onSearch != null) ...[_SearchButton(onTap: onSearch!), const SizedBox(width: 10)],
             if (account) _AccountButton(name: name) else const SizedBox(height: 40),
           ]),

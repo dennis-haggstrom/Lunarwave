@@ -1447,6 +1447,9 @@ async function account(main) {
       <div class="panel" id="appsp"><h3>Get the apps</h3><p class="muted small" style="margin-top:-6px">The newest apps this server carries. Once installed they update themselves.</p><div id="apps" class="muted small">Looking…</div></div>
       <div class="panel"><h3>Samsung TV</h3><p class="muted small">For Samsung TVs from 2017 on (Tizen). Turn on Developer Mode on the TV, install <a href="https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer" target="_blank" rel="noopener">Apps2Samsung</a> on your PC, and in it pick <b>your own .wgt</b> with this file. It signs it for your TV and installs it. The TV app opens this server, so it updates with the server.</p>
         <a class="btn small" href="/tv/palantiri.wgt" download="Palantiri.wgt">Palantiri.wgt</a> <span class="muted small">Opens ${esc(location.origin)}</span></div>
+      ${me.is_admin ? `<div class="panel"><h3>Orb sound</h3><p class="muted small" style="margin-top:-6px">Tap the stone in the top bar of the phone, Windows or Linux app and the eye opens in the smoke. This sound plays while it burns (MP3, M4A or OGG, up to 8 MB).</p>
+        <div id="eyes" class="muted small" style="margin-bottom:10px">Looking…</div>
+        <input type="file" id="eyef" accept="audio/*" style="display:none"><button class="btn small" id="eyeup">Upload a sound</button> <button class="btn small" id="eyedel" style="display:none">Remove</button></div>` : ''}
     </div></div>`;
   $('#out').onclick = () => signOut();
   api('/api/app/latest').then(r => {
@@ -1466,6 +1469,25 @@ async function account(main) {
     try { me = await api('/api/me/subtitles', { method: 'PUT', body: { sub_lang: f.get('sub_lang') } }); toast(me.sub_lang ? subName(me.sub_lang) + ' subtitles from now on' : 'Subtitles start off'); }
     catch (err) { toast(err.message); }
   };
+  if (me.is_admin) {
+    const eyeInfo = () => api('/api/eye-sound/info').then(r => {
+      $('#eyes').textContent = r.present ? `A sound is set (${(r.bytes / 1024).toFixed(0)} KB).` : 'No sound yet: the eye opens in silence.';
+      $('#eyedel').style.display = r.present ? '' : 'none';
+    }).catch(() => { $('#eyes').textContent = 'Couldn’t ask the server.'; });
+    eyeInfo();
+    $('#eyeup').onclick = () => $('#eyef').click();
+    $('#eyef').onchange = async () => {
+      const f = $('#eyef').files[0]; if (!f) return;
+      $('#eyes').textContent = 'Uploading…';
+      try {
+        const r = await fetch('/api/eye-sound', { method: 'PUT', headers: { Authorization: 'Bearer ' + token }, body: f });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        toast('Orb sound saved');
+      } catch (e) { toast(e.message); }
+      $('#eyef').value = ''; eyeInfo();
+    };
+    $('#eyedel').onclick = async () => { try { await api('/api/eye-sound', { method: 'DELETE' }); } catch (e) { toast(e.message); } eyeInfo(); };
+  }
   $('#pwf').onsubmit = async e => {
     e.preventDefault(); const f = new FormData(e.target); $('#pw-err').textContent = '';
     if (f.get('next') !== f.get('again')) { $('#pw-err').textContent = 'The new passwords are not the same.'; return; }

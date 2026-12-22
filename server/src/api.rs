@@ -65,6 +65,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::find::routes())
         .merge(crate::removal::routes())
         .merge(crate::tizen::routes())
+        .merge(crate::eye::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())

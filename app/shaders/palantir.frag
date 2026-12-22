@@ -11,6 +11,7 @@ uniform float uRadius;  // orb radius in px
 uniform float uTime;    // seconds
 uniform vec3 uEmber;    // colour of the light inside
 uniform float uFlare;   // 0..1 extra brightness
+uniform float uEye;     // 0..1 the great eye showing through the smoke (tap the stone)
 
 out vec4 fragColor;
 
@@ -88,6 +89,36 @@ void main() {
   vec3 glass = vec3(0.018, 0.014, 0.022);
   vec3 col = glass + smoke * 0.85 + uEmber * ember;
   col += vec3(1.0, 0.95, 0.85) * pow(max(ember - 0.9, 0.0), 2.0) * 0.6; // hot core whitens
+
+  // The eye: a burning almond of fire with a black slit, flames licking
+  // out from it, seen through the smoke. It opens with uEye.
+  if (uEye > 0.001) {
+    float open = smoothstep(0.0, 1.0, uEye);
+    vec2 e = lens * vec2(1.3, 1.3);
+    e.y += 0.02 * sin(1.7 * t);
+    float lid = 0.36 * open * (1.0 - e.x * e.x / 0.80);       // half-height of the almond
+    float ang = atan(e.y, e.x);
+    float rr = length(e * vec2(1.0, 1.7));
+    float fl = fbm(vec2(ang * 3.0, rr * 5.0 - t * 2.2));
+    float fl2 = fbm(vec2(ang * 6.0 + 3.0, rr * 3.0 - t * 3.0));
+    float inside = smoothstep(0.06, -0.04, abs(e.y) - lid) * smoothstep(0.92, 0.80, abs(e.x));
+    // flames around the almond, stronger at its tips
+    float out1 = max(abs(e.y) - lid, 0.0);
+    float halo = exp(-out1 * 9.0) * smoothstep(1.0, 0.3, abs(e.x)) * (0.35 + fl2) * open;
+    // the slit: narrow, a little wider in the middle, breathing
+    float sw = (0.075 + 0.015 * sin(1.3 * t)) * (1.0 - 0.6 * abs(e.y) / max(lid, 0.05));
+    float pupil = smoothstep(sw, sw * 0.35, abs(e.x + 0.01 * sin(0.8 * t))) * smoothstep(lid + 0.04, lid * 0.5, abs(e.y));
+    vec3 deep = vec3(0.85, 0.18, 0.01);
+    vec3 hot = vec3(1.0, 0.72, 0.28);
+    // fire streams toward the slit
+    float streak = fbm(vec2(e.x * 9.0 - sign(e.x) * t * 1.5, e.y * 2.5));
+    vec3 fire = mix(deep, hot, clamp(fl * 0.9 + streak * 0.6 - 0.3, 0.0, 1.0));
+    vec3 eye = fire * inside * (0.55 + 0.9 * fl) + deep * halo * 0.9;
+    eye += hot * inside * smoothstep(sw * 3.0, sw * 1.2, abs(e.x)) * 0.45;  // white-hot round the slit
+    eye *= 1.0 - 0.985 * pupil;
+    eye *= 1.0 - 0.45 * wisps;                                      // smoke still drifts across
+    col = mix(col, col * 0.35 + eye * 1.25, open);
+  }
 
   // Darker toward the edge of the glass, with a pale blue reflection along the lower left rim and
   // a soft sheen across the top that slides slowly.
