@@ -1,5 +1,10 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:convert';
+import 'dart:io' show Platform, SecureSocket;
+import 'dart:typed_data';
+
+import 'package:cast/cast.dart' show CastDiscoveryService, CastDevice;
+import 'package:cast/cast_channel/cast_channel.pb.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
@@ -13,37 +18,355 @@ import 'ui/player.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
-/// Google Cast from phones and tablets: the film plays on a Chromecast or a
-/// Google TV with Google's own player (the Default Media Receiver). The
-/// server converts it to H.264 + AAC in MP4, which every Cast device plays;
-/// seeking restarts the conversion at the new point, like the app's own
-/// player does on a converted stream.
+/// Google Cast: the film plays on a Chromecast or a Google TV with
+/// Google's own player (the Default Media Receiver). The server converts it
+/// to H.264 + AAC in MP4, which every Cast device plays; seeking restarts
+/// the conversion at the new point, like the app's own player does on a
+/// converted stream.
+///
+/// Phones and tablets use Google's Cast SDK. Windows and Linux have none,
+/// so there the app speaks the Cast protocol itself ([_Desk]).
 class Cast {
   Cast._();
 
   static bool _started = false;
 
-  /// Phones and tablets on Android. TVs are what we cast to, not from.
-  static bool get supported => !kIsWeb && Platform.isAndroid && !Device.isTv;
+  static bool get _android => !kIsWeb && Platform.isAndroid;
+  static bool get _desktop => !kIsWeb && (Platform.isWindows || Platform.isLinux);
+
+  /// Phones, tablets and computers. TVs are what we cast to, not from.
+  static bool get supported => (_android && !Device.isTv) || _desktop;
+
+  /// Changes whenever a device connects or goes away (for the Cast icon).
+  static final changed = ValueNotifier(0);
 
   static Future<void> init() async {
     if (!supported || _started) return;
+    _started = true;
+    if (_desktop) return;
     try {
       await GoogleCastContext.instance.setSharedInstanceWithOptions(GoogleCastOptionsAndroid(
         appId: GoogleCastDiscoveryCriteria.kDefaultApplicationId,
       ));
-      _started = true;
+      GoogleCastSessionManager.instance.currentSessionStream.listen((_) => changed.value++);
       await GoogleCastDiscoveryManager.instance.startDiscovery();
     } catch (e) {
+      _started = false;
       debugPrint('Cast: $e');
     }
   }
 
   /// A Cast device is connected: Play sends the film there.
-  static bool get connected =>
-      _started && GoogleCastSessionManager.instance.connectionState == GoogleCastConnectState.connected;
+  static bool get connected {
+    if (!_started) return false;
+    if (_desktop) return _Desk.ready;
+    return GoogleCastSessionManager.instance.connectionState == GoogleCastConnectState.connected;
+  }
 
-  static String get deviceName => GoogleCastSessionManager.instance.currentSession?.device?.friendlyName ?? 'the TV';
+  static String get deviceName => _desktop
+      ? (_Desk.name ?? 'the TV')
+      : (GoogleCastSessionManager.instance.currentSession?.device?.friendlyName ?? 'the TV');
+
+  static Future<void> stopCasting() async {
+    if (_desktop) return _Desk.disconnect(stopApp: true);
+    await GoogleCastSessionManager.instance.endSessionAndStopCasting();
+  }
+
+  // ---- playback on the TV ----
+
+  static Future<void> load({
+    required String url,
+    required String title,
+    String? subtitle,
+    String? image,
+    String? subUrl,
+    String? subName,
+    String? subLang,
+  }) async {
+    if (_desktop) {
+      return _Desk.load(url: url, title: title, subtitle: subtitle, image: image, subUrl: subUrl, subName: subName, subLang: subLang);
+    }
+    await GoogleCastRemoteMediaClient.instance.loadMedia(
+      GoogleCastMediaInformationAndroid(
+        contentId: url,
+        contentUrl: Uri.parse(url),
+        streamType: CastMediaStreamType.buffered,
+        contentType: 'video/mp4',
+        metadata: GoogleCastMovieMediaMetadata(
+          title: title,
+          subtitle: subtitle,
+          studio: 'Palantíri',
+          images: image == null ? null : [GoogleCastImage(url: Uri.parse(image))],
+        ),
+        tracks: subUrl == null
+            ? null
+            : [
+                GoogleCastMediaTrack(
+                  trackId: 1,
+                  type: TrackType.text,
+                  subtype: TextTrackType.subtitles,
+                  trackContentId: subUrl,
+                  trackContentType: 'text/vtt',
+                  name: subName,
+                  language: switch (subLang) {
+                    'en' => Rfc5646Language.english,
+                    'sv' => Rfc5646Language.swedish,
+                    _ => null,
+                  },
+                ),
+              ],
+      ),
+      autoPlay: true,
+      activeTrackIds: subUrl == null ? const [] : const [1],
+    );
+  }
+
+  static Future<void> play() => _desktop ? _Desk.media('PLAY') : GoogleCastRemoteMediaClient.instance.play();
+  static Future<void> pause() => _desktop ? _Desk.media('PAUSE') : GoogleCastRemoteMediaClient.instance.pause();
+  static Future<void> stop() => _desktop ? _Desk.media('STOP') : GoogleCastRemoteMediaClient.instance.stop();
+
+  /// Seconds into the stream the TV is playing.
+  static Stream<Duration> get position =>
+      _desktop ? _Desk.position.stream : GoogleCastRemoteMediaClient.instance.playerPositionStream;
+
+  /// What the TV's player is doing.
+  static Stream<CastPlay> get state => _desktop
+      ? _Desk.state.stream
+      : GoogleCastRemoteMediaClient.instance.mediaStatusStream.where((s) => s != null).map((s) => switch (s!.playerState) {
+            CastMediaPlayerState.playing => CastPlay.playing,
+            CastMediaPlayerState.paused => CastPlay.paused,
+            CastMediaPlayerState.buffering || CastMediaPlayerState.loading => CastPlay.loading,
+            CastMediaPlayerState.idle =>
+              s.idleReason == GoogleCastMediaIdleReason.finished ? CastPlay.finished : CastPlay.idle,
+            _ => CastPlay.loading,
+          });
+}
+
+enum CastPlay { loading, playing, paused, idle, finished }
+
+/// One Chromecast or Google TV on the network.
+class CastTarget {
+  final String id;
+  final String name;
+  final String? model;
+  final Object raw;
+  const CastTarget(this.id, this.name, this.model, this.raw);
+}
+
+/// Google Cast without Google's SDK (Windows, Linux): finds devices with
+/// mDNS and talks Cast v2 (length-prefixed protobuf over TLS, port 8009).
+class _Desk {
+  static const _conn = 'urn:x-cast:com.google.cast.tp.connection';
+  static const _beat = 'urn:x-cast:com.google.cast.tp.heartbeat';
+  static const _recv = 'urn:x-cast:com.google.cast.receiver';
+  static const _media = 'urn:x-cast:com.google.cast.media';
+  static const _app = 'CC1AD845'; // Default Media Receiver
+
+  static SecureSocket? _sock;
+  static String? _transport;
+  static String? name;
+  static String? id;
+  static int? _mediaSession;
+  static int _req = 1;
+  static Timer? _beatTimer, _poll;
+  static Completer<void>? _launched;
+  static final _buf = BytesBuilder();
+  static final position = StreamController<Duration>.broadcast();
+  static final state = StreamController<CastPlay>.broadcast();
+
+  static bool get ready => _sock != null && _transport != null;
+
+  static Future<List<CastTarget>> search() async {
+    List<CastDevice> found;
+    try {
+      found = await CastDiscoveryService().search(timeout: const Duration(seconds: 4));
+    } catch (e) {
+      // Linux needs Avahi (mDNS) running for this.
+      debugPrint('Cast search: $e');
+      return const [];
+    }
+    final seen = <String>{};
+    return [
+      for (final d in found)
+        if (seen.add('${d.host}:${d.port}'))
+          CastTarget('${d.host}:${d.port}', d.extras['fn'] ?? d.name, d.extras['md'], d),
+    ];
+  }
+
+  static Future<void> connect(CastTarget t) async {
+    await disconnect();
+    final d = t.raw as CastDevice;
+    final sock = await SecureSocket.connect(d.host, d.port,
+        onBadCertificate: (_) => true, // Cast devices use their own certificate
+        timeout: const Duration(seconds: 6));
+    _sock = sock;
+    name = t.name;
+    id = t.id;
+    _buf.clear();
+    sock.listen(_bytes, onDone: _closed, onError: (_) => _closed(), cancelOnError: true);
+    _send(_conn, 'receiver-0', {'type': 'CONNECT'});
+    _launched = Completer();
+    _send(_recv, 'receiver-0', {'type': 'LAUNCH', 'appId': _app, 'requestId': _req++});
+    _beatTimer = Timer.periodic(const Duration(seconds: 5), (_) => _send(_beat, 'receiver-0', {'type': 'PING'}));
+    try {
+      await _launched!.future.timeout(const Duration(seconds: 20));
+    } catch (_) {
+      await disconnect();
+      throw Exception('${t.name} did not answer');
+    }
+    _poll = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_transport != null) _send(_media, _transport!, {'type': 'GET_STATUS', 'requestId': _req++});
+    });
+    Cast.changed.value++;
+  }
+
+  static Future<void> disconnect({bool stopApp = false}) async {
+    _beatTimer?.cancel();
+    _poll?.cancel();
+    final s = _sock;
+    if (s != null) {
+      try {
+        if (stopApp) _send(_recv, 'receiver-0', {'type': 'STOP', 'requestId': _req++});
+        if (_transport != null) _send(_conn, _transport!, {'type': 'CLOSE'});
+        await s.flush();
+        await s.close();
+      } catch (_) {}
+    }
+    _sock = null;
+    _transport = null;
+    _mediaSession = null;
+    Cast.changed.value++;
+  }
+
+  static void _closed() {
+    _sock = null;
+    _transport = null;
+    _beatTimer?.cancel();
+    _poll?.cancel();
+    Cast.changed.value++;
+  }
+
+  static Future<void> load({
+    required String url,
+    required String title,
+    String? subtitle,
+    String? image,
+    String? subUrl,
+    String? subName,
+    String? subLang,
+  }) async {
+    final t = _transport;
+    if (t == null) throw Exception('Not connected to a TV');
+    _mediaSession = null;
+    _send(_media, t, {
+      'type': 'LOAD',
+      'requestId': _req++,
+      'autoplay': true,
+      'currentTime': 0,
+      'activeTrackIds': subUrl == null ? <int>[] : [1],
+      'media': {
+        'contentId': url,
+        'contentUrl': url,
+        'streamType': 'BUFFERED',
+        'contentType': 'video/mp4',
+        'metadata': {
+          'metadataType': 1,
+          'title': title,
+          'subtitle': ?subtitle,
+          'images': [if (image != null) {'url': image}],
+        },
+        if (subUrl != null)
+          'tracks': [
+            {
+              'trackId': 1,
+              'type': 'TEXT',
+              'trackContentId': subUrl,
+              'trackContentType': 'text/vtt',
+              'subtype': 'SUBTITLES',
+              'name': ?subName,
+              'language': ?subLang,
+            }
+          ],
+      },
+    });
+  }
+
+  static Future<void> media(String type) async {
+    final t = _transport, m = _mediaSession;
+    if (t == null || m == null) return;
+    _send(_media, t, {'type': type, 'mediaSessionId': m, 'requestId': _req++});
+  }
+
+  static void _send(String ns, String dest, Map<String, dynamic> payload) {
+    final s = _sock;
+    if (s == null) return;
+    final msg = CastMessage()
+      ..protocolVersion = CastMessage_ProtocolVersion.CASTV2_1_0
+      ..sourceId = 'sender-0'
+      ..destinationId = dest
+      ..namespace = ns
+      ..payloadType = CastMessage_PayloadType.STRING
+      ..payloadUtf8 = jsonEncode(payload);
+    final body = msg.writeToBuffer();
+    final head = ByteData(4)..setUint32(0, body.length);
+    try {
+      s.add([...head.buffer.asUint8List(), ...body]);
+    } catch (_) {}
+  }
+
+  /// TCP gives bytes, not messages: each message is a 4-byte length and
+  /// then that many bytes.
+  static void _bytes(List<int> data) {
+    _buf.add(data);
+    var all = _buf.takeBytes();
+    var at = 0;
+    while (all.length - at >= 4) {
+      final len = ByteData.sublistView(all, at, at + 4).getUint32(0);
+      if (all.length - at - 4 < len) break;
+      try {
+        final m = CastMessage.fromBuffer(all.sublist(at + 4, at + 4 + len));
+        _message(m.namespace, jsonDecode(m.payloadUtf8) as Map<String, dynamic>);
+      } catch (_) {}
+      at += 4 + len;
+    }
+    if (at < all.length) _buf.add(all.sublist(at));
+  }
+
+  static void _message(String ns, Map<String, dynamic> p) {
+    final type = p['type'];
+    if (ns == _beat && type == 'PING') {
+      _send(_beat, 'receiver-0', {'type': 'PONG'});
+    } else if (ns == _recv && type == 'RECEIVER_STATUS') {
+      final apps = (p['status']?['applications'] as List?) ?? const [];
+      final ours = apps.cast<Map>().where((a) => a['appId'] == _app).firstOrNull;
+      if (ours == null) {
+        // Someone else started another app on the TV: we're done.
+        if (_transport != null) _closed();
+        return;
+      }
+      final t = ours['transportId'] as String;
+      if (t != _transport) {
+        _transport = t;
+        _send(_conn, t, {'type': 'CONNECT'});
+        if (_launched?.isCompleted == false) _launched!.complete();
+      }
+    } else if (ns == _media && type == 'MEDIA_STATUS') {
+      final list = (p['status'] as List?) ?? const [];
+      if (list.isEmpty) return;
+      final st = list.first as Map;
+      _mediaSession = (st['mediaSessionId'] as num?)?.toInt() ?? _mediaSession;
+      final t = (st['currentTime'] as num?)?.toDouble();
+      if (t != null) position.add(Duration(milliseconds: (t * 1000).round()));
+      state.add(switch (st['playerState']) {
+        'PLAYING' => CastPlay.playing,
+        'PAUSED' => CastPlay.paused,
+        'IDLE' => st['idleReason'] == 'FINISHED' ? CastPlay.finished : CastPlay.idle,
+        _ => CastPlay.loading,
+      });
+    } else if (ns == _conn && type == 'CLOSE') {
+      _closed();
+    }
+  }
 }
 
 /// The Cast icon: lists the Chromecasts and Google TVs on the Wi-Fi, or
@@ -55,9 +378,9 @@ class CastButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Cast.supported) return const SizedBox.shrink();
-    return StreamBuilder<GoogleCastSession?>(
-      stream: GoogleCastSessionManager.instance.currentSessionStream,
-      builder: (context, _) {
+    return ValueListenableBuilder<int>(
+      valueListenable: Cast.changed,
+      builder: (context, _, _) {
         final on = Cast.connected;
         final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, color: on ? Pal.ember : Colors.white);
         return filled
@@ -73,54 +396,88 @@ class CastButton extends StatelessWidget {
   }
 }
 
-Future<void> showCastPicker(BuildContext context) async {
-  await Cast.init();
+/// Devices on the network, as the platform finds them.
+Stream<List<CastTarget>> _targets() async* {
+  if (Cast._desktop) {
+    yield const [];
+    yield await _Desk.search();
+    return;
+  }
   try {
     await GoogleCastDiscoveryManager.instance.startDiscovery(activeScan: true);
   } catch (_) {}
+  List<CastTarget> map(List<GoogleCastDevice> l) =>
+      [for (final d in l) CastTarget(d.deviceID, d.friendlyName, d.modelName, d)];
+  yield map(GoogleCastDiscoveryManager.instance.devices);
+  yield* GoogleCastDiscoveryManager.instance.devicesStream.map(map);
+}
+
+Future<void> _connect(CastTarget t) async {
+  if (Cast._desktop) return _Desk.connect(t);
+  if (Cast.connected) await GoogleCastSessionManager.instance.endSession();
+  await GoogleCastSessionManager.instance.startSessionWithDevice(t.raw as GoogleCastDevice);
+}
+
+String? get _currentId => !Cast.connected
+    ? null
+    : Cast._desktop
+        ? _Desk.id
+        : GoogleCastSessionManager.instance.currentSession?.device?.deviceID;
+
+Future<void> showCastPicker(BuildContext context) async {
+  await Cast.init();
   if (!context.mounted) return;
+  final stream = _targets().asBroadcastStream();
+  var searching = true;
   await showModalBottomSheet<void>(
     context: context,
     backgroundColor: const Color(0xF0141416),
     showDragHandle: true,
     builder: (sheet) => SafeArea(
-      child: StreamBuilder<List<GoogleCastDevice>>(
-        stream: GoogleCastDiscoveryManager.instance.devicesStream,
-        initialData: GoogleCastDiscoveryManager.instance.devices,
+      child: StreamBuilder<List<CastTarget>>(
+        stream: stream,
         builder: (context, snap) {
-          final devices = snap.data ?? const <GoogleCastDevice>[];
-          final current = GoogleCastSessionManager.instance.currentSession?.device;
+          if (snap.connectionState == ConnectionState.done) searching = false;
+          final devices = snap.data ?? const <CastTarget>[];
+          final current = _currentId;
           return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
               child: Text('Cast to', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
             ),
             if (devices.isEmpty)
-              const Padding(
-                padding: EdgeInsets.fromLTRB(24, 12, 24, 24),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
                 child: Row(children: [
-                  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  SizedBox(width: 14),
-                  Expanded(child: Text('Looking for Chromecasts and Google TVs on this Wi-Fi…', style: TextStyle(color: Colors.white70))),
+                  if (searching) const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      searching
+                          ? 'Looking for Chromecasts and Google TVs on this network…'
+                          : 'No Chromecast or Google TV found on this network.',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ),
                 ]),
               ),
             for (final d in devices)
               ListTile(
                 leading: Icon(
-                  current?.deviceID == d.deviceID && Cast.connected ? Icons.cast_connected_rounded : Icons.tv_rounded,
-                  color: current?.deviceID == d.deviceID && Cast.connected ? Pal.ember : Colors.white70,
+                  current == d.id ? Icons.cast_connected_rounded : Icons.tv_rounded,
+                  color: current == d.id ? Pal.ember : Colors.white70,
                 ),
-                title: Text(d.friendlyName),
-                subtitle: d.modelName == null ? null : Text(d.modelName!, style: const TextStyle(color: Colors.white54)),
+                title: Text(d.name),
+                subtitle: d.model == null ? null : Text(d.model!, style: const TextStyle(color: Colors.white54)),
                 onTap: () async {
                   Navigator.of(sheet).pop();
-                  if (current?.deviceID == d.deviceID && Cast.connected) return;
-                  if (Cast.connected) await GoogleCastSessionManager.instance.endSession();
-                  await GoogleCastSessionManager.instance.startSessionWithDevice(d);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text('Connected to ${d.friendlyName}. Press Play on a film or episode.'),
-                    ));
+                  if (current == d.id) return;
+                  final messenger = ScaffoldMessenger.of(context);
+                  try {
+                    await _connect(d);
+                    messenger.showSnackBar(SnackBar(content: Text('Connected to ${d.name}. Press Play on a film or episode.')));
+                  } catch (e) {
+                    messenger.showSnackBar(SnackBar(content: Text('Could not connect to ${d.name}: $e')));
                   }
                 },
               ),
@@ -130,7 +487,7 @@ Future<void> showCastPicker(BuildContext context) async {
                 title: const Text('Stop casting'),
                 onTap: () {
                   Navigator.of(sheet).pop();
-                  GoogleCastSessionManager.instance.endSessionAndStopCasting();
+                  Cast.stopCasting();
                 },
               ),
             const SizedBox(height: 8),
@@ -156,7 +513,7 @@ class CastPlayerState extends State<PlayerPage> {
   int? _audioIndex;
   List<SubtitleInfo> _subs = const [];
   SubtitleInfo? _sub;
-  CastMediaPlayerState _state = CastMediaPlayerState.loading;
+  CastPlay _state = CastPlay.loading;
   Duration _pos = Duration.zero;
   /// A new conversion is starting: ignore the old one's idle/ended state.
   DateTime _loadedAt = DateTime.now();
@@ -188,16 +545,11 @@ class CastPlayerState extends State<PlayerPage> {
       final usable = [for (var i = 0; i < audio.length; i++) if (!commentary.hasMatch(audio[i].title ?? '')) i];
       _audioIndex = usable.isEmpty ? (audio.isEmpty ? null : 0) : usable.first;
       _sub = _pickSub();
-      _listen.add(GoogleCastRemoteMediaClient.instance.playerPositionStream.listen((p) {
+      _listen.add(Cast.position.listen((p) {
         if (mounted && _dragging == null) setState(() => _pos = p);
       }));
-      _listen.add(GoogleCastRemoteMediaClient.instance.mediaStatusStream.listen(_status));
-      _listen.add(GoogleCastSessionManager.instance.currentSessionStream.listen((s) {
-        if (!Cast.connected && mounted && DateTime.now().difference(_loadedAt).inSeconds > 3) {
-          _save();
-          Navigator.of(context).maybePop();
-        }
-      }));
+      _listen.add(Cast.state.listen(_status));
+      Cast.changed.addListener(_gone);
       final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
       await _load(start);
       _saver = Timer.periodic(const Duration(seconds: 10), (_) => _save());
@@ -225,42 +577,23 @@ class CastPlayerState extends State<PlayerPage> {
     final url = '${_session.playUrl(item.kind, item.id, height: 1080, start: start, audio: _audioIndex)}&format=mp4';
     final sub = _sub;
     final image = item.image;
-    await GoogleCastRemoteMediaClient.instance.loadMedia(
-      GoogleCastMediaInformationAndroid(
-        contentId: url,
-        contentUrl: Uri.parse(url),
-        streamType: CastMediaStreamType.buffered,
-        contentType: 'video/mp4',
-        metadata: GoogleCastMovieMediaMetadata(
-          title: item.title,
-          subtitle: item.subtitle,
-          studio: 'Palantíri',
-          images: image == null ? null : [GoogleCastImage(url: Uri.parse(sized(image, 480)))],
-        ),
-        tracks: sub == null
-            ? null
-            : [
-                GoogleCastMediaTrack(
-                  trackId: 1,
-                  type: TrackType.text,
-                  subtype: TextTrackType.subtitles,
-                  trackContentId: '${sub.url}&shift=${start.toStringAsFixed(2)}',
-                  trackContentType: 'text/vtt',
-                  name: _langName(sub.language) + (sub.forced ? ' (Forced)' : ''),
-                  language: _rfc(sub.language),
-                ),
-              ],
-      ),
-      autoPlay: true,
-      activeTrackIds: sub == null ? const [] : const [1],
+    await Cast.load(
+      url: url,
+      title: item.title,
+      subtitle: item.subtitle,
+      image: image == null ? null : sized(image, 480),
+      subUrl: sub == null ? null : '${sub.url}&shift=${start.toStringAsFixed(2)}',
+      subName: sub == null ? null : _langName(sub.language) + (sub.forced ? ' (Forced)' : ''),
+      subLang: sub == null ? null : (isLanguage('en', language: sub.language) ? 'en' : isLanguage('sv', language: sub.language) ? 'sv' : null),
     );
   }
 
-  static Rfc5646Language? _rfc(String? code) {
-    if (code == null) return null;
-    if (isLanguage('en', language: code)) return Rfc5646Language.english;
-    if (isLanguage('sv', language: code)) return Rfc5646Language.swedish;
-    return null;
+  /// The TV went away (turned off, another app started on it).
+  void _gone() {
+    if (!Cast.connected && mounted && DateTime.now().difference(_loadedAt).inSeconds > 3) {
+      _save();
+      Navigator.of(context).maybePop();
+    }
   }
 
   static String _langName(String? code) {
@@ -270,12 +603,12 @@ class CastPlayerState extends State<PlayerPage> {
     return code?.toUpperCase() ?? 'Subtitle';
   }
 
-  void _status(GoggleCastMediaStatus? s) {
-    if (s == null || !mounted) return;
-    setState(() => _state = s.playerState);
+  void _status(CastPlay s) {
+    if (!mounted) return;
+    setState(() => _state = s);
     // Ended on the TV (not a restart we asked for): mark it watched.
     final fresh = DateTime.now().difference(_loadedAt).inSeconds < 5;
-    if (!fresh && s.playerState == CastMediaPlayerState.idle && s.idleReason == GoogleCastMediaIdleReason.finished) {
+    if (!fresh && s == CastPlay.finished) {
       final len = item.lengthSecs;
       if (len == null || _position > len - 300) {
         _session.setWatchedFor(item.kind, item.id, true).catchError((_) {});
@@ -298,7 +631,7 @@ class CastPlayerState extends State<PlayerPage> {
     if (len != null && to > len - 5) to = len - 5;
     setState(() {
       _dragging = null;
-      _state = CastMediaPlayerState.loading;
+      _state = CastPlay.loading;
     });
     await _load(to);
   }
@@ -345,6 +678,7 @@ class CastPlayerState extends State<PlayerPage> {
   void dispose() {
     _save();
     _saver?.cancel();
+    Cast.changed.removeListener(_gone);
     for (final s in _listen) {
       s.cancel();
     }
@@ -361,8 +695,8 @@ class CastPlayerState extends State<PlayerPage> {
   @override
   Widget build(BuildContext context) {
     final len = item.lengthSecs;
-    final playing = _state == CastMediaPlayerState.playing;
-    final busy = !_ready || _state == CastMediaPlayerState.loading || _state == CastMediaPlayerState.buffering;
+    final playing = _state == CastPlay.playing;
+    final busy = !_ready || _state == CastPlay.loading;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
@@ -448,7 +782,7 @@ class CastPlayerState extends State<PlayerPage> {
                       : IconButton.filled(
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
                           iconSize: 40,
-                          onPressed: () => playing ? GoogleCastRemoteMediaClient.instance.pause() : GoogleCastRemoteMediaClient.instance.play(),
+                          onPressed: () => playing ? Cast.pause() : Cast.play(),
                           icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
                 ),
@@ -462,7 +796,7 @@ class CastPlayerState extends State<PlayerPage> {
                   tooltip: 'Stop',
                   onPressed: () async {
                     await _save();
-                    await GoogleCastRemoteMediaClient.instance.stop();
+                    await Cast.stop();
                     if (context.mounted) Navigator.of(context).pop();
                   },
                   icon: const Icon(Icons.stop_rounded),
