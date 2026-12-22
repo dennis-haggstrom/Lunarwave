@@ -81,6 +81,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: palantiri-android
+          retention-days: 3
           path: out/*
 
   android-smoke:
@@ -148,6 +149,7 @@ jobs:
         if: always()
         with:
           name: tv-smoke-screens
+          retention-days: 3
           path: tv-smoke/*
 
   windows:
@@ -191,6 +193,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: palantiri-windows
+          retention-days: 3
           path: out/*
 
   linux:
@@ -220,6 +223,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: palantiri-linux
+          retention-days: 3
           path: out/*
 
   release:

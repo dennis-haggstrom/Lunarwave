@@ -38,4 +38,5 @@ jobs:
         if: always()
         with:
           name: logcat
+          retention-days: 3
           path: logcat.txt
