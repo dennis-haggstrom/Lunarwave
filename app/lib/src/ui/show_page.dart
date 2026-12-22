@@ -123,7 +123,7 @@ class _ShowPageState extends State<ShowPage> {
 
     return Scaffold(
       body: Backdrop(
-        child: Stack(children: [
+        child: Stack(fit: StackFit.expand, children: [
           if (show.backdropUrl != null)
             Positioned(
               top: 0,

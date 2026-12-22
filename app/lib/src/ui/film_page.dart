@@ -186,7 +186,7 @@ class _FilmPageState extends State<FilmPage> {
 
     return Scaffold(
       body: Backdrop(
-        child: Stack(children: [
+        child: Stack(fit: StackFit.expand, children: [
           if (f.backdropUrl != null)
             Positioned(
               top: 0,
@@ -253,7 +253,7 @@ class _FilmPageState extends State<FilmPage> {
                 SizedBox(height: tv ? size.height * 0.06 : (wide ? (size.height * 0.12).clamp(24.0, 140.0) : size.height * 0.26)),
                 Reveal(
                   index: 0,
-                  child: wide && (_more?.cast.isNotEmpty ?? false)
+                  child: wide && !_castBelow(size, tv) && (_more?.cast.isNotEmpty ?? false)
                       ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Expanded(flex: 6, child: info),
                           SizedBox(width: tv ? 28 : 40),
@@ -261,7 +261,7 @@ class _FilmPageState extends State<FilmPage> {
                         ])
                       : info,
                 ),
-                ..._extras(wide),
+                ..._extras(wide, castBelow: _castBelow(size, tv)),
               ]),
             ),
           ),
@@ -269,6 +269,10 @@ class _FilmPageState extends State<FilmPage> {
       ),
     );
   }
+
+  /// A tall window (a big monitor) has room for the cast in its own row
+  /// at the bottom, with bigger photos, instead of beside the details.
+  bool _castBelow(Size size, bool tv) => !tv && size.width >= 900 && size.height >= 1180;
 
   /// The cast in a small grid beside the details (TV and wide windows).
   Widget _castGrid(bool tv) {
@@ -308,14 +312,14 @@ class _FilmPageState extends State<FilmPage> {
   }
 
   /// Below the details: chapters, the cast, and more like this.
-  List<Widget> _extras(bool wide) {
+  List<Widget> _extras(bool wide, {bool castBelow = false}) {
     final m = _more;
     if (m == null) return const [];
     Widget heading(String t) => Padding(
           padding: wide ? EdgeInsets.fromLTRB(0, Device.isTv ? 14 : 28, 0, Device.isTv ? 8 : 12) : const EdgeInsets.fromLTRB(0, 36, 0, 14),
           child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         );
-    final castInline = wide && m.cast.isNotEmpty;
+    final castInline = wide && !castBelow && m.cast.isNotEmpty;
     final similar = <Widget>[
       if (m.similar.isNotEmpty) ...[
         heading('More like this'),
