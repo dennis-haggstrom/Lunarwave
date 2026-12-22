@@ -135,19 +135,22 @@ void main() {
     float dx = abs(e.x + 0.012 * sin(0.7 * t + e.y * 4.0));
     float slitIn = smoothstep(sw, sw * 0.4, dx) * step(abs(e.y), h);
     float edge = exp(-pow((dx - sw) / 0.03, 2.0)) * smoothstep(1.0, 0.2, yy);
-    // the almond of fire round the slit (the eye's lids), ragged with flame
-    vec2 al = e / vec2(0.30 * (0.6 + 0.4 * open), h * 1.05);
+    // the ring of fire round the slit: a tall oval, bright and ragged,
+    // with dimmer fibres of fire running inward from it to the slit
+    vec2 dir = e / max(length(e), 1e-4);
+    vec2 al = e / (vec2(0.38, 0.56) * (0.6 + 0.4 * open));
     float alD = length(al);
-    float almond = exp(-pow((alD - 1.0) / (0.22 + 0.12 * streak2), 2.0)) * (0.4 + 0.9 * fire);
-    float irisFill = smoothstep(1.05, 0.3, alD) * (0.35 + 0.6 * streak2);
+    float rag = fbm(dir * 3.0 + vec2(0.0, t * 0.8)) - 0.5;   // ragged edge
+    float almond = exp(-pow((alD - 1.0 - 0.18 * rag) / (0.14 + 0.08 * streak2), 2.0)) * (0.7 + 0.8 * fire);
+    float fib = fbm(dir * 7.0 + vec2(alD * 1.4 - t * 0.35, 0.0));
+    float irisFill = smoothstep(1.0, 0.12, alD) * (0.12 + 0.55 * fib * fib);
     // flames: tongues of fire licking outward from the almond, flickering
     // (direction as a point on a circle, not an angle: an angle jumps from
     // +pi to -pi straight above the eye, which drew a seam there)
-    vec2 dir = e / max(length(e), 1e-4);
     float tongue = fbm(dir * 1.6 + vec2(alD * 3.0 - t * 2.6, 0.0)) * fbm(dir * 3.4 + vec2(1.7, alD * 5.0 - t * 3.4) + 0.5 * q);
     float band = smoothstep(0.85, 1.05, alD) * smoothstep(2.1, 1.1, alD);
     float flames = smoothstep(0.18, 0.42, tongue * (1.6 - 0.55 * alD)) * band;
-    float light = (body2 * (0.2 + 0.8 * fire) + ring * fire * 0.6 + almond * 0.9 + irisFill * 0.6) * 0.85;
+    float light = (body2 * (0.08 + 0.3 * fire) + almond * 1.6 + irisFill * 1.1) * 0.85;
     light *= 1.0 - 0.95 * slitIn;
     light *= 1.0 - 0.5 * wisps - 0.25 * body;                 // behind the smoke, like the ember
     float hot = edge * (0.8 + 0.5 * streak2) * (1.0 - 0.4 * wisps);
