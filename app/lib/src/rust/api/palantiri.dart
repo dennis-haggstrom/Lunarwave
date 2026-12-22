@@ -407,6 +407,20 @@ Future<DiscoverView> discover({
   token: token,
 );
 
+/// One page (20) of a Discover row: trending, popular_movies,
+/// popular_shows, upcoming, now_playing, top_movies, top_shows, on_the_air.
+Future<List<FoundItem>> discoverRow({
+  required String baseUrl,
+  required String token,
+  required String name,
+  required int page,
+}) => RustLib.instance.api.crateApiPalantiriDiscoverRow(
+  baseUrl: baseUrl,
+  token: token,
+  name: name,
+  page: page,
+);
+
 Future<List<FoundItem>> search({
   required String baseUrl,
   required String token,

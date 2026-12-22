@@ -19,6 +19,7 @@ type ApiResult<T> = Result<Json<T>, ApiError>;
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/discover", get(discover))
+        .route("/api/discover/row", get(discover_row))
         .route("/api/search", get(search))
         .route("/api/requests", get(list).post(create))
         .route("/api/requests/arrived", get(arrived))
@@ -129,6 +130,28 @@ async fn discover(State(s): State<AppState>, CurrentUser(..): CurrentUser) -> Ap
         can_request_movies: s.radarr.is_some(),
         can_request_shows: s.sonarr.is_some(),
     }))
+}
+
+#[derive(Deserialize)]
+struct RowQuery {
+    name: String,
+    #[serde(default)]
+    page: Option<u32>,
+}
+
+/// One page of a Discover row; the app asks for the next page as the row
+/// is scrolled.
+async fn discover_row(
+    State(s): State<AppState>,
+    CurrentUser(..): CurrentUser,
+    axum::extract::Query(q): axum::extract::Query<RowQuery>,
+) -> ApiResult<Vec<Item>> {
+    let t = tmdb(&s)?;
+    let found = t
+        .row(&q.name, q.page.unwrap_or(1))
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("TMDB: {e:#}")))?;
+    Ok(Json(annotate(&s, found).await?))
 }
 
 #[derive(Deserialize)]

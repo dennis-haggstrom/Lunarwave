@@ -202,21 +202,26 @@ class _DiscoverSectionState extends State<DiscoverSection> {
               for (final (i, r) in _requests.indexed) Reveal(index: i, child: RequestCard(request: r, onTap: () => _openRequest(r))),
             ],
           ),
-        for (final (title, list) in [
-          ('Trending this week', d.trending),
-          ('Popular films', d.popularMovies),
-          ('Popular shows', d.popularShows),
-          ('Coming soon', d.upcoming),
+        // Each row keeps loading (20 at a time) as it is scrolled.
+        for (final (name, title, first) in [
+          ('trending', 'Trending this week', d.trending),
+          ('upcoming', 'Coming soon', const <FoundItem>[]),
+          ('popular_movies', 'Popular films', d.popularMovies),
+          ('now_playing', 'In cinemas now', const <FoundItem>[]),
+          ('popular_shows', 'Popular shows', d.popularShows),
+          ('on_the_air', 'New episodes this week', const <FoundItem>[]),
+          ('top_movies', 'Best rated films', const <FoundItem>[]),
+          ('top_shows', 'Best rated shows', const <FoundItem>[]),
         ])
-          if (list.isNotEmpty)
-            _HRow(
-              title: title,
-              pad: pad,
-              height: rowHeight,
-              children: [
-                for (final (i, f) in list.indexed) Reveal(index: i, child: FoundCard(item: f, onTap: () => _openItem(f))),
-              ],
-            ),
+          _PagedRow(
+            key: ValueKey(name),
+            name: name,
+            title: title,
+            first: first,
+            pad: pad,
+            height: rowHeight,
+            onTap: _openItem,
+          ),
         const SliverToBoxAdapter(child: SizedBox(height: 48)),
       ],
     ]);
@@ -319,6 +324,78 @@ class RequestCard extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 12.5),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A Discover row that asks the server for the next 20 as it nears the end.
+class _PagedRow extends StatefulWidget {
+  final String name;
+  final String title;
+  final List<FoundItem> first;
+  final double pad;
+  final double height;
+  final void Function(FoundItem) onTap;
+  const _PagedRow({required this.name, required this.title, required this.first, required this.pad, required this.height, required this.onTap, super.key});
+
+  @override
+  State<_PagedRow> createState() => _PagedRowState();
+}
+
+class _PagedRowState extends State<_PagedRow> {
+  late List<FoundItem> _items = [...widget.first];
+  late int _page = widget.first.isEmpty ? 0 : 1;
+  bool _loading = false;
+  bool _end = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_items.isEmpty && !_loading && !_end) _more();
+  }
+
+  Future<void> _more() async {
+    if (_loading || _end || _page >= 25) return;
+    _loading = true;
+    try {
+      final next = await SessionScope.of(context).discoverRow(widget.name, _page + 1);
+      if (!mounted) return;
+      // TMDB pages overlap a little when the order changes between asks.
+      final have = {for (final f in _items) '${f.isShow}${f.tmdbId}'};
+      setState(() {
+        _page++;
+        _items = [..._items, ...next.where((f) => have.add('${f.isShow}${f.tmdbId}'))];
+        if (next.isEmpty) _end = true;
+      });
+    } catch (_) {
+      _end = true;
+    } finally {
+      _loading = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_items.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    return SliverToBoxAdapter(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(widget.pad, 28, widget.pad, 14),
+          child: Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        ),
+        SideRow(
+          height: widget.height,
+          pad: widget.pad,
+          itemCount: _items.length,
+          itemBuilder: (_, i) {
+            if (i >= _items.length - 8 && !_loading && !_end) {
+              WidgetsBinding.instance.addPostFrameCallback((_) => _more());
+            }
+            final f = _items[i];
+            return Reveal(index: i < 12 ? i : 0, child: FoundCard(item: f, onTap: () => widget.onTap(f)));
+          },
         ),
       ]),
     );

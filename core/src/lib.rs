@@ -945,6 +945,16 @@ impl Client {
         self.get("/api/discover").await
     }
 
+    /// One page of a Discover row (trending, popular_movies, upcoming…).
+    pub async fn discover_row(&self, name: &str, page: u32) -> Result<Vec<Found>> {
+        let res = self
+            .req(reqwest::Method::GET, "/api/discover/row")
+            .query(&[("name", name.to_string()), ("page", page.to_string())])
+            .send()
+            .await?;
+        Ok(Self::check(res).await?.json().await?)
+    }
+
     pub async fn search(&self, query: &str) -> Result<Vec<Found>> {
         let res = self
             .req(reqwest::Method::GET, "/api/search")

@@ -261,6 +261,8 @@ class Session extends ChangeNotifier {
 
   // ---- discover and requests ----
   Future<api.DiscoverView> discover() => api.discover(baseUrl: serverUrl, token: token!);
+  Future<List<api.FoundItem>> discoverRow(String name, int page) =>
+      api.discoverRow(baseUrl: serverUrl, token: token!, name: name, page: page);
   Future<List<api.FoundItem>> search(String query) => api.search(baseUrl: serverUrl, token: token!, query: query);
   Future<List<api.RequestInfo>> requests() => api.requests(baseUrl: serverUrl, token: token!);
   Future<api.RequestInfo> request(api.FoundItem item) =>

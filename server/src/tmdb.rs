@@ -303,6 +303,39 @@ impl Tmdb {
         .await
     }
 
+    /// One page (20 titles) of a Discover row.
+    pub async fn row(&self, name: &str, page: u32) -> Result<Vec<Found>> {
+        let page = page.clamp(1, 50).to_string();
+        let today = chrono_today();
+        let (path, kind): (&str, Option<&'static str>) = match name {
+            "trending" => ("trending/all/week", None),
+            "popular_movies" => ("movie/popular", Some("movie")),
+            "popular_shows" => ("tv/popular", Some("show")),
+            "now_playing" => ("movie/now_playing", Some("movie")),
+            "top_movies" => ("movie/top_rated", Some("movie")),
+            "top_shows" => ("tv/top_rated", Some("show")),
+            "on_the_air" => ("tv/on_the_air", Some("show")),
+            // Films not out yet, soonest first (TMDB's own "upcoming" mixes
+            // in films already released).
+            "upcoming" => {
+                return self
+                    .list(
+                        "discover/movie",
+                        &[
+                            ("primary_release_date.gte", today.as_str()),
+                            ("sort_by", "popularity.desc"),
+                            ("include_adult", "false"),
+                            ("page", page.as_str()),
+                        ],
+                        Some("movie"),
+                    )
+                    .await;
+            }
+            _ => anyhow::bail!("no such row"),
+        };
+        self.list(path, &[("page", page.as_str())], kind).await
+    }
+
     /// Trending this week, films and shows mixed.
     pub async fn trending(&self) -> Result<Vec<Found>> {
         self.list("trending/all/week", &[], None).await
@@ -373,5 +406,35 @@ mod tests {
         assert!(Found::from_json(&person, None).is_none());
         let plain = json!({"id":4,"name":"D"});
         assert_eq!(Found::from_json(&plain, Some("show")).unwrap().kind, "show");
+    }
+}
+
+/// Today as YYYY-MM-DD (UTC).
+fn chrono_today() -> String {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() / 86_400)
+        .unwrap_or(0) as i64;
+    // Civil from days (Howard Hinnant).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{:02}-{:02}", if m <= 2 { y + 1 } else { y }, m, d)
+}
+
+#[cfg(test)]
+mod today_tests {
+    #[test]
+    fn today_looks_like_a_date() {
+        let t = super::chrono_today();
+        assert_eq!(t.len(), 10);
+        assert!(t.starts_with("20"));
+        assert_eq!(&t[4..5], "-");
     }
 }

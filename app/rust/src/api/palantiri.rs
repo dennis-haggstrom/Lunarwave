@@ -1013,6 +1013,23 @@ pub async fn discover(base_url: String, token: String) -> anyhow::Result<Discove
     })
 }
 
+/// One page (20) of a Discover row: trending, popular_movies,
+/// popular_shows, upcoming, now_playing, top_movies, top_shows, on_the_air.
+pub async fn discover_row(
+    base_url: String,
+    token: String,
+    name: String,
+    page: u32,
+) -> anyhow::Result<Vec<FoundItem>> {
+    let c = client(&base_url, Some(token));
+    Ok(c.discover_row(&name, page)
+        .await
+        .map_err(err)?
+        .into_iter()
+        .map(|f| found(&c, f))
+        .collect())
+}
+
 pub async fn search(
     base_url: String,
     token: String,
