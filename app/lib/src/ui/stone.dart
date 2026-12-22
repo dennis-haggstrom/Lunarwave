@@ -36,14 +36,18 @@ class Eye {
     final session = SessionScope.of(context);
     var secs = 19.0;
     double? endedAt;
+    var heard = false; // a real sound came; without one the eye burns its 19 s
     final subs = <StreamSubscription>[];
     try {
       final p = _sound ??= Player();
       subs.add(p.stream.duration.listen((d) {
-        if (d.inMilliseconds > 3000) secs = d.inMilliseconds / 1000;
+        if (d.inMilliseconds > 3000) {
+          secs = d.inMilliseconds / 1000;
+          heard = true;
+        }
       }));
       subs.add(p.stream.completed.listen((done) {
-        if (done) endedAt ??= -1; // (set to "now" on the next frame)
+        if (done && heard) endedAt ??= -1; // (set to "now" on the next frame)
       }));
       await p.setVolume(100);
       await p.open(Media('${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}'));
