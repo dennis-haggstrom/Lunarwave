@@ -362,10 +362,22 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
-  Widget _empty(String text, double pad) => SliverToBoxAdapter(
+  /// An empty page says why, and offers the way on: Discover, where
+  /// anything missing can be requested.
+  Widget _empty(String text, double pad, {String? action}) => SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: pad, vertical: 40),
-          child: Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+            if (action != null && !_hiddenSections(SessionScope.of(context)).contains(4)) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => _selectSection(4),
+                icon: const Icon(Icons.explore_rounded),
+                label: Text(action),
+              ),
+            ],
+          ]),
         ),
       );
 
@@ -485,9 +497,9 @@ class _HomePageState extends State<HomePage> {
           _load();
         })),
       if (every.isEmpty)
-        _empty('No films yet. The server scans your Movies folder on start and every hour.', pad)
+        _empty('No films yet. The server scans your Movies folder on start and every hour.', pad, action: 'Request a film')
       else if (all.isEmpty)
-        _empty('No film matches “${_query.trim()}”.', pad)
+        _empty('No film matches “${_query.trim()}”. It may be one to request.', pad, action: 'Look in Discover')
       else
         _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, hero: 'all${all[i].id}', onTap: () => _open(all[i], hero: 'all${all[i].id}'))),
     ];
@@ -502,9 +514,9 @@ class _HomePageState extends State<HomePage> {
           _load();
         })),
       if (every.isEmpty)
-        _empty('No shows yet. The server scans your TV folder on start and every hour.', pad)
+        _empty('No shows yet. The server scans your TV folder on start and every hour.', pad, action: 'Request a show')
       else if (all.isEmpty)
-        _empty('No show matches “${_query.trim()}”.', pad)
+        _empty('No show matches “${_query.trim()}”. It may be one to request.', pad, action: 'Look in Discover')
       else
         _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, onTap: () => _openShow(all[i]))),
     ];

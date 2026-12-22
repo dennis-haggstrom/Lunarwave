@@ -289,7 +289,7 @@ class _SearchPageState extends State<SearchPage> {
                   final x = f.people[i];
                   final n = x.filmIds.length + x.showIds.length;
                   return Lift(
-                    radius: 20,
+                    radius: 16,
                     grow: 1.03,
                     onTap: () {
                       _keep();

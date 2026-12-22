@@ -301,6 +301,7 @@ struct Item {
     problems: Vec<String>,
     tracks: Vec<Track>,
     checked_at: String,
+    poster_url: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -347,12 +348,14 @@ async fn list(
         "problem" => "c.status = 'problem'",
         _ => "c.status != 'ok'",
     };
-    let rows: Vec<(String, i64, String, String, String, String, String)> = sqlx::query_as(&format!(
+    let rows: Vec<(String, i64, String, String, String, String, String, Option<String>)> = sqlx::query_as(&format!(
         "SELECT c.kind, c.item_id, \
            CASE c.kind WHEN 'movie' THEN (SELECT m.title || COALESCE(' (' || m.year || ')', '') FROM movies m WHERE m.id = c.item_id) \
              ELSE (SELECT sh.title || ' · S' || printf('%02d', e.season) || 'E' || printf('%02d', e.episode) \
                    FROM episodes e JOIN shows sh ON sh.id = e.show_id WHERE e.id = c.item_id) END, \
-           c.status, c.problems, c.tracks, c.checked_at \
+           c.status, c.problems, c.tracks, c.checked_at, \
+           CASE c.kind WHEN 'movie' THEN (SELECT m.poster FROM movies m WHERE m.id = c.item_id) \
+             ELSE (SELECT sh.poster FROM episodes e JOIN shows sh ON sh.id = e.show_id WHERE e.id = c.item_id) END \
          FROM subtitle_checks c WHERE {filter} \
          ORDER BY CASE c.status WHEN 'missing' THEN 0 WHEN 'problem' THEN 1 WHEN 'embed' THEN 2 ELSE 3 END, 3 \
          LIMIT 500"
@@ -362,7 +365,8 @@ async fn list(
     let items = rows
         .into_iter()
         .map(
-            |(kind, id, title, status, problems, tracks, checked_at)| Item {
+            |(kind, id, title, status, problems, tracks, checked_at, poster)| Item {
+                poster_url: poster.map(|p| format!("/images/{p}")),
                 kind,
                 id,
                 title,

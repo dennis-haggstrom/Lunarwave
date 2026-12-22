@@ -396,7 +396,7 @@ class _EpisodeRow extends StatelessWidget {
     );
     return Lift(
       onTap: onPlay,
-      radius: 20,
+      radius: 16,
       child: Container(
         color: isNext ? Pal.glassHigh : Pal.glass,
         padding: const EdgeInsets.all(12),

@@ -384,6 +384,17 @@ void _calmTheRemote() {
   // presses kept the app busy so long that Android closed it for not
   // answering the remote (Google TV Streamer, Dec 21).
   var busy = false;
+  // How long this box takes to draw a frame, measured as it runs: a fast
+  // box (the Streamer) gets held arrows at full speed, a slow one (the
+  // Chromecast 4K) stays calm.
+  var frameMs = 16.0;
+  SchedulerBinding.instance.addTimingsCallback((ts) {
+    for (final t in ts) {
+      frameMs = frameMs * 0.9 + t.totalSpan.inMicroseconds / 1000 * 0.1;
+    }
+  });
+  int repeatGap() => Device.lite ? 110 : (frameMs * 4).clamp(55, 110).round();
+  int minGap() => Device.lite ? 70 : (frameMs * 2.5).clamp(35, 70).round();
   final clock = Stopwatch()..start();
   var lastAt = -1000;
   HardwareKeyboard.instance.addHandler((e) {
@@ -392,10 +403,10 @@ void _calmTheRemote() {
     final now = clock.elapsedMilliseconds;
     if (e is KeyDownEvent) last = e.timeStamp;
     if (e is KeyRepeatEvent) {
-      if (e.timeStamp - last < const Duration(milliseconds: 110)) return true; // swallowed
+      if (e.timeStamp - last < Duration(milliseconds: repeatGap())) return true; // swallowed
       last = e.timeStamp;
     }
-    if (busy || now - lastAt < 70) return true; // swallowed
+    if (busy || now - lastAt < minGap()) return true; // swallowed
     lastAt = now;
     busy = true;
     SchedulerBinding.instance.addPostFrameCallback((_) => busy = false);

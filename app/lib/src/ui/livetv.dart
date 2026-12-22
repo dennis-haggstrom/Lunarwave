@@ -604,7 +604,7 @@ class _ChannelRowState extends State<ChannelRow> {
       onTap: onTap,
       autofocus: autofocus,
       grow: 1.012,
-      radius: 20,
+      radius: 16,
       child: Container(
         color: Pal.glass,
         padding: const EdgeInsets.all(12),

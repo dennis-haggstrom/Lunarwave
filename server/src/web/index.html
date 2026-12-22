@@ -1068,7 +1068,7 @@ async function subtitles(main) {
         .map(([n, v]) => `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
     </div>
     <nav style="margin:18px 0 12px">${chips.map(([k, n, v]) => `<a href="#/subtitles" data-f="${k}" class="${k === subFilter ? 'on' : ''}">${n} ${v}</a>`).join('')}</nav>
-    ${o.items.length ? `<div class="list">${o.items.map(x => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0">
+    ${o.items.length ? `<div class="list">${o.items.map(x => `<div class="item" style="align-items:flex-start"><div class="poster" style="width:40px;height:60px;flex:none;border-radius:8px;background:#16161a center/cover;${x.poster_url ? `background-image:url('${esc(x.poster_url)}?w=120')` : ''}"></div><div style="flex:1;min-width:0">
         <div><b>${esc(x.title || '?')}</b> <span class="pill" style="margin-left:6px">${names[x.status] || esc(x.status)}</span></div>
         ${x.problems.length ? `<div class="muted small" style="margin:4px 0">${x.problems.map(esc).join(' · ')}</div>` : ''}
         <div>${x.tracks.length ? x.tracks.map(track).join('') : '<span class="muted small">No subtitles at all</span>'}</div></div>
