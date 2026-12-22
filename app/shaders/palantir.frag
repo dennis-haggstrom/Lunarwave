@@ -97,7 +97,7 @@ void main() {
   if (uEye > 0.001) {
     float open = smoothstep(0.0, 1.0, uEye);
     vec2 c = mix(ec, vec2(0.0, 0.02), open);                  // from the ember to the middle
-    vec2 e = rot(0.33) * (lens - c);                          // top of the slit leans right
+    vec2 e = lens - c;                                        // upright
     float r = length(e * vec2(1.0, 0.78));
     // fire streaks: the smoke's own swirl, so they move with it
     float streak = fbm(p * 1.6 + 2.5 * w + vec2(0.0, -0.4 * t));
@@ -118,6 +118,11 @@ void main() {
     float alD = length(al);
     float almond = exp(-pow((alD - 1.0) / (0.22 + 0.12 * streak2), 2.0)) * (0.4 + 0.9 * fire);
     float irisFill = smoothstep(1.05, 0.3, alD) * (0.35 + 0.6 * streak2);
+    // flames: tongues of fire licking outward from the almond, flickering
+    float ang = atan(e.x, e.y);
+    float tongue = fbm(vec2(ang * 4.0, alD * 3.0 - t * 2.6)) * fbm(vec2(ang * 9.0 + 1.7, alD * 5.0 - t * 3.4) + 0.5 * q);
+    float band = smoothstep(0.85, 1.05, alD) * smoothstep(2.1, 1.1, alD);
+    float flames = smoothstep(0.18, 0.42, tongue * (1.6 - 0.55 * alD)) * band;
     float light = (body2 * (0.2 + 0.8 * fire) + ring * fire * 0.6 + almond * 0.9 + irisFill * 0.6) * 0.85;
     light *= 1.0 - 0.95 * slitIn;
     light *= 1.0 - 0.5 * wisps - 0.25 * body;                 // behind the smoke, like the ember
@@ -125,7 +130,9 @@ void main() {
     light *= open * flicker;
     hot *= open * open;
     vec3 fireCol = mix(uEmber * 0.9, vec3(1.0, 0.55, 0.15), clamp(fire, 0.0, 1.0));
+    flames *= open * flicker * (1.0 - 0.35 * wisps);
     col += fireCol * light * 0.8 + vec3(1.0, 0.82, 0.35) * hot * 0.9;
+    col += mix(vec3(0.95, 0.30, 0.04), vec3(1.0, 0.72, 0.25), flames) * flames * 0.75;
     col *= 1.0 - 0.7 * slitIn * open * (1.0 - 0.6 * wisps);   // the slit is a hole in the fire
   }
 

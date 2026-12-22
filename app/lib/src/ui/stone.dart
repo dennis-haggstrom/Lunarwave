@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -22,32 +23,47 @@ class Eye {
   /// For making a preview video: opens and closes over and over, silent.
   static void loopForPreview() {
     Ticker((e) {
-      final t = (e.inMicroseconds / 1e6) % 12;
-      final v = t < 1 ? 0.0 : t < 3 ? (t - 1) / 2 : t < 8.5 ? 1.0 : t < 11 ? (11 - t) / 2.5 : 0.0;
+      final t = (DateTime.now().millisecondsSinceEpoch / 1000) % 21; // wall clock, so a recording can start on a cycle
+      final v = t < 1 ? 0.0 : t < 3.5 ? (t - 1) / 2.5 : t < 17.5 ? 1.0 : t < 20 ? (20 - t) / 2.5 : 0.0;
       level.value = v;
     }).start();
   }
 
+  /// Fades in while the sound starts and fades out as it ends: the eye
+  /// burns exactly as long as the sound (19 s if there is none).
   static Future<void> open(BuildContext context) async {
     if (busy) return;
     final session = SessionScope.of(context);
     var secs = 19.0;
+    double? endedAt;
+    final subs = <StreamSubscription>[];
     try {
       final p = _sound ??= Player();
+      subs.add(p.stream.duration.listen((d) {
+        if (d.inMilliseconds > 3000) secs = d.inMilliseconds / 1000;
+      }));
+      subs.add(p.stream.completed.listen((done) {
+        if (done) endedAt ??= -1; // (set to "now" on the next frame)
+      }));
       await p.setVolume(100);
       await p.open(Media('${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}'));
-      final d = p.state.duration.inMilliseconds;
-      if (d > 3000) secs = d / 1000;
     } catch (_) {}
-    // Opens over 2 s, burns, closes over the last 2.5 s.
+    const fadeIn = 2.5, fadeOut = 2.5;
     _ticker = Ticker((e) {
       final t = e.inMicroseconds / 1e6;
-      final v = t < 2 ? t / 2 : t > secs - 2.5 ? (secs - t) / 2.5 : 1.0;
-      level.value = v.clamp(0.0, 1.0);
-      if (t >= secs) {
+      if (endedAt == -1) endedAt = t;
+      // Fade out over the sound's last seconds, or right away if it stopped early.
+      final outStart = endedAt != null ? math.min(endedAt!, secs - fadeOut) : secs - fadeOut;
+      final inV = (t / fadeIn).clamp(0.0, 1.0);
+      final outV = t < outStart ? 1.0 : (1 - (t - outStart) / fadeOut).clamp(0.0, 1.0);
+      level.value = math.min(inV, outV);
+      if (t > outStart && outV <= 0) {
         _ticker?.dispose();
         _ticker = null;
         level.value = 0;
+        for (final s in subs) {
+          s.cancel();
+        }
       }
     })
       ..start();
