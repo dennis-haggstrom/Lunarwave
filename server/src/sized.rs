@@ -18,10 +18,10 @@ use crate::AppState;
 
 /// The sizes made. A wish is rounded up to the next one, so a handful of
 /// copies cover every screen.
-const WIDTHS: [u32; 8] = [32, 160, 240, 360, 480, 720, 960, 1280];
+const WIDTHS: [u32; 10] = [32, 160, 240, 360, 480, 720, 960, 1280, 1920, 2560];
 
 pub fn bucket(w: u32) -> u32 {
-    WIDTHS.iter().copied().find(|&b| b >= w).unwrap_or(1280)
+    WIDTHS.iter().copied().find(|&b| b >= w).unwrap_or(2560)
 }
 
 fn wanted_width(query: Option<&str>) -> Option<u32> {
@@ -50,7 +50,10 @@ pub async fn sized_images(State(state): State<AppState>, req: Request, next: Nex
     let Some(rel) = safe_name(&name) else {
         return next.run(req).await;
     };
-    match make(&state.config.images_dir(), &rel, bucket(w)).await {
+    let w = bucket(w);
+    let images = state.config.images_dir();
+    let rel = bigger_source(&state, &images, rel, w).await;
+    match make(&images, &rel, w).await {
         Some((bytes, kind)) => (
             [
                 (header::CONTENT_TYPE, kind),
@@ -61,6 +64,26 @@ pub async fn sized_images(State(state): State<AppState>, req: Request, next: Nex
         )
             .into_response(),
         None => next.run(req).await,
+    }
+}
+
+/// Backdrops are kept 1280 wide; a big screen asking for more gets TMDB's
+/// full-size picture (fetched once, kept beside it). Without TMDB, or if
+/// that fails, the 1280 one.
+async fn bigger_source(state: &AppState, images: &Path, rel: PathBuf, w: u32) -> PathBuf {
+    if w <= 1280 {
+        return rel;
+    }
+    let Some(tmdb) = state.tmdb.as_ref() else { return rel };
+    let Some(rest) = rel.to_str().and_then(|n| n.strip_prefix("w1280-")).map(str::to_string) else {
+        return rel;
+    };
+    if rest.contains('/') {
+        return rel;
+    }
+    match tmdb.cache_image(&format!("/{rest}"), "original", images).await {
+        Ok(name) => PathBuf::from(name),
+        Err(_) => rel,
     }
 }
 
@@ -217,7 +240,7 @@ mod tests {
         assert_eq!(bucket(1), 32);
         assert_eq!(bucket(300), 360);
         assert_eq!(bucket(360), 360);
-        assert_eq!(bucket(5000), 1280);
+        assert_eq!(bucket(5000), 2560);
     }
 
     #[test]

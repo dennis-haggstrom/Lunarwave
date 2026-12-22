@@ -210,7 +210,7 @@ class _FilmPageState extends State<FilmPage> {
                 blendMode: BlendMode.dstIn,
                 child: Opacity(
                   opacity: 0.6,
-                  child: netImage(f.backdropUrl!, width: Device.lite ? 960 : 1280, fallback: const SizedBox.expand()),
+                  child: netImage(f.backdropUrl!, width: screenImageWidth(context), fallback: const SizedBox.expand()),
                 ),
               ),
             ),

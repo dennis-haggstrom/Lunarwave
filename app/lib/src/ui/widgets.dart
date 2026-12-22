@@ -196,16 +196,18 @@ void prefetchItem(BuildContext context, Object item) {
     precacheImage(ResizeImage.resizeIfNeeded(width, null, CachedNetworkImageProvider(sized(url, width))), context, onError: (_, _) {});
   }
 
+  // The TV's backdrop above the rows, at the size it is drawn.
+  final bw = screenImageWidth(context, fraction: Device.isTv ? 0.74 : 1);
   switch (item) {
     case Film f:
-      warm(f.backdropUrl ?? f.posterUrl, 720);
+      warm(f.backdropUrl ?? f.posterUrl, bw);
       warm(f.logoUrl, 960);
     case ShowInfo s:
-      warm(s.backdropUrl, 1280);
+      warm(s.backdropUrl, bw);
       warm(s.logoUrl, 960);
       SessionScope.of(context).prefetchShow(s.id);
     case EpisodeInfo e:
-      warm(e.backdropUrl, 720);
+      warm(e.backdropUrl, bw);
   }
 }
 
@@ -214,7 +216,9 @@ class Poster extends StatelessWidget {
   final Film film;
   final bool wide;
   final bool label;
-  const Poster(this.film, {this.wide = false, this.label = true, super.key});
+  /// Pixels wide to fetch; by default card size.
+  final int? imageWidth;
+  const Poster(this.film, {this.wide = false, this.label = true, this.imageWidth, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -237,8 +241,21 @@ class Poster extends StatelessWidget {
           : const Icon(Icons.movie_outlined, color: Color(0x33FFFFFF), size: 36),
     );
     if (url == null) return placeholder;
-    return netImage(url, width: wide ? 720 : (Device.lite ? 240 : 360), fallback: placeholder);
+    return netImage(url, width: imageWidth ?? (wide ? 720 : (Device.lite ? 240 : 360)), fallback: placeholder);
   }
+}
+
+/// Pixels wide for a picture that fills the screen's width: sharp on a big
+/// monitor (the server fetches TMDB's full size above 1280), smaller on the
+/// Chromecast.
+int screenImageWidth(BuildContext context, {double fraction = 1}) {
+  final mq = MediaQuery.of(context);
+  final px = mq.size.width * fraction * mq.devicePixelRatio;
+  if (Device.lite) return 960;
+  for (final w in const [720, 960, 1280, 1920, 2560]) {
+    if (px <= w) return w;
+  }
+  return 2560;
 }
 
 class PosterCard extends StatelessWidget {

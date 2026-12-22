@@ -839,7 +839,7 @@ class _SpotlightState extends State<_Spotlight> {
                           tween: Tween(begin: 1.0, end: 1.07),
                           duration: const Duration(seconds: 9),
                           builder: (context, z, c) => Transform.scale(scale: z, child: c),
-                          child: Poster(film, wide: true, label: false),
+                          child: Poster(film, wide: true, label: false, imageWidth: screenImageWidth(context)),
                         )
                       : Stack(fit: StackFit.expand, children: [
                           const ColoredBox(color: Color(0xFF0E0E12)),

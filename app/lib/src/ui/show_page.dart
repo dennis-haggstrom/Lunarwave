@@ -138,7 +138,7 @@ class _ShowPageState extends State<ShowPage> {
                   stops: [0.3, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
-                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, 1280), memCacheWidth: 1280, fit: BoxFit.cover)),
+                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover)),
               ),
             ),
           SafeArea(
