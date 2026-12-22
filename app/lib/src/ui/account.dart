@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../together.dart';
+import 'player.dart';
 import '../updates.dart';
 import 'profiles.dart';
 import 'theme.dart';
@@ -159,6 +161,39 @@ class _PlaybackTiles extends StatefulWidget {
 }
 
 class _PlaybackTilesState extends State<_PlaybackTiles> {
+  Future<void> _joinParty() async {
+    final s = SessionScope.of(context);
+    final c = TextEditingController();
+    final code = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Join a watch party'),
+        content: TvField(
+          controller: c,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'The 4-digit code'),
+          onSubmitted: (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Join')),
+        ],
+      ),
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    try {
+      final st = await Party.join(s, code);
+      final item = st.mediaKind == MediaKind.episode
+          ? Playable.episode((await s.episode(st.id)).episode)
+          : Playable.film(await s.film(st.id));
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlayerPage(item: item, resume: false, startAt: st.pos)));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is PartyGone ? 'No watch party has that code.' : 'Could not join: $e')));
+    }
+  }
+
   static const _qualities = {
     'auto': ('Automatic', 'The film as it is when this device can play it, otherwise converted to suit it.'),
     'original': ('Original', 'Always the film as it is (some devices stutter).'),
@@ -234,6 +269,12 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
           final v = await _pick('Audio language', _langs, s.audioLang);
           if (v != null) setState(() => s.audioLang = v);
         },
+      ),
+      _Tile(
+        icon: Icons.groups_rounded,
+        title: 'Join a watch party',
+        text: 'Type the code someone got from Watch together in their player. You watch the same thing, in step.',
+        onTap: _joinParty,
       ),
       _Tile(
         icon: Icons.skip_next_rounded,

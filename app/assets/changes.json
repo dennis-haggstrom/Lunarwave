@@ -1,5 +1,20 @@
 [
   {
+    "id": 14,
+    "date": "2026-12-22",
+    "title": "Watch together, and faster everywhere",
+    "items": [
+      "Watch together: press the people button in the player and share the 4-digit code. Others join under Account › Join a watch party, and play, pause and jumps happen for everyone.",
+      "Films start faster: the player is ready before you press Play, and the newest films start at once even when converted.",
+      "The player shows the title art, a bigger clock with the time left, and a thin bar that grows under your finger.",
+      "Jumping back a little in a converted film no longer restarts it.",
+      "Search also finds films and shows you don't have yet, ready to request.",
+      "Each person can pick English or Swedish sound (Account).",
+      "Casting a show plays on to the next episode.",
+      "Tabs remember where you were; bigger posters on big screens."
+    ]
+  },
+  {
     "id": 13,
     "date": "2026-12-22",
     "title": "A new look",

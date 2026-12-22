@@ -15,6 +15,7 @@ import '../downloads.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../together.dart';
 import 'player_controls.dart';
 import 'theme.dart';
 import 'trickplay.dart';
@@ -246,6 +247,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _height = 1080;
     }
     await _open(start);
+    if (local == false) _joinParty();
 
     _subs.add(_player.stream.tracks.listen((t) {
       // Original file: mpv sees all tracks, choose ours once.
@@ -281,6 +283,114 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_tv) {
       _poke();
       FocusManager.instance.addListener(_keepKeys);
+    }
+  }
+
+  // ---- watch together ----
+  /// A change from the party is being applied: don't send it back.
+  bool _following = false;
+  Timer? _followDone;
+  /// What this device played before this page (to tell "moved on to the
+  /// next episode" from "someone else is on another one").
+  (MediaKind, int)? _before;
+
+  void _joinParty() {
+    final p = Party.active.value;
+    _before = Party.playing;
+    Party.playing = (widget.item.kind, widget.item.id);
+    if (p == null) return;
+    // Nothing is sent until the party's state has been applied here (a
+    // player that is still starting would pull everyone back to 0).
+    _following = true;
+    _subs.add(p.follow().listen(_onParty));
+    _subs.add(_player.stream.playing.listen((playing) {
+      if (!_following && _seekTarget == null) Party.active.value?.tell(_position, playing);
+    }));
+  }
+
+  /// [at]: where a jump lands (the player's own clock catches up a moment
+  /// after the jump).
+  void _tellParty([double? at]) {
+    if (!_following) Party.active.value?.tell(at ?? _position, _player.state.playing);
+  }
+
+  Future<void> _onParty(PartyState st) async {
+    if (!mounted) return;
+    final item = widget.item;
+    if (st.mediaKind != item.kind || st.id != item.id) {
+      final before = _before;
+      if (before != null && before.$1 == st.mediaKind && before.$2 == st.id) {
+        // This player moved on (next episode): the party follows.
+        Party.active.value?.tell(_position, true, kind: item.kind, id: item.id);
+      } else if (st.by != Party.client) {
+        await _switchTo(st);
+      }
+      _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+      return;
+    }
+    if (st.by == Party.client) {
+      _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+      return;
+    }
+    _following = true;
+    _followDone?.cancel();
+    if ((st.pos - _position).abs() > 2.5) await _seekTo(st.pos);
+    if (st.playing) {
+      await _player.play();
+    } else {
+      await _player.pause();
+    }
+    _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+  }
+
+  /// Someone in the party started another film or episode: go there too.
+  Future<void> _switchTo(PartyState st) async {
+    try {
+      final next = st.mediaKind == MediaKind.episode
+          ? Playable.episode((await _session.episode(st.id)).episode)
+          : Playable.film(await _session.film(st.id));
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
+        builder: (_) => PlayerPage(item: next, resume: false, startAt: st.pos),
+      ));
+    } catch (_) {}
+  }
+
+  Future<void> _partyMenu() async {
+    var p = Party.active.value;
+    PartyState? st;
+    try {
+      if (p == null) {
+        st = await Party.start(_session, widget.item.kind, widget.item.id, _position, _player.state.playing);
+        _joinParty();
+        p = Party.active.value;
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not start a watch party: $e')));
+      return;
+    }
+    if (!mounted || p == null) return;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Watch together'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Others open Account › Join a watch party and type this code:'),
+          const SizedBox(height: 16),
+          Text(p!.code, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 10)),
+          const SizedBox(height: 12),
+          Text(st == null ? 'Play, pause and jumps happen for everyone in the party.' : 'Started. Play, pause and jumps happen for everyone.',
+              style: const TextStyle(color: Pal.quiet)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leave the party')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('OK')),
+        ],
+      ),
+    );
+    if (leave == true) {
+      Party.leave();
+      if (mounted) setState(() {});
     }
   }
 
@@ -672,6 +782,7 @@ class _PlayerPageState extends State<PlayerPage> {
       await f;
     } catch (_) {}
     _seeking = null;
+    _tellParty(target);
     // Another press came in meanwhile: that one commits by itself.
     if (mounted && _seekTarget == target) setState(() => _seekTarget = null);
     _poke();
@@ -919,11 +1030,13 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// Seeking a converted stream restarts the conversion at the new point.
   Future<void> _jump(double by) async {
+    final to = (_position + by).clamp(0, double.infinity).toDouble();
     if (_height == null) {
       await _player.seek(_player.state.position + Duration(milliseconds: (by * 1000).round()));
     } else {
-      await _open((_position + by).clamp(0, double.infinity));
+      await _seekConverted(to);
     }
+    _tellParty(to);
   }
 
   void _ended() {
@@ -965,6 +1078,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _keys.dispose();
     _saver?.cancel();
     _countdownTimer?.cancel();
+    _followDone?.cancel();
     for (final s in _subs) {
       s.cancel();
     }
@@ -1111,6 +1225,12 @@ class _PlayerPageState extends State<PlayerPage> {
           onPressed: () => _setFill(!_fill),
           icon: Icon(_fill ? Icons.fit_screen_rounded : Icons.fullscreen_rounded, color: Colors.white),
         ),
+      if (widget.item.localFile == null)
+        IconButton(
+          tooltip: 'Watch together',
+          onPressed: _partyMenu,
+          icon: Icon(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, color: Colors.white),
+        ),
       if (Device.canPip)
         IconButton(tooltip: 'Small window', onPressed: Device.pipNow, icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white)),
     ];
@@ -1172,6 +1292,7 @@ class _PlayerPageState extends State<PlayerPage> {
     } else {
       await _seekConverted(secs.clamp(0, double.infinity).toDouble());
     }
+    _tellParty(secs);
   }
 
   /// A converted stream: a jump the player still holds in memory (the last
