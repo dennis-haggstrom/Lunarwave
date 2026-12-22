@@ -1048,7 +1048,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     }
 
     // Titles and languages as they should be.
-    for (w, forced, src_) in &chosen {
+    for (w, _forced, src_) in &chosen {
         if let Source::Keep(i) = src_ {
             let want = w.name.to_string();
             if embedded[*i].title.as_deref() != Some(want.as_str()) {

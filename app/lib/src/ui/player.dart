@@ -205,11 +205,14 @@ class _PlayerPageState extends State<PlayerPage> {
           };
     // A downloaded copy plays without asking the server anything first.
     // All asked at once (one after the other made the start slow on Wi-Fi).
+    var hdr = false;
     if (!local) {
+      // Who's signed in only matters for later choices: not worth waiting for.
+      unawaited(_session.refreshMe());
       await Future.wait<void>([
         _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
         _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
-        _session.refreshMe(),
+        if (_tv && !Device.lite && Platform.isAndroid && _height == null) _isHdr().then((v) => hdr = v),
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
@@ -226,7 +229,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).
     // An SDR screen gets the server's tone-mapped SDR stream instead.
-    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && await _isHdr()) {
+    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && hdr) {
       if (_device!.hdr) {
         await _playHdr(start);
         return;

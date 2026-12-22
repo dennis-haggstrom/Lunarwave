@@ -472,27 +472,60 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
     list
 }
 
-pub(crate) async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
-    let Ok(out) = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "s",
-            "-show_entries",
-            "stream=codec_name:stream_disposition=forced,hearing_impaired:stream_tags=language,title",
-            "-of",
-            "json",
-        ])
-        .arg(path)
-        .output()
-        .await
-    else {
-        return Vec::new();
+/// Everything ffprobe knows about a file (streams with tags, disposition
+/// and side data, and chapters), read once and shared: starting a film
+/// asks for its audio, subtitles, video and chapters at the same time,
+/// which used to run ffprobe four times on a disk that may be asleep.
+pub async fn probe_all(path: &str) -> Option<std::sync::Arc<serde_json::Value>> {
+    use std::sync::{Arc, LazyLock, Mutex};
+    type Cell = Arc<tokio::sync::OnceCell<Option<Arc<serde_json::Value>>>>;
+    static CACHE: LazyLock<Mutex<std::collections::HashMap<(String, u64, i64), Cell>>> = LazyLock::new(Default::default);
+    let meta = tokio::fs::metadata(path).await.ok()?;
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0);
+    let key = (path.to_string(), meta.len(), mtime);
+    let cell = {
+        let mut c = CACHE.lock().unwrap();
+        if c.len() > 300 {
+            c.clear();
+        }
+        c.entry(key).or_default().clone()
     };
-    serde_json::from_slice::<Probe>(&out.stdout)
-        .map(|p| p.streams)
-        .unwrap_or_default()
+    cell.get_or_init(|| async {
+        let out = Command::new("ffprobe")
+            .args(["-v", "error", "-show_streams", "-show_chapters", "-of", "json"])
+            .arg(path)
+            .output()
+            .await
+            .ok()?;
+        serde_json::from_slice::<serde_json::Value>(&out.stdout).ok().map(Arc::new)
+    })
+    .await
+    .clone()
+}
+
+/// The streams of one kind ("audio", "subtitle", "video") from probe_all.
+pub async fn streams_of(path: &str, kind: &str) -> Vec<serde_json::Value> {
+    let Some(p) = probe_all(path).await else { return Vec::new() };
+    p["streams"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["codec_type"].as_str() == Some(kind))
+        .cloned()
+        .collect()
+}
+
+pub(crate) async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
+    streams_of(path, "subtitle")
+        .await
+        .into_iter()
+        .filter_map(|s| serde_json::from_value(s).ok())
+        .collect()
 }
 
 #[derive(Deserialize, Default)]
@@ -680,12 +713,6 @@ pub struct VideoInfo {
 }
 
 #[derive(Deserialize)]
-struct VideoProbe {
-    #[serde(default)]
-    streams: Vec<VideoProbeStream>,
-}
-
-#[derive(Deserialize)]
 struct VideoProbeStream {
     codec_name: Option<String>,
     width: Option<u32>,
@@ -696,26 +723,12 @@ struct VideoProbeStream {
 }
 
 pub async fn video_info(path: &str) -> VideoInfo {
-    let Ok(out) = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "V:0",
-            "-show_entries",
-            "stream=codec_name,width,height,color_transfer:stream_side_data",
-            "-of",
-            "json",
-        ])
-        .arg(path)
-        .output()
+    // The first real picture stream (not cover art).
+    let Some(v) = streams_of(path, "video")
         .await
-    else {
-        return VideoInfo::default();
-    };
-    let Some(v) = serde_json::from_slice::<VideoProbe>(&out.stdout)
-        .ok()
-        .and_then(|p| p.streams.into_iter().next())
+        .into_iter()
+        .find(|s| s["disposition"]["attached_pic"].as_i64() != Some(1))
+        .and_then(|s| serde_json::from_value::<VideoProbeStream>(s).ok())
     else {
         return VideoInfo::default();
     };
@@ -738,22 +751,9 @@ pub async fn video_info(path: &str) -> VideoInfo {
 /// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo
 /// before a conversion starts.
 pub async fn audio_streams(path: &str) -> Result<Vec<AudioStream>, ApiError> {
-    let out = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-select_streams",
-            "a",
-            "-show_entries",
-            "stream=codec_name,channels:stream_tags=language,title",
-            "-of",
-            "json",
-        ])
-        .arg(path)
-        .output()
-        .await
-        .map_err(|e| anyhow::anyhow!("ffprobe: {e}"))?;
-    let probe: Probe = serde_json::from_slice(&out.stdout).unwrap_or(Probe { streams: vec![] });
+    let probe = Probe {
+        streams: streams_of(path, "audio").await.into_iter().filter_map(|s| serde_json::from_value(s).ok()).collect(),
+    };
     Ok(probe
         .streams
         .into_iter()

@@ -191,19 +191,12 @@ pub async fn chapters(path: &str) -> Vec<Chapter> {
             return c.clone();
         }
     }
-    let out = tokio::process::Command::new("ffprobe")
-        .args(["-v", "error", "-show_chapters", "-of", "json"])
-        .arg(path)
-        .output()
-        .await;
     let mut list = Vec::new();
-    if let Ok(o) = out {
-        if let Ok(v) = serde_json::from_slice::<serde_json::Value>(&o.stdout) {
-            for c in v["chapters"].as_array().into_iter().flatten() {
-                let start = c["start_time"].as_str().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
-                let title = c["tags"]["title"].as_str().map(str::to_string).filter(|t| !t.trim().is_empty());
-                list.push(Chapter { start, title });
-            }
+    if let Some(v) = crate::media::probe_all(path).await {
+        for c in v["chapters"].as_array().into_iter().flatten() {
+            let start = c["start_time"].as_str().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
+            let title = c["tags"]["title"].as_str().map(str::to_string).filter(|t| !t.trim().is_empty());
+            list.push(Chapter { start, title });
         }
     }
     if list.len() < 2 {
