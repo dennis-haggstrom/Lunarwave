@@ -94,11 +94,19 @@ static NO_WEBP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::n
 async fn make(images: &Path, rel: &Path, w: u32) -> Option<(Vec<u8>, &'static str)> {
     let src = images.join(rel);
     let dir = images.join("sized").join(format!("w{w}"));
-    let webp = dir.join(rel).with_extension("webp");
-    let jpg = dir.join(rel).with_extension("jpg");
+    // Title art and other see-through pictures must stay see-through: JPEG
+    // has no transparency (it turned into a black box behind the art).
+    // Their copies get their own names, so older copies made without
+    // transparency are never served again.
+    let clear = has_alpha(&src).await;
+    let (webp, other, other_kind) = if clear {
+        (dir.join(rel).with_extension("a.webp"), dir.join(rel).with_extension("a.png"), "image/png")
+    } else {
+        (dir.join(rel).with_extension("webp"), dir.join(rel).with_extension("jpg"), "image/jpeg")
+    };
     // Made before (and not older than the original).
     let src_time = tokio::fs::metadata(&src).await.ok()?.modified().ok();
-    for (p, kind) in [(&webp, "image/webp"), (&jpg, "image/jpeg")] {
+    for (p, kind) in [(&webp, "image/webp"), (&other, other_kind)] {
         if let Ok(m) = tokio::fs::metadata(p).await {
             if src_time.is_none() || m.modified().ok() >= src_time {
                 return Some((tokio::fs::read(p).await.ok()?, kind));
@@ -109,28 +117,79 @@ async fn make(images: &Path, rel: &Path, w: u32) -> Option<(Vec<u8>, &'static st
     tokio::fs::create_dir_all(webp.parent()?).await.ok()?;
     let use_webp = !NO_WEBP.load(std::sync::atomic::Ordering::Relaxed);
     if use_webp {
-        if let Some(b) = run(&src, &webp, w, true).await {
+        if let Some(b) = run(&src, &webp, w, Out::Webp { alpha: clear }).await {
             return Some((b, "image/webp"));
         }
         NO_WEBP.store(true, std::sync::atomic::Ordering::Relaxed);
-        tracing::info!("ffmpeg made no WebP picture; using JPEG for smaller pictures");
+        tracing::info!("ffmpeg made no WebP picture; using JPEG/PNG for smaller pictures");
     }
-    run(&src, &jpg, w, false).await.map(|b| (b, "image/jpeg"))
+    let out = if clear { Out::Png } else { Out::Jpeg };
+    run(&src, &other, w, out).await.map(|b| (b, other_kind))
 }
 
-async fn run(src: &Path, out: &Path, w: u32, webp: bool) -> Option<Vec<u8>> {
-    let tmp = out.with_extension(if webp { "tmp.webp" } else { "tmp.jpg" });
+/// Does the picture have see-through parts (an alpha channel)? Asked of
+/// ffprobe once per picture.
+pub async fn has_alpha(src: &Path) -> bool {
+    static SEEN: OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, bool>>> = OnceLock::new();
+    let seen = SEEN.get_or_init(Default::default);
+    if let Some(&v) = seen.lock().ok().and_then(|m| m.get(src).copied()).as_ref() {
+        return v;
+    }
+    let v = probe_alpha(src).await;
+    if let Ok(mut m) = seen.lock() {
+        m.insert(src.to_path_buf(), v);
+    }
+    v
+}
+
+async fn probe_alpha(src: &Path) -> bool {
+    let Ok(o) = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "csv=p=0"])
+        .arg(src)
+        .output()
+        .await
+    else {
+        return false;
+    };
+    let f = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    // rgba, bgra, ya8, yuva420p, gbrap…, and palette PNGs (which may carry a
+    // transparent colour).
+    f.contains('a') && !f.starts_with("gray")
+}
+
+#[derive(Clone, Copy)]
+enum Out {
+    Webp { alpha: bool },
+    Jpeg,
+    Png,
+}
+
+async fn run(src: &Path, out: &Path, w: u32, kind: Out) -> Option<Vec<u8>> {
+    let tmp = out.with_extension(match kind {
+        Out::Webp { .. } => "tmp.webp",
+        Out::Jpeg => "tmp.jpg",
+        Out::Png => "tmp.png",
+    });
     let scale = format!("scale='min({w},iw)':-2:flags=lanczos");
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])
         .arg(src)
         .args(["-vf", &scale, "-frames:v", "1"]);
-    if webp {
-        // The tiny blur copy can be rough; the rest stays sharp.
-        let q = if w <= 32 { "40" } else { "78" };
-        cmd.args(["-c:v", "libwebp", "-quality", q, "-compression_level", "4"]);
-    } else {
-        cmd.args(["-c:v", "mjpeg", "-q:v", if w <= 32 { "8" } else { "4" }]);
+    match kind {
+        Out::Webp { alpha } => {
+            // The tiny blur copy can be rough; the rest stays sharp.
+            let q = if w <= 32 { "40" } else { "78" };
+            cmd.args(["-c:v", "libwebp", "-quality", q, "-compression_level", "4"]);
+            if alpha {
+                cmd.args(["-pix_fmt", "yuva420p"]);
+            }
+        }
+        Out::Jpeg => {
+            cmd.args(["-c:v", "mjpeg", "-q:v", if w <= 32 { "8" } else { "4" }]);
+        }
+        Out::Png => {
+            cmd.args(["-c:v", "png", "-pix_fmt", "rgba"]);
+        }
     }
     cmd.arg(&tmp);
     let ok = cmd

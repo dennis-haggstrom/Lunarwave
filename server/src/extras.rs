@@ -61,9 +61,46 @@ pub struct Logo {
 }
 
 /// Bump to fetch every film and show's extras again (new things to fetch).
-const PASS: i64 = 2;
+const PASS: i64 = 3; // 3: title art must be see-through
+
+/// Saves the best title art that is see-through. Some on TMDB are JPEGs
+/// with a solid black background, which look like a black box on the page;
+/// then the next best one is tried, and with none the title shows as text.
+async fn save_logo(tmdb: &crate::tmdb::Tmdb, logos: &[Logo], images: &std::path::Path) -> Option<String> {
+    for p in logo_order(logos).into_iter().take(4) {
+        if p.ends_with(".svg") {
+            continue;
+        }
+        if let Ok(saved) = tmdb.cache_image(p, "w500", images).await {
+            if crate::sized::has_alpha(&images.join(&saved)).await {
+                return Some(saved);
+            }
+        }
+    }
+    None
+}
+
+/// Title art from best to worst: English, else Swedish, else one without
+/// words; best voted first; PNGs before others.
+fn logo_order(logos: &[Logo]) -> Vec<&str> {
+    let rank = |l: &Logo| match l.iso_639_1.as_deref() {
+        Some("en") => 0,
+        Some("sv") => 1,
+        None => 2,
+        _ => 3,
+    };
+    let mut v: Vec<&Logo> = logos.iter().filter(|l| rank(l) < 3).collect();
+    v.sort_by(|a, b| {
+        rank(a)
+            .cmp(&rank(b))
+            .then((!a.file_path.ends_with(".png")).cmp(&!b.file_path.ends_with(".png")))
+            .then(b.vote_average.total_cmp(&a.vote_average))
+    });
+    v.into_iter().map(|l| l.file_path.as_str()).collect()
+}
 
 /// The English title art (else Swedish, else one without words), best voted.
+#[allow(dead_code)]
 pub fn pick_logo(logos: &[Logo]) -> Option<&str> {
     let rank = |l: &Logo| match l.iso_639_1.as_deref() {
         Some("en") => 0,
@@ -276,10 +313,7 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
                 cbackdrop = tmdb.cache_image(p, "w1280", &images).await.ok();
             }
         }
-        let logo = match pick_logo(&x.images.logos) {
-            Some(p) => tmdb.cache_image(p, "w500", &images).await.ok(),
-            None => None,
-        };
+        let logo = save_logo(tmdb, &x.images.logos, &images).await;
         let cast = cast_json(tmdb, &x.credits.cast, &images).await;
         sqlx::query(
             "UPDATE movies SET collection_id = ?, collection_name = ?, collection_poster = ?, collection_backdrop = ?, \
@@ -326,10 +360,7 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
             .map(|c| (c.iso_3166_1.clone(), c.rating.clone()))
             .collect();
         let rating = pick_rating(&ratings);
-        let logo = match pick_logo(&x.images.logos) {
-            Some(p) => tmdb.cache_image(p, "w500", &images).await.ok(),
-            None => None,
-        };
+        let logo = save_logo(tmdb, &x.images.logos, &images).await;
         let cast = cast_json(tmdb, &x.aggregate_credits.cast, &images).await;
         sqlx::query(
             "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ? WHERE id = ?",
