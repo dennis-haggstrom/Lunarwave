@@ -363,6 +363,16 @@
     #nav a { flex: none; width: 64px; }
     main { padding-bottom: 96px; }
     .band { grid-template-columns: 1fr 1fr; } .band > div:first-child { grid-column: 1 / -1; }
+    /* Nothing wider than the phone: tabs and wide tables scroll sideways
+       on their own, long errors and paths wrap. */
+    main nav { flex-wrap: nowrap !important; overflow-x: auto; scrollbar-width: none; width: 100% !important; margin: 0 0 12px !important; padding: 0 !important; gap: 16px !important; }
+    main nav::-webkit-scrollbar { display: none; }
+    main nav a { flex: none; }
+    .panel, .item, .muted, pre, .err, .note { overflow-wrap: anywhere; }
+    .panel:has(> table), .panel:has(table) { overflow-x: auto; }
+    table { min-width: 560px; } th { white-space: nowrap; overflow-wrap: normal; }
+    main { overflow-x: hidden; }
+    dialog { max-width: calc(100vw - 20px); }
   }
 </style>
 </head>

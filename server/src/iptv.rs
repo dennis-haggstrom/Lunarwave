@@ -306,11 +306,12 @@ async fn refresh_inner(s: &AppState) -> Result<(usize, usize)> {
         .timeout(std::time::Duration::from_secs(120))
         .send()
         .await
-        .context("could not reach the IPTV provider")?;
+        // The link holds the login: never show it in an error.
+        .map_err(|e| anyhow::anyhow!("could not reach the IPTV provider: {}", e.without_url()))?;
     if !res.status().is_success() {
         bail!("the provider answered {} for the playlist", res.status());
     }
-    let text = res.text().await?;
+    let text = res.text().await.map_err(|e| e.without_url())?;
     if !text.trim_start().starts_with("#EXTM3U") && !text.contains("#EXTINF") {
         bail!("the playlist link did not return an M3U playlist (check the login)");
     }
@@ -416,7 +417,7 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
         .timeout(std::time::Duration::from_secs(600))
         .send()
         .await
-        .context("could not reach the guide")?;
+        .map_err(|e| anyhow::anyhow!("could not reach the guide: {}", e.without_url()))?;
     if !res.status().is_success() {
         bail!("the provider answered {} for the guide", res.status());
     }
@@ -519,9 +520,11 @@ async fn xtream_archive(src: &Source, client: &reqwest::Client) -> Result<HashMa
         .get(xtream_api(src, Some("get_live_streams"))?)
         .timeout(std::time::Duration::from_secs(120))
         .send()
-        .await?
+        .await
+        .map_err(|e| e.without_url())?
         .json()
-        .await?;
+        .await
+        .map_err(|e| e.without_url())?;
     let num = |v: &serde_json::Value| {
         v.as_i64()
             .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
@@ -544,9 +547,11 @@ async fn xtream_offset(src: &Source, client: &reqwest::Client) -> Result<i64> {
         .get(xtream_api(src, None)?)
         .timeout(std::time::Duration::from_secs(30))
         .send()
-        .await?
+        .await
+        .map_err(|e| e.without_url())?
         .json()
-        .await?;
+        .await
+        .map_err(|e| e.without_url())?;
     let info = &v["server_info"];
     let stamp = info["timestamp_now"]
         .as_i64()
