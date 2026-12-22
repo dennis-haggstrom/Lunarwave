@@ -1123,12 +1123,12 @@ async function processing(main) {
   const n = k => a.counts[k] || 0;
   const checked = Object.values(a.counts).reduce((x, y) => x + y, 0);
   main.innerHTML = `<div class="page">${head(`<button class="btn small" id="arun">${a.running ? 'Checking…' : 'Check the library'}</button>`)}
-    <p class="muted small" style="margin-top:-4px">Compares the sound of each file's surround and stereo tracks at three points. When they don't match, one of them is probably the commentary.</p>
+    <p class="muted small" style="margin-top:-4px">Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Palantíri can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.</p>
     <div class="grid tiles">${[['Match', n('ok')], ['Don\'t match', n('mismatch')], ['One kind only', n('single')], ['Not checked', Math.max(0, a.total - checked)]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
     <h3 style="margin:22px 0 8px">Don't match</h3>
     ${a.items.length ? `<div class="list">${a.items.map(x => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.title)}</b>
-        <div class="muted small">Similarity ${x.detail.similarity != null ? Math.max(0, Math.round(x.detail.similarity * 100)) + '%' : '?'} (the same source gives 90% or more)</div>
-        ${x.detail.tracks.map(([t, d]) => `<div class="small" style="margin-top:4px">Track ${t}: ${esc(d)} <button class="btn small" data-drop="${t}" data-path="${esc(x.path)}" style="margin-left:6px">Remove track ${t}</button></div>`).join('')}</div>
+        <div class="muted small">Similarity ${x.detail.similarity != null ? Math.max(0, Math.round(x.detail.similarity * 100)) + '%' : '?'} (the same source gives 90% or more) · ${x.detail.commentary ? `<b>track ${x.detail.commentary} is the commentary</b>${x.detail.tracks[1] && x.detail.tracks[1][0] === x.detail.commentary ? ' · fixing it on its own' : ''}` : 'not sure which track is the commentary: listen to both'}</div>
+        ${x.detail.tracks.map(([t, d]) => `<div class="small" style="margin-top:4px">Track ${t}: ${esc(d)}${x.detail.commentary === t ? ' <span class="pill">commentary</span>' : ''} <button class="btn small" data-drop="${t}" data-path="${esc(x.path)}" style="margin-left:6px">Remove track ${t}</button></div>`).join('')}</div>
         ${x.kind === 'movie' ? `<button class="btn small" data-refetch="${esc(x.path)}">Fetch again</button>` : ''}</div>`).join('')}</div>`
       : `<div class="empty">${checked ? 'Every checked file matches.' : 'Not checked yet. It takes a few seconds per film.'}</div>`}</div>`;
   wire();

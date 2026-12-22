@@ -545,7 +545,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             flows_used: None,
         });
     }
-    let probe = probe::probe(&job.path).await?;
+    let mut probe = probe::probe(&job.path).await?;
     let duration = probe.duration().unwrap_or(0.0);
     log.line(format!(
         "{}, {:.0} min, video {} {}p {} kbit/s, {} audio, {} subtitles",
@@ -589,7 +589,48 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             flows_used: vec!["Remove an audio track".into()],
             ..Plan::default()
         }
+    } else if let Some(rest) = job.action.strip_prefix("rebuild_stereo:") {
+        // The stereo track was a commentary: make it again from the surround.
+        let (st, su) = rest.split_once(':').ok_or_else(|| anyhow::anyhow!("bad job"))?;
+        let (st, su): (usize, usize) = (st.parse()?, su.parse()?);
+        let audio = probe.audio();
+        anyhow::ensure!(st < audio.len() && su < audio.len(), "the file has fewer audio tracks now");
+        anyhow::ensure!(audio[su].channels.unwrap_or(2) > 2, "audio track {} isn't surround", su + 1);
+        let kbps = audio[st].bps().map(|b| (b / 1000) as u32).filter(|k| (96..=320).contains(k)).unwrap_or(192);
+        Plan {
+            video: VideoOut::Copy,
+            audio: (0..audio.len())
+                .map(|i| {
+                    if i == st {
+                        AudioOut::Opus {
+                            input: su,
+                            kbps,
+                            stereo: true,
+                            channels: 2,
+                            language: audio[st].language().unwrap_or("eng").to_string(),
+                            title: audio[st].title().unwrap_or("English").to_string(),
+                        }
+                    } else {
+                        AudioOut::Copy { input: i }
+                    }
+                })
+                .collect(),
+            subs: (0..probe.subtitles().len()).collect(),
+            changes: vec![format!(
+                "make stereo track {} again from surround track {} (it was a commentary)",
+                st + 1,
+                su + 1
+            )],
+            flows_used: vec!["Fix commentary stereo".into()],
+            ..Plan::default()
+        }
     } else {
+        let mut notes = Vec::new();
+        let guarded = audio_check::guard_main(&mut probe, &job.path, "eng", &mut notes).await;
+        for n in notes {
+            log.line(n);
+        }
+        guarded?;
         let all = load_flows(&s.db).await?;
         let start = all
             .iter()
