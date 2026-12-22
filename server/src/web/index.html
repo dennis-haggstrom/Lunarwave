@@ -282,6 +282,88 @@
   .fe-side .res li { margin: 3px 0; }
   .flowmini { width: 150px; height: 84px; flex: none; border-radius: 12px; background: rgba(255,255,255,.03); }
   @media (max-width: 800px) { .fe-body { grid-template-columns: 1fr; grid-template-rows: 1fr 40vh; } .fe-side { border-left: 0; border-top: 1px solid var(--line); } .fe-hint { display: none; } }
+
+  /* ===== Control room look (Dec 22): icon sidebar, hairline cards, underline tabs ===== */
+  :root { --bg: #08080a; --card: #121216; --card2: #17171c; --line: rgba(255,255,255,.075); --r: 14px; --quiet: #8f8f9b; --faint: #5f5f6b; }
+  body::before { background: radial-gradient(1000px 520px at 100% -10%, rgba(242,92,15,.05), transparent 70%); }
+  #app { display: grid; grid-template-columns: 76px 1fr; min-height: 100vh; }
+  .side { position: sticky; top: 0; height: 100vh; background: #0d0d10; border-right: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; padding: 14px 0 12px; gap: 4px; z-index: 6; }
+  .side .logo { width: 34px; height: 34px; border-radius: 50%; position: relative; flex: none; background: url(/icon.png) center/cover; margin-bottom: 14px; }
+  #nav { display: flex; flex-direction: column; gap: 4px; margin: 0; flex-wrap: nowrap; }
+  #nav a { width: 60px; padding: 8px 0 6px; border-radius: 12px; background: none; display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--quiet);
+           font-size: 10.5px; font-weight: 600; letter-spacing: .01em; text-decoration: none; transition: background .15s, color .15s; }
+  #nav a svg { width: 20px; height: 20px; }
+  #nav a:hover { background: rgba(255,255,255,.05); color: #e6e6ec; }
+  #nav a.on { background: rgba(242,92,15,.13); color: #ff8a45; }
+  .side .me { margin: auto 0 0; flex-direction: column; gap: 10px; }
+  .side .me span { display: none; }
+  .side .avatar { width: 34px; height: 34px; font-size: 13px; }
+  .side .keys { width: 32px; height: 32px; }
+  main { max-width: 1480px; width: 100%; padding: 6px clamp(18px, 3vw, 40px) 60px; }
+  .title { margin: 22px 0 22px; padding-bottom: 16px; border-bottom: 1px solid var(--line); align-items: center; }
+  .title h1 { font-size: 26px; }
+  .panel, .tile, .empty, .list .item, .step, .glassy { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: var(--r); }
+  .tile:hover { transform: none; background: linear-gradient(180deg, #1b1b21, var(--card)); }
+  .panel h3 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .1em; color: #7d7d89; margin-bottom: 14px; }
+  .panel h3 a.plain:hover { color: #fff; text-decoration: none; }
+  .tile b { font-size: 28px; }
+  .list .item { border-radius: 12px; margin-bottom: 6px; }
+  .btn { min-height: 38px; padding: 0 16px; border-radius: 9px; background: rgba(255,255,255,.07); border: 1px solid var(--line); font-size: 13.5px; }
+  .btn:hover { background: rgba(255,255,255,.12); }
+  .btn.small { min-height: 32px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+  .btn.primary { background: var(--ember); border-color: var(--ember); color: #fff; }
+  .btn.primary:hover { box-shadow: 0 6px 24px rgba(242,92,15,.35); background: #ff6a1f; }
+  .signin .btn.primary { background: #fff; color: #000; border-color: #fff; }
+  input[type=text], input[type=password], input[type=url], input[type=number], select { border-radius: 10px; padding: 11px 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+  .search { border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.04); padding: 8px 14px; }
+  .pill { border-radius: 7px; padding: 3px 9px; font-size: 12px; background: rgba(255,255,255,.07); }
+  .bar { height: 6px; background: rgba(255,255,255,.07); }
+  .seg { border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.03); }
+  .seg button { border-radius: 7px; }
+  .seg button.on { background: rgba(255,255,255,.12); color: #fff; }
+  main nav { display: flex; gap: 22px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-left: 0 !important; }
+  main nav a { background: none !important; border-radius: 0; padding: 0 0 11px; color: var(--quiet); border-bottom: 2px solid transparent; margin-bottom: -1px; font-size: 13.5px; }
+  main nav a:hover { color: #fff; }
+  main nav a.on { color: #fff !important; border-bottom-color: var(--ember); }
+  table { font-size: 13.5px; } th { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #6f6f7b; }
+  dialog { border-radius: 16px; border: 1px solid var(--line); background: #131317; }
+  .row { border-top-color: var(--line); }
+  .dot { box-shadow: none; }
+  .list { border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: linear-gradient(180deg, var(--card2), var(--card)); }
+  .list .item { border: 0; border-radius: 0; margin: 0; background: none; border-top: 1px solid var(--line); }
+  .list .item:first-child { border-top: 0; }
+  .list .item:hover { background: rgba(255,255,255,.025); }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .og { align-items: start; }
+  /* Overview */
+  .band { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); padding: 0 !important; overflow: hidden; }
+  .band > div { padding: 18px 20px; border-left: 1px solid var(--line); min-width: 0; }
+  .band > div:first-child { border-left: 0; }
+  .band .big { font-size: 28px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+  .band .ok { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; }
+  .band .ok .dot { width: 10px; height: 10px; }
+  .og { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; margin-top: 16px; }
+  .og > .panel { grid-column: span 4; min-width: 0; }
+  .og .s8 { grid-column: span 8; } .og .s6 { grid-column: span 6; } .og .s12 { grid-column: 1 / -1; } .og .tall { grid-row: span 2; }
+  .lib { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 14px; }
+  .lib b { font-size: 28px; font-weight: 600; letter-spacing: -.02em; display: block; line-height: 1.15; }
+  .tl { position: relative; padding-left: 20px; }
+  .tl::before { content: ""; position: absolute; left: 5px; top: 8px; bottom: 8px; width: 2px; background: var(--line); }
+  .tl .row { border: 0; padding: 7px 0; position: relative; }
+  .tl .row::before { content: ""; position: absolute; left: -20px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #2a2a33; border: 2px solid var(--card); }
+  .tl .row.alert::before { background: var(--ember); }
+  .tl .acticon { display: none; }
+  .chart .col i { background: rgba(255,255,255,.16); } .chart .col:last-child i { background: var(--ember); } .chart .col:hover i { background: #fff; }
+  @media (max-width: 1100px) { .og > .panel, .og .s8, .og .s6 { grid-column: 1 / -1; } .og .tall { grid-row: auto; } .band { grid-template-columns: repeat(2, 1fr); } .band > div { border-top: 1px solid var(--line); } }
+  @media (max-width: 700px) {
+    #app { grid-template-columns: 1fr; }
+    .side { position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: auto; flex-direction: row; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--line); background: rgba(13,13,16,.96); backdrop-filter: blur(12px); }
+    .side .logo, .side .me { display: none; }
+    #nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; width: 100% !important; margin: 0 !important; padding: 0 !important; }
+    #nav a { flex: none; width: 64px; }
+    main { padding-bottom: 96px; }
+    .band { grid-template-columns: 1fr 1fr; } .band > div:first-child { grid-column: 1 / -1; }
+  }
 </style>
 </head>
 <body>
@@ -302,11 +384,11 @@
 </section>
 
 <section id="app" class="hidden">
-  <header>
-    <div class="logo" id="logo"></div><div class="wm">PALANTÍRI</div>
-    <nav id="nav"></nav>
-    <div class="me"><button class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><div class="avatar" id="me-avatar"></div></div>
-  </header>
+  <aside class="side">
+    <div class="logo" id="logo" title="Palantíri"></div>
+    <nav id="nav" aria-label="Pages"></nav>
+    <div class="me"><button class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Account" style="text-decoration:none"></a></div>
+  </aside>
   <main id="main"></main>
 </section>
 
@@ -376,6 +458,7 @@ async function signOut(tell = true) {
 }
 
 /* ---------- shell ---------- */
+const NAV_ICON = {"overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
 const pages = {
   overview: { name: 'Overview', keeper: true, render: overview },
   watch: { name: 'Watch', render: watch },
@@ -406,7 +489,7 @@ async function route(quiet) {
   let key = location.hash.replace(/^#\/?/, '') || (me.is_admin ? 'overview' : 'account');
   if (!pages[key] || (pages[key].keeper && !me.is_admin)) key = me.is_admin ? 'overview' : 'account';
   $('#nav').innerHTML = Object.entries(pages).filter(([, p]) => !p.keeper || me.is_admin)
-    .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}">${p.name}</a>`).join('');
+    .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}" title="${p.name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${NAV_ICON[k] || ''}</svg>${p.name}</a>`).join('');
   const main = $('#main');
   main.onclick = null;
   main.classList.toggle('quiet', quiet);
@@ -446,20 +529,36 @@ async function overview(main) {
   const maxH = stats ? Math.max(0.5, ...stats.days.map(d => d[1])) : 1;
   const weekH = stats ? stats.days.slice(-7).reduce((t, d) => t + d[1], 0) : 0;
   const hrs = h => h >= 10 ? Math.round(h) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(h * 60) + ' min';
-  const recent = home ? home.recently_added.slice(0, 6) : [];
+  const recent = home ? home.recently_added.slice(0, 12) : [];
+  const sys = o.system || {};
+  const disk0 = (o.disks || []).slice().sort((x, y) => y.total_bytes - x.total_bytes)[0];
+  const diskP = disk0 && disk0.total_bytes ? 100 * (disk0.total_bytes - disk0.free_bytes) / disk0.total_bytes : 0;
   main.innerHTML = `<div class="page">
-    <div class="title"><h1>Overview</h1><span class="pill"><i class="dot"></i>Running · ${esc(clock(o.uptime_secs))}</span>
-      ${ver && ver.image ? `<span class="pill" title="Server image build">Version ${ver.image}</span>` : ''}
+    <div class="title"><h1>Overview</h1><span class="muted">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
       <div class="actions"><button class="btn small" id="scan">${scan.scanning ? 'Scanning…' : 'Scan library'}</button></div></div>
     ${newer ? `<div class="panel newver"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Version ${ver.latest} is ready</h3>
         <span class="muted small">You have ${ver.image}. In Unraid: Docker › Palantíri › Force update (not while something converts).</span></div>
         ${ver.changes.filter(x => x.id > (ver.current_change || 0)).map(x => `<div style="margin-top:10px"><b>${esc(x.title)}</b><ul class="changes">${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
-    <div class="grid tiles">
-      ${[['Films', c.films], ['Shows', c.shows], ['Episodes', c.episodes], ['Channels', c.channels], ['People', c.people], ['Waiting requests', c.requests_waiting]]
-        .map(([n, v]) => `<div class="tile"><b data-n="${v}">0</b><span>${n}</span></div>`).join('')}
+    <div class="panel band">
+      <div><div class="ok"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f"' : ''}></i>${o.health.failed_24h ? o.health.failed_24h + ' failed in the last day' : 'All systems running'}</div>
+        <div class="muted small" style="margin-top:6px">Up ${esc(clock(o.uptime_secs))}${ver && ver.image ? ' · build ' + ver.image : ''}<br>${services.filter(x => x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ') || 'Nothing'} connected${services.some(x => !x[1]) ? ` · <span style="color:#ff9e80">${services.filter(x => !x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ')} not set up</span>` : ''}</div></div>
+      <div><div class="muted small">CPU${sys.cpus ? ' · ' + sys.cpus + ' threads' : ''}</div><div class="big">${sys.cpu_percent != null ? Math.round(sys.cpu_percent) + '%' : '–'}</div><div class="bar"><i data-w="${(sys.cpu_percent || 0).toFixed(1)}" style="background:#aab3d0"></i></div></div>
+      <div><div class="muted small">Memory</div><div class="big">${sys.mem_total ? Math.round(100 * sys.mem_used / sys.mem_total) + '%' : '–'}</div><div class="bar"><i data-w="${sys.mem_total ? (100 * sys.mem_used / sys.mem_total).toFixed(1) : 0}" style="background:#aab3d0"></i></div><div class="muted small">${sys.mem_total ? bytes(sys.mem_used) + ' of ' + bytes(sys.mem_total) : ''}</div></div>
+      <div><div class="muted small">${disk0 ? esc(disk0.name) : 'Disk'}</div><div class="big">${disk0 ? Math.round(diskP) + '%' : '–'}</div><div class="bar ${disk0 && disk0.free_bytes < 10e9 ? 'warn' : ''}"><i data-w="${diskP.toFixed(1)}" style="${disk0 && disk0.free_bytes < 10e9 ? '' : 'background:#aab3d0'}"></i></div><div class="muted small">${disk0 ? bytes(disk0.free_bytes) + ' free' : ''}</div></div>
+      <div><div class="muted small">Streams · ${esc(o.converter)}</div><div class="big">${o.watching.length}</div><div class="muted small">${live.length} converting · ${jobs.length} job${jobs.length === 1 ? '' : 's'} running</div></div>
     </div>
-    <div class="grid two" style="margin-top:14px">
-      <div class="panel"><h3>Playing now</h3>
+    <div class="og">
+      <div class="panel"><h3>Library</h3><div class="lib">
+        ${[['Films', c.films], ['Episodes · ' + c.shows + ' shows', c.episodes], ['Live channels', c.channels], ['People', c.people]]
+          .map(([n, v]) => `<div><b data-n="${v}">0</b><span class="muted small">${n}</span></div>`).join('')}
+        </div></div>
+      ${stats ? `<div class="panel"><h3>Watch time · 14 days <span style="margin-left:auto">${hrs(weekH)} this week</span></h3>
+        <div class="chart" role="img" aria-label="Hours watched per day, last 14 days" style="height:110px">${stats.days.map(([d, h]) => `<div class="col" data-tip="${esc(new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${hrs(h)}"><i style="height:${h > 0 ? Math.max(3, 100 * h / maxH) : 0}%"></i></div>`).join('')}</div>
+        <div class="muted small" style="display:flex"><span>${esc(new Date(stats.days[0][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span><span style="margin-left:auto">Today</span></div></div>` : '<div class="panel"><h3>Watch time</h3><div class="muted">Nothing yet.</div></div>'}
+      <div class="panel tall"><h3><a href="#/activity" class="plain">Activity</a></h3>
+        <div class="tl">${acts.length ? acts.map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}</div>
+        <a href="#/activity" class="btn small" style="margin-top:12px;text-decoration:none">All activity</a></div>
+      <div class="panel s8"><h3>Now playing</h3>
         ${o.watching.length || live.length ? '' : '<div class="muted">Nobody is watching right now.</div>'}
         ${o.watching.map(w => `<div class="row"><div class="avatar">${esc(w.user[0] || '?')}</div><div class="grow">
           <div class="name ellipsis">${esc(w.title)}</div><div class="muted small">${esc(w.user)}${w.duration ? ' · ' + Math.round(100 * w.position / w.duration) + '%' : ''}</div>
@@ -469,42 +568,27 @@ async function overview(main) {
           <span class="pill" style="${x.speed != null && x.speed < 1.05 ? 'color:#f25c0f' : ''}" title="Above 1.0× it keeps up with playback">${x.speed != null ? x.speed.toFixed(2) + '×' : '…'}</span></div>`).join('')}
         ${live.length ? '<div class="muted small" style="margin-top:6px">A conversion must stay above 1.0× or playback stutters.</div>' : ''}
       </div>
-      <div class="panel"><h3><a href="#/processing" class="plain">Working on</a></h3>
+      <div class="panel s6"><h3><a href="#/processing" class="plain">Working on</a></h3>
         ${jobs.length ? jobs.map(x => `<div style="margin-top:10px"><div style="display:flex;gap:10px"><b class="ellipsis" style="flex:1">${esc(fname(x.path))}</b><b>${x.percent.toFixed(0)}%</b></div>
-          <div class="muted small">${esc(x.step)}${x.eta_secs ? ' · ' + dur(x.eta_secs) + ' left' : ''}</div><div class="bar"><i style="width:${x.percent}%"></i></div></div>`).join('')
+          <div class="muted small">${esc(x.step)}${x.eta_secs ? ' · ' + dur(x.eta_secs) + ' left' : ''}</div><div class="bar"><i style="width:${x.percent}%;background:var(--ember)"></i></div></div>`).join('')
           : `<div class="muted">${proc && proc.paused ? 'Processing is paused.' : 'Nothing is being converted.'}</div>`}
         ${proc ? `<div class="row" style="margin-top:8px"><div class="grow">Waiting to be converted</div><span>${proc.queued_count}</span></div>` : ''}
-        <div class="row"><div class="grow">Failed in the last day</div><span class="pill"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${o.health.failed_24h}</span></div>
       </div>
-      ${stats ? `<div class="panel"><h3>Watching</h3>
-        <div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:28px">${hrs(weekH)}</b><span class="muted small">watched the last 7 days</span></div>
-        <div class="chart" role="img" aria-label="Hours watched per day, last 14 days">${stats.days.map(([d, h]) => `<div class="col" data-tip="${esc(new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${hrs(h)}"><i style="height:${h > 0 ? Math.max(3, 100 * h / maxH) : 0}%"></i></div>`).join('')}</div>
-        <div class="muted small" style="display:flex"><span>${esc(new Date(stats.days[0][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span><span style="margin-left:auto">Today</span></div>
-        ${stats.people.filter(p => p.month_hours > 0).map(p => `<div class="row"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="min-width:0"><div class="name">${esc(p.name)} <span class="muted small">${hrs(p.week_hours)} this week · ${hrs(p.month_hours)} in 30 days</span></div>
-          <div class="muted small ellipsis">${p.last_title ? 'Last watched: ' + esc(p.last_title) : ''}</div></div></div>`).join('')}
-        ${stats.top.length ? `<div class="muted small" style="letter-spacing:.14em;font-weight:600;margin:14px 0 2px">MOST WATCHED, 30 DAYS</div>${stats.top.map(t => `<div class="row"><div class="grow ellipsis">${esc(t.title)} <span class="muted small">${t.kind}</span></div><span class="muted small">${hrs(t.hours)}${t.people > 1 ? ' · ' + t.people + ' people' : ''}</span></div>`).join('')}` : ''}
-      </div>` : ''}
-      <div class="panel"><h3><a href="#/activity" class="plain">Activity</a></h3>
-        ${acts.length ? acts.map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}
-        <a href="#/activity" class="btn small" style="margin-top:12px;text-decoration:none">All activity</a>
-      </div>
-      ${recent.length ? `<div class="panel"><h3>Just added</h3><div class="posters">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=160" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
-      <div class="panel"><h3><a href="#/requests" class="plain">Requests</a></h3>
+      <div class="panel s6"><h3><a href="#/requests" class="plain">Requests</a></h3>
         ${reqs.length ? reqs.slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
           <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? 'Problem' : r.status === 'sent' ? 'Downloading' : 'Waiting')}</span></div>`).join('') : '<div class="muted">Nothing waiting. Everything asked for has arrived.</div>'}
       </div>
-      <div class="panel"><h3>Disk space</h3>
+      ${recent.length ? `<div class="panel s12"><h3>Just added</h3><div class="posters" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=200" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
+      <div class="panel"><h3>Disks</h3>
         ${o.disks.map(d => { const used = d.total_bytes - d.free_bytes; const p = d.total_bytes ? 100 * used / d.total_bytes : 0;
           return `<div style="margin-bottom:14px"><div style="display:flex"><b>${esc(d.name)}</b><span class="muted small" style="margin-left:auto">${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}</span></div>
           <div class="bar ${d.free_bytes < 10e9 ? 'warn' : ''}"><i data-w="${p.toFixed(1)}"></i></div></div>`; }).join('') || '<div class="muted">Not known.</div>'}
       </div>
       <div class="panel"><h3>Health</h3>
-        <div class="row"><div class="grow">Database backup<div class="muted small">${o.health.last_backup ? esc(o.health.last_backup.name) + ' · ' + bytes(o.health.last_backup.bytes) + ' · ' + o.health.backups + ' kept (two weeks), in the data folder under backups' : 'None yet; one is made every night.'}</div></div>
+        <div class="row"><div class="grow">Database backup<div class="muted small">${o.health.last_backup ? esc(o.health.last_backup.name) + ' · ' + bytes(o.health.last_backup.bytes) + ' · ' + o.health.backups + ' kept' : 'None yet; one is made every night.'}</div></div>
           <button class="btn small" id="bnow">Back up now</button></div>
-        <div class="row"><div class="grow">Video conversion</div><span class="pill">${esc(o.converter)}</span></div>
         ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
-        <div class="row"><div class="grow">Address for the apps</div><span class="muted">${esc(location.origin)}</span></div>
-        <div class="muted small" style="margin-top:8px">Problems (full disk, failed backup, Radarr/Sonarr down, failing conversions) also show on the Keeper's phone.</div>
+        <div class="row"><div class="grow">Address for the apps</div><span class="muted small">${esc(location.origin)}</span></div>
       </div>
       <div class="panel"><h3>Last library scan</h3>
         ${rep ? `<div class="row"><div class="grow">When</div><span class="muted">${esc(ago(scan.last_scan_at))}</span></div>

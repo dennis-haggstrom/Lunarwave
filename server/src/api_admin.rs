@@ -112,6 +112,51 @@ struct Overview {
     sonarr: bool,
     tmdb: bool,
     health: Health,
+    system: System,
+}
+
+/// How busy the machine is (Linux /proc; empty elsewhere).
+#[derive(Serialize, Default)]
+struct System {
+    cpu_percent: Option<f64>,
+    cpus: usize,
+    mem_used: Option<u64>,
+    mem_total: Option<u64>,
+}
+
+fn cpu_times() -> Option<(u64, u64)> {
+    let s = std::fs::read_to_string("/proc/stat").ok()?;
+    let v: Vec<u64> = s.lines().next()?.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+    if v.len() < 5 {
+        return None;
+    }
+    let idle = v[3] + v.get(4).copied().unwrap_or(0);
+    Some((v.iter().sum(), idle))
+}
+
+async fn system() -> System {
+    let a = cpu_times();
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    let b = cpu_times();
+    let cpu_percent = match (a, b) {
+        (Some((t0, i0)), Some((t1, i1))) if t1 > t0 => Some(100.0 * (1.0 - (i1 - i0) as f64 / (t1 - t0) as f64)),
+        _ => None,
+    };
+    let mem = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let kb = |k: &str| {
+        mem.lines()
+            .find(|l| l.starts_with(k))
+            .and_then(|l| l.split_whitespace().nth(1))
+            .and_then(|v| v.parse::<u64>().ok())
+            .map(|v| v * 1024)
+    };
+    let (total, avail) = (kb("MemTotal:"), kb("MemAvailable:"));
+    System {
+        cpu_percent,
+        cpus: std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1),
+        mem_used: total.zip(avail).map(|(t, a)| t.saturating_sub(a)),
+        mem_total: total,
+    }
 }
 
 #[derive(Serialize)]
@@ -224,6 +269,7 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
         radarr: s.radarr.is_some(),
         sonarr: s.sonarr.is_some(),
         tmdb: s.tmdb.is_some(),
+        system: system().await,
         health: {
             let backups = crate::backup::list(&s);
             Health {
