@@ -380,9 +380,28 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   bool? _mpvSubs;
+  /// The file's own Blu-ray subtitle track that a DVD-picture copy from the
+  /// server stands in for (Android: media_kit's libmpv has no PGS decoder).
+  String? _pgsFor;
+  static const _dvdCopy = 'palantiri-picture';
   Future<void> _pictureSubs(SubtitleTrack t) async {
     final c = (t.codec ?? '').toLowerCase();
-    final picture = t.image == true || c.contains('pgs') || c.contains('dvd') || c.contains('dvb') || c == 'xsub';
+    final copy = t.uri && t.title == _dvdCopy;
+    if (!copy) _pgsFor = null;
+    if ((Platform.isAndroid || const bool.fromEnvironment('PALANTIRI_PGS_COPY')) && !t.uri && c.contains('pgs') && _height == null && widget.item.localFile == null) {
+      final n = int.tryParse(t.id);
+      if (n != null && n > 0) {
+        _pgsFor = t.id;
+        final kind = widget.item.kind == MediaKind.episode ? 'episodes' : 'movies';
+        final url = '${_session.serverUrl}/api/$kind/${widget.item.id}/picture-sub/${n - 1}'
+            '?token=${Uri.encodeQueryComponent(_session.token ?? '')}';
+        final keep = t.id;
+        await _player.setSubtitleTrack(SubtitleTrack.uri(url, title: _dvdCopy, language: t.language));
+        _pgsFor = keep;
+        return;
+      }
+    }
+    final picture = copy || t.image == true || c.contains('pgs') || c.contains('dvd') || c.contains('dvb') || c == 'xsub';
     if (picture == _mpvSubs) return;
     _mpvSubs = picture;
     final p = _player.platform;
@@ -948,7 +967,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     },
                   ),
               ];
-        final embedded = _height == null ? t.subtitle.where((s) => s.id != 'auto' && s.id != 'no').toList() : <SubtitleTrack>[];
+        final embedded = _height == null ? t.subtitle.where((s) => s.id != 'auto' && s.id != 'no' && s.title != _dvdCopy).toList() : <SubtitleTrack>[];
         return SafeArea(
           child: ListView(shrinkWrap: true, padding: side ? const EdgeInsets.fromLTRB(8, 24, 8, 24) : null, children: [
             head('AUDIO'),
@@ -960,7 +979,7 @@ class _PlayerPageState extends State<PlayerPage> {
               _player.setSubtitleTrack(SubtitleTrack.no());
             }),
             for (final s in embedded)
-              row('${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(), current.subtitle.id == s.id, () {
+              row('${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(), current.subtitle.id == s.id || _pgsFor == s.id, () {
                 _sideSub = null;
                 if (s.language != null) _remember('sub', s.language!);
                 _player.setSubtitleTrack(s);

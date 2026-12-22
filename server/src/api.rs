@@ -52,6 +52,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/movies/{id}/audio", get(movie_audio))
         .route("/api/movies/{id}/video", get(movie_video))
         .route("/api/movies/{id}/subtitles/{index}", get(movie_sub_file))
+        .route("/api/movies/{id}/picture-sub/{stream}", get(movie_picture_sub))
         .merge(crate::api_shows::routes())
         .merge(crate::app_updates::routes())
         .merge(crate::thumbs::routes())
@@ -860,6 +861,14 @@ async fn movie_sub_file(
     axum::extract::Query(q): axum::extract::Query<crate::media::SubQuery>,
 ) -> Result<Response, ApiError> {
     crate::media::subtitle_file(&s.config, &movie_path(&s, id).await?, index, q).await
+}
+
+async fn movie_picture_sub(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path((id, stream)): Path<(i64, usize)>,
+) -> Result<Response, ApiError> {
+    crate::media::picture_subtitle(&s.config, &movie_path(&s, id).await?, stream).await
 }
 
 #[derive(Deserialize)]

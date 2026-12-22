@@ -552,6 +552,51 @@ pub async fn subtitle_file(
         .into_response())
 }
 
+/// A picture subtitle (Blu-ray PGS) of the file as DVD pictures in a small
+/// Matroska file: players whose libmpv leaves out the PGS decoder (media_kit's
+/// Android build) can still draw DVD pictures. `stream` counts the file's
+/// subtitle streams from 0. Kept until the file changes.
+pub async fn picture_subtitle(
+    config: &crate::Config,
+    path: &str,
+    stream: usize,
+) -> Result<Response, ApiError> {
+    use std::hash::{Hash, Hasher};
+    let streams = embedded_subtitles(path).await;
+    let s = streams.get(stream).ok_or(ApiError::NotFound)?;
+    if !matches!(s.codec_name.as_deref(), Some("hdmv_pgs_subtitle")) {
+        return Err(ApiError::NotFound);
+    }
+    let modified = tokio::fs::metadata(path)
+        .await
+        .ok()
+        .and_then(|m| m.modified().ok());
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (path, stream, modified, "dvd").hash(&mut h);
+    let dir = config.data_dir.join("subtitles");
+    let cached = dir.join(format!("{:016x}.mks", h.finish()));
+    if tokio::fs::metadata(&cached).await.is_err() {
+        let _ = tokio::fs::create_dir_all(&dir).await;
+        let part = cached.with_extension("part.mks");
+        let ok = Command::new("ffmpeg")
+            .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
+            .arg(path)
+            .args(["-map", &format!("0:s:{stream}"), "-c:s", "dvdsub", "-f", "matroska"])
+            .arg(&part)
+            .kill_on_drop(true)
+            .status()
+            .await
+            .map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?
+            .success();
+        if !ok || tokio::fs::rename(&part, &cached).await.is_err() {
+            let _ = tokio::fs::remove_file(&part).await;
+            return Err(ApiError::NotFound);
+        }
+    }
+    let bytes = tokio::fs::read(&cached).await.map_err(|_| ApiError::NotFound)?;
+    Ok(([(header::CONTENT_TYPE, "video/x-matroska")], bytes).into_response())
+}
+
 /// Pulls one subtitle stream out of the file as WebVTT. ffmpeg has to read
 /// the whole file for it, so the result is kept until the file changes.
 async fn extract_subtitle(

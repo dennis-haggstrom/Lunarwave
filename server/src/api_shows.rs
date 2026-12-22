@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/episodes/{id}/audio", get(audio))
         .route("/api/episodes/{id}/video", get(video))
         .route("/api/episodes/{id}/subtitles/{index}", get(sub_file))
+        .route("/api/episodes/{id}/picture-sub/{stream}", get(picture_sub))
         .route("/api/episodes/{id}/progress", put(save_progress))
         .route("/api/episodes/{id}/watched", post(set_watched))
         .route("/api/shows/{id}/watched", post(set_show_watched))
@@ -332,6 +333,14 @@ async fn subs(
     Path(id): Path<i64>,
 ) -> ApiResult<Vec<subtitles::Subtitle>> {
     Ok(Json(media::subtitle_list(&path_of(&s, id).await?).await))
+}
+
+async fn picture_sub(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    Path((id, stream)): Path<(i64, usize)>,
+) -> Result<Response, ApiError> {
+    media::picture_subtitle(&s.config, &path_of(&s, id).await?, stream).await
 }
 
 async fn sub_file(
