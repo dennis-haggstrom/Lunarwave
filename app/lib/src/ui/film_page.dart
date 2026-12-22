@@ -148,7 +148,19 @@ class _FilmPageState extends State<FilmPage> {
           ),
         ],
         SizedBox(height: tv ? 20 : 28),
-        Wrap(spacing: 12, runSpacing: 12, children: [
+        // TV: back on the buttons = back at the top, the whole header in view.
+        Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: (has) {
+            if (!has || !tv) return;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (_scroll.hasClients && _scroll.offset > 0) {
+                _scroll.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+              }
+            });
+          },
+          child: Wrap(spacing: 12, runSpacing: 12, children: [
           FilledButton.icon(
             autofocus: true,
             onPressed: () => _play(resume: resume),
@@ -175,7 +187,7 @@ class _FilmPageState extends State<FilmPage> {
               icon: const Icon(Icons.collections_bookmark_outlined),
               label: Text(f.collectionName ?? 'Collection', overflow: TextOverflow.ellipsis),
             ),
-        ]),
+        ])),
       ],
     );
 
