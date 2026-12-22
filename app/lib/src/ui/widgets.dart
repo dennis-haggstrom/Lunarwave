@@ -382,7 +382,8 @@ class ResumeCard extends StatelessWidget {
   final Film film;
   final VoidCallback onTap;
   final bool autofocus;
-  const ResumeCard({required this.film, required this.onTap, this.autofocus = false, super.key});
+  final double width;
+  const ResumeCard({required this.film, required this.onTap, this.autofocus = false, this.width = 300, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -390,7 +391,7 @@ class ResumeCard extends StatelessWidget {
     final done = total > 0 ? (film.positionSecs / total).clamp(0.0, 1.0) : 0.0;
     final left = total > 0 ? ((total - film.positionSecs) / 60).round() : null;
     return SizedBox(
-      width: 300,
+      width: width,
       child: Lift(
         onTap: onTap,
         autofocus: autofocus,
