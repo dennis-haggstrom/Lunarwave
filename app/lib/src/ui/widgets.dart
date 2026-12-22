@@ -176,8 +176,8 @@ class TitleArt extends StatelessWidget {
           width: maxWidth,
           height: height,
           child: CachedNetworkImage(
-            imageUrl: sized(url, 480),
-            memCacheWidth: 480,
+            imageUrl: sized(url, 960),
+            memCacheWidth: 960,
             fit: BoxFit.contain,
             alignment: Alignment.centerLeft,
             fadeInDuration: const Duration(milliseconds: 160),
@@ -199,10 +199,10 @@ void prefetchItem(BuildContext context, Object item) {
   switch (item) {
     case Film f:
       warm(f.backdropUrl ?? f.posterUrl, 720);
-      warm(f.logoUrl, 480);
+      warm(f.logoUrl, 960);
     case ShowInfo s:
       warm(s.backdropUrl, 1280);
-      warm(s.logoUrl, 480);
+      warm(s.logoUrl, 960);
       SessionScope.of(context).prefetchShow(s.id);
     case EpisodeInfo e:
       warm(e.backdropUrl, 720);

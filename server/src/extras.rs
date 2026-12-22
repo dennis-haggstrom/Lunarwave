@@ -71,7 +71,7 @@ async fn save_logo(tmdb: &crate::tmdb::Tmdb, logos: &[Logo], images: &std::path:
         if p.ends_with(".svg") {
             continue;
         }
-        if let Ok(saved) = tmdb.cache_image(p, "w500", images).await {
+        if let Ok(saved) = tmdb.cache_image(p, "original", images).await {
             if crate::sized::has_alpha(&images.join(&saved)).await {
                 return Some(saved);
             }

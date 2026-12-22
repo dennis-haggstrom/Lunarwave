@@ -178,7 +178,8 @@ async fn run(src: &Path, out: &Path, w: u32, kind: Out) -> Option<Vec<u8>> {
     match kind {
         Out::Webp { alpha } => {
             // The tiny blur copy can be rough; the rest stays sharp.
-            let q = if w <= 32 { "40" } else { "78" };
+            // Title art (see-through) gets more: its sharp edges show it.
+            let q = if w <= 32 { "40" } else if alpha { "92" } else { "78" };
             cmd.args(["-c:v", "libwebp", "-quality", q, "-compression_level", "4"]);
             if alpha {
                 cmd.args(["-pix_fmt", "yuva420p"]);
