@@ -644,7 +644,7 @@ class _HomePageState extends State<HomePage> {
                       ]),
                     ),
                   ),
-                  if (hero) TvDetails(height: (screenH * 0.25).clamp(118.0, 240.0), pad: pad, fallback: first),
+                  if (hero) TvDetails(height: (screenH * 0.3).clamp(130.0, 280.0), pad: pad, fallback: first),
                   Expanded(
                     child: Device.lite
                         ? list
@@ -1069,6 +1069,34 @@ class _SectionPillState extends State<_SectionPill> {
   @override
   Widget build(BuildContext context) {
     final selected = widget.selected, compact = widget.compact, label = widget.label;
+    if (Device.isTv) {
+      // TV: icon and name like the side menu on computers; the place you
+      // are is lit, the remote's place has the white ring.
+      final icon = _sectionIcons.where((e) => e.$2 == label).firstOrNull?.$1;
+      final c = selected || _focus ? Colors.white : const Color(0x99FFFFFF);
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onTap,
+          onFocusChange: (f) => setState(() => _focus = f),
+          borderRadius: BorderRadius.circular(14),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: selected ? const Color(0x24FFFFFF) : (_focus ? const Color(0x14FFFFFF) : Colors.transparent),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icon != null) ...[Icon(icon, size: 20, color: c), const SizedBox(width: 8)],
+              Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600, color: c)),
+            ]),
+          ),
+        ),
+      );
+    }
     return Material(
         color: Colors.transparent,
         child: InkWell(

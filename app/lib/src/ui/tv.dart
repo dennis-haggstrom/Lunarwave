@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import 'stone.dart';
-import 'theme.dart';
 import 'widgets.dart';
 
 String? _backdropOf(Object? item) => switch (item) {
@@ -70,8 +69,8 @@ class _TvBackdropState extends State<TvBackdrop> {
         Align(
           alignment: Alignment.topRight,
           child: FractionallySizedBox(
-            widthFactor: 0.74,
-            heightFactor: 0.78,
+            widthFactor: 1,
+            heightFactor: 0.86,
             child: AnimatedSwitcher(
               duration: Duration(milliseconds: Device.lite ? 400 : 700),
               layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),
@@ -79,12 +78,12 @@ class _TvBackdropState extends State<TvBackdrop> {
                   ? const SizedBox.expand(key: ValueKey('none'))
                   : CachedNetworkImage(
                       key: ValueKey(url),
-                      imageUrl: sized(url, screenImageWidth(context, fraction: 0.74)),
+                      imageUrl: sized(url, screenImageWidth(context)),
                       fit: BoxFit.cover,
                       alignment: Alignment.topCenter,
                       fadeInDuration: Duration.zero,
                       // Enough for a TV, and much less memory on a stick.
-                      memCacheWidth: screenImageWidth(context, fraction: 0.74),
+                      memCacheWidth: screenImageWidth(context),
                       errorWidget: (_, _, _) => const SizedBox.expand(),
                     ),
             ),
@@ -94,15 +93,15 @@ class _TvBackdropState extends State<TvBackdrop> {
         const Align(
           alignment: Alignment.topRight,
           child: FractionallySizedBox(
-            widthFactor: 0.74,
-            heightFactor: 0.78,
+            widthFactor: 1,
+            heightFactor: 0.86,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
-                  colors: [Color(0xFF060607), Color(0xB3060607), Color(0x33060607)],
-                  stops: [0, 0.35, 1],
+                  colors: [Color(0xF0060607), Color(0x99060607), Color(0x00060607)],
+                  stops: [0, 0.42, 0.78],
                 ),
               ),
             ),
@@ -111,15 +110,15 @@ class _TvBackdropState extends State<TvBackdrop> {
         const Align(
           alignment: Alignment.topRight,
           child: FractionallySizedBox(
-            widthFactor: 0.74,
-            heightFactor: 0.78,
+            widthFactor: 1,
+            heightFactor: 0.86,
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x66060607), Color(0x00060607), Color(0xFF060607)],
-                  stops: [0, 0.3, 1],
+                  colors: [Color(0x99060607), Color(0x00060607), Color(0xCC060607), Color(0xFF060607)],
+                  stops: [0, 0.25, 0.75, 1],
                 ),
               ),
             ),
@@ -213,15 +212,28 @@ class TvDetails extends StatelessWidget {
                         TitleArt(
                           url: logo,
                           title: title,
-                          maxWidth: 300,
-                          height: height > 150 ? 72 : 52,
+                          maxWidth: 380,
+                          height: height > 150 ? 88 : 60,
                           style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1),
                         )
                       else
                         _titleText(title),
                       if (facts.isNotEmpty) ...[
-                        const SizedBox(height: 6),
-                        Text(facts.join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
+                        const SizedBox(height: 8),
+                        // The facts as small chips, as on phones and computers.
+                        SizedBox(
+                          height: 24,
+                          child: ClipRect(
+                            child: Wrap(spacing: 7, clipBehavior: Clip.hardEdge, children: [
+                              for (final m in facts.expand((f) => f.contains(', ') ? f.split(', ') : [f]))
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                                  child: Text(m, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
+                                ),
+                            ]),
+                          ),
+                        ),
                       ],
                       if (story != null && story.isNotEmpty) ...[
                         const SizedBox(height: 8),
