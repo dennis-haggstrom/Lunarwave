@@ -248,6 +248,9 @@ class _PlayerPageState extends State<PlayerPage> {
       _subsPicked = true;
       _pickSubtitles(const []);
     }
+    // Picture subtitles (Blu-ray PGS, DVD) can't be drawn as text by the
+    // app: mpv draws those into the picture itself.
+    _subs.add(_player.stream.track.listen((t) => _pictureSubs(t.subtitle)));
     // No screensaver while it plays (it may come when paused).
     _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
     _subs.add(_player.stream.position.listen((_) => _markers()));
@@ -369,6 +372,20 @@ class _PlayerPageState extends State<PlayerPage> {
       await _subDelay();
       final sub = _sideSub;
       if (sub != null) await _useSideSub(sub);
+    }
+  }
+
+  bool? _mpvSubs;
+  Future<void> _pictureSubs(SubtitleTrack t) async {
+    final c = (t.codec ?? '').toLowerCase();
+    final picture = t.image == true || c.contains('pgs') || c.contains('dvd') || c.contains('dvb') || c == 'xsub';
+    if (picture == _mpvSubs) return;
+    _mpvSubs = picture;
+    final p = _player.platform;
+    if (p is NativePlayer) {
+      try {
+        await p.setProperty('sub-visibility', picture ? 'yes' : 'no');
+      } catch (_) {}
     }
   }
 
