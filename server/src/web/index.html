@@ -334,7 +334,7 @@
   .list .item:first-child { border-top: 0; }
   .list .item:hover { background: rgba(255,255,255,.025); }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-  .og { align-items: start; }
+  .og { align-items: stretch; }
   /* Overview */
   .band { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); padding: 0 !important; overflow: hidden; }
   .band > div { padding: 18px 20px; border-left: 1px solid var(--line); min-width: 0; }
@@ -556,7 +556,7 @@ async function overview(main) {
         <div class="chart" role="img" aria-label="Hours watched per day, last 14 days" style="height:110px">${stats.days.map(([d, h]) => `<div class="col" data-tip="${esc(new Date(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${hrs(h)}"><i style="height:${h > 0 ? Math.max(3, 100 * h / maxH) : 0}%"></i></div>`).join('')}</div>
         <div class="muted small" style="display:flex"><span>${esc(new Date(stats.days[0][0]).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }))}</span><span style="margin-left:auto">Today</span></div></div>` : '<div class="panel"><h3>Watch time</h3><div class="muted">Nothing yet.</div></div>'}
       <div class="panel tall"><h3><a href="#/activity" class="plain">Activity</a></h3>
-        <div class="tl">${acts.length ? acts.map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}</div>
+        <div class="tl">${acts.length ? acts.slice(0, 6).map(actRow).join('') : '<div class="muted">Nothing yet.</div>'}</div>
         <a href="#/activity" class="btn small" style="margin-top:12px;text-decoration:none">All activity</a></div>
       <div class="panel s8"><h3>Now playing</h3>
         ${o.watching.length || live.length ? '' : '<div class="muted">Nobody is watching right now.</div>'}
@@ -1206,7 +1206,7 @@ async function processing(main) {
   const a = await api('/api/admin/audio-checks');
   const n = k => a.counts[k] || 0;
   const checked = Object.values(a.counts).reduce((x, y) => x + y, 0);
-  main.innerHTML = `<div class="page">${head(`<button class="btn small" id="arun">${a.running ? 'Checking…' : 'Check the library'}</button>`)}
+  main.innerHTML = `<div class="page">${head(`<button class="btn small" id="arun">${a.running ? 'Checking…' : 'Check new files'}</button><button class="btn small" id="aall">Check everything again</button>`)}
     <p class="muted small" style="margin-top:-4px">Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Palantíri can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.</p>
     <div class="grid tiles">${[['Match', n('ok')], ['Don\'t match', n('mismatch')], ['One kind only', n('single')], ['Not checked', Math.max(0, a.total - checked)]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
     <h3 style="margin:22px 0 8px">Don't match</h3>
@@ -1217,6 +1217,9 @@ async function processing(main) {
       : `<div class="empty">${checked ? 'Every checked file matches.' : 'Not checked yet. It takes a few seconds per film.'}</div>`}</div>`;
   wire();
   $('#arun').onclick = async () => { await api('/api/admin/audio-checks/run', { method: 'POST' }); toast('Checking in the background'); setTimeout(route, 2000); };
+  $('#aall').onclick = async () => {
+    if (!confirm('Check every film and episode again from the start? It runs in the background and takes a few seconds per file.')) return;
+    await api('/api/admin/audio-checks/run?all=true', { method: 'POST' }); toast('Checking everything again'); setTimeout(route, 2000); };
   main.querySelectorAll('[data-drop]').forEach(b => b.onclick = async () => {
     if (!confirm(`Remove audio track ${b.dataset.drop} from this file? Everything else is copied as it is.`)) return;
     await api('/api/admin/audio-checks/fix', { method: 'POST', body: { path: b.dataset.path, track: +b.dataset.drop } }); toast('Queued under Processing'); });

@@ -1,7 +1,7 @@
 //! The Processing page: queue, progress, history, flows, libraries and
 //! the commentary check. Keeper only.
 
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
@@ -675,8 +675,15 @@ async fn audio_list(State(s): State<AppState>, _: AdminUser) -> ApiResult<AudioO
     }))
 }
 
-async fn audio_run(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, ApiError> {
-    super::audio_check::spawn(&s, false);
+#[derive(Deserialize)]
+struct RunAll {
+    #[serde(default)]
+    all: bool,
+}
+
+/// `?all=true` checks every file again, also ones already checked.
+async fn audio_run(State(s): State<AppState>, _: AdminUser, Query(q): Query<RunAll>) -> Result<StatusCode, ApiError> {
+    super::audio_check::spawn(&s, q.all);
     Ok(StatusCode::ACCEPTED)
 }
 
