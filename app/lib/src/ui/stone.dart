@@ -19,6 +19,15 @@ class Eye {
   static Player? _sound;
   static bool get busy => _ticker != null;
 
+  /// For making a preview video: opens and closes over and over, silent.
+  static void loopForPreview() {
+    Ticker((e) {
+      final t = (e.inMicroseconds / 1e6) % 12;
+      final v = t < 1 ? 0.0 : t < 3 ? (t - 1) / 2 : t < 8.5 ? 1.0 : t < 11 ? (11 - t) / 2.5 : 0.0;
+      level.value = v;
+    }).start();
+  }
+
   static Future<void> open(BuildContext context) async {
     if (busy) return;
     final session = SessionScope.of(context);

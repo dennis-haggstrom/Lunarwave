@@ -90,35 +90,43 @@ void main() {
   vec3 col = glass + smoke * 0.85 + uEmber * ember;
   col += vec3(1.0, 0.95, 0.85) * pow(max(ember - 0.9, 0.0), 2.0) * 0.6; // hot core whitens
 
-  // The eye: grows out of the ember and shows dimly through the smoke, a
-  // ragged ring of fire round a tall, slightly tilted slit whose edges burn
-  // brightest. Only light is added: the stone stays as it is.
+  // The eye: grows out of the ember and fills the stone behind the smoke:
+  // streaks of fire swirling with the smoke round a tall slit that leans to
+  // the right, its edges burning yellow, dark inside. Only light is added:
+  // the stone stays as it is.
   if (uEye > 0.001) {
     float open = smoothstep(0.0, 1.0, uEye);
-    vec2 c = mix(ec, vec2(0.02, 0.04), open);                 // drifts from the ember to the middle
-    vec2 e = rot(-0.18) * (lens - c);
-    e.y *= 0.92;
-    float r = length(e * vec2(1.0, 0.82));
-    float ang = atan(e.y, e.x);
-    float burn = fbm(vec2(ang * 2.5 + 0.3 * t, r * 6.0 - t * 0.9));
-    float lick = fbm(vec2(ang * 7.0 - 0.5 * t, r * 3.0 - t * 1.6));
-    float rad = 0.40 * (0.55 + 0.45 * open);
-    float ring = exp(-pow((r - rad) / (0.10 + 0.05 * lick), 2.0)) * (0.35 + 0.9 * burn * burn);
-    float iris = smoothstep(rad + 0.05, 0.0, r) * (0.18 + 0.4 * burn) * (0.6 + 0.4 * lick);
-    // the slit: tall and narrow, dark inside with burning edges
-    float h = 0.36 * (0.6 + 0.4 * open);
+    vec2 c = mix(ec, vec2(0.0, 0.02), open);                  // from the ember to the middle
+    vec2 e = rot(0.33) * (lens - c);                          // top of the slit leans right
+    float r = length(e * vec2(1.0, 0.78));
+    // fire streaks: the smoke's own swirl, so they move with it
+    float streak = fbm(p * 1.6 + 2.5 * w + vec2(0.0, -0.4 * t));
+    float streak2 = fbm(p * 3.1 - 1.5 * q + vec2(0.3 * t, 0.0));
+    float fire = smoothstep(0.35, 0.85, streak) * (0.5 + 0.8 * streak2);
+    float size = 0.30 + 0.38 * open;
+    float body2 = smoothstep(size + 0.18, size * 0.2, r);      // the eye's glow, soft edged
+    float ring = exp(-pow((r - size * 0.78) / 0.14, 2.0)) * 0.6;
+    // the slit: tall and narrow
+    float h = 0.52 * (0.5 + 0.5 * open);
     float yy = clamp(abs(e.y) / h, 0.0, 1.0);
-    float w = (0.045 + 0.008 * sin(1.1 * t)) * (1.0 - yy * yy);
-    float dx = abs(e.x + 0.015 * sin(0.7 * t + e.y * 3.0));
-    float slitIn = smoothstep(w, w * 0.5, dx) * step(abs(e.y), h);
-    float edge = exp(-pow((dx - w) / 0.025, 2.0)) * (1.0 - yy) * (0.7 + 0.6 * burn);
-    float light = ring * 0.9 + iris + edge * 1.4;
+    float sw = (0.05 + 0.008 * sin(1.1 * t)) * (1.0 - yy * yy);
+    float dx = abs(e.x + 0.012 * sin(0.7 * t + e.y * 4.0));
+    float slitIn = smoothstep(sw, sw * 0.4, dx) * step(abs(e.y), h);
+    float edge = exp(-pow((dx - sw) / 0.03, 2.0)) * smoothstep(1.0, 0.2, yy);
+    // the almond of fire round the slit (the eye's lids), ragged with flame
+    vec2 al = e / vec2(0.30 * (0.6 + 0.4 * open), h * 1.05);
+    float alD = length(al);
+    float almond = exp(-pow((alD - 1.0) / (0.22 + 0.12 * streak2), 2.0)) * (0.4 + 0.9 * fire);
+    float irisFill = smoothstep(1.05, 0.3, alD) * (0.35 + 0.6 * streak2);
+    float light = (body2 * (0.2 + 0.8 * fire) + ring * fire * 0.6 + almond * 0.9 + irisFill * 0.6) * 0.85;
     light *= 1.0 - 0.95 * slitIn;
-    light *= 1.0 - 0.55 * wisps - 0.3 * body;                 // behind the smoke, like the ember
+    light *= 1.0 - 0.5 * wisps - 0.25 * body;                 // behind the smoke, like the ember
+    float hot = edge * (0.8 + 0.5 * streak2) * (1.0 - 0.4 * wisps);
     light *= open * flicker;
-    vec3 fire = mix(uEmber, vec3(1.0, 0.62, 0.22), clamp(burn + edge * 0.5, 0.0, 1.0));
-    col += fire * light * 0.85;
-    col *= 1.0 - 0.6 * slitIn * open * (1.0 - wisps);         // the slit is a hole in the fire
+    hot *= open * open;
+    vec3 fireCol = mix(uEmber * 0.9, vec3(1.0, 0.55, 0.15), clamp(fire, 0.0, 1.0));
+    col += fireCol * light * 0.8 + vec3(1.0, 0.82, 0.35) * hot * 0.9;
+    col *= 1.0 - 0.7 * slitIn * open * (1.0 - 0.6 * wisps);   // the slit is a hole in the fire
   }
 
   // Darker toward the edge of the glass, with a pale blue reflection along the lower left rim and

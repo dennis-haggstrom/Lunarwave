@@ -28,6 +28,10 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Tool mode for making the app icon: draws only the bare stone.
   if (const bool.fromEnvironment('PALANTIRI_RENDER_STONE')) {
+    // (PALANTIRI_EYE=0.0–1.0 shows the eye, for checking its look.)
+    const eyeArg = String.fromEnvironment('PALANTIRI_EYE');
+    Eye.level.value = double.tryParse(eyeArg) ?? 0;
+    if (eyeArg == 'anim') Eye.loopForPreview();
     runApp(const ColoredBox(
       color: Color(0xFF00FF00),
       child: Center(child: PalantirStone(size: 800, float: false, ground: false, glow: false)),
