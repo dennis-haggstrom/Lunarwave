@@ -148,6 +148,13 @@ class _PlayerPageState extends State<PlayerPage> {
   /// Inside the intro: the Skip intro button shows.
   bool _inIntro = false;
   bool _started = false;
+  /// Phones: fill the screen (cut the edges) or show the whole picture.
+  bool _fill = false;
+
+  void _setFill(bool v) {
+    setState(() => _fill = v);
+    _session.setLastPick('fill', 'all', v ? 'yes' : 'no');
+  }
 
   // TV remote: our own controls, since the touch ones don't work with a D-pad.
   bool get _tv => _device?.tv ?? false;
@@ -172,6 +179,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
+    _fill = Device.isPhone && _session.lastPick('fill', 'all') != 'no';
     if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
@@ -997,6 +1005,12 @@ class _PlayerPageState extends State<PlayerPage> {
       IconButton(tooltip: 'Audio and subtitles', onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
       if (_next != null)
         IconButton(tooltip: 'Next episode', onPressed: _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white)),
+      if (Device.isPhone)
+        IconButton(
+          tooltip: _fill ? 'Show the whole picture' : 'Fill the screen',
+          onPressed: () => _setFill(!_fill),
+          icon: Icon(_fill ? Icons.fit_screen_rounded : Icons.fullscreen_rounded, color: Colors.white),
+        ),
       if (Device.canPip)
         IconButton(tooltip: 'Small window', onPressed: Device.pipNow, icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white)),
     ];
@@ -1063,8 +1077,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _phoneAndDesktop(List<Widget> top, List<Widget> buttons, bool converted) {
     return Scaffold(
       backgroundColor: Colors.black,
-      body: Stack(children: [
-        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+      body: _pinch(Stack(children: [
+        // Phones: the picture fills the screen (the edges are cut); a pinch
+        // or the button switches between filling and the whole picture.
+        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain)),
         Positioned.fill(
           child: PlayerControls(
             player: _player,
@@ -1110,9 +1126,46 @@ class _PlayerPageState extends State<PlayerPage> {
             bottom: 110,
             child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
           ),
-      ]),
+      ])),
     );
   }
+
+  /// Phones: pinch out fills the screen, pinch in shows the whole picture.
+  /// A Listener, so it never takes drags from the seek bar.
+  final Map<int, Offset> _touches = {};
+  double? _pinchFrom;
+
+  double? _spread() {
+    if (_touches.length < 2) return null;
+    final p = _touches.values.take(2).toList();
+    return (p[0] - p[1]).distance;
+  }
+
+  Widget _pinch(Widget child) => !Device.isPhone
+      ? child
+      : Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (e) {
+            _touches[e.pointer] = e.position;
+            _pinchFrom = _spread();
+          },
+          onPointerMove: (e) {
+            _touches[e.pointer] = e.position;
+            final from = _pinchFrom, now = _spread();
+            if (from == null || now == null || from < 1) return;
+            if (now / from > 1.2 && !_fill) _setFill(true);
+            if (now / from < 0.83 && _fill) _setFill(false);
+          },
+          onPointerUp: (e) {
+            _touches.remove(e.pointer);
+            _pinchFrom = _spread();
+          },
+          onPointerCancel: (e) {
+            _touches.remove(e.pointer);
+            _pinchFrom = _spread();
+          },
+          child: child,
+        );
 }
 
 /// "Skip intro", while the intro plays. On a TV, OK presses it.

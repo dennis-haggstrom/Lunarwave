@@ -158,6 +158,37 @@ Widget netImage(String url, {required int width, required Widget fallback, BoxFi
   );
 }
 
+/// The title as art (TMDB logo, e.g. "1917"), in a box of fixed size so
+/// nothing moves when it arrives. While it loads the box stays empty; the
+/// title in letters shows only if there is no picture.
+class TitleArt extends StatelessWidget {
+  final String url;
+  final String title;
+  final double maxWidth;
+  final double height;
+  final TextStyle style;
+  const TitleArt({required this.url, required this.title, required this.maxWidth, required this.height, required this.style, super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: title,
+        child: SizedBox(
+          width: maxWidth,
+          height: height,
+          child: CachedNetworkImage(
+            imageUrl: sized(url, 480),
+            memCacheWidth: 480,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            fadeInDuration: const Duration(milliseconds: 160),
+            placeholderFadeInDuration: Duration.zero,
+            placeholder: (_, _) => const SizedBox.expand(),
+            errorWidget: (_, _, _) => Align(alignment: Alignment.centerLeft, child: Text(title, maxLines: 2, style: style)),
+          ),
+        ),
+      );
+}
+
 /// Warm the pictures (and a show's episode list) a card's page opens with.
 void prefetchItem(BuildContext context, Object item) {
   void warm(String? url, int width) {
@@ -168,8 +199,10 @@ void prefetchItem(BuildContext context, Object item) {
   switch (item) {
     case Film f:
       warm(f.backdropUrl ?? f.posterUrl, 720);
+      warm(f.logoUrl, 480);
     case ShowInfo s:
       warm(s.backdropUrl, 1280);
+      warm(s.logoUrl, 480);
       SessionScope.of(context).prefetchShow(s.id);
     case EpisodeInfo e:
       warm(e.backdropUrl, 720);

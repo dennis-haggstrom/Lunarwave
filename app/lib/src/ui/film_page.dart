@@ -86,17 +86,12 @@ class _FilmPageState extends State<FilmPage> {
       children: [
         // The title as art when TMDB has it, else in letters.
         if (f.logoUrl != null)
-          Semantics(
-            label: f.title,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: tv ? 340 : (wide ? 460 : 300), maxHeight: tv ? 84 : (wide ? 140 : 96)),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                widthFactor: 1,
-                child: netImage(f.logoUrl!, width: 480, fit: BoxFit.contain,
-                    fallback: Text(f.title, style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
-              ),
-            ),
+          TitleArt(
+            url: f.logoUrl!,
+            title: f.title,
+            maxWidth: tv ? 340 : (wide ? 460 : 300),
+            height: tv ? 84 : (wide ? 140 : 96),
+            style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
           )
         else
           Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,

@@ -185,13 +185,12 @@ class _ShowPageState extends State<ShowPage> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             if (show.logoUrl != null)
-                              Semantics(
-                                label: show.title,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: wide ? 460 : 300, maxHeight: wide ? 140 : 96),
-                                  child: netImage(show.logoUrl!, width: 480, fit: BoxFit.contain,
-                                      fallback: Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
-                                ),
+                              TitleArt(
+                                url: show.logoUrl!,
+                                title: show.title,
+                                maxWidth: wide ? 460 : 300,
+                                height: wide ? 140 : 96,
+                                style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
                               )
                             else
                               Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),

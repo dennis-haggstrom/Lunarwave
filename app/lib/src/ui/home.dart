@@ -56,11 +56,18 @@ class _HomePageState extends State<HomePage> {
         child: TvField(
           controller: _search,
           textInputAction: TextInputAction.search,
+          // A pill, like the A–Z / New / Year buttons beside it.
           decoration: InputDecoration(
             hintText: 'Search',
-            labelText: Device.isTv ? 'Search' : null,
             isDense: true,
-            prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
+            filled: true,
+            fillColor: Pal.glass,
+            constraints: const BoxConstraints(minHeight: 40, maxHeight: 40),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(40), borderSide: BorderSide.none),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(40), borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(40), borderSide: const BorderSide(color: Colors.white, width: 2)),
+            prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet, size: 20),
             suffixIcon: _query.isEmpty || Device.isTv
                 ? null
                 : IconButton(
@@ -881,10 +888,12 @@ class _SpotlightState extends State<_Spotlight> {
                           style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 10),
                       if (film.logoUrl != null)
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 120),
-                          child: netImage(film.logoUrl!, width: 480, fit: BoxFit.contain,
-                              fallback: Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05))),
+                        TitleArt(
+                          url: film.logoUrl!,
+                          title: film.title,
+                          maxWidth: 420,
+                          height: 120,
+                          style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
                         )
                       else
                         Text(film.title, maxLines: 2, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),

@@ -807,7 +807,7 @@ Future<String?> pickSubLang(BuildContext context, String? current, String title)
         title: title,
         text: 'Subtitles in this language turn on by themselves whenever a film or episode has them.',
         children: [
-          for (final (code, name) in [('', 'Off'), for (final l in subtitleLanguages) (l.code, l.name)])
+          for (final (code, name) in [('', 'Off'), ('sv', 'Swedish'), ('en', 'English')])
             ListTile(
               autofocus: code == (current ?? ''),
               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
