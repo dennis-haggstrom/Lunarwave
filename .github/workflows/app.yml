@@ -168,6 +168,21 @@ jobs:
       - name: Build
         shell: bash
         run: flutter build windows --release --build-number=${{ github.run_number }} $DEFINES
+      # media_kit's own Windows libmpv leaves out the Blu-ray (PGS) subtitle
+      # decoder, so picture subtitles never showed. Swap in a full libmpv
+      # build (same libmpv-2 API), pinned by checksum.
+      - name: Full libmpv (picture subtitles)
+        shell: bash
+        run: |
+          set -e
+          f=mpv-dev-x86_64-20261108-git-55d3feb45c.7z
+          for i in 1 2 3 4; do
+            curl -fsSL -o "$RUNNER_TEMP/$f" "https://downloads.sourceforge.net/project/mpv-player-windows/libmpv/$f" && break
+            sleep $((i * 10))
+          done
+          echo "7c147cb7ceaba717414e782ef4398de728f679db6e86daaa8aeb175670cb7994  $RUNNER_TEMP/$f" | sha256sum -c -
+          7z e -y -o"$RUNNER_TEMP/mpv" "$RUNNER_TEMP/$f" libmpv-2.dll
+          cp "$RUNNER_TEMP/mpv/libmpv-2.dll" build/windows/x64/runner/Release/libmpv-2.dll
       - name: Collect
         shell: pwsh
         run: |
