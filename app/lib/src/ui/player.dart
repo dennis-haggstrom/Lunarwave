@@ -225,9 +225,13 @@ class _PlayerPageState extends State<PlayerPage> {
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).
+    // An SDR screen gets the server's tone-mapped SDR stream instead.
     if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && await _isHdr()) {
-      await _playHdr(start);
-      return;
+      if (_device!.hdr) {
+        await _playHdr(start);
+        return;
+      }
+      _height = 1080;
     }
     await _open(start);
 

@@ -202,21 +202,12 @@ impl Drop for StreamGuard {
     }
 }
 
-pub async fn convert(
-    config: &crate::Config,
-    path: String,
-    q: ConvertQuery,
-    who: &crate::auth::User,
-) -> Result<Response, ApiError> {
-    let height = q.height.unwrap_or(720).clamp(240, 2160);
-    let bitrate = match height {
-        h if h >= 1080 => "6000k",
-        h if h >= 720 => "3000k",
-        _ => "1200k",
-    };
+/// The ffmpeg command for a converted stream. `tonemap`: the film is HDR
+/// and the stream is SDR H.264, so the colours are mapped down (without it
+/// HDR looks grey and washed out).
+fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
-    let hw = hardware(config);
     match hw {
         Hw::Vaapi { .. } => {
             // Decode on the GPU when it can (AV1 on Intel Arc, newer AMD);
@@ -259,9 +250,15 @@ pub async fn convert(
         Hw::Vaapi { low_power } => {
             let mut v = vec![
                 "-vf".into(),
-                format!(
-                    "format=nv12|vaapi,hwupload,scale_vaapi=w=-2:h='min({height},ih)':format=nv12"
-                ),
+                if tonemap {
+                    format!(
+                        "format=p010|vaapi,hwupload,scale_vaapi=w=-2:h='min({height},ih)':format=p010,tonemap_vaapi=format=nv12:p=bt709:t=bt709:m=bt709"
+                    )
+                } else {
+                    format!(
+                        "format=nv12|vaapi,hwupload,scale_vaapi=w=-2:h='min({height},ih)':format=nv12"
+                    )
+                },
                 "-c:v".into(),
                 "h264_vaapi".into(),
                 "-rc_mode".into(),
@@ -276,7 +273,11 @@ pub async fn convert(
         }
         Hw::Qsv => vec![
             "-vf".into(),
-            format!("scale_qsv=w=-1:h={height}:format=nv12"),
+            if tonemap {
+                format!("vpp_qsv=w=-1:h={height}:format=nv12:tonemap=1")
+            } else {
+                format!("scale_qsv=w=-1:h={height}:format=nv12")
+            },
             "-c:v".into(),
             "h264_qsv".into(),
             "-preset".into(),
@@ -286,7 +287,11 @@ pub async fn convert(
         ],
         Hw::Nvenc => vec![
             "-vf".into(),
-            format!("scale_cuda=-2:{height}:format=yuv420p"),
+            if tonemap {
+                format!("scale_cuda=-2:{height}:format=p010,tonemap_cuda=format=yuv420p:p=bt709:t=bt709:m=bt709:tonemap=bt2390")
+            } else {
+                format!("scale_cuda=-2:{height}:format=yuv420p")
+            },
             "-c:v".into(),
             "h264_nvenc".into(),
             "-preset".into(),
@@ -296,7 +301,11 @@ pub async fn convert(
         ],
         Hw::Cpu => vec![
             "-vf".into(),
-            format!("scale=-2:'min({height},ih)'"),
+            if tonemap {
+                format!("zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p,scale=-2:'min({height},ih)'")
+            } else {
+                format!("scale=-2:'min({height},ih)'")
+            },
             "-c:v".into(),
             "libx264".into(),
             "-preset".into(),
@@ -326,12 +335,48 @@ pub async fn convert(
     } else {
         cmd.args(["-f", "mpegts", "pipe:1"]);
     }
-    cmd.stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
+    cmd
+}
+
+pub async fn convert(
+    config: &crate::Config,
+    path: String,
+    q: ConvertQuery,
+    who: &crate::auth::User,
+) -> Result<Response, ApiError> {
+    let height = q.height.unwrap_or(720).clamp(240, 2160);
+    let bitrate = match height {
+        h if h >= 1080 => "6000k",
+        h if h >= 720 => "3000k",
+        _ => "1200k",
+    };
+    let hw = hardware(config);
+    let mp4 = q.format.as_deref() == Some("mp4");
+    // HDR films become SDR with proper colours; if the tone-mapping
+    // filter fails on this GPU, the plain conversion takes over.
+    let hdr = video_info(&path).await.hdr;
+    let mut child = None;
+    for tonemap in if hdr { vec![true, false] } else { vec![false] } {
+        let mut cmd = convert_cmd(config, &path, &q, height, bitrate, hw, tonemap);
+        cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+        let mut c = cmd.spawn().map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
+        if tonemap {
+            // A filter this GPU lacks makes ffmpeg stop at once.
+            tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+            if let Ok(Some(st)) = c.try_wait() {
+                let mut err = String::new();
+                if let Some(mut e) = c.stderr.take() {
+                    use tokio::io::AsyncReadExt;
+                    let _ = e.read_to_string(&mut err).await;
+                }
+                tracing::warn!("HDR tone-mapping failed ({st}): {}", err.lines().filter(|l| !l.contains('=')).last().unwrap_or(""));
+                continue;
+            }
+        }
+        child = Some(c);
+        break;
+    }
+    let mut child = child.ok_or_else(|| anyhow::anyhow!("ffmpeg could not convert this file"))?;
     let stdout = child
         .stdout
         .take()
