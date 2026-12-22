@@ -31,7 +31,6 @@ pub mod subcheck;
 pub mod subfix;
 pub mod subquality;
 pub mod subtitles;
-pub mod starts;
 pub mod thumbs;
 pub mod together;
 pub mod tmdb;

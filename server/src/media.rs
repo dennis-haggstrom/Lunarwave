@@ -227,20 +227,7 @@ fn copy_cmd(path: &str, q: &ConvertQuery) -> Command {
     cmd
 }
 
-/// `limit`: stop after this many seconds (a saved start). `ts_offset`:
-/// the stream's clock begins here (it continues a saved start).
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn convert_cmd_with(
-    config: &crate::Config,
-    path: &str,
-    q: &ConvertQuery,
-    height: u32,
-    bitrate: &str,
-    hw: Hw,
-    tonemap: bool,
-    limit: Option<f64>,
-    ts_offset: Option<f64>,
-) -> Command {
+fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     match hw {
@@ -364,12 +351,6 @@ pub(crate) fn convert_cmd_with(
         cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
     }
     let mp4 = q.format.as_deref() == Some("mp4");
-    if let Some(t) = limit {
-        cmd.args(["-t", &format!("{t:.2}")]);
-    }
-    if let Some(o) = ts_offset {
-        cmd.args(["-output_ts_offset", &format!("{o:.2}")]);
-    }
     cmd.args(["-progress", "pipe:2", "-stats_period", "2"]);
     if mp4 {
         cmd.args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]);
@@ -396,27 +377,10 @@ pub async fn convert(
     // HDR films become SDR with proper colours; if the tone-mapping
     // filter fails on this GPU, the plain conversion takes over.
     let copy = q.video.as_deref() == Some("copy");
-    // Played from the very start and its first minute is saved: that
-    // minute goes out at once while ffmpeg starts on the rest.
-    let head = if !copy && !mp4 && q.start.unwrap_or(0.0) <= 0.0 {
-        crate::starts::saved(config, &path, height, q.audio, q.channels).await
-    } else {
-        None
-    };
-    let mut q = q;
-    if head.is_some() {
-        q.start = Some(crate::starts::SECS);
-    }
-    let q = q;
     let hdr = !copy && video_info(&path).await.hdr;
     let mut child = None;
     for tonemap in if hdr { vec![true, false] } else { vec![false] } {
-        let mut cmd = if copy {
-            copy_cmd(&path, &q)
-        } else {
-            let offset = head.as_ref().map(|_| crate::starts::SECS);
-            convert_cmd_with(config, &path, &q, height, bitrate, hw, tonemap, None, offset)
-        };
+        let mut cmd = if copy { copy_cmd(&path, &q) } else { convert_cmd(config, &path, &q, height, bitrate, hw, tonemap) };
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let mut c = cmd.spawn().map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
         if tonemap {
@@ -486,18 +450,13 @@ pub async fn convert(
         });
     }
     // The child is moved into the stream so ffmpeg stops when the player hangs up.
-    let live = futures_util::stream::unfold(
+    let stream = futures_util::stream::unfold(
         (ReaderStream::new(stdout), child, StreamGuard(id)),
         |(mut r, c, g)| async move {
             use futures_util::StreamExt;
             r.next().await.map(|chunk| (chunk, (r, c, g)))
         },
     );
-    use futures_util::StreamExt;
-    let stream: futures_util::stream::BoxStream<'static, std::io::Result<axum::body::Bytes>> = match head {
-        Some(file) => ReaderStream::new(file).chain(live).boxed(),
-        None => live.boxed(),
-    };
     Ok((
         [(header::CONTENT_TYPE, if copy { "video/x-matroska" } else if mp4 { "video/mp4" } else { "video/mp2t" })],
         Body::from_stream(stream),
