@@ -1,5 +1,17 @@
 [
   {
+    "id": 11,
+    "date": "2026-12-22",
+    "title": "Cast from your computer, fuller picture on phones",
+    "items": [
+      "Windows and Linux have a Cast button: pick a Chromecast or Google TV and press Play.",
+      "On phones the picture fills the screen. Pinch, or the button in the player, to see the whole picture again.",
+      "Discover has more rows (Coming soon, Popular, Top rated…) that keep loading as you scroll.",
+      "Films in HDR are turned into normal colours for screens without HDR.",
+      "Picture subtitles (Blu-ray and DVD) now show when picked. Title art no longer jumps in."
+    ]
+  },
+  {
     "id": 10,
     "date": "2026-12-21",
     "title": "Real HDR on Google TV",

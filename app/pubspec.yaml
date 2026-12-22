@@ -47,7 +47,8 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_chrome_cast: ^2.0.0
   # Google Cast from Windows and Linux (no Google SDK there).
-  cast: ^2.1.0
+  cast: ^2.1.0 # only its Cast v2 protobuf (its discovery is for an old bonsoir)
+  bonsoir: ^7.1.6
   path_provider: ^2.1.5
 
 dev_dependencies:

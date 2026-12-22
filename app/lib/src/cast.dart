@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io' show Platform, SecureSocket;
 import 'dart:typed_data';
 
-import 'package:cast/cast.dart' show CastDiscoveryService, CastDevice;
+import 'package:bonsoir/bonsoir.dart';
 import 'package:cast/cast_channel/cast_channel.pb.dart';
 
 import 'package:flutter/foundation.dart';
@@ -176,27 +176,41 @@ class _Desk {
 
   static bool get ready => _sock != null && _transport != null;
 
+  /// Chromecasts announce themselves as `_googlecast._tcp` over mDNS
+  /// (Linux needs Avahi running for this).
   static Future<List<CastTarget>> search() async {
-    List<CastDevice> found;
+    final found = <String, CastTarget>{};
+    BonsoirDiscovery? disc;
     try {
-      found = await CastDiscoveryService().search(timeout: const Duration(seconds: 4));
+      disc = BonsoirDiscovery(type: '_googlecast._tcp', printLogs: false);
+      await disc.initialize();
+      disc.eventStream!.listen((e) {
+        if (e is BonsoirDiscoveryServiceFoundEvent) {
+          e.service.resolve(disc!.serviceResolver);
+        } else if (e is BonsoirDiscoveryServiceResolvedEvent || e is BonsoirDiscoveryServiceUpdatedEvent) {
+          final s = e.service!;
+          final host = s.hostAddresses.where((a) => !a.contains(':')).firstOrNull ?? s.hostAddress;
+          if (host == null) return;
+          final id = s.attributes['id'] ?? '$host:${s.port}';
+          found[id] = CastTarget(id, s.attributes['fn'] ?? s.name, s.attributes['md'], (host, s.port));
+        }
+      });
+      await disc.start();
+      await Future<void>.delayed(const Duration(seconds: 4));
     } catch (e) {
-      // Linux needs Avahi (mDNS) running for this.
       debugPrint('Cast search: $e');
-      return const [];
+    } finally {
+      try {
+        await disc?.stop();
+      } catch (_) {}
     }
-    final seen = <String>{};
-    return [
-      for (final d in found)
-        if (seen.add('${d.host}:${d.port}'))
-          CastTarget('${d.host}:${d.port}', d.extras['fn'] ?? d.name, d.extras['md'], d),
-    ];
+    return found.values.toList();
   }
 
   static Future<void> connect(CastTarget t) async {
     await disconnect();
-    final d = t.raw as CastDevice;
-    final sock = await SecureSocket.connect(d.host, d.port,
+    final (host, port) = t.raw as (String, int);
+    final sock = await SecureSocket.connect(host, port,
         onBadCertificate: (_) => true, // Cast devices use their own certificate
         timeout: const Duration(seconds: 6));
     _sock = sock;
