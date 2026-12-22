@@ -28,18 +28,39 @@ fn path(s: &AppState) -> std::path::PathBuf {
     s.config.data_dir.join("eye-sound")
 }
 
-async fn sound(State(s): State<AppState>, _: CurrentUser) -> Result<Response, ApiError> {
-    let bytes = tokio::fs::read(path(&s)).await.map_err(|_| ApiError::NotFound)?;
-    let kind = if bytes.len() > 8 && &bytes[4..8] == b"ftyp" {
+/// Served with Range support: an .m4a often keeps its index at the end, and
+/// a player has to jump there before it can play (it failed without it).
+async fn sound(
+    State(s): State<AppState>,
+    _: CurrentUser,
+    req: axum::extract::Request,
+) -> Result<Response, ApiError> {
+    use tower::ServiceExt;
+    let file = path(&s);
+    let mut head = [0u8; 8];
+    {
+        use tokio::io::AsyncReadExt;
+        let mut f = tokio::fs::File::open(&file).await.map_err(|_| ApiError::NotFound)?;
+        let _ = f.read(&mut head).await;
+    }
+    let kind = if &head[4..8] == b"ftyp" {
         "audio/mp4"
-    } else if bytes.starts_with(b"ID3") || bytes.first() == Some(&0xFF) {
+    } else if head.starts_with(b"ID3") || head[0] == 0xFF {
         "audio/mpeg"
-    } else if bytes.starts_with(b"OggS") {
+    } else if head.starts_with(b"OggS") {
         "audio/ogg"
     } else {
         "application/octet-stream"
     };
-    Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], bytes).into_response())
+    let mut res = tower_http::services::ServeFile::new(&file)
+        .oneshot(req)
+        .await
+        .map_err(|e| ApiError::Other(anyhow::anyhow!("eye sound: {e}")))?
+        .into_response();
+    let h = res.headers_mut();
+    h.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
+    h.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-cache"));
+    Ok(res)
 }
 
 #[derive(serde::Serialize)]
