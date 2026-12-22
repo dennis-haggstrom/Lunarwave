@@ -26,6 +26,26 @@ class FilmPage extends StatefulWidget {
 class _FilmPageState extends State<FilmPage> {
   late Film _film = widget.film;
   FilmMoreView? _more;
+  /// How far the page has scrolled: the backdrop darkens as the chapters,
+  /// cast and "more like this" come up over it.
+  final _scroll = ScrollController();
+  final _dim = ValueNotifier(0.0);
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      final h = MediaQuery.sizeOf(context).height;
+      _dim.value = (_scroll.offset / (h * 0.45)).clamp(0.0, 1.0);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _dim.dispose();
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -182,8 +202,35 @@ class _FilmPageState extends State<FilmPage> {
                 ),
               ),
             ),
+          // Text stays readable on bright pictures (darker on the left and
+          // below), and the picture fades away as the page scrolls.
+          if (f.backdropUrl != null)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [Color(0xCC060607), Color(0x66060607), Color(0x22060607)],
+                      stops: [0, 0.55, 1],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          if (f.backdropUrl != null)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _dim,
+                  builder: (_, v, _) => ColoredBox(color: Color.fromRGBO(6, 6, 7, v * 0.85)),
+                ),
+              ),
+            ),
           SafeArea(
             child: SingleChildScrollView(
+              controller: _scroll,
               padding: EdgeInsets.fromLTRB(wide ? 56 : 22, tv ? 0 : 12, wide ? 56 : 22, 40),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // TV: the remote's Back button goes back; no button for it.
