@@ -676,6 +676,53 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         }
     }
 
+    // Kept tracks are synced too: English against the film's speech,
+    // Swedish against the English lines (or the speech without them).
+    let mut resynced: Vec<&str> = Vec::new();
+    for code in ["en", "sv"] {
+        let Some(c) = texts.get(code).cloned() else { continue };
+        if c.len() < 20 {
+            continue;
+        }
+        let name = if code == "en" { "English" } else { "Swedish" };
+        let reference = match (code, texts.get("en")) {
+            ("sv", Some(en)) if en.len() >= 50 => {
+                let frames = (en.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
+                cue_signal(en, frames)
+            }
+            _ => {
+                if speech.is_none() {
+                    log.line(format!("{name}: reading the film's sound to check the embedded track's timing…"));
+                    match speech_signal(&path).await {
+                        Ok(v) => speech = Some(v),
+                        Err(e) => log.line(format!("Couldn't read the sound for the timing check: {e:#}")),
+                    }
+                }
+                speech.clone().unwrap_or_default()
+            }
+        };
+        if reference.is_empty() {
+            continue;
+        }
+        match find_sync(&c, &reference) {
+            Some(sy) if sy.score >= MIN_SCORE && (sy.offset.abs() > 200 || sy.scale != 1.0) => {
+                log.line(format!(
+                    "{name}: the embedded track needed a {:+.1} s shift{} (fit {:.1}); synced",
+                    sy.offset as f64 / 1000.0,
+                    if sy.scale != 1.0 { format!(", speed ×{:.4}", sy.scale) } else { String::new() },
+                    sy.score
+                ));
+                texts.insert(code, apply_sync(&c, sy));
+                resynced.push(code);
+            }
+            Some(sy) if sy.score >= MIN_SCORE => log.line(format!("{name}: the embedded track is in sync (fit {:.1})", sy.score)),
+            other => log.line(format!(
+                "{name}: couldn't tell whether the embedded track is in sync (fit {:.1}); left as it is",
+                other.map(|s| s.score).unwrap_or(0.0)
+            )),
+        }
+    }
+
     for w in &LANGS {
         let of: Vec<&Stream> = embedded.iter().filter(|e| e.lang == Some(w.code)).collect();
         // A kept embedded track that turned out bad: what to fall back to
@@ -751,8 +798,8 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 fall_through = true;
             }
             // Styled (ASS) and other text tracks become plain SRT.
-            if let (false, Some(c), false) = (fall_through, text, f.srt) {
-                log.line(format!("{}: embedded track turned into SRT", w.name));
+            if let (false, Some(c), true) = (fall_through, text, !f.srt || resynced.contains(&w.code)) {
+                log.line(format!("{}: embedded track {}", w.name, if f.srt { "rewritten with the new timing" } else { "turned into SRT" }));
                 chosen.push((w, false, Source::New(c.clone(), "embedded track as SRT".into())));
                 changed = true;
                 continue;
@@ -964,7 +1011,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                         used_files.push(x.path.clone());
                     }
                 }
-                if oq.sdh_lines > 0 {
+                if oq.sdh_lines > 0 || resynced.contains(&w.code) {
                     chosen.push((w, false, Source::New(clean_sdh(oc), "embedded track, cleaned".into())));
                     changed = true;
                 } else {
