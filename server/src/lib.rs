@@ -21,6 +21,7 @@ pub mod markers;
 pub mod media;
 pub mod names;
 pub mod processing;
+pub mod removal;
 pub mod scanner;
 pub mod shows;
 pub mod sized;

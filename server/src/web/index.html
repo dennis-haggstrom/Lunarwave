@@ -681,9 +681,25 @@ function filmInfo(f) {
   const resume = f.position_secs > 60 && !f.watched;
   dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div>
     ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0">${esc(f.overview || '')}</p>
-    <div class="btns"><button class="btn" value="cancel">Close</button>${resume ? '<button class="btn" value="start">From the start</button>' : ''}
+    <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button>${resume ? '<button class="btn" value="start">From the start</button>' : ''}
       <button class="btn primary" value="play">${resume ? 'Resume ' + clock(f.position_secs) : 'Play'}</button></div>`,
-    async (_, v) => playItem('movie', f, v === 'play' && resume ? f.position_secs : 0));
+    async (_, v) => {
+      if (v === 'remove') return setTimeout(() => askRemove('movie', f), 0);
+      return playItem('movie', f, v === 'play' && resume ? f.position_secs : 0);
+    });
+}
+// Remove for good: Radarr/Sonarr delete the files and keep an exclusion, so
+// nothing downloads it again until someone requests it.
+function askRemove(kind, x) {
+  const film = kind === 'movie';
+  dialog(`<h2>Remove ${esc(x.title)}?</h2>
+    <p class="muted">${film ? 'The film' : 'The show and every episode'} goes from the library and ${film ? 'Radarr' : 'Sonarr'} deletes the files
+    (files ${film ? 'Radarr' : 'Sonarr'} doesn't know go to the recycle bin). ${film ? 'Radarr' : 'Sonarr'} won't download it again until it is requested again.</p>
+    <div class="btns"><button class="btn" value="cancel">Keep it</button><button class="btn primary danger" value="yes">Remove</button></div>`,
+    async () => later(`${x.title} removed`, `[data-open="${film ? 'film' : 'show'}:${x.id}"]`, async () => {
+      await api(`/api/admin/${film ? 'movies' : 'shows'}/${x.id}`, { method: 'DELETE' });
+      watchCache = null;
+    }));
 }
 async function showInfo(s) {
   const page = await api('/api/shows/' + s.id);
@@ -693,8 +709,8 @@ async function showInfo(s) {
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="wseason">${page.seasons.map(x => `<option value="${x.season}" ${x.season === season ? 'selected' : ''}>${x.season ? 'Season ' + x.season : 'Specials'}</option>`).join('')}</select>
       ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? 'Resume' : 'Play'} S${next.season} E${next.episode}</button>` : ''}</div>
     <div id="weps" style="margin-top:10px;max-height:46vh;overflow:auto"></div>
-    <div class="btns"><button class="btn" value="cancel">Close</button></div>`,
-    async (_, v) => { if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 && !next.watched ? next.position_secs : 0); });
+    <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button></div>`,
+    async (_, v) => { if (v === 'remove') return setTimeout(() => askRemove('show', s), 0); if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 && !next.watched ? next.position_secs : 0); });
   const draw = () => {
     const eps = (page.seasons.find(x => x.season == season) || { episodes: [] }).episodes;
     $('#weps').innerHTML = eps.map(e => `<div class="row"><div class="grow"><b>${e.episode}. ${esc(e.title || 'Episode ' + e.episode)}</b>

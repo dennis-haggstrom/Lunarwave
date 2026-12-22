@@ -100,6 +100,72 @@ impl ArrClient {
         .map(|_| ())
     }
 
+    async fn delete(&self, path: &str, query: &[(&str, String)]) -> Result<()> {
+        let res = self
+            .http
+            .delete(format!("{}/api/v3/{path}", self.cfg.url))
+            .header("X-Api-Key", &self.cfg.key)
+            .query(query)
+            .send()
+            .await
+            .with_context(|| format!("could not reach {}", self.cfg.url))?;
+        let status = res.status();
+        if !status.is_success() && status.as_u16() != 404 {
+            bail!("{path}: HTTP {status}: {}", error_text(&res.text().await.unwrap_or_default()));
+        }
+        Ok(())
+    }
+
+    /// Removes a film from Radarr with its files, and adds an exclusion so
+    /// lists don't add it back. Returns false when Radarr didn't have it.
+    pub async fn remove_movie(&self, tmdb_id: i64) -> Result<bool> {
+        let list = self.get("movie", &[("tmdbId", tmdb_id.to_string())]).await?;
+        let Some(id) = list.as_array().and_then(|a| a.first()).and_then(|m| m["id"].as_i64()) else {
+            return Ok(false);
+        };
+        self.delete(
+            &format!("movie/{id}"),
+            &[("deleteFiles", "true".into()), ("addImportExclusion", "true".into())],
+        )
+        .await?;
+        Ok(true)
+    }
+
+    /// Removes a show from Sonarr with its files, with an import-list
+    /// exclusion. Returns false when Sonarr didn't have it.
+    pub async fn remove_show(&self, tvdb_id: i64) -> Result<bool> {
+        let list = self.get("series", &[("tvdbId", tvdb_id.to_string())]).await?;
+        let Some(id) = list.as_array().and_then(|a| a.first()).and_then(|m| m["id"].as_i64()) else {
+            return Ok(false);
+        };
+        self.delete(
+            &format!("series/{id}"),
+            &[("deleteFiles", "true".into()), ("addImportListExclusion", "true".into())],
+        )
+        .await?;
+        Ok(true)
+    }
+
+    /// A new request lifts the exclusion a removal put on the film/show.
+    async fn lift_exclusion(&self, films: bool, id: i64) {
+        let (path, field) = if films { ("exclusions", "tmdbId") } else { ("importlistexclusion", "tvdbId") };
+        let Ok(list) = self.get(path, &[]).await else { return };
+        let found: Vec<i64> = list
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|e| e[field].as_i64() == Some(id))
+                    .filter_map(|e| e["id"].as_i64())
+                    .collect()
+            })
+            .unwrap_or_default();
+        for ex in found {
+            if let Err(e) = self.delete(&format!("{path}/{ex}"), &[]).await {
+                tracing::warn!("could not lift the exclusion: {e:#}");
+            }
+        }
+    }
+
     /// The configured root folder, or the first one with free space.
     async fn root_folder(&self) -> Result<String> {
         if let Some(r) = &self.cfg.root_folder {
@@ -143,6 +209,7 @@ impl ArrClient {
     /// Adds a film by TMDB id and starts a search. A film that Radarr
     /// already has counts as sent.
     pub async fn add_movie(&self, tmdb_id: i64) -> Result<()> {
+        self.lift_exclusion(true, tmdb_id).await;
         let existing = self
             .get("movie", &[("tmdbId", tmdb_id.to_string())])
             .await?;
@@ -183,6 +250,7 @@ impl ArrClient {
     /// Adds a show by its TVDB id (Sonarr's own id) with every season
     /// monitored, and starts searching for episodes.
     pub async fn add_show(&self, tvdb_id: i64) -> Result<()> {
+        self.lift_exclusion(false, tvdb_id).await;
         let existing = self
             .get("series", &[("tvdbId", tvdb_id.to_string())])
             .await?;
