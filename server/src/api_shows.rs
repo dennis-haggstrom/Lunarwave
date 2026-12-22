@@ -30,6 +30,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/episodes/{id}/video", get(video))
         .route("/api/episodes/{id}/subtitles/{index}", get(sub_file))
         .route("/api/episodes/{id}/picture-sub/{stream}", get(picture_sub))
+        .route("/api/episodes/{id}/prepare", post(prepare))
         .route("/api/episodes/{id}/progress", put(save_progress))
         .route("/api/episodes/{id}/watched", post(set_watched))
         .route("/api/shows/{id}/watched", post(set_show_watched))
@@ -333,6 +334,22 @@ async fn subs(
     Path(id): Path<i64>,
 ) -> ApiResult<Vec<subtitles::Subtitle>> {
     Ok(Json(media::subtitle_list(&path_of(&s, id).await?).await))
+}
+
+/// The next episode is coming up: wake its disk, read its streams and
+/// list its subtitles now, so Next episode starts at once.
+async fn prepare(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
+    let path = path_of(&s, id).await?;
+    tokio::spawn(async move {
+        use tokio::io::AsyncReadExt;
+        if let Ok(mut f) = tokio::fs::File::open(&path).await {
+            let mut buf = vec![0u8; 4 << 20];
+            let _ = f.read(&mut buf).await;
+        }
+        let _ = media::probe_all(&path).await;
+        let _ = media::subtitle_list(&path).await;
+    });
+    Ok(StatusCode::ACCEPTED)
 }
 
 async fn picture_sub(

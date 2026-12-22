@@ -129,6 +129,8 @@ class MainActivity : FlutterActivity() {
                         .putExtra("subUrls", (call.argument<List<String>>("subUrls") ?: emptyList()).toTypedArray())
                         .putExtra("subLangs", (call.argument<List<String>>("subLangs") ?: emptyList()).toTypedArray())
                         .putExtra("subFormats", (call.argument<List<String>>("subFormats") ?: emptyList()).toTypedArray())
+                        .putExtra("copyUrl", call.argument<String>("copyUrl"))
+                        .putExtra("lengthMs", (call.argument<Number>("lengthMs") ?: 0).toLong())
                     startActivity(i)
                 }
                 "cacheDir" -> result.success(cacheDir.absolutePath)

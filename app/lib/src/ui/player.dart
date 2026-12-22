@@ -302,6 +302,12 @@ class _PlayerPageState extends State<PlayerPage> {
     final last = group == null ? null : _session.lastPick('sub', group);
     final want = last == 'off' ? '' : (last ?? _session.user?.subLang ?? '');
     final side = _sideSubs.where((s) => !s.embedded).toList();
+    final i = _audioIndex ?? 0;
+    final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
+    final copy = codec == 'dts' || codec == 'truehd' || codec == 'mlp'
+        ? '${_session.playUrl(item.kind, item.id, height: 2160, audio: i).replaceFirst(RegExp(r'&start=[0-9.]+'), '')}&video=copy'
+            '${(_device?.channels ?? 2) >= 6 ? '&channels=6' : ''}'
+        : null;
     Future<void> saveAt(Map m) async {
       final pos = ((m['pos'] as num?) ?? 0) / 1000.0;
       final len = ((m['len'] as num?) ?? 0) / 1000.0;
@@ -323,6 +329,10 @@ class _PlayerPageState extends State<PlayerPage> {
         'subUrls': [for (final s in side) s.url],
         'subLangs': [for (final s in side) s.language ?? ''],
         'subFormats': [for (final s in side) s.format],
+        // DTS or TrueHD: this player can't play it, so the server sends
+        // the same picture (4K HDR as it is) with the sound as AAC.
+        'copyUrl': ?copy,
+        'lengthMs': ((item.lengthSecs ?? 0) * 1000).round(),
       });
       if (r != null) {
         await saveAt(r);
@@ -527,6 +537,28 @@ class _PlayerPageState extends State<PlayerPage> {
     if (intro != _inIntro) setState(() => _inIntro = intro);
     final c = item.creditsStart;
     if (c != null && pos >= c && _next != null && !_nextShown && !_nextDismissed) _showNext(15);
+    // Two minutes before the end (or the credits): the server gets the
+    // next episode ready, so it starts at once.
+    final next = _next;
+    final len = _duration ?? 0;
+    if (next != null && !_prepared && len > 0 && pos >= (c ?? len) - 120) {
+      _prepared = true;
+      _prepareNext(next.id);
+    }
+  }
+
+  bool _prepared = false;
+
+  Future<void> _prepareNext(int id) async {
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    try {
+      final req = await c.postUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/episodes/$id/prepare'));
+      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
+      await (await req.close()).drain<void>();
+    } catch (_) {
+    } finally {
+      c.close();
+    }
   }
 
   void _skipIntro() {

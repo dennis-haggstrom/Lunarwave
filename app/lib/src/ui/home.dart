@@ -599,7 +599,8 @@ class _HomePageState extends State<HomePage> {
             ),
           )
         else if (home == null)
-          const SliverFillRemaining(child: Center(child: PalantirStone(size: 90)))
+          // The shape of the page at once, filled in when the server answers.
+          SliverToBoxAdapter(child: _Skeleton(pad: pad, hero: !tv && _section == 0))
         else ...[
           // The account button sits on the same line as the tabs (phones:
           // the tabs need the whole width, so it stays in the top corner).
@@ -1357,4 +1358,80 @@ class _BottomBar extends StatelessWidget {
           ),
         ),
       );
+}
+
+
+/// Grey shapes where Home's picture and rows will be, softly pulsing,
+/// so the first frame already looks like the app.
+class _Skeleton extends StatefulWidget {
+  final double pad;
+  final bool hero;
+  const _Skeleton({required this.pad, required this.hero});
+
+  @override
+  State<_Skeleton> createState() => _SkeletonState();
+}
+
+class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  Widget _box(double w, double h, [double r = 14]) => Container(
+        width: w,
+        height: h,
+        decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(r)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final phone = size.width < 700;
+    final pad = widget.pad;
+    final poster = Device.isTv ? 128.0 : (phone ? 120.0 : 150.0);
+    Widget row(double w, double h) => Padding(
+          padding: EdgeInsets.fromLTRB(pad, 28, 0, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _box(180, 18, 6),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: h,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                children: [for (var i = 0; i < 12; i++) Padding(padding: const EdgeInsets.only(right: 16), child: _box(w, h))],
+              ),
+            ),
+          ]),
+        );
+    return FadeTransition(
+      opacity: Tween(begin: 0.55, end: 1.0).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (widget.hero)
+          Container(
+            height: phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0),
+            padding: EdgeInsets.fromLTRB(phone ? 22 : pad + 8, 0, 0, phone ? 30 : 64),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x0FFFFFFF), Color(0x00FFFFFF)]),
+            ),
+            alignment: Alignment.bottomLeft,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _box(140, 12, 6),
+              const SizedBox(height: 14),
+              _box(phone ? 240 : 420, phone ? 40 : 56, 10),
+              const SizedBox(height: 14),
+              _box(phone ? 200 : 320, 20, 6),
+              const SizedBox(height: 18),
+              Row(children: [_box(120, 46, 23), const SizedBox(width: 12), _box(96, 46, 23)]),
+            ]),
+          ),
+        row(Device.isTv || phone ? 300 : 380, (Device.isTv || phone ? 300 : 380) * 9 / 16),
+        row(poster, poster * 1.5),
+      ]),
+    );
+  }
 }

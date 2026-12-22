@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
@@ -34,9 +35,56 @@ class HdrPlayerActivity : Activity() {
     private var ended = false
     private var told = false
 
+    /**
+     * Sound-only conversion (the film's sound is DTS or TrueHD, which this
+     * player can't play): the server streams from a point on, so a seek
+     * asks for the stream again from the new point.
+     */
+    private var copyBase: String? = null
+    private var offsetMs = 0L
+    private var lengthMs = 0L
+    private var pendingSeek = 0L
+    private val doSeek = Runnable { restartAt(position() + pendingSeek); pendingSeek = 0 }
+
+    private fun position(): Long = offsetMs + (player?.currentPosition ?: 0)
+    private fun length(): Long = if (copyBase != null) lengthMs else (player?.duration ?: 0).coerceAtLeast(0)
+
+    private fun copyItem(atMs: Long, base: MediaItem.Builder): MediaItem =
+        base.setUri("$copyBase&start=${"%.2f".format(java.util.Locale.ROOT, atMs / 1000.0)}").build()
+
+    private var itemBuilder: MediaItem.Builder? = null
+
+    private fun restartAt(ms: Long) {
+        val p = player ?: return
+        val b = itemBuilder ?: return
+        val at = ms.coerceIn(0, (lengthMs - 5_000).coerceAtLeast(0))
+        offsetMs = at
+        p.setMediaItem(copyItem(at, b), 0)
+        p.prepare()
+        p.playWhenReady = true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (copyBase != null && event.action == KeyEvent.ACTION_DOWN) {
+            val step = when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> -10_000L
+                KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> 30_000L
+                else -> 0L
+            }
+            if (step != 0L) {
+                // Presses are added up and the stream restarts once they stop.
+                pendingSeek += step
+                handler.removeCallbacks(doSeek)
+                handler.postDelayed(doSeek, 700)
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     private val tick = object : Runnable {
         override fun run() {
-            player?.let { onProgress?.invoke(it.currentPosition, it.duration.coerceAtLeast(0), false) }
+            player?.let { onProgress?.invoke(position(), length(), false) }
             handler.postDelayed(this, 10_000)
         }
     }
@@ -51,6 +99,8 @@ class HdrPlayerActivity : Activity() {
         val subUrls = intent.getStringArrayExtra("subUrls") ?: emptyArray()
         val subLangs = intent.getStringArrayExtra("subLangs") ?: emptyArray()
         val subFormats = intent.getStringArrayExtra("subFormats") ?: emptyArray()
+        copyBase = intent.getStringExtra("copyUrl")
+        lengthMs = intent.getLongExtra("lengthMs", 0)
 
         val view = PlayerView(this)
         view.keepScreenOn = true
@@ -82,11 +132,10 @@ class HdrPlayerActivity : Activity() {
                 .setLanguage(subLangs.getOrNull(i))
                 .build()
         }
-        val item = MediaItem.Builder()
-            .setUri(url)
+        val builder = MediaItem.Builder()
             .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(title).build())
             .setSubtitleConfigurations(subs)
-            .build()
+        itemBuilder = builder
         val params = p.trackSelectionParameters.buildUpon()
         if (!subLang.isNullOrEmpty()) {
             params.setPreferredTextLanguage(subLang)
@@ -95,7 +144,12 @@ class HdrPlayerActivity : Activity() {
             params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
         }
         p.trackSelectionParameters = params.build()
-        p.setMediaItem(item, start)
+        if (copyBase != null) {
+            offsetMs = start
+            p.setMediaItem(copyItem(start, builder), 0)
+        } else {
+            p.setMediaItem(builder.setUri(url).build(), start)
+        }
         p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_ENDED) {
@@ -113,7 +167,7 @@ class HdrPlayerActivity : Activity() {
         if (told) return
         told = true
         val p = player ?: return
-        onDone?.invoke(p.currentPosition, p.duration.coerceAtLeast(0), ended)
+        onDone?.invoke(position(), length(), ended)
     }
 
     override fun onPause() {
@@ -124,6 +178,7 @@ class HdrPlayerActivity : Activity() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(doSeek)
         tell()
         player?.release()
         player = null

@@ -162,6 +162,10 @@ pub struct ConvertQuery {
     /// "mp4": fragmented MP4 that browsers play in a <video> tag (the web
     /// player); otherwise MPEG-TS for mpv.
     pub format: Option<String>,
+    /// "copy": the picture stays as it is (4K HDR included), only the
+    /// sound becomes AAC, in a Matroska stream (Google TV's own player,
+    /// which can't play DTS or TrueHD).
+    pub video: Option<String>,
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
@@ -205,6 +209,24 @@ impl Drop for StreamGuard {
 /// The ffmpeg command for a converted stream. `tonemap`: the film is HDR
 /// and the stream is SDR H.264, so the colours are mapped down (without it
 /// HDR looks grey and washed out).
+/// The picture copied as it is, the sound as AAC: no GPU, little CPU.
+fn copy_cmd(path: &str, q: &ConvertQuery) -> Command {
+    let mut cmd = Command::new("ffmpeg");
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+    if let Some(s) = q.start.filter(|s| *s > 0.0) {
+        cmd.args(["-ss", &format!("{s:.2}")]);
+    }
+    cmd.arg("-i").arg(path);
+    cmd.args(["-map", "0:v:0", "-map", &format!("0:a:{}?", q.audio.unwrap_or(0)), "-c:v", "copy"]);
+    if q.channels.unwrap_or(2) >= 6 {
+        cmd.args(["-c:a", "aac", "-ac", "6", "-b:a", "448k"]);
+    } else {
+        cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
+    }
+    cmd.args(["-progress", "pipe:2", "-stats_period", "2", "-f", "matroska", "-live", "1", "pipe:1"]);
+    cmd
+}
+
 fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
@@ -354,10 +376,11 @@ pub async fn convert(
     let mp4 = q.format.as_deref() == Some("mp4");
     // HDR films become SDR with proper colours; if the tone-mapping
     // filter fails on this GPU, the plain conversion takes over.
-    let hdr = video_info(&path).await.hdr;
+    let copy = q.video.as_deref() == Some("copy");
+    let hdr = !copy && video_info(&path).await.hdr;
     let mut child = None;
     for tonemap in if hdr { vec![true, false] } else { vec![false] } {
-        let mut cmd = convert_cmd(config, &path, &q, height, bitrate, hw, tonemap);
+        let mut cmd = if copy { copy_cmd(&path, &q) } else { convert_cmd(config, &path, &q, height, bitrate, hw, tonemap) };
         cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         let mut c = cmd.spawn().map_err(|e| anyhow::anyhow!("could not start ffmpeg: {e}"))?;
         if tonemap {
@@ -393,7 +416,7 @@ pub async fn convert(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             height,
-            converter: hw.label().to_string(),
+            converter: if copy { "Sound only".to_string() } else { hw.label().to_string() },
             started: crate::now(),
             speed: None,
             fps: None,
@@ -435,7 +458,7 @@ pub async fn convert(
         },
     );
     Ok((
-        [(header::CONTENT_TYPE, if mp4 { "video/mp4" } else { "video/mp2t" })],
+        [(header::CONTENT_TYPE, if copy { "video/x-matroska" } else if mp4 { "video/mp4" } else { "video/mp2t" })],
         Body::from_stream(stream),
     )
         .into_response())
