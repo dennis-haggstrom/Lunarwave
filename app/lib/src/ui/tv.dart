@@ -208,9 +208,14 @@ class TvDetails extends StatelessWidget {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       // The title as art when there is one (TMDB logo).
                       if (logo != null)
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: 300, maxHeight: height > 150 ? 72 : 52),
-                          child: netImage(logo, width: 480, fit: BoxFit.contain, fallback: _titleText(title)),
+                        // Fixed box, empty until the art is there: no title in
+                        // letters flashing first, nothing jumping.
+                        TitleArt(
+                          url: logo,
+                          title: title,
+                          maxWidth: 300,
+                          height: height > 150 ? 72 : 52,
+                          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1),
                         )
                       else
                         _titleText(title),
