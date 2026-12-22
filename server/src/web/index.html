@@ -1445,6 +1445,8 @@ async function account(main) {
       <form class="panel" id="subf"><h3>Subtitles</h3><p class="muted small" style="margin-top:-6px">Subtitles in this language turn on by themselves whenever a film or episode has them.</p>
         ${subRow(me.sub_lang, 'Language')}<button class="btn wide">Save</button></form>
       <div class="panel" id="appsp"><h3>Get the apps</h3><p class="muted small" style="margin-top:-6px">The newest apps this server carries. Once installed they update themselves.</p><div id="apps" class="muted small">Looking…</div></div>
+      <div class="panel"><h3>Samsung TV</h3><p class="muted small">For Samsung TVs from 2017 on (Tizen). Turn on Developer Mode on the TV, install <a href="https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer" target="_blank" rel="noopener">Apps2Samsung</a> on your PC, and in it pick <b>your own .wgt</b> with this file. It signs it for your TV and installs it. The TV app opens this server, so it updates with the server.</p>
+        <a class="btn small" href="/tv/palantiri.wgt" download="Palantiri.wgt">Palantiri.wgt</a> <span class="muted small">Opens ${esc(location.origin)}</span></div>
     </div></div>`;
   $('#out').onclick = () => signOut();
   api('/api/app/latest').then(r => {

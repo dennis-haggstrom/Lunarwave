@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>Palantíri</title>
+<style>
+/* Palantíri for Samsung TVs (Tizen 5+, Chromium 63): plain ES2017, no
+   build step. Everything is sized in rem, and 1rem = 1/96 of the screen
+   width, so it looks the same at 1280, 1920 or 3840 wide. */
+@font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; }
+@font-face { font-family: Inter; src: url(/web/fonts/Inter-SemiBold.otf); font-weight: 600; }
+@font-face { font-family: Marcellus; src: url(/web/fonts/Marcellus-Regular.ttf); }
+html { font-size: calc(100vw / 96); }
+* { box-sizing: border-box; }
+body { margin: 0; background: #050506; color: #f2f2f4; font-family: Inter, sans-serif; overflow: hidden; width: 100vw; height: 100vh; }
+.quiet { color: #9a9aa3; }
+.hidden { display: none !important; }
+#bg { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .5s; }
+#bg.on { opacity: 1; }
+#shade { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, #050506 0%, rgba(5,5,6,.92) 30%, rgba(5,5,6,.35) 65%, rgba(5,5,6,.15) 100%), linear-gradient(0deg, #050506 0%, rgba(5,5,6,.85) 45%, rgba(5,5,6,0) 75%); }
+#app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
+.top { position: absolute; top: 2rem; left: 4rem; right: 4rem; display: flex; align-items: center; gap: 1.2rem; z-index: 3; }
+.brand { font-family: Marcellus, serif; font-size: 1.9rem; letter-spacing: .06em; margin-right: 1.5rem; display: flex; align-items: center; gap: .8rem; }
+.orb { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f9a15d 0, #f25c0f 10%, #3a3d48 34%, #111216 70%); box-shadow: 0 0 1.4rem rgba(242,92,15,.35); }
+.tab { padding: .55rem 1.3rem; border-radius: 3rem; font-size: 1.15rem; color: #c8c8ce; }
+.tab.sel { background: rgba(255,255,255,.12); color: #fff; }
+.f { outline: none; transition: transform .16s, box-shadow .16s, background .16s; }
+.f.focus { box-shadow: 0 0 0 .22rem #fff; }
+.tab.f.focus { background: #fff; color: #050506; box-shadow: none; }
+.detail { position: absolute; left: 4rem; top: 7.5rem; width: 46rem; z-index: 2; }
+.detail h1 { font-family: Marcellus, serif; font-weight: 400; font-size: 3.1rem; margin: 0 0 .6rem; line-height: 1.1; }
+.detail .logo { height: 6.5rem; max-width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; }
+.facts { font-size: 1.05rem; color: #c8c8ce; margin-bottom: .7rem; }
+.facts span + span::before { content: '·'; margin: 0 .55rem; color: #5c5c66; }
+.story { font-size: 1.1rem; line-height: 1.5; color: #d6d6db; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+#rows { position: absolute; left: 0; right: 0; top: 23rem; bottom: 0; overflow: hidden; }
+#rowsIn { transition: transform .28s ease; }
+.row { margin-bottom: 1.6rem; }
+.row h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 .7rem 4rem; }
+.strip { white-space: nowrap; padding: .4rem 4rem; transition: transform .25s ease; }
+.card { display: inline-block; vertical-align: top; width: 10rem; margin-right: 1.1rem; border-radius: .9rem; overflow: hidden; background: #16171b; position: relative; }
+.card .pic { width: 10rem; height: 15rem; background: #1b1c21 center/cover; display: flex; align-items: flex-end; padding: .7rem; font-size: .95rem; white-space: normal; }
+.card.wide { width: 19rem; }
+.card.wide .pic { width: 19rem; height: 10.7rem; }
+.card .bar { position: absolute; left: .6rem; right: .6rem; bottom: .6rem; height: .3rem; border-radius: .2rem; background: rgba(255,255,255,.25); }
+.card .bar i { display: block; height: 100%; border-radius: .2rem; background: #f25c0f; }
+.card .seen { position: absolute; top: .5rem; right: .5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgba(0,0,0,.6); font-size: .95rem; text-align: center; line-height: 1.6rem; }
+.card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem .8rem .7rem; font-size: .95rem; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card.f.focus { transform: scale(1.07); box-shadow: 0 0 0 .22rem #fff, 0 1rem 2rem rgba(0,0,0,.6); }
+.btns { display: flex; gap: 1rem; margin-top: 1.6rem; flex-wrap: wrap; }
+.btn { padding: .85rem 1.7rem; border-radius: 3rem; background: rgba(255,255,255,.12); font-size: 1.15rem; font-weight: 600; display: inline-flex; align-items: center; gap: .6rem; }
+.btn.main { background: #f2f2f4; color: #050506; }
+.btn.f.focus { background: #f25c0f; color: #fff; box-shadow: none; transform: scale(1.05); }
+.page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
+.page .detail { top: 9rem; width: 56rem; }
+.page .detail .story { -webkit-line-clamp: 5; }
+.page #rows { top: 34rem; }
+.signin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 34rem; text-align: center; }
+.signin .orb { width: 7rem; height: 7rem; margin: 0 auto 1.6rem; }
+.signin h1 { font-family: Marcellus, serif; font-weight: 400; font-size: 3rem; margin: 0 0 2rem; letter-spacing: .06em; }
+input.f { width: 100%; font: inherit; font-size: 1.3rem; padding: 1rem 1.4rem; border-radius: 1rem; border: 0; background: rgba(255,255,255,.1); color: #fff; margin-bottom: 1rem; }
+input.f.focus { box-shadow: 0 0 0 .22rem #f25c0f; }
+.signin .btn { width: 100%; justify-content: center; margin-top: .6rem; }
+.msg { min-height: 1.6rem; margin-top: 1rem; color: #ff9a6b; }
+#toast { position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); background: rgba(20,20,22,.95); padding: 1rem 1.8rem; border-radius: 3rem; font-size: 1.1rem; opacity: 0; transition: opacity .3s; z-index: 20; }
+#toast.on { opacity: 1; }
+.menu { position: fixed; top: 0; right: 0; bottom: 0; width: 30rem; background: rgba(16,16,19,.97); padding: 4rem 2.4rem; z-index: 15; overflow: hidden; }
+.menu h3 { font-size: 1.4rem; margin: 0 0 1.4rem; }
+.menu .opt { padding: .9rem 1.3rem; border-radius: .8rem; font-size: 1.15rem; margin-bottom: .35rem; display: flex; justify-content: space-between; }
+.menu .opt.on::after { content: '✓'; color: #f25c0f; }
+.menu .opt.f.focus { background: #fff; color: #050506; box-shadow: none; }
+/* player */
+#player { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; z-index: 10; }
+#player video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+#player .sub { position: absolute; left: 10%; right: 10%; bottom: 7%; text-align: center; font-size: 2.3rem; line-height: 1.3; text-shadow: 0 0 .3rem #000, 0 0 .3rem #000, 0 .1rem .2rem #000; font-weight: 600; white-space: pre-line; transition: bottom .2s; }
+#player.ui .sub { bottom: 19%; }
+#player .osd { position: absolute; left: 0; right: 0; bottom: 0; padding: 6rem 4rem 3rem; background: linear-gradient(0deg, rgba(0,0,0,.9), rgba(0,0,0,0)); opacity: 0; transition: opacity .25s; }
+#player.ui .osd { opacity: 1; }
+#player .ttl { font-size: 1.7rem; font-weight: 600; margin-bottom: .3rem; }
+#player .line { display: flex; align-items: center; gap: 1.4rem; margin-top: 1.4rem; font-size: 1.2rem; }
+#player .track { flex: 1; height: .45rem; background: rgba(255,255,255,.25); border-radius: .3rem; position: relative; }
+#player .track i { position: absolute; left: 0; top: 0; bottom: 0; background: #f25c0f; border-radius: .3rem; }
+#player .track b { position: absolute; top: 50%; width: 1.2rem; height: 1.2rem; margin: -.6rem 0 0 -.6rem; border-radius: 50%; background: #fff; }
+#player .hint { margin-top: 1rem; font-size: 1rem; color: #9a9aa3; }
+.spin { position: absolute; left: 50%; top: 50%; width: 4.5rem; height: 4.5rem; margin: -2.25rem; border-radius: 50%; border: .35rem solid rgba(255,255,255,.2); border-top-color: #f25c0f; animation: sp 0.9s linear infinite; }
+@keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="shade"></div>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+'use strict';
+// ---- basics ----
+var token = localStorage.getItem('pal.tv.token') || '';
+var me = null;
+var $ = function (s, el) { return (el || document).querySelector(s); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+var img = function (u, w) { return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'w=' + w : ''; };
+var tq = function () { return 'token=' + encodeURIComponent(token); };
+function api(path, opt) {
+  opt = opt || {};
+  var h = { 'Authorization': 'Bearer ' + token };
+  if (opt.body) h['Content-Type'] = 'application/json';
+  return fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }).then(function (r) {
+    if (r.status === 401) { signOut(); throw new Error('Sign in first'); }
+    if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.statusText); });
+    var ct = r.headers.get('content-type') || '';
+    return ct.indexOf('json') >= 0 ? r.json() : r.text();
+  });
+}
+var toastT;
+function toast(t) { var el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(function () { el.classList.remove('on'); }, 3500); }
+function hms(s) { s = Math.max(0, Math.floor(s)); var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + (x < 10 ? '0' : '') + x; }
+function setBg(u) {
+  var bg = $('#bg');
+  if (!u) { bg.classList.remove('on'); bg.dataset.u = ''; return; }
+  var want = img(u, 1280);
+  if (bg.dataset.u === want) return;
+  bg.dataset.u = want;
+  var i = new Image();
+  i.onload = function () { if (bg.dataset.u !== want) return; bg.style.backgroundImage = 'url("' + want + '")'; bg.classList.add('on'); };
+  i.src = want;
+}
+
+// ---- Samsung remote ----
+// Arrows, OK and Back come by themselves; the media keys only once asked for.
+var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 10009, esc: 27, play: 415, pause: 19, playpause: 10252, stop: 413, ff: 417, rew: 412 };
+try {
+  if (window.tizen && tizen.tvinputdevice) {
+    ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind', 'ColorF0Red'].forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });
+  }
+} catch (e) {}
+function exitApp() {
+  try { if (window.tizen) { tizen.application.getCurrentApplication().exit(); return; } } catch (e) {}
+}
+
+// ---- focus: the nearest .f in the arrow's direction ----
+var focused = null;
+var scope = null; // a menu or the player keeps focus inside itself
+function focus(el, quiet) {
+  if (!el) return;
+  if (focused) focused.classList.remove('focus');
+  focused = el; el.classList.add('focus');
+  if (el.tagName === 'INPUT') el.focus(); else if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
+  if (!quiet && el.onfocus2) el.onfocus2();
+  reveal(el);
+}
+function candidates() { return Array.prototype.slice.call((scope || document).querySelectorAll('.f')).filter(function (e) { return e.offsetParent !== null; }); }
+function move(dir) {
+  var all = candidates();
+  if (!focused || all.indexOf(focused) < 0) { focus(all[0]); return; }
+  var a = focused.getBoundingClientRect(), ax = a.left + a.width / 2, ay = a.top + a.height / 2;
+  var myRow = focused.closest('.strip');
+  var best = null, bestD = 1e9;
+  all.forEach(function (e) {
+    if (e === focused) return;
+    var b = e.getBoundingClientRect(), bx = b.left + b.width / 2, by = b.top + b.height / 2;
+    var dx = bx - ax, dy = by - ay, d;
+    if (dir === 'left' || dir === 'right') {
+      // In a row of posters only the same row; elsewhere the nearest on that side.
+      if (myRow && e.closest('.strip') !== myRow) return;
+      if (dir === 'left' ? dx >= -4 : dx <= 4) return;
+      if (!myRow && Math.abs(dy) > a.height) return;
+      d = Math.abs(dx) + Math.abs(dy) * 3;
+    } else {
+      if (dir === 'up' ? dy >= -4 : dy <= 4) return;
+      // Rows: go to the next row, then the poster closest under the old one.
+      d = Math.abs(dy) * 1000 + Math.abs(bx - (focused.dataset.x ? +focused.dataset.x : ax));
+      if (Math.abs(dy) < 4) return;
+    }
+    if (d < bestD) { bestD = d; best = e; }
+  });
+  if (!best) return;
+  if ((dir === 'up' || dir === 'down') && best.closest('.strip')) {
+    // Land on the poster nearest the one we left, but the row's first visible one if none is near.
+    var row = best.closest('.strip'), cards = Array.prototype.slice.call(row.querySelectorAll('.f'));
+    var pick = cards[row._at || 0] || cards[0];
+    best = pick;
+  }
+  focus(best);
+}
+// Keep the focused poster in view: rows slide sideways, the list slides up.
+function reveal(el) {
+  var strip = el.closest('.strip');
+  if (strip) {
+    var cards = Array.prototype.slice.call(strip.querySelectorAll('.f'));
+    var i = cards.indexOf(el); strip._at = i;
+    var w = el.offsetWidth + parseFloat(getComputedStyle(el).marginRight);
+    var first = Math.max(0, i - 1);
+    strip.style.transform = 'translateX(' + (-first * w) + 'px)';
+    if (strip._more && i > cards.length - 8) strip._more();
+  }
+  var rows = $('#rowsIn');
+  if (rows && rows.contains(el)) {
+    var row = el.closest('.row');
+    rows.style.transform = 'translateY(' + (-row.offsetTop) + 'px)';
+  }
+}
+
+// ---- keys ----
+var onBack = null;
+document.addEventListener('keydown', function (e) {
+  var k = e.keyCode;
+  if (player && player.key(k, e)) { e.preventDefault(); return; }
+  var typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+  if (k === KEY.left && !typing) { e.preventDefault(); move('left'); }
+  else if (k === KEY.right && !typing) { e.preventDefault(); move('right'); }
+  else if (k === KEY.up) { e.preventDefault(); move('up'); }
+  else if (k === KEY.down) { e.preventDefault(); move('down'); }
+  else if (k === KEY.ok) { if (focused && focused.onclick2) { e.preventDefault(); focused.onclick2(); } }
+  else if (k === KEY.back || (k === KEY.esc && !typing) || (k === 8 && !typing)) { e.preventDefault(); if (onBack) onBack(); else exitApp(); }
+});
+document.addEventListener('click', function (e) { var f = e.target.closest('.f'); if (f) { focus(f); if (f.onclick2) f.onclick2(); } });
+document.addEventListener('mouseover', function (e) { var f = e.target.closest('.f'); if (f && f !== focused && !scope) focus(f); });
+
+function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+function act(node, fn) { node.classList.add('f'); node.onclick2 = fn; return node; }
+
+// ---- sign in ----
+function signOut() { token = ''; localStorage.removeItem('pal.tv.token'); showSignIn(); }
+function showSignIn() {
+  onBack = null; setBg(null); scope = null;
+  var app = $('#app');
+  app.innerHTML = '<div class="signin"><div class="orb"></div><h1>Palantíri</h1>' +
+    '<input class="f" id="nm" placeholder="Name" autocomplete="username">' +
+    '<input class="f" id="pw" type="password" placeholder="Password" autocomplete="current-password">' +
+    '<div class="btn main" id="go">Sign in</div><div class="msg" id="msg"></div></div>';
+  var go = act($('#go'), function () {
+    var name = $('#nm').value.trim(), pw = $('#pw').value;
+    if (!name) { focus($('#nm')); return; }
+    $('#msg').textContent = 'Signing in…';
+    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, password: pw, device: 'Samsung TV' }) })
+      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+      .then(function (r) { token = r.token; localStorage.setItem('pal.tv.token', token); start(); })
+      .catch(function () { $('#msg').textContent = "That name and password didn't work."; });
+  });
+  ['#nm', '#pw'].forEach(function (s) { $(s).onclick2 = function () { $(s).focus(); }; $(s).addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); if (s === '#nm') focus($('#pw')); else go.onclick2(); } }); });
+  focus($('#nm'));
+}
+
+// ---- cards ----
+function filmCard(m) {
+  var p = m.duration_secs && m.position_secs ? Math.min(100, m.position_secs / m.duration_secs * 100) : 0;
+  var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(m.poster_url, 342)) + '\')">' + (m.poster_url ? '' : esc(m.title)) + '</div>' +
+    (p > 1 && !m.watched ? '<div class="bar"><i style="width:' + p + '%"></i></div>' : '') + (m.watched ? '<div class="seen">✓</div>' : '') + '</div>');
+  c.onfocus2 = function () { showDetail(m, false); };
+  return act(c, function () { openFilm(m.id); });
+}
+function showCard(s) {
+  var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(s.poster_url, 342)) + '\')">' + (s.poster_url ? '' : esc(s.title)) + '</div>' +
+    (s.episode_count && s.watched_count >= s.episode_count ? '<div class="seen">✓</div>' : '') + '</div>');
+  c.onfocus2 = function () { showDetail(s, true); };
+  return act(c, function () { openShow(s.id); });
+}
+function epCard(e, onFocus) {
+  var p = e.duration_secs && e.position_secs ? Math.min(100, e.position_secs / e.duration_secs * 100) : 0;
+  var pic = e.still_url || e.backdrop_url;
+  var c = el('<div class="card wide"><div class="pic" style="background-image:url(\'' + esc(img(pic, 500)) + '\')"></div>' +
+    '<div class="cap">' + (e.show_title && !onFocus ? esc(e.show_title) + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + esc(e.title) : '') + '</div>' +
+    (p > 1 && !e.watched ? '<div class="bar" style="bottom:2.6rem"><i style="width:' + p + '%"></i></div>' : '') + (e.watched ? '<div class="seen">✓</div>' : '') + '</div>');
+  c.onfocus2 = onFocus || function () { showDetail({ title: e.show_title, overview: e.overview, backdrop_url: e.backdrop_url || e.still_url, sub: 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : '') }, true); };
+  return act(c, function () { play({ kind: 'episodes', id: e.id, title: (e.show_title ? e.show_title + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : ''), pos: e.watched ? 0 : (e.position_secs || 0), dur: e.duration_secs || (e.runtime_min ? e.runtime_min * 60 : 0) }); });
+}
+function row(title, items, make, more) {
+  var r = el('<div class="row"><h2>' + esc(title) + '</h2><div class="strip"></div></div>');
+  var strip = r.querySelector('.strip');
+  items.forEach(function (it) { strip.appendChild(make(it)); });
+  if (more) strip._more = more;
+  return r;
+}
+function facts(m, show) {
+  var f = [];
+  if (m.sub) f.push(m.sub);
+  if (m.year) f.push(m.year);
+  if (show && m.season_count) f.push(m.season_count + (m.season_count === 1 ? ' season' : ' seasons'));
+  if (!show && m.runtime_min) f.push(Math.floor(m.runtime_min / 60) + ' h ' + (m.runtime_min % 60) + ' min');
+  if (m.rating) f.push('★ ' + m.rating.toFixed(1));
+  if (m.certification) f.push(m.certification);
+  if (m.genres) f.push(m.genres.split(',').slice(0, 3).join(','));
+  return f.map(function (x) { return '<span>' + esc(x) + '</span>'; }).join('');
+}
+var detailT;
+function showDetail(m, show) {
+  clearTimeout(detailT);
+  detailT = setTimeout(function () {
+    var d = $('#detail'); if (!d) return;
+    d.innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 480)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
+      '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div>';
+    setBg(m.backdrop_url);
+  }, 120);
+}
+
+// ---- home, films, shows ----
+var tab = 'home';
+function frame(active) {
+  var app = $('#app');
+  app.innerHTML = '<div class="top"><div class="brand"><div class="orb"></div>Palantíri</div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
+  var top = $('.top');
+  [['home', 'Home'], ['films', 'Films'], ['shows', 'Shows']].forEach(function (t) {
+    if (t[0] === 'films' && me && !me.can_films) return;
+    if (t[0] === 'shows' && me && !me.can_shows) return;
+    var b = el('<div class="tab' + (t[0] === active ? ' sel' : '') + '">' + t[1] + '</div>');
+    top.appendChild(act(b, function () { go(t[0]); }));
+  });
+  var out = el('<div class="tab" style="margin-left:auto">' + esc(me ? me.name : '') + ' · Sign out</div>');
+  top.appendChild(act(out, function () { api('/api/auth/logout', { method: 'POST' }).catch(function () {}); signOut(); }));
+  onBack = active === 'home' ? null : function () { go('home'); };
+  return $('#rowsIn');
+}
+function firstCard() { var c = $('#rowsIn .f'); if (c) focus(c); else focus($('.tab.sel')); }
+function go(t) {
+  tab = t; scope = null;
+  if (t === 'home') return home();
+  if (t === 'films') return films();
+  return shows();
+}
+function home() {
+  var rows = frame('home');
+  api('/api/home').then(function (h) {
+    if (h.continue_watching && h.continue_watching.length) rows.appendChild(row('Continue watching', h.continue_watching, filmCard));
+    if (h.next_up && h.next_up.length) rows.appendChild(row('Next up', h.next_up, function (e) { return epCard(e); }));
+    if (h.recently_added && h.recently_added.length) rows.appendChild(row('Recently added', h.recently_added, filmCard));
+    if (h.new_shows && h.new_shows.length) rows.appendChild(row('New shows', h.new_shows, showCard));
+    (h.shelves || []).forEach(function (s) { if (s.films && s.films.length) rows.appendChild(row(s.title, s.films, filmCard)); });
+    var sp = h.spotlight || (h.recently_added || [])[0];
+    if (sp) showDetail(sp, false);
+    firstCard();
+  }).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+}
+// A–Z rows, like the app's Films and Shows tabs; posters load as the row is reached.
+function lettered(list, make) {
+  var rows = $('#rowsIn'), groups = {}, order = [];
+  list.forEach(function (m) {
+    var t = (m.title || '').replace(/^(the|a|an) /i, '');
+    var c = t.charAt(0).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (!/[A-Z]/.test(c)) c = '#';
+    if (!groups[c]) { groups[c] = []; order.push(c); }
+    groups[c].push(m);
+  });
+  order.sort();
+  order.forEach(function (c) { rows.appendChild(row(c, groups[c], make)); });
+}
+function films() {
+  var rows = frame('films');
+  api('/api/movies').then(function (list) {
+    var fresh = list.slice().sort(function (a, b) { return (b.added_at || '').localeCompare(a.added_at || ''); }).slice(0, 30);
+    rows.appendChild(row('Newest', fresh, filmCard));
+    lettered(list, filmCard);
+    if (list[0]) showDetail(fresh[0], false);
+    firstCard();
+  }).catch(function (e) { toast(e.message); });
+}
+function shows() {
+  var rows = frame('shows');
+  api('/api/shows').then(function (list) {
+    lettered(list, showCard);
+    if (list[0]) showDetail(list[0], true);
+    firstCard();
+  }).catch(function (e) { toast(e.message); });
+}
+
+// ---- film and show pages ----
+function page(m, show) {
+  var app = $('#app');
+  app.innerHTML = '<div class="page"><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div></div>';
+  $('#detail').innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 480)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
+    '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div><div class="btns" id="btns"></div>';
+  setBg(m.backdrop_url);
+  var back = tab;
+  onBack = function () { go(back); };
+  return $('#btns');
+}
+function openFilm(id) {
+  api('/api/movies/' + id).then(function (m) {
+    var b = page(m, false);
+    var resume = !m.watched && m.position_secs > 30;
+    var dur = m.duration_secs || (m.runtime_min ? m.runtime_min * 60 : 0);
+    var p = function (at) { play({ kind: 'movies', id: m.id, title: m.title, pos: at, dur: dur }); };
+    b.appendChild(act(el('<div class="btn main">▶ ' + (resume ? 'Resume ' + hms(m.position_secs) : 'Play') + '</div>'), function () { p(resume ? m.position_secs : 0); }));
+    if (resume) b.appendChild(act(el('<div class="btn">From the start</div>'), function () { p(0); }));
+    var w = act(el('<div class="btn">' + (m.watched ? '✓ Watched' : 'Mark watched') + '</div>'), function () {
+      m.watched = !m.watched;
+      api('/api/movies/' + m.id + '/watched', { method: 'POST', body: { watched: m.watched } }).catch(function (e) { toast(e.message); });
+      w.textContent = m.watched ? '✓ Watched' : 'Mark watched';
+    });
+    b.appendChild(w);
+    api('/api/movies/' + id + '/more').then(function (more) {
+      var list = (more && (more.similar || more.films || more)) || [];
+      if (Array.isArray(list) && list.length) $('#rowsIn').appendChild(row('More like this', list, filmCard));
+    }).catch(function () {});
+    focus(b.firstChild);
+  }).catch(function (e) { toast(e.message); });
+}
+function openShow(id) {
+  api('/api/shows/' + id).then(function (r) {
+    var s = r.show, b = page(s, true);
+    var eps = [];
+    r.seasons.forEach(function (se) { se.episodes.forEach(function (e) { e.show_title = s.title; eps.push(e); }); });
+    var next = eps.filter(function (e) { return !e.watched; })[0] || eps[0];
+    if (next) {
+      var started = next.position_secs > 30 && !next.watched;
+      b.appendChild(act(el('<div class="btn main">▶ ' + (started ? 'Resume' : 'Play') + ' S' + next.season + ' E' + next.episode + '</div>'), function () {
+        play({ kind: 'episodes', id: next.id, title: s.title + ' · S' + next.season + ' E' + next.episode + (next.title ? ' · ' + next.title : ''), pos: started ? next.position_secs : 0, dur: next.duration_secs || 0 });
+      }));
+    }
+    var rows = $('#rowsIn');
+    r.seasons.forEach(function (se) {
+      rows.appendChild(row('Season ' + se.season, se.episodes, function (e) {
+        return epCard(e, function () { var d = $('.page .story'); if (d) d.textContent = (e.title ? e.title + '. ' : '') + (e.overview || s.overview || ''); });
+      }));
+    });
+    focus(b.firstChild || $('#rowsIn .f'));
+  }).catch(function (e) { toast(e.message); });
+}
+
+// ---- player ----
+// The server converts the file to H.264 + AAC in fragmented MP4, which the
+// TV's <video> plays (2019 Samsungs have no AV1). Seeking restarts the
+// conversion at the new point, like the apps do on a converted stream.
+var player = null;
+function langOf(l) { l = (l || '').toLowerCase(); return l.indexOf('sv') === 0 || l === 'swe' || l.indexOf('swedish') >= 0 ? 'sv' : l.indexOf('en') === 0 || l.indexOf('english') >= 0 ? 'en' : ''; }
+function langName(l) { var c = langOf(l); return c === 'sv' ? 'Swedish' : c === 'en' ? 'English' : (l || 'Unknown'); }
+function parseVtt(text) {
+  var cues = [], blocks = text.replace(/\r/g, '').split(/\n\n+/);
+  var ts = function (t) { var p = t.trim().replace(',', '.').split(':'); return p.length === 3 ? +p[0] * 3600 + +p[1] * 60 + parseFloat(p[2]) : +p[0] * 60 + parseFloat(p[1]); };
+  blocks.forEach(function (b) {
+    var lines = b.split('\n'), i = 0;
+    while (i < lines.length && lines[i].indexOf('-->') < 0) i++;
+    if (i >= lines.length) return;
+    var m = lines[i].split('-->');
+    var t = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').replace(/\{\\[^}]*\}/g, '').trim();
+    if (t) cues.push({ s: ts(m[0]), e: ts(m[1].trim().split(' ')[0]), t: t });
+  });
+  return cues;
+}
+function play(it) {
+  var box = el('<div id="player" class="ui"><video autoplay></video><div class="sub"></div><div class="spin"></div>' +
+    '<div class="osd"><div class="ttl">' + esc(it.title) + '</div><div class="line"><span data-t>0:00</span><div class="track"><i></i><b></b></div><span data-d>' + (it.dur ? hms(it.dur) : '') + '</span></div>' +
+    '<div class="hint">OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles · Back stop</div></div></div>');
+  document.body.appendChild(box);
+  var v = box.querySelector('video'), subEl = box.querySelector('.sub'), spin = box.querySelector('.spin');
+  var base = '/api/' + it.kind + '/' + it.id;
+  var off = 0, cues = [], subs = [], subIdx = -1, target = null, seekT = null, uiT = null, saved = 0, menu = null, failed = false;
+  var now = function () { return target != null ? target : off + (v.currentTime || 0); };
+  function load(at) {
+    off = Math.max(0, it.dur ? Math.min(at, it.dur - 5) : at);
+    spin.classList.remove('hidden');
+    v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + '&' + tq();
+    var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+  }
+  function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { if (!v.paused && !menu) box.classList.remove('ui'); }, 4000); }
+  function draw() {
+    var t = now();
+    box.querySelector('[data-t]').textContent = hms(t);
+    var pct = it.dur ? Math.min(100, t / it.dur * 100) : 0;
+    box.querySelector('.track i').style.width = pct + '%';
+    box.querySelector('.track b').style.left = pct + '%';
+    var c = '';
+    if (cues.length && target == null) { var at = off + (v.currentTime || 0); for (var i = 0; i < cues.length; i++) { if (cues[i].s <= at && cues[i].e >= at) { c += (c ? '\n' : '') + cues[i].t; } else if (cues[i].s > at) break; } }
+    if (subEl.textContent !== c) subEl.textContent = c;
+  }
+  function pickSub(i) {
+    subIdx = i; cues = [];
+    if (i < 0) return;
+    api(base + '/subtitles/' + subs[i].index).then(function (t) {
+      cues = parseVtt(t);
+      if (!cues.length) toast("These subtitles can't be shown on this TV");
+    }).catch(function () { toast("Couldn't load the subtitles"); });
+  }
+  function save(force) {
+    var p = now(); if (!force && Math.abs(p - saved) < 10) return; saved = p;
+    return api(base + '/progress', { method: 'PUT', body: { position_secs: p, duration_secs: it.dur || null } }).catch(function () {});
+  }
+  var timer = setInterval(function () { save(false); }, 15000);
+  var tick = setInterval(draw, 250);
+  function close() {
+    save(true); clearInterval(timer); clearInterval(tick);
+    v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null;
+    if (tab === 'home') home();
+  }
+  function jump(d) {
+    target = Math.max(0, Math.min(it.dur || 1e9, now() + d));
+    clearTimeout(seekT); ui(); draw();
+    seekT = setTimeout(function () { var t = target; target = null; load(t); }, 700);
+  }
+  function toggle() { if (v.paused) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); ui(); }
+  function subMenu() {
+    var m = el('<div class="menu"><h3>Subtitles</h3></div>');
+    var opts = [{ n: 'Off', i: -1 }].concat(subs.map(function (s, i) { return { n: langName(s.language) + (s.forced ? ' (Forced)' : ''), i: i }; }));
+    opts.forEach(function (o) {
+      m.appendChild(act(el('<div class="opt' + (o.i === subIdx ? ' on' : '') + '">' + esc(o.n) + '</div>'), function () { pickSub(o.i); shut(); }));
+    });
+    var keep = focused;
+    function shut() { m.remove(); menu = null; scope = null; focused = keep; ui(); }
+    box.appendChild(m); menu = { shut: shut }; scope = m;
+    focus(m.querySelectorAll('.f')[subIdx + 1] || m.querySelector('.f'));
+    ui();
+  }
+  var held = 0, heldT = 0;
+  player = {
+    key: function (k, e) {
+      if (menu) {
+        if (k === KEY.back || k === KEY.esc || k === 8 || k === KEY.left) { menu.shut(); return true; }
+        return false; // arrows and OK move in the menu
+      }
+      if (k === KEY.ok || k === KEY.playpause) toggle();
+      else if (k === KEY.play) { v.play(); ui(); }
+      else if (k === KEY.pause) { v.pause(); ui(); }
+      else if (k === KEY.left || k === KEY.right || k === KEY.ff || k === KEY.rew) {
+        // Held: the jumps grow (10 s, then 30 s, then a minute).
+        var t = Date.now(); held = t - heldT < 400 ? held + 1 : 0; heldT = t;
+        var step = held > 20 ? 60 : held > 6 ? 30 : 10;
+        jump((k === KEY.left || k === KEY.rew) ? -step : step);
+      }
+      else if (k === KEY.up || k === KEY.down) { if (k === KEY.up && subs.length) subMenu(); else ui(); }
+      else if (k === KEY.back || k === KEY.esc || k === 8 || k === KEY.stop) close();
+      else return false;
+      return true;
+    }
+  };
+  v.addEventListener('playing', function () { spin.classList.add('hidden'); ui(); });
+  v.addEventListener('waiting', function () { spin.classList.remove('hidden'); });
+  v.addEventListener('pause', ui);
+  v.addEventListener('ended', function () {
+    if (it.dur && now() > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); close(); }
+  });
+  v.addEventListener('error', function () {
+    spin.classList.add('hidden');
+    if (!v.getAttribute('src') || failed) return;
+    failed = true; toast("The TV couldn't play this. Trying again…");
+    setTimeout(function () { failed = false; load(now()); }, 1500);
+  });
+  if (!it.dur) box.querySelector('.track').style.visibility = 'hidden';
+  load(it.pos || 0);
+  api(base + '/subtitles').then(function (list) {
+    // Only English and Swedish, full before forced, never SDH (like the apps).
+    subs = list.filter(function (s) { return langOf(s.language) && !s.sdh; });
+    subs.sort(function (a, b) { return (a.forced ? 1 : 0) - (b.forced ? 1 : 0); });
+    var want = me && me.sub_lang;
+    if (want) { for (var i = 0; i < subs.length; i++) if (langOf(subs[i].language) === want && !subs[i].forced) { pickSub(i); break; } }
+  }).catch(function () {});
+  ui();
+}
+
+// ---- start ----
+function start() {
+  if (!token) return showSignIn();
+  api('/api/me').then(function (u) { me = u; go('home'); }).catch(function () { if (!token) return; showSignIn(); });
+}
+start();
+</script>
+</body>
+</html>
