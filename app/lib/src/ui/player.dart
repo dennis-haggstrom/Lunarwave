@@ -40,9 +40,12 @@ class Playable {
   final String? group;
   /// Poster or still, shown while it plays on a Cast device.
   final String? image;
+  /// The title as art, shown in the player's top corner.
+  final String? logo;
   const Playable({
     this.group,
     this.image,
+    this.logo,
     required this.kind,
     required this.id,
     required this.title,
@@ -59,6 +62,7 @@ class Playable {
   factory Playable.film(Film f) => Playable(
         group: 'm${f.id}',
         image: f.posterUrl ?? f.backdropUrl,
+        logo: f.logoUrl,
         kind: MediaKind.movie,
         id: f.id,
         title: f.title,
@@ -113,8 +117,13 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final Player _player = Player();
-  late final VideoController _video = VideoController(_player, configuration: videoConfig());
+  late final (Player, VideoController) _pv = WarmPlayer.take();
+  Player get _player => _pv.$1;
+  // The picture is made once and kept apart from the controls drawn over
+  // it: a countdown or a seek redraws only the controls (fewer dropped
+  // frames on the Chromecast).
+  late final Widget _tvVideo = RepaintBoundary(child: Video(controller: _video, controls: NoVideoControls));
+  VideoController get _video => _pv.$2;
   late Session _session;
   Device? _device;
   Timer? _saver;
@@ -391,6 +400,15 @@ class _PlayerPageState extends State<PlayerPage> {
       _offset = start;
       var url = _session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex);
       if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
+      final np = _player.platform;
+      if (np is NativePlayer) {
+        // Keep what was already played in memory, so jumping back a little
+        // doesn't restart the conversion.
+        try {
+          await np.setProperty('force-seekable', 'yes');
+          await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : '160MiB');
+        } catch (_) {}
+      }
       await _player.open(Media(url));
       // A new conversion starts at 0, so the subtitles move back with it.
       await _subDelay();
@@ -648,7 +666,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (target == null || !mounted) return;
     final f = _height == null
         ? _player.seek(Duration(milliseconds: (target * 1000).round()))
-        : _open(target);
+        : _seekConverted(target);
     _seeking = f;
     try {
       await f;
@@ -1115,7 +1133,7 @@ class _PlayerPageState extends State<PlayerPage> {
           autofocus: true,
           onKeyEvent: _onKey,
           child: Stack(children: [
-            Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+            Positioned.fill(child: _tvVideo),
             Positioned.fill(child: _tvControls()),
             if (_info) Positioned(top: 32, right: 40, child: _InfoPanel(rows: _infoRows)),
             if (_inIntro && !_nextShown && _seekTarget == null)
@@ -1137,7 +1155,7 @@ class _PlayerPageState extends State<PlayerPage> {
       valueListenable: Device.pip,
       // In the small window: only the picture.
       builder: (context, pip, child) => pip
-          ? ColoredBox(color: Colors.black, child: Video(controller: _video, controls: NoVideoControls))
+          ? ColoredBox(color: Colors.black, child: _tvVideo)
           : child!,
       child: _phoneAndDesktop(top, buttons, converted),
     );
@@ -1152,8 +1170,29 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_height == null) {
       await _player.seek(Duration(milliseconds: (secs * 1000).round()));
     } else {
-      await _open(secs.clamp(0, double.infinity));
+      await _seekConverted(secs.clamp(0, double.infinity).toDouble());
     }
+  }
+
+  /// A converted stream: a jump the player still holds in memory (the last
+  /// minute or so behind, what has arrived ahead) happens at once; only a
+  /// jump further away asks the server to start converting from there.
+  Future<void> _seekConverted(double target) async {
+    final local = target - _offset;
+    final now = _player.state.position.inMilliseconds / 1000;
+    final p = _player.platform;
+    var ahead = _player.state.buffer.inMilliseconds / 1000;
+    if (p is NativePlayer) {
+      try {
+        final t = double.tryParse(await p.getProperty('demuxer-cache-time'));
+        if (t != null) ahead = t;
+      } catch (_) {}
+    }
+    if (local >= 0 && local >= now - 60 && local <= ahead - 1) {
+      await _player.seek(Duration(milliseconds: (local * 1000).round()));
+      return;
+    }
+    await _open(target);
   }
 
   Widget _phoneAndDesktop(List<Widget> top, List<Widget> buttons, bool converted) {
@@ -1162,13 +1201,14 @@ class _PlayerPageState extends State<PlayerPage> {
       body: _pinch(Stack(children: [
         // Phones: the picture fills the screen (the edges are cut); a pinch
         // or the button switches between filling and the whole picture.
-        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain)),
+        Positioned.fill(child: RepaintBoundary(child: Video(controller: _video, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain))),
         Positioned.fill(
           child: PlayerControls(
             player: _player,
             desktop: _desktop,
             title: widget.item.title,
             subtitle: widget.item.subtitle,
+            logo: widget.item.logo,
             position: () => _position,
             duration: () => _duration,
             seekTo: _seekTo,
@@ -1333,4 +1373,29 @@ class _InfoPanel extends StatelessWidget {
             ),
         ]),
       );
+}
+
+
+/// A video player made ahead of time: a film or show page makes one when
+/// it opens, so Play doesn't wait for mpv to start (200-400 ms on phones
+/// and the Streamer). The Chromecast 4K has too little memory to spare.
+class WarmPlayer {
+  static (Player, VideoController)? _spare;
+
+  static (Player, VideoController) _make() {
+    final p = Player();
+    return (p, VideoController(p, configuration: videoConfig()));
+  }
+
+  static void warm() {
+    if (_spare != null || Device.lite) return;
+    // After the page's first frame, so opening the page stays smooth.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _spare ??= _make());
+  }
+
+  static (Player, VideoController) take() {
+    final s = _spare ?? _make();
+    _spare = null;
+    return s;
+  }
 }

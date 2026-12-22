@@ -22,6 +22,12 @@ class ShowPage extends StatefulWidget {
 }
 
 class _ShowPageState extends State<ShowPage> {
+  @override
+  void initState() {
+    super.initState();
+    WarmPlayer.warm();
+  }
+
   ShowPageView? _page;
   ShowMoreView? _more;
   int _season = -1;

@@ -6,6 +6,7 @@ import 'package:media_kit/media_kit.dart';
 
 import 'theme.dart';
 import 'trickplay.dart';
+import 'widgets.dart';
 
 /// Palantíri's own controls for phones and computers (TVs have theirs):
 /// a timeline that shows a picture of where you would land, big buttons
@@ -18,6 +19,7 @@ class PlayerControls extends StatefulWidget {
   final bool tv;
   final String title;
   final String? subtitle;
+  final String? logo;
 
   /// Seconds into the film, and its length (null while unknown).
   final double Function() position;
@@ -41,6 +43,7 @@ class PlayerControls extends StatefulWidget {
     this.tv = false,
     required this.title,
     this.subtitle,
+    this.logo,
     required this.position,
     required this.duration,
     required this.seekTo,
@@ -211,9 +214,14 @@ class _PlayerControlsState extends State<PlayerControls> {
         final len = widget.duration();
         final playing = widget.player.state.playing;
         final white = const Color(0xFFFFFFFF);
-        final time = Text(
-          len == null ? clock(pos) : '${clock(pos)} / ${clock(len)}',
-          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w500, fontFeatures: [FontFeature.tabularFigures()]),
+        // Big and easy to read across a room: where it is, and what's left.
+        final time = Text.rich(
+          TextSpan(children: [
+            TextSpan(text: clock(pos)),
+            if (len != null && len > pos)
+              TextSpan(text: '   −${clock(len - pos)}', style: const TextStyle(color: Pal.quiet, fontWeight: FontWeight.w500, fontSize: 15)),
+          ]),
+          style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()]),
         );
         IconButton round(IconData icon, VoidCallback onTap, {double size = 30, String? tip}) => IconButton(
               tooltip: tip,
@@ -240,8 +248,15 @@ class _PlayerControlsState extends State<PlayerControls> {
               const SizedBox(width: 6),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(widget.title,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
+                  if (widget.logo != null)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: desktop ? 52 : 40, maxWidth: desktop ? 260 : 200),
+                      child: netImage(widget.logo!, width: 520, fit: BoxFit.contain, fallback: Text(widget.title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16))),
+                    )
+                  else
+                    Text(widget.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 16)),
                   if (widget.subtitle != null)
                     Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
                 ]),
@@ -387,7 +402,8 @@ class _Timeline extends StatelessWidget {
             right: side,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 150),
-              height: active || hover != null ? 7 : 5,
+              // Thin while it plays, thick under a finger or the mouse.
+              height: active ? 9 : (hover != null ? 7 : 4),
               decoration: BoxDecoration(color: const Color(0x40FFFFFF), borderRadius: BorderRadius.circular(9)),
               alignment: Alignment.centerLeft,
               child: FractionallySizedBox(

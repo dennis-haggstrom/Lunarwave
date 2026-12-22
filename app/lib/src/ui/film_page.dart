@@ -34,6 +34,7 @@ class _FilmPageState extends State<FilmPage> {
   @override
   void initState() {
     super.initState();
+    WarmPlayer.warm();
     _scroll.addListener(() {
       final h = MediaQuery.sizeOf(context).height;
       _dim.value = (_scroll.offset / (h * 0.45)).clamp(0.0, 1.0);
