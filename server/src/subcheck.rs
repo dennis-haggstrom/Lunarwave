@@ -111,11 +111,8 @@ pub fn judge(tracks: &[Track]) -> Verdict {
                 .collect::<Vec<_>>()
                 .iter(),
         ) {
-            let want = if t.forced {
-                format!("{name} (Forced)")
-            } else {
-                name.to_string()
-            };
+            // Forced ones too: only ever "English" or "Swedish".
+            let want = name.to_string();
             if t.title.as_deref() != Some(want.as_str()) {
                 embed.push(format!(
                     "Embedded {name} track is named {:?}, not {want:?}",
@@ -449,7 +446,7 @@ mod tests {
         let named = [t("en", true, Some("eng")), t("sv", true, Some("Swedish"))];
         assert_eq!(judge(&named).status, "embed");
 
-        let mut forced = t("en", true, Some("English (Forced)"));
+        let mut forced = t("en", true, Some("English"));
         forced.forced = true;
         assert_eq!(
             judge(&[

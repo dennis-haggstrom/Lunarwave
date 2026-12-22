@@ -1,6 +1,6 @@
 //! Fixes a video's subtitles so they follow the rules (see subcheck.rs):
 //! one English and one Swedish track, no SDH, embedded and named
-//! "English" / "Swedish" ("English (Forced)" for forced ones).
+//! "English" / "Swedish" (forced ones too; they keep the forced flag).
 //!
 //! For each language, in this order:
 //! 1. an embedded full track is kept as it is (only renamed),
@@ -534,6 +534,8 @@ struct Stream {
     forced: bool,
     sdh: bool,
     image: bool,
+    /// Already SRT (subrip), which every device can show.
+    srt: bool,
     title: Option<String>,
 }
 
@@ -554,6 +556,7 @@ async fn streams(path: &str) -> Vec<Stream> {
                     s.codec_name.as_deref(),
                     Some("hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub")
                 ),
+                srt: s.codec_name.as_deref() == Some("subrip"),
                 title,
             }
         })
@@ -662,8 +665,24 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     let mut changed = false;
     let mut missing = Vec::new();
 
+    // The text of each kept embedded track, for the quality check.
+    let mut texts: std::collections::HashMap<&str, Vec<Cue>> = std::collections::HashMap::new();
     for w in &LANGS {
         let of: Vec<&Stream> = embedded.iter().filter(|e| e.lang == Some(w.code)).collect();
+        if let Some(f) = of.iter().find(|e| !e.forced && !e.sdh && !e.image) {
+            if let Ok(c) = read_subtitle(&path, Some(f.sidx)).await {
+                texts.insert(w.code, c);
+            }
+        }
+    }
+
+    for w in &LANGS {
+        let of: Vec<&Stream> = embedded.iter().filter(|e| e.lang == Some(w.code)).collect();
+        // A kept embedded track that turned out bad: what to fall back to
+        // if nothing clearly better is found (its cues, its quality, stream).
+        let mut old: Option<(Vec<Cue>, crate::subquality::Quality, usize)> = None;
+        // A picture track kept if no text one turns up.
+        let mut image_fallback: Option<usize> = None;
         let full = of.iter().find(|e| !e.forced && !e.sdh && !e.image).or_else(|| of.iter().find(|e| !e.forced && !e.sdh));
         let forced = of.iter().find(|e| e.forced && !e.sdh);
         if of.len() > full.iter().len() + forced.iter().len() {
@@ -684,6 +703,61 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             }
         }
         if let Some(f) = full {
+            let text = if f.image { None } else { texts.get(w.code) };
+            let mut fall_through = false;
+            if let Some(c) = text {
+                // Swedish is checked against the English lines; English is
+                // the one from the disc as a rule.
+                let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
+                let q = crate::subquality::check(c, w.code, other).await;
+                log.line(format!(
+                    "{}: {} lines, {} with sound descriptions, {:.1}% of {} words misspelled{}{}",
+                    w.name,
+                    c.len(),
+                    q.sdh_lines,
+                    100.0 * q.spelling_ratio(),
+                    q.words,
+                    if q.examples.is_empty() { String::new() } else { format!(" ({})", q.examples.join(", ")) },
+                    q.match_other.map(|m| format!(", {:.0}% of lines meet an English line", 100.0 * m)).unwrap_or_default(),
+                ));
+                if q.wrong_language(w.code) {
+                    log.line(format!("{}: the embedded track isn't {} at all; finding a proper one", w.name, w.name));
+                    changed = true;
+                    fall_through = true;
+                } else if q.badly_spelled() || q.poor_match() {
+                    log.line(format!(
+                        "{}: {}; looking for a clearly better one",
+                        w.name,
+                        if q.poor_match() { "the lines don't follow the English ones (another translation or cut)" } else { "many misspelled words" }
+                    ));
+                    old = Some((c.clone(), q, f.sidx));
+                    fall_through = true;
+                } else if q.sdh_lines > 0 {
+                    log.line(format!("{}: sound descriptions and speaker names taken out of the embedded track", w.name));
+                    chosen.push((w, false, Source::New(clean_sdh(c), "embedded track, cleaned".into())));
+                    changed = true;
+                    for x in side.iter().filter(|x| !x.forced && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                        used_files.push(x.path.clone());
+                        log.line(format!("{}: file {} is a duplicate of the embedded track", w.name, x.path.display()));
+                    }
+                    continue;
+                }
+            }
+            // A picture track: look for a synced SRT first, and keep the
+            // pictures only if there is none.
+            if f.image && !fall_through {
+                log.line(format!("{}: the embedded track is pictures; looking for a text one every device can show", w.name));
+                image_fallback = Some(f.sidx);
+                fall_through = true;
+            }
+            // Styled (ASS) and other text tracks become plain SRT.
+            if let (false, Some(c), false) = (fall_through, text, f.srt) {
+                log.line(format!("{}: embedded track turned into SRT", w.name));
+                chosen.push((w, false, Source::New(c.clone(), "embedded track as SRT".into())));
+                changed = true;
+                continue;
+            }
+            if !fall_through {
             if f.image {
                 log.line(format!("{}: embedded picture subtitle kept (text recognition isn't built yet)", w.name));
             } else {
@@ -697,8 +771,9 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 log.line(format!("{}: file {} is a duplicate of the embedded track", w.name, x.path.display()));
             }
             continue;
+            }
         }
-        // Not embedded: candidates in order of preference.
+        // Not embedded (or not good enough): candidates in order of preference.
         let mut candidates: Vec<(Vec<Cue>, String, bool, Option<PathBuf>)> = Vec::new(); // cues, from, trusted timing, file
         for x in side.iter().filter(|x| !x.forced && !x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
             if let Ok(c) = read_subtitle(&x.path.to_string_lossy(), None).await {
@@ -851,6 +926,61 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 }
             }
         }
+        // A bad embedded track is only replaced by a clearly better one.
+        if let Some((oc, oq, sidx)) = &old {
+            let better = match &picked {
+                Some((cues, from, _)) => {
+                    let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
+                    let nq = crate::subquality::check(&clean_sdh(cues), w.code, other).await;
+                    let ok = !nq.wrong_language(w.code) && nq.score() < oq.score() * 0.5;
+                    log.line(format!(
+                        "{}: {from} has {:.1}% misspelled{}: {}",
+                        w.name,
+                        100.0 * nq.spelling_ratio(),
+                        nq.match_other.map(|m| format!(", {:.0}% meet English", 100.0 * m)).unwrap_or_default(),
+                        if ok { "clearly better, swapping it in" } else { "not clearly better" }
+                    ));
+                    ok
+                }
+                None => false,
+            };
+            if better {
+                // The old track goes to the recycle folder as a file.
+                let keep = src.with_file_name(format!(
+                    "{}.replaced.{}.srt",
+                    src.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default(),
+                    w.code
+                ));
+                if tokio::fs::write(&keep, write_srt(oc)).await.is_ok() {
+                    used_files.push(keep);
+                }
+                if let Some((cues, from, file)) = picked.take() {
+                    picked = Some((clean_sdh(&cues), from, file));
+                }
+            } else {
+                log.line(format!("{}: keeping the embedded track", w.name));
+                for x in side.iter().filter(|x| !x.forced && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                    if !used_files.contains(&x.path) {
+                        used_files.push(x.path.clone());
+                    }
+                }
+                if oq.sdh_lines > 0 {
+                    chosen.push((w, false, Source::New(clean_sdh(oc), "embedded track, cleaned".into())));
+                    changed = true;
+                } else {
+                    chosen.push((w, false, Source::Keep(*sidx)));
+                }
+                continue;
+            }
+        }
+        if let (None, Some(i)) = (&picked, image_fallback) {
+            log.line(format!("{}: no text subtitle found, so the picture track stays", w.name));
+            chosen.push((w, false, Source::Keep(i)));
+            continue;
+        }
+        if image_fallback.is_some() && picked.is_some() {
+            log.line(format!("{}: the picture track is replaced by text (the original file goes to the recycle folder)", w.name));
+        }
         match picked {
             Some((cues, from, file)) => {
                 if let Some(f) = file {
@@ -873,7 +1003,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     // Titles and languages as they should be.
     for (w, forced, src_) in &chosen {
         if let Source::Keep(i) = src_ {
-            let want = if *forced { format!("{} (Forced)", w.name) } else { w.name.to_string() };
+            let want = w.name.to_string();
             if embedded[*i].title.as_deref() != Some(want.as_str()) {
                 changed = true;
             }
@@ -922,7 +1052,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 input += 1;
             }
         }
-        let title = if *forced { format!("{} (Forced)", w.name) } else { w.name.to_string() };
+        let title = w.name.to_string();
         meta.extend([
             format!("-metadata:s:s:{out_i}"),
             format!("language={}", w.iso),
@@ -1068,17 +1198,28 @@ async fn fix_one(
 }
 
 /// Every video the check flagged, one at a time.
-async fn fix_all(State(s): State<AppState>, _: AdminUser) -> Result<StatusCode, ApiError> {
+#[derive(serde::Deserialize)]
+struct AllQ {
+    /// Also files that already follow the rules: their text is checked
+    /// (sound descriptions, spelling, translation, SRT).
+    #[serde(default)]
+    all: bool,
+}
+
+async fn fix_all(State(s): State<AppState>, _: AdminUser, axum::extract::Query(q): axum::extract::Query<AllQ>) -> Result<StatusCode, ApiError> {
     if ALL_RUNNING.swap(true, Ordering::SeqCst) {
         return Ok(StatusCode::ACCEPTED);
     }
     STOP.store(false, Ordering::SeqCst);
     NO_DOWNLOADS.store(false, Ordering::SeqCst);
     tokio::spawn(async move {
-        let items: Vec<(String, i64)> = sqlx::query_as(
+        let items: Vec<(String, i64)> = sqlx::query_as(if q.all {
+            "SELECT kind, item_id FROM subtitle_checks \
+             ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 WHEN 'ok' THEN 3 ELSE 2 END, path"
+        } else {
             "SELECT kind, item_id FROM subtitle_checks WHERE status != 'ok' \
-             ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 ELSE 2 END, path",
-        )
+             ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 ELSE 2 END, path"
+        })
         .fetch_all(&s.db)
         .await
         .unwrap_or_default();

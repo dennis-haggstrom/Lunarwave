@@ -1061,7 +1061,7 @@ async function subtitles(main) {
   const track = t => `<span class="pill" title="${esc(t.file || t.title || '')}" style="margin:2px 4px 2px 0">${esc((t.language || '?').toUpperCase())}${t.forced ? ' forced' : ''}${t.sdh ? ' SDH' : ''}${t.image ? ' picture' : ''} · ${t.embedded ? 'inside' : 'file'}</span>`;
   main.innerHTML = `<div class="page">
     <div class="title"><h1>Subtitles</h1><span class="sub">1 English + 1 Swedish, no SDH, embedded and named right</span>
-      <div class="actions">${fx.all_running ? '<button class="btn small" id="fixstop">Stop fixing</button>' : '<button class="btn small primary" id="fixall">Fix all</button>'}<button class="btn small" id="recheck">${o.running ? 'Checking…' : 'Check everything again'}</button></div></div>
+      <div class="actions">${fx.all_running ? '<button class="btn small" id="fixstop">Stop fixing</button>' : '<button class="btn small primary" id="fixall">Fix all</button><button class="btn small" id="fixdeep" title="Also films that already look right: sound descriptions inside the text, spelling, the Swedish lines against the English, and SRT">Clean every subtitle</button>'}<button class="btn small" id="recheck">${o.running ? 'Checking…' : 'Check everything again'}</button></div></div>
     ${fx.opensubtitles === false ? '<div class="muted small" style="margin:-6px 0 12px">OpenSubtitles isn\'t set up (OPENSUBTITLES_API_KEY in the Unraid template), so missing subtitles can only come from files next to the videos.</div>' : ''}
     <div class="grid tiles">
       ${[['Done', c.ok], ['To embed', c.embed], ['Missing', c.missing], ['Problems', c.problem], ['Not checked yet', c.waiting]]
@@ -1081,6 +1081,9 @@ async function subtitles(main) {
   </div>`;
   main.querySelectorAll('[data-fix]').forEach(b => b.onclick = async () => { b.disabled = true; b.textContent = 'Fixing…'; await api('/api/admin/subtitles/fix/' + b.dataset.fix, { method: 'POST' }); toast('Fixing the subtitles'); setTimeout(() => route(true), 1500); });
   main.querySelectorAll('[data-fixlog]').forEach(b => b.onclick = () => { const f = fx.items.find(x => x.id == b.dataset.fixlog); dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(f.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(f.path)}</div><pre class="log">${esc(f.log || 'No log yet.')}</pre><div class="btns"><button class="btn primary" value="cancel">Close</button></div>`, async () => {}); });
+  if ($('#fixdeep')) $('#fixdeep').onclick = async () => {
+    if (!confirm('Go through every film and episode: take sound descriptions out, check spelling and the translation, and turn tracks into SRT. A bad track is swapped only for a clearly better synced one. Fixes are hash-checked remuxes. It runs in the background and takes a while. Start?')) return;
+    await api('/api/admin/subtitles/fix-all?all=true', { method: 'POST' }); toast('Cleaning every subtitle, one file at a time'); setTimeout(() => route(true), 1500); };
   if ($('#fixall')) $('#fixall').onclick = async () => { await api('/api/admin/subtitles/fix-all', { method: 'POST' }); toast('Fixing everything that needs it, one at a time'); setTimeout(() => route(true), 1500); };
   if ($('#fixstop')) $('#fixstop').onclick = async () => { await api('/api/admin/subtitles/fix-stop', { method: 'POST' }); toast('Stops after the one it is on'); };
   main.querySelectorAll('[data-f]').forEach(a => a.onclick = e => { e.preventDefault(); subFilter = a.dataset.f; route(); });

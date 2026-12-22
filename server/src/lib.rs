@@ -29,6 +29,7 @@ pub mod shows;
 pub mod sized;
 pub mod subcheck;
 pub mod subfix;
+pub mod subquality;
 pub mod subtitles;
 pub mod thumbs;
 pub mod tmdb;

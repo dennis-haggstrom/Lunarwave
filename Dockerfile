@@ -14,7 +14,7 @@ FROM ubuntu:24.04
 # HDR tone mapping. It lives in /usr/lib/jellyfin-ffmpeg; the links in
 # /usr/local/bin come first on PATH.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini \
+ && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini hunspell hunspell-en-us hunspell-sv \
  && install -d /etc/apt/keyrings \
  && curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list \
