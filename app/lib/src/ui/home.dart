@@ -34,6 +34,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final _scroll = ScrollController();
+  // Where each tab was scrolled to, so Home → Films → Home comes back to
+  // the same place.
+  final _offsets = <int, double>{};
   /// Search on the Films and Shows tabs (by title, ignoring case and accents).
   final _search = TextEditingController();
   String _query = '';
@@ -521,12 +524,27 @@ class _HomePageState extends State<HomePage> {
       _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
       return;
     }
+    if (_scroll.hasClients) _offsets[_section] = _scroll.offset;
     setState(() {
       _section = i;
       _search.clear();
       _query = '';
     });
     _refreshList(i);
+    // TV keeps starting at the top: the remote's place begins there.
+    final back = Device.isTv ? null : _offsets[i];
+    if (back != null && back > 0) {
+      void restore([int tries = 0]) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || !_scroll.hasClients || _section != i) return;
+          final max = _scroll.position.maxScrollExtent;
+          // The page may still be building its rows: try a few frames.
+          if (max < back && tries < 10) return restore(tries + 1);
+          _scroll.jumpTo(back.clamp(0.0, max));
+        });
+      }
+      restore();
+    }
   }
 
   @override

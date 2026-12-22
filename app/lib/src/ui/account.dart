@@ -166,6 +166,11 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
     '720': ('720p', 'Converted to 720p: smoother on slow devices and Wi-Fi.'),
     '480': ('480p', 'Converted to 480p: for poor connections away from home.'),
   };
+  static const _langs = {
+    'auto': ('The film\'s own', 'Plays the language the film was made in.'),
+    'en': ('English', 'English audio whenever the file has it.'),
+    'sv': ('Swedish', 'Swedish audio whenever the file has it (mostly children\'s films).'),
+  };
   static const _sounds = {
     'auto': ('Automatic', 'Surround when this device has surround speakers, else stereo.'),
     'surround': ('Surround', 'The 5.1 or 7.1 track whenever there is one.'),
@@ -219,6 +224,15 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
         onTap: () async {
           final v = await _pick('Sound', _sounds, s.audioChoice);
           if (v != null) setState(() => s.audioChoice = v);
+        },
+      ),
+      _Tile(
+        icon: Icons.translate_rounded,
+        title: 'Your audio language: ${(_langs[s.audioLang] ?? _langs['auto']!).$1}',
+        text: (_langs[s.audioLang] ?? _langs['auto']!).$2,
+        onTap: () async {
+          final v = await _pick('Audio language', _langs, s.audioLang);
+          if (v != null) setState(() => s.audioLang = v);
         },
       ),
       _Tile(

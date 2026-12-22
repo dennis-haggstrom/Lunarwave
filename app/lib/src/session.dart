@@ -331,6 +331,9 @@ class Session extends ChangeNotifier {
   /// auto, surround or stereo.
   String get audioChoice => _prefs.getString('audio') ?? 'auto';
   set audioChoice(String v) => _prefs.setString('audio', v);
+  /// The audio language each person likes: auto (the film's own), en or sv.
+  String get audioLang => _prefs.getString('audiolang.${_user?.id}') ?? 'auto';
+  set audioLang(String v) => _prefs.setString('audiolang.${_user?.id}', v);
   /// What was picked in the player last time for a film or a show
   /// (subtitles 'sub', sound 'audio'), so the next episode starts the same.
   String? lastPick(String what, String group) => _prefs.getString('pick.$what.$group');

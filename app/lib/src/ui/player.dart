@@ -220,7 +220,7 @@ class _PlayerPageState extends State<PlayerPage> {
         }, onError: (_) {});
       }
     }
-    _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title)).toList());
+    _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
     final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
@@ -239,7 +239,7 @@ class _PlayerPageState extends State<PlayerPage> {
       // Original file: mpv sees all tracks, choose ours once.
       if (_height == null && !_audioPicked && t.audio.length > 2) {
         final real = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
-        final i = _pickAudio(real.map((a) => (a.channelscount ?? 2, a.title)).toList());
+        final i = _pickAudio(real.map((a) => (a.channelscount ?? 2, a.title, a.language)).toList());
         if (i != null && i < real.length) _player.setAudioTrack(real[i]);
         _audioPicked = true;
       }
@@ -338,7 +338,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// Surround on a surround TV, the stereo track everywhere else, unless
   /// the user chose otherwise for this device.
-  int? _pickAudio(List<(int, String?)> tracks) {
+  int? _pickAudio(List<(int, String?, String?)> tracks) {
     if (tracks.isEmpty) return null;
     final group = widget.item.group;
     final last = group == null ? null : _session.lastPick('audio', group);
@@ -353,7 +353,14 @@ class _PlayerPageState extends State<PlayerPage> {
       for (var i = 0; i < tracks.length; i++)
         if (!commentary.hasMatch(tracks[i].$2 ?? '')) i
     ];
-    final pool = usable.isEmpty ? [for (var i = 0; i < tracks.length; i++) i] : usable;
+    var pool = usable.isEmpty ? [for (var i = 0; i < tracks.length; i++) i] : usable;
+    // The person's audio language, when the film has it.
+    final lang = _session.audioLang;
+    if (lang != 'auto' && last == null) {
+      final codes = lang == 'sv' ? const ['sv', 'swe', 'sve'] : const ['en', 'eng'];
+      final mine = pool.where((i) => codes.contains(tracks[i].$3?.toLowerCase())).toList();
+      if (mine.isNotEmpty) pool = mine;
+    }
     var best = pool.first;
     for (final i in pool) {
       final ch = tracks[i].$1, bc = tracks[best].$1;
