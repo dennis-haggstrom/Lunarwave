@@ -86,6 +86,16 @@ input.f.focus { box-shadow: 0 0 0 .22rem #f25c0f; }
 #player .hint { margin-top: 1rem; font-size: 1rem; color: #9a9aa3; }
 .spin { position: absolute; left: 50%; top: 50%; width: 4.5rem; height: 4.5rem; margin: -2.25rem; border-radius: 50%; border: .35rem solid rgba(255,255,255,.2); border-top-color: #f25c0f; animation: sp 0.9s linear infinite; }
 @keyframes sp { to { transform: rotate(360deg); } }
+/* live TV and discover */
+.card.ch { width: 15rem; }
+.card.ch .pic { width: 15rem; height: 8.4rem; background: #1b1c21 center/62% no-repeat; display: block; padding: 0; }
+.card.ch .cap { position: static; background: none; padding: .55rem .8rem .7rem; }
+.card.ch .cap b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.card.ch .cap span { color: #9a9aa3; font-size: .85rem; }
+.card .tag { position: absolute; top: .5rem; left: .5rem; padding: .2rem .6rem; border-radius: 1rem; background: rgba(0,0,0,.7); font-size: .8rem; }
+.searchbox { position: absolute; top: 2rem; right: 4rem; width: 26rem; z-index: 4; }
+.searchbox input.f { margin: 0; padding: .6rem 1.2rem; font-size: 1.1rem; }
+#player .live { display: inline-block; padding: .15rem .7rem; border-radius: 1rem; background: #f25c0f; font-size: 1rem; margin-right: .8rem; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -128,10 +138,10 @@ function setBg(u) {
 
 // ---- Samsung remote ----
 // Arrows, OK and Back come by themselves; the media keys only once asked for.
-var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 10009, esc: 27, play: 415, pause: 19, playpause: 10252, stop: 413, ff: 417, rew: 412 };
+var KEY = { left: 37, up: 38, right: 39, down: 40, ok: 13, back: 10009, esc: 27, play: 415, pause: 19, playpause: 10252, stop: 413, ff: 417, rew: 412, chup: 427, chdown: 428 };
 try {
   if (window.tizen && tizen.tvinputdevice) {
-    ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind', 'ColorF0Red'].forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });
+    ['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaFastForward', 'MediaRewind', 'ColorF0Red', 'ChannelUp', 'ChannelDown'].forEach(function (k) { try { tizen.tvinputdevice.registerKey(k); } catch (e) {} });
   }
 } catch (e) {}
 function exitApp() {
@@ -300,9 +310,10 @@ function frame(active) {
   var app = $('#app');
   app.innerHTML = '<div class="top"><div class="brand"><div class="orb"></div>Palantíri</div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
   var top = $('.top');
-  [['home', 'Home'], ['films', 'Films'], ['shows', 'Shows']].forEach(function (t) {
+  [['home', 'Home'], ['films', 'Films'], ['shows', 'Shows'], ['live', 'Live TV'], ['discover', 'Discover']].forEach(function (t) {
     if (t[0] === 'films' && me && !me.can_films) return;
     if (t[0] === 'shows' && me && !me.can_shows) return;
+    if (t[0] === 'live' && me && !me.can_livetv && !me.is_admin) return;
     var b = el('<div class="tab' + (t[0] === active ? ' sel' : '') + '">' + t[1] + '</div>');
     top.appendChild(act(b, function () { go(t[0]); }));
   });
@@ -316,6 +327,8 @@ function go(t) {
   tab = t; scope = null;
   if (t === 'home') return home();
   if (t === 'films') return films();
+  if (t === 'live') return live();
+  if (t === 'discover') return discover();
   return shows();
 }
 function home() {
@@ -361,6 +374,137 @@ function shows() {
     if (list[0]) showDetail(list[0], true);
     firstCard();
   }).catch(function (e) { toast(e.message); });
+}
+
+// ---- live TV ----
+// Favourites first, then a row per group. The channel comes through the
+// server as MP4 (the TV's <video> can't play the provider's raw stream).
+function live() {
+  var rows = frame('live');
+  api('/api/livetv/channels').then(function (r) {
+    var list = (r.channels || []).filter(function (c) { return !c.ppv; });
+    if (!list.length) { rows.appendChild(el('<div class="row"><h2>' + (r.configured ? 'No channels here yet.' : 'Live TV isn\'t set up on the server.') + '</h2></div>')); focus($('.tab.sel')); return; }
+    var card = function (c) { return chCard(c, list); };
+    var fav = list.filter(function (c) { return c.favourite; });
+    if (fav.length) rows.appendChild(row('Favourites', fav, card));
+    var groups = {}, order = [];
+    list.forEach(function (c) { var g = c.package || c.group_name || 'Channels'; if (!groups[g]) { groups[g] = []; order.push(g); } groups[g].push(c); });
+    order.slice(0, 40).forEach(function (g) { rows.appendChild(row(g, groups[g], card)); });
+    showDetail({ title: 'Live TV', overview: list.length + ' channels. OK watches; ▲ ▼ or the channel buttons zap while watching.' }, false);
+    firstCard();
+  }).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+}
+function chCard(c, list) {
+  var now = c.now ? c.now.title : '';
+  var x = el('<div class="card ch"><div class="pic" style="' + (c.logo ? 'background-image:url(\'' + esc(c.logo) + '\')' : '') + '"></div>' +
+    '<div class="cap"><b>' + esc(c.number + '  ' + c.name) + '</b><span>' + esc(now || ' ') + '</span></div></div>');
+  x.onfocus2 = function () {
+    var p = c.now;
+    showDetail({ title: c.name, overview: p ? p.title + (p.descr ? '. ' + p.descr : '') : '', sub: p ? clock(p.start) + '–' + clock(p.stop) : '' }, false);
+  };
+  return act(x, function () { playLive(list, list.indexOf(c)); });
+}
+function clock(t) { var d = new Date(t * 1000); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+function playLive(list, i) {
+  var box = el('<div id="player" class="ui"><video autoplay></video><div class="spin"></div>' +
+    '<div class="osd"><div class="ttl"></div><div class="quiet" data-now></div><div class="hint">▲ ▼ change channel · OK show info · Back stop</div></div></div>');
+  document.body.appendChild(box);
+  var v = box.querySelector('video'), spin = box.querySelector('.spin'), uiT = null, zapT = null, failed = 0, closed = false;
+  function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { box.classList.remove('ui'); }, 5000); }
+  function show() {
+    var c = list[i];
+    box.querySelector('.ttl').innerHTML = '<span class="live">LIVE</span>' + esc(c.number + '  ' + c.name);
+    box.querySelector('[data-now]').textContent = c.now ? clock(c.now.start) + '–' + clock(c.now.stop) + '  ' + c.now.title : '';
+    ui();
+  }
+  function tune() {
+    if (closed) return;
+    spin.classList.remove('hidden');
+    v.src = '/api/livetv/channels/' + list[i].id + '/stream?format=mp4&' + tq();
+    var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
+  }
+  function zap(d) {
+    i = (i + d + list.length) % list.length; show();
+    // Held or pressed fast: only the channel it stops on is tuned.
+    clearTimeout(zapT); zapT = setTimeout(tune, 600);
+  }
+  function close() { closed = true; clearTimeout(zapT); clearTimeout(uiT); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null; if (focused) focus(focused, true); }
+  player = {
+    key: function (k) {
+      if (k === KEY.up || k === KEY.chup) zap(-1);
+      else if (k === KEY.down || k === KEY.chdown) zap(1);
+      else if (k === KEY.ok || k === KEY.left || k === KEY.right) ui();
+      else if (k === KEY.back || k === KEY.esc || k === 8 || k === KEY.stop) close();
+      else return false;
+      return true;
+    }
+  };
+  v.addEventListener('playing', function () { spin.classList.add('hidden'); failed = 0; });
+  v.addEventListener('waiting', function () { spin.classList.remove('hidden'); });
+  v.addEventListener('error', function () {
+    if (closed || !v.getAttribute('src')) return;
+    if (++failed > 2) { spin.classList.add('hidden'); toast("This channel won't play right now"); return; }
+    setTimeout(tune, 1500);
+  });
+  show(); tune();
+}
+
+// ---- discover ----
+// What's popular and coming, and a search; OK opens it with a Request
+// button (it goes to Radarr or Sonarr like in the apps).
+var discoverQ = '';
+function discover() {
+  var rows = frame('discover');
+  var box = el('<div class="searchbox"><input class="f" id="dq" placeholder="Search to request…"></div>');
+  $('#app').appendChild(box);
+  var q = $('#dq'); q.value = discoverQ;
+  q.onclick2 = function () { q.focus(); };
+  q.addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); discoverQ = q.value.trim(); q.blur(); discover(); } });
+  var fill = function (r) {
+    var can = { movie: r.can_request_movies !== false, show: r.can_request_shows !== false };
+    var card = function (it) { return foundCard(it, can); };
+    if (r.found) rows.appendChild(row(r.found.length ? 'Found' : 'Nothing found for “' + discoverQ + '”', r.found, card));
+    if (r.trending && r.trending.length) rows.appendChild(row('Trending', r.trending, card));
+    if (r.popular_movies && r.popular_movies.length) rows.appendChild(row('Popular films', r.popular_movies, card));
+    if (r.popular_shows && r.popular_shows.length) rows.appendChild(row('Popular shows', r.popular_shows, card));
+    if (r.upcoming && r.upcoming.length) rows.appendChild(row('Coming soon', r.upcoming, card));
+    var first = (r.found && r.found[0]) || (r.trending || [])[0];
+    if (first) showDetail(first, first.kind === 'show');
+    firstCard();
+  };
+  var d = api('/api/discover');
+  if (discoverQ) {
+    Promise.all([api('/api/search?q=' + encodeURIComponent(discoverQ)).catch(function () { return []; }), d.catch(function () { return {}; })])
+      .then(function (x) { var r = x[1] || {}; r.found = x[0] || []; fill(r); });
+  } else d.then(fill).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+}
+function foundCard(it, can) {
+  var status = it.library_id ? 'In your library' : it.request_status ? ({ pending: 'Requested', requested: 'Requested', downloading: 'Downloading', failed: 'Failed', available: 'Here' }[it.request_status] || 'Requested') : '';
+  var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(it.poster_url || '') + '\')">' + (it.poster_url ? '' : esc(it.title)) + '</div>' +
+    (status ? '<div class="tag">' + esc(status) + '</div>' : '') + '</div>');
+  c.onfocus2 = function () { showDetail(it, it.kind === 'show'); };
+  return act(c, function () { openFound(it, can); });
+}
+function openFound(it, can) {
+  if (it.library_id) return it.kind === 'show' ? openShow(it.library_id) : openFilm(it.library_id);
+  var b = page(it, it.kind === 'show');
+  var back = tab;
+  onBack = function () { go(back); };
+  if (it.request_id) {
+    b.appendChild(el('<div class="btn">' + esc(it.request_status === 'failed' ? 'The request failed' : 'Already requested') + '</div>'));
+    b.appendChild(act(el('<div class="btn main">Back</div>'), function () { go(back); }));
+  } else if (can[it.kind === 'show' ? 'show' : 'movie']) {
+    var r = act(el('<div class="btn main">＋ Request ' + (it.kind === 'show' ? 'the show' : 'the film') + '</div>'), function () {
+      r.textContent = 'Requesting…';
+      api('/api/requests', { method: 'POST', body: { kind: it.kind === 'show' ? 'show' : 'movie', tmdb_id: it.tmdb_id } })
+        .then(function () { toast('Requested. It shows up in your library when it has downloaded.'); r.textContent = '✓ Requested'; })
+        .catch(function (e) { toast(e.message); r.textContent = 'Try again'; });
+    });
+    b.appendChild(r);
+  } else {
+    b.appendChild(el('<div class="btn">Ask a Keeper to request this</div>'));
+  }
+  focus(b.firstChild);
 }
 
 // ---- film and show pages ----

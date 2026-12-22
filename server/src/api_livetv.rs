@@ -699,10 +699,18 @@ async fn favourite(
 /// Plays a channel. MPEG-TS streams are relayed through the server, so
 /// the apps never see the provider login. HLS playlists (.m3u8) refer to
 /// their own segments, so those are handed over with a redirect.
+#[derive(Deserialize)]
+struct StreamQuery {
+    /// "mp4": for TV web pages (the Samsung app), whose <video> plays MP4
+    /// but not a raw MPEG-TS channel.
+    format: Option<String>,
+}
+
 async fn stream(
     State(s): State<AppState>,
     CurrentUser(..): CurrentUser,
     Path(id): Path<i64>,
+    Query(q): Query<StreamQuery>,
 ) -> Result<Response, ApiError> {
     let (url,): (String,) =
         sqlx::query_as("SELECT stream_url FROM channels WHERE id = ? AND missing = 0")
@@ -710,10 +718,36 @@ async fn stream(
             .fetch_optional(&s.db)
             .await?
             .ok_or(ApiError::NotFound)?;
+    if q.format.as_deref() == Some("mp4") {
+        return remux_mp4(id, &url);
+    }
     if url.contains(".m3u8") {
         return Ok(Redirect::temporary(&url).into_response());
     }
     relay(id, &url).await
+}
+
+/// The channel as fragmented MP4: the picture as it comes (channels are
+/// H.264), the sound as AAC (some send MP2 or AC-3, which a TV page can't
+/// play). ffmpeg stops when the TV hangs up.
+fn remux_mp4(id: i64, url: &str) -> Result<Response, ApiError> {
+    use std::process::Stdio;
+    let mut cmd = tokio::process::Command::new("ffmpeg");
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts", "-i", url])
+        .args(["-map", "0:v:0?", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k"])
+        .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| ApiError::Other(anyhow::anyhow!("channel {id}: could not start ffmpeg: {e}")))?;
+    let out = child.stdout.take().ok_or_else(|| ApiError::Other(anyhow::anyhow!("no ffmpeg output")))?;
+    let body = futures_util::stream::unfold((tokio_util::io::ReaderStream::new(out), child), |(mut r, c)| async move {
+        use futures_util::StreamExt;
+        r.next().await.map(|chunk| (chunk, (r, c)))
+    });
+    let mut resp = Response::new(Body::from_stream(body));
+    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    Ok(resp)
 }
 
 /// Passes the provider's stream on to the app.
