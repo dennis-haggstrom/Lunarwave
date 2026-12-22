@@ -30,7 +30,8 @@ body { margin: 0; background: #050506; color: #f2f2f4; font-family: Inter, sans-
 .tab.f.focus { background: #fff; color: #050506; box-shadow: none; }
 .detail { position: absolute; left: 4rem; top: 7.5rem; width: 46rem; z-index: 2; }
 .detail h1 { font-family: Marcellus, serif; font-weight: 400; font-size: 3.1rem; margin: 0 0 .6rem; line-height: 1.1; }
-.detail .logo { height: 6.5rem; max-width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; }
+.detail .logo { height: 6.5rem; width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; opacity: 0; transition: opacity .2s; }
+.detail .logo.on { opacity: 1; }
 .facts { font-size: 1.05rem; color: #c8c8ce; margin-bottom: .7rem; }
 .facts span + span::before { content: '·'; margin: 0 .55rem; color: #5c5c66; }
 .story { font-size: 1.1rem; line-height: 1.5; color: #d6d6db; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -287,7 +288,7 @@ function showDetail(m, show) {
   clearTimeout(detailT);
   detailT = setTimeout(function () {
     var d = $('#detail'); if (!d) return;
-    d.innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 480)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
+    d.innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="" onload="this.classList.add(\'on\')">' : '<h1>' + esc(m.title) + '</h1>') +
       '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div>';
     setBg(m.backdrop_url);
   }, 120);
@@ -366,7 +367,7 @@ function shows() {
 function page(m, show) {
   var app = $('#app');
   app.innerHTML = '<div class="page"><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div></div>';
-  $('#detail').innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 480)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
+  $('#detail').innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="" onload="this.classList.add(\'on\')">' : '<h1>' + esc(m.title) + '</h1>') +
     '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div><div class="btns" id="btns"></div>';
   setBg(m.backdrop_url);
   var back = tab;
