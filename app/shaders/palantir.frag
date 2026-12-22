@@ -138,10 +138,10 @@ void main() {
     // the ring of fire round the slit: a tall oval, bright and ragged,
     // with dimmer fibres of fire running inward from it to the slit
     vec2 dir = e / max(length(e), 1e-4);
-    vec2 al = e / (vec2(0.38, 0.56) * (0.6 + 0.4 * open));
+    vec2 al = e / (vec2(0.52, 0.56) * (0.6 + 0.4 * open));
     float alD = length(al);
     float rag = fbm(dir * 3.0 + vec2(0.0, t * 0.8)) - 0.5;   // ragged edge
-    float almond = exp(-pow((alD - 1.0 - 0.18 * rag) / (0.14 + 0.08 * streak2), 2.0)) * (0.7 + 0.8 * fire);
+    float almond = exp(-pow((alD - 1.0 - 0.10 * rag) / (0.14 + 0.08 * streak2), 2.0)) * (0.7 + 0.8 * fire);
     float fib = fbm(dir * 7.0 + vec2(alD * 1.4 - t * 0.35, 0.0));
     float irisFill = smoothstep(1.0, 0.12, alD) * (0.12 + 0.55 * fib * fib);
     // flames: tongues of fire licking outward from the almond, flickering
