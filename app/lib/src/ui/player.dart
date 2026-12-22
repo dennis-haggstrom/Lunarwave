@@ -153,7 +153,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _setFill(bool v) {
     setState(() => _fill = v);
-    _session.setLastPick('fill', 'all', v ? 'yes' : 'no');
+    _session.setLastPick('fill2', 'all', v ? 'yes' : 'no');
   }
 
   // TV remote: our own controls, since the touch ones don't work with a D-pad.
@@ -179,7 +179,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
-    _fill = Device.isPhone && _session.lastPick('fill', 'all') != 'no';
+    _fill = Device.isPhone && _session.lastPick('fill2', 'all') == 'yes';
     if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
