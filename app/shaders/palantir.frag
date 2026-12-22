@@ -50,11 +50,33 @@ mat2 rot(float a) {
 void main() {
   vec2 uv = (FlutterFragCoord().xy - uCentre) / uRadius;
   float d = length(uv);
+  float t = uTime;
   if (d > 1.0) {
-    fragColor = vec4(0.0);
+    // Awake (the eye open): the stone stands in fire, flames rising off its
+    // edge and licking upward. Otherwise nothing outside the glass.
+    float open = smoothstep(0.0, 1.0, uEye);
+    if (open < 0.001 || d > 1.6) {
+      fragColor = vec4(0.0);
+      return;
+    }
+    vec2 dir = uv / d;
+    float out1 = d - 1.0;
+    // tongues of flame: noise that rises (screen y grows downward) and
+    // sways, so separate flames lick up and die away
+    vec2 fp = vec2(uv.x * 3.5 + 0.4 * sin(t * 0.9 + uv.y * 3.0), uv.y * 2.2 + t * 2.4);
+    float n = fbm(fp + 1.5 * vec2(fbm(fp * 0.8 - t * 0.2), fbm(fp * 0.6 + 3.1)));
+    float n2 = fbm(dir * 2.0 + vec2(0.0, out1 * 4.0 + t * 1.2));
+    float up = 0.55 + 0.65 * smoothstep(0.4, -0.9, dir.y);   // tall above, low below
+    float reach = (0.05 + 0.85 * pow(n, 1.7) * (0.5 + n2)) * up * open;
+    float flame = smoothstep(reach, 0.0, out1);
+    flame *= 0.65 + 0.45 * n2;
+    flame *= 0.85 + 0.15 * noise(vec2(t * 5.0, 2.0));
+    float heat = clamp(1.0 - out1 / max(reach, 0.01), 0.0, 1.0);
+    vec3 fc = mix(vec3(0.70, 0.12, 0.01), vec3(1.0, 0.68, 0.22), heat * heat);
+    float a = clamp(flame * 0.85, 0.0, 1.0) * open;
+    fragColor = vec4(fc * a, a);
     return;
   }
-  float t = uTime;
   float z = sqrt(1.0 - d * d);
   vec2 lens = uv * (0.7 + 0.3 * z); // looking into a sphere
 
@@ -119,8 +141,10 @@ void main() {
     float almond = exp(-pow((alD - 1.0) / (0.22 + 0.12 * streak2), 2.0)) * (0.4 + 0.9 * fire);
     float irisFill = smoothstep(1.05, 0.3, alD) * (0.35 + 0.6 * streak2);
     // flames: tongues of fire licking outward from the almond, flickering
-    float ang = atan(e.x, e.y);
-    float tongue = fbm(vec2(ang * 4.0, alD * 3.0 - t * 2.6)) * fbm(vec2(ang * 9.0 + 1.7, alD * 5.0 - t * 3.4) + 0.5 * q);
+    // (direction as a point on a circle, not an angle: an angle jumps from
+    // +pi to -pi straight above the eye, which drew a seam there)
+    vec2 dir = e / max(length(e), 1e-4);
+    float tongue = fbm(dir * 1.6 + vec2(alD * 3.0 - t * 2.6, 0.0)) * fbm(dir * 3.4 + vec2(1.7, alD * 5.0 - t * 3.4) + 0.5 * q);
     float band = smoothstep(0.85, 1.05, alD) * smoothstep(2.1, 1.1, alD);
     float flames = smoothstep(0.18, 0.42, tongue * (1.6 - 0.55 * alD)) * band;
     float light = (body2 * (0.2 + 0.8 * fire) + ring * fire * 0.6 + almond * 0.9 + irisFill * 0.6) * 0.85;

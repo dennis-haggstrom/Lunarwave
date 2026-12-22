@@ -32,9 +32,10 @@ Future<void> main(List<String> args) async {
     const eyeArg = String.fromEnvironment('PALANTIRI_EYE');
     Eye.level.value = double.tryParse(eyeArg) ?? 0;
     if (eyeArg == 'anim') Eye.loopForPreview();
-    runApp(const ColoredBox(
-      color: Color(0xFF00FF00),
-      child: Center(child: PalantirStone(size: 800, float: false, ground: false, glow: false)),
+    runApp(ColoredBox(
+      // (dark behind the eye previews; green for cutting out the icon)
+      color: eyeArg.isEmpty ? const Color(0xFF00FF00) : const Color(0xFF050506),
+      child: const Center(child: PalantirStone(size: 520, float: false, ground: false, glow: false)),
     ));
     return;
   }

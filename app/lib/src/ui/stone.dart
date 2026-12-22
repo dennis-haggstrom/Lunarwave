@@ -213,7 +213,8 @@ class _OrbPainter extends CustomPainter {
       ..setFloat(6, 0.06)
       ..setFloat(7, 0)
       ..setFloat(8, eye);
-    canvas.drawRect(Rect.fromCircle(center: c, radius: r + 1), Paint()..shader = s);
+    // Awake, fire rises around it, so draw a wider square.
+    canvas.drawRect(Rect.fromCircle(center: c, radius: eye > 0 ? r * 1.6 : r + 1), Paint()..shader = s);
   }
 
   @override
