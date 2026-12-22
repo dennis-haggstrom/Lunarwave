@@ -40,6 +40,10 @@ class Problems {
     } catch (_) {}
   }
 
+  /// Something that went wrong that isn't a crash (e.g. a sound that
+  /// wouldn't play), shown to the Keeper like the rest.
+  static void note(String reason, String details) => _send(reason, details);
+
   /// At most 5 errors a run, so a loop of errors can't flood the server.
   static void _send(String reason, String details) {
     if (_sent >= 5) return;

@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import '../device.dart';
+import '../problems.dart';
 import '../session.dart';
 
 /// The eye in the stone: tap the orb in the top bar and an eye of fire opens
@@ -37,7 +38,10 @@ class Eye {
     var secs = 19.0;
     double? endedAt;
     var heard = false; // a real sound came; without one the eye burns its 19 s
+    var played = 0.0; // how far the sound got
+    final trouble = <String>[];
     final subs = <StreamSubscription>[];
+    final url = '${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}';
     try {
       final p = _sound ??= Player();
       subs.add(p.stream.duration.listen((d) {
@@ -46,12 +50,20 @@ class Eye {
           heard = true;
         }
       }));
+      subs.add(p.stream.position.listen((d) => played = math.max(played, d.inMilliseconds / 1000)));
+      subs.add(p.stream.log.listen((l) {
+        if ((l.level == 'error' || l.level == 'fatal' || l.level == 'warn') && trouble.length < 20) trouble.add('${l.prefix}: ${l.text}');
+      }));
       subs.add(p.stream.completed.listen((done) {
-        if (done && heard) endedAt ??= -1; // (set to "now" on the next frame)
+        // Only a sound that really played to its end closes the eye early;
+        // one that broke off at once leaves the eye its full time.
+        if (done && heard && played > secs - 4) endedAt ??= -1; // (set to "now" on the next frame)
       }));
       await p.setVolume(100);
-      await p.open(Media('${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}'));
-    } catch (_) {}
+      await p.open(Media(url));
+    } catch (e) {
+      trouble.add('$e');
+    }
     const fadeIn = 2.5, fadeOut = 2.5;
     _ticker = Ticker((e) {
       final t = e.inMicroseconds / 1e6;
@@ -67,6 +79,9 @@ class Eye {
         level.value = 0;
         for (final s in subs) {
           s.cancel();
+        }
+        if (played < secs - 4) {
+          Problems.note('orb sound did not play', 'heard=$heard length=${secs.toStringAsFixed(1)} s played=${played.toStringAsFixed(1)} s\n${trouble.join('\n')}');
         }
       }
     })
