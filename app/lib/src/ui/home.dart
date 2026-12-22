@@ -386,7 +386,19 @@ class _HomePageState extends State<HomePage> {
       // On a TV the details of the focused poster sit above the rows, so the
       // greeting and the big card make way for them.
       if (!Device.isTv && spotlight.isEmpty) SliverToBoxAdapter(child: _Greeting(name: session.user?.name ?? '', home: home, pad: pad)),
-      if (spotlight.isNotEmpty && !Device.isTv) SliverToBoxAdapter(child: _Spotlight(films: spotlight, pad: pad, onPlay: _play, onMore: _open)),
+      if (spotlight.isNotEmpty && !Device.isTv)
+        SliverToBoxAdapter(
+          child: _Spotlight(
+            films: spotlight,
+            pad: pad,
+            onPlay: _play,
+            onMore: _open,
+            // Phones: the top bar lies on the picture and scrolls away with it.
+            top: MediaQuery.sizeOf(context).width < 600
+                ? _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: true, onSearch: _openSearch)
+                : null,
+          ),
+        ),
       if (home.continueWatching.isNotEmpty)
         _Row(
           title: 'Continue watching',
@@ -659,7 +671,6 @@ class _HomePageState extends State<HomePage> {
                       backgroundColor: Colors.white,
                       child: list,
                     ),
-                    if (floatBar) Positioned(left: 0, right: 0, top: 0, child: _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: true, onSearch: _openSearch)),
                   ]),
                 ),
                 if (rail)
@@ -797,7 +808,8 @@ class _Spotlight extends StatefulWidget {
   final double pad;
   final void Function(Film) onPlay;
   final void Function(Film) onMore;
-  const _Spotlight({required this.films, required this.pad, required this.onPlay, required this.onMore});
+  final Widget? top;
+  const _Spotlight({required this.films, required this.pad, required this.onPlay, required this.onMore, this.top});
 
   @override
   State<_Spotlight> createState() => _SpotlightState();
@@ -954,6 +966,7 @@ class _SpotlightState extends State<_Spotlight> {
                   ),
                 ),
               ),
+              if (widget.top != null) Positioned(left: 0, right: 0, top: 0, child: widget.top!),
               if (widget.films.length > 1)
                 // On a phone the dots sit at the top, clear of the buttons.
                 Positioned(
