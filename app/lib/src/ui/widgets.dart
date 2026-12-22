@@ -24,7 +24,7 @@ Timer? _settle;
 void setTvFocus(Object? item) {
   tvFocus.value = item;
   _settle?.cancel();
-  _settle = Timer(const Duration(milliseconds: 160), () => tvFocusSettled.value = item);
+  _settle = Timer(Duration(milliseconds: Device.lite ? 250 : 160), () => tvFocusSettled.value = item);
 }
 
 /// Lifts and brightens on mouse hover; shows a soft white ring only when

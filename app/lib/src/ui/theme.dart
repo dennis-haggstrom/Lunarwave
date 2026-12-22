@@ -74,7 +74,7 @@ ThemeData palantiriTheme() {
       ),
     ),
     pageTransitionsTheme: PageTransitionsTheme(
-      builders: {for (final p in TargetPlatform.values) p: const FadeForwardsPageTransitionsBuilder()},
+      builders: {for (final p in TargetPlatform.values) p: const _FadeScale()},
     ),
   );
 }
@@ -111,3 +111,23 @@ ButtonStyle withFocusRing(ButtonStyle style) => style.copyWith(
       // shade marks the segment instead; grey shows on white and on dark.)
       overlayColor: _whenFocused<Color?>(const Color(0x99808088), null),
     );
+
+
+/// Pages open with a short fade and a slight grow (a poster flies into its
+/// page with its Hero), and close the same way backwards.
+class _FadeScale extends PageTransitionsBuilder {
+  const _FadeScale();
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation, Widget child) {
+    final inCurve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    return FadeTransition(
+      opacity: inCurve,
+      child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(inCurve), child: child),
+    );
+  }
+}

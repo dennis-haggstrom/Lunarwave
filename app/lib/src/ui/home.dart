@@ -352,7 +352,8 @@ class _HomePageState extends State<HomePage> {
         padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
         sliver: SliverGrid(
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 170,
+            // Bigger posters on a big window, phone size on a phone.
+            maxCrossAxisExtent: _posterW(context) + 20,
             mainAxisSpacing: 26,
             crossAxisSpacing: 22,
             // No title under the poster on a TV.
@@ -364,6 +365,14 @@ class _HomePageState extends State<HomePage> {
 
   /// An empty page says why, and offers the way on: Discover, where
   /// anything missing can be requested.
+  /// Poster width: grows with a wide window (a 1440p monitor shows
+  /// posters near 200 wide instead of phone-sized ones).
+  static double _posterW(BuildContext context) {
+    if (Device.isTv) return 128;
+    final w = MediaQuery.sizeOf(context).width;
+    return w < 1400 ? 150 : (w / 11).clamp(150.0, 210.0);
+  }
+
   Widget _empty(String text, double pad, {String? action}) => SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: pad, vertical: 40),
@@ -386,7 +395,7 @@ class _HomePageState extends State<HomePage> {
     final resumeW = Device.isTv || MediaQuery.sizeOf(context).width < 900 ? 300.0 : 380.0;
     // On a TV the posters are a little smaller, so a whole row with its
     // heading fits below the details (a 1080p TV is 960x540 for the app).
-    final pw = Device.isTv ? 128.0 : 150.0;
+    final pw = _posterW(context);
     final posterRow = pw * 1.5 + (Device.isTv ? 4 : 56);
     return [
       for (final r in _arrived)
