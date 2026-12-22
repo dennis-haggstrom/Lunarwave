@@ -117,22 +117,27 @@ class _FilmPageState extends State<FilmPage> {
           Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
-        if (facts.isNotEmpty || f.certification != null)
+        if (tv && (facts.isNotEmpty || f.certification != null))
           Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (f.certification != null) RatingBadge(f.certification!),
             if (facts.isNotEmpty) Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
           ]),
-        if (f.genres != null && !tv) ...[
-          const SizedBox(height: 14),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final g in f.genres!.split(', '))
+        // Phones and computers: the facts as small chips, like on Home.
+        if (!tv)
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final m in [
+              if (f.year != null) '${f.year}',
+              if (f.certification != null && f.certification!.isNotEmpty) f.certification!,
+              if (f.runtimeMin != null) '${f.runtimeMin! ~/ 60 > 0 ? '${f.runtimeMin! ~/ 60} h ' : ''}${f.runtimeMin! % 60} min',
+              if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
+              if (f.genres != null) ...f.genres!.split(', '),
+            ])
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(40)),
-                child: Text(g, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
               ),
           ]),
-        ],
         if (f.tagline != null && !tv) ...[
           const SizedBox(height: 20),
           Text(f.tagline!, style: const TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: Color(0xFFCFCFD6))),
@@ -209,7 +214,7 @@ class _FilmPageState extends State<FilmPage> {
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(
-                  opacity: 0.6,
+                  opacity: tv ? 0.6 : 0.9,
                   child: netImage(f.backdropUrl!, width: screenImageWidth(context), fallback: const SizedBox.expand()),
                 ),
               ),
@@ -255,10 +260,12 @@ class _FilmPageState extends State<FilmPage> {
                   const Spacer(),
                   const CastButton(filled: true),
                 ]),
-                SizedBox(height: tv ? size.height * 0.12 : (wide ? size.height * 0.16 : 24)),
+                // The details sit low on the picture, as on Home; a TV keeps
+                // the poster beside them.
+                SizedBox(height: tv ? size.height * 0.12 : (wide ? size.height * 0.30 : size.height * 0.26)),
                 Reveal(
                   index: 0,
-                  child: wide
+                  child: wide && tv
                       ? Row(crossAxisAlignment: tv ? CrossAxisAlignment.center : CrossAxisAlignment.end, children: [
                           SizedBox(
                             // TV: as tall as the details beside it.

@@ -129,16 +129,30 @@ class _ShowPageState extends State<ShowPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * 0.7,
+              height: size.height * (Device.isTv ? 0.7 : 0.9),
               child: ShaderMask(
                 shaderCallback: (r) => const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.3, 1],
+                  stops: [0.4, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
-                child: Opacity(opacity: 0.5, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover)),
+                child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover)),
+              ),
+            ),
+          // Text stays readable on bright pictures.
+          if (show.backdropUrl != null && !Device.isTv)
+            const Positioned.fill(
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Color(0xCC060607), Color(0x55060607), Color(0x11060607)],
+                      stops: [0, 0.55, 1],
+                    ),
+                  ),
+                ),
               ),
             ),
           SafeArea(
@@ -156,11 +170,11 @@ class _ShowPageState extends State<ShowPage> {
                       const Spacer(),
                       const CastButton(filled: true),
                     ]),
-                    SizedBox(height: wide ? size.height * 0.14 : 20),
+                    SizedBox(height: Device.isTv ? (wide ? size.height * 0.14 : 20) : size.height * (wide ? 0.30 : 0.24)),
                     Reveal(
                       index: 0,
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        if (wide)
+                        if (wide && Device.isTv)
                           Padding(
                             padding: const EdgeInsets.only(right: 40),
                             child: SizedBox(
@@ -195,10 +209,26 @@ class _ShowPageState extends State<ShowPage> {
                             else
                               Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
                             const SizedBox(height: 12),
-                            Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                              if (show.certification != null) RatingBadge(show.certification!),
-                              Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
-                            ]),
+                            if (Device.isTv)
+                              Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                if (show.certification != null) RatingBadge(show.certification!),
+                                Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                              ])
+                            else
+                              Wrap(spacing: 8, runSpacing: 6, children: [
+                                for (final m in [
+                                  if (show.year != null) '${show.year}',
+                                  if (show.certification != null && show.certification!.isNotEmpty) show.certification!,
+                                  '${show.seasonCount} ${show.seasonCount == 1 ? 'season' : 'seasons'}',
+                                  '${show.episodeCount} episodes',
+                                  if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
+                                ])
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                    decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                                    child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
+                                  ),
+                              ]),
                             if (show.overview != null) ...[
                               const SizedBox(height: 14),
                               ConstrainedBox(
