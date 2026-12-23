@@ -10,6 +10,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../cast.dart';
 import '../device.dart';
+import '../exo_player.dart';
 import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
@@ -118,13 +119,20 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final (Player, VideoController) _pv = WarmPlayer.take();
+  late final (Player, VideoController?) _pv = WarmPlayer.take();
+  /// Android's own player plays (Google TV).
+  bool get _exo => _player.platform is ExoPlatformPlayer;
+  /// The stream keeps the picture as it is and only converts the sound.
+  bool _copy = false;
   Player get _player => _pv.$1;
   // The picture is made once and kept apart from the controls drawn over
   // it: a countdown or a seek redraws only the controls (fewer dropped
   // frames on the Chromecast).
-  late final Widget _tvVideo = RepaintBoundary(child: Video(controller: _video, controls: NoVideoControls));
-  VideoController get _video => _pv.$2;
+  // With Android's own player the picture is behind the app: nothing here.
+  late final Widget _tvVideo = _video == null
+      ? const SizedBox.expand()
+      : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls));
+  VideoController? get _video => _pv.$2;
   late Session _session;
   Device? _device;
   Timer? _saver;
@@ -244,7 +252,22 @@ class _PlayerPageState extends State<PlayerPage> {
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).
     // An SDR screen gets the server's tone-mapped SDR stream instead.
-    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && hdr) {
+    if (_exo && !local && _height == null) {
+      // Android's own player: HDR goes to an HDR screen as it is, and odd
+      // picture sizes are cropped right. An SDR screen gets the server's
+      // tone-mapped SDR stream; DTS and TrueHD (which Google TV can't
+      // decode) come as a stream with the picture copied and AAC sound.
+      final i = _audioIndex ?? 0;
+      final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
+      if (hdr && !_device!.hdr) {
+        _height = 1080;
+      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp') {
+        _height = 2160;
+        _copy = true;
+      }
+      odd = false;
+    }
+    if (_tv && !_exo && !Device.lite && Platform.isAndroid && !local && _height == null && hdr) {
       if (_device!.hdr) {
         await _playHdr(start);
         return;
@@ -255,7 +278,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // decoder turned it into green noise in mpv, and the PC's graphics card
     // left a green strip at the bottom. Android's own player crops it right;
     // on computers mpv decodes such files in software.
-    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && odd) {
+    if (_tv && !_exo && !Device.lite && Platform.isAndroid && !local && _height == null && odd) {
       await _playHdr(start);
       return;
     }
@@ -547,6 +570,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _offset = start;
       var url = _session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex);
       if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
+      if (_copy) url += '&video=copy';
       final np = _player.platform;
       if (np is NativePlayer) {
         // Keep what was already played in memory, so jumping back a little
@@ -573,7 +597,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final c = (t.codec ?? '').toLowerCase();
     final copy = t.uri && t.title == _dvdCopy;
     if (!copy) _pgsFor = null;
-    if ((Platform.isAndroid || const bool.fromEnvironment('PALANTIRI_PGS_COPY')) && !t.uri && c.contains('pgs') && _height == null && widget.item.localFile == null) {
+    if (!_exo && (Platform.isAndroid || const bool.fromEnvironment('PALANTIRI_PGS_COPY')) && !t.uri && c.contains('pgs') && _height == null && widget.item.localFile == null) {
       final n = int.tryParse(t.id);
       if (n != null && n > 0) {
         _pgsFor = t.id;
@@ -608,7 +632,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _useSideSub(SubtitleInfo s) async {
     _sideSub = _height == null ? null : s;
-    await _player.setSubtitleTrack(SubtitleTrack.uri(s.url, title: s.language, language: s.language));
+    var url = s.url;
+    if (_exo) {
+      // Android's player can't delay subtitles: for a stream that starts
+      // part-way in, the server moves the cues (as WebVTT) instead.
+      if (_height != null) url += '${url.contains('?') ? '&' : '?'}shift=${_offset.toStringAsFixed(2)}';
+      url += '#fmt=${_height != null || s.embedded ? 'vtt' : s.format}';
+    }
+    await _player.setSubtitleTrack(SubtitleTrack.uri(url, title: s.language, language: s.language));
   }
 
   /// Turns on subtitles in the person's language, if the film has them:
@@ -1284,7 +1315,8 @@ class _PlayerPageState extends State<PlayerPage> {
     ];
     if (_tv) {
       return Scaffold(
-        backgroundColor: Colors.black,
+        // Android's player draws the picture behind the app.
+        backgroundColor: _exo ? Colors.transparent : Colors.black,
         body: Focus(
           focusNode: _keys,
           autofocus: true,
@@ -1346,7 +1378,9 @@ class _PlayerPageState extends State<PlayerPage> {
         if (t != null) ahead = t;
       } catch (_) {}
     }
-    if (local >= 0 && local >= now - 60 && local <= ahead - 1) {
+    // Android's player can't jump inside a stream that is still arriving,
+    // so there every jump asks the server to start from the new point.
+    if (!_exo && local >= 0 && local >= now - 60 && local <= ahead - 1) {
       await _player.seek(Duration(milliseconds: (local * 1000).round()));
       return;
     }
@@ -1359,7 +1393,7 @@ class _PlayerPageState extends State<PlayerPage> {
       body: _pinch(Stack(children: [
         // Phones: the picture fills the screen (the edges are cut); a pinch
         // or the button switches between filling and the whole picture.
-        Positioned.fill(child: RepaintBoundary(child: Video(controller: _video, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain))),
+        Positioned.fill(child: _video == null ? const SizedBox.expand() : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain))),
         Positioned.fill(
           child: PlayerControls(
             player: _player,
@@ -1538,9 +1572,13 @@ class _InfoPanel extends StatelessWidget {
 /// it opens, so Play doesn't wait for mpv to start (200-400 ms on phones
 /// and the Streamer). The Chromecast 4K has too little memory to spare.
 class WarmPlayer {
-  static (Player, VideoController)? _spare;
+  static (Player, VideoController?)? _spare;
 
-  static (Player, VideoController) _make() {
+  static (Player, VideoController?) _make() {
+    // Google TV: Android's own player draws the picture behind the app.
+    if (Device.useExo) {
+      return (Player(platformPlayer: ExoPlatformPlayer()), null);
+    }
     final p = Player();
     return (p, VideoController(p, configuration: videoConfig()));
   }
@@ -1551,7 +1589,7 @@ class WarmPlayer {
     WidgetsBinding.instance.addPostFrameCallback((_) => _spare ??= _make());
   }
 
-  static (Player, VideoController) take() {
+  static (Player, VideoController?) take() {
     final s = _spare ?? _make();
     _spare = null;
     return s;

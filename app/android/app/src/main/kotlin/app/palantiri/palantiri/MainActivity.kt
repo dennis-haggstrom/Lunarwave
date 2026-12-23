@@ -16,6 +16,7 @@ import android.os.Build
 import android.app.PictureInPictureParams
 import android.util.Rational
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
@@ -73,11 +74,30 @@ class MainActivity : FlutterActivity() {
     }
 
     private var channel: MethodChannel? = null
+    private var exo: ExoEngine? = null
+
+    /**
+     * Google TV (not the Chromecast 4K, which gets converted streams): the
+     * Palantíri player uses Android's own player (ExoEngine), whose picture
+     * sits behind the app, so the app's surface is see-through.
+     */
+    private val exoTv: Boolean by lazy {
+        val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
+        val pm = packageManager
+        val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+            pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature(PackageManager.FEATURE_TELEVISION)
+        tv && Build.DEVICE != "sabrina"
+    }
+
+    override fun getTransparencyMode(): TransparencyMode =
+        if (exoTv) TransparencyMode.transparent else TransparencyMode.opaque
     /** True while a film plays on a phone: leaving the app shrinks it into a small window. */
     private var pipReady = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        if (exoTv) exo = ExoEngine(this, flutterEngine.dartExecutor.binaryMessenger)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "palantiri/device")
         channel = ch
         ch.setMethodCallHandler { call, result ->
@@ -277,6 +297,6 @@ class MainActivity : FlutterActivity() {
             val types = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
             types.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10)
         } catch (_: Throwable) { false }
-        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
+        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "exo" to exoTv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
     }
 }

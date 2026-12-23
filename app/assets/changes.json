@@ -2,10 +2,11 @@
   {
     "id": 15,
     "date": "2026-12-23",
-    "title": "Odd-sized films play right",
+    "title": "Google TV plays with Android's own player",
     "items": [
-      "Films with an unusual picture size (like Victorian Psycho) no longer turn green on Google TV or get a green strip on the computer.",
-      "More HDR and Dolby Vision films go to Google TV's HDR player."
+      "On Google TV every film and show now plays with Android's own player, with all of Palantíri's controls: skip intro, next episode, watch together, chapters and the rest.",
+      "HDR and Dolby Vision reach the TV as they are, and films with an unusual picture size (like Victorian Psycho) no longer turn green.",
+      "On computers, films with an unusual picture size are decoded without the graphics card, so the green strip at the bottom is gone."
     ]
   },
   {

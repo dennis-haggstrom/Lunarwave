@@ -1,0 +1,242 @@
+package app.palantiri.palantiri
+
+import android.app.Activity
+import android.graphics.Color
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Android's own player (ExoPlayer) for the Palantíri player on Google TV.
+ *
+ * The picture is drawn on a SurfaceView that sits behind the app (the app's
+ * surface is see-through where the player page draws nothing), so Flutter
+ * keeps all of the player's controls (skip intro, next episode, watch
+ * together, chapters…) while Android decodes: HDR10 reaches the TV, and
+ * odd picture sizes are cropped right. Subtitles are drawn by ExoPlayer
+ * (text and Blu-ray pictures).
+ *
+ * Flutter talks to it on "palantiri/exo"; it reports on "palantiri/exo/events".
+ */
+class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : EventChannel.StreamHandler {
+    private val handler = Handler(Looper.getMainLooper())
+    private var player: ExoPlayer? = null
+    private var view: PlayerView? = null
+    private var sink: EventChannel.EventSink? = null
+    private var builder: MediaItem.Builder? = null
+    private var subs = mutableListOf<MediaItem.SubtitleConfiguration>()
+    private var url: String? = null
+
+    init {
+        MethodChannel(messenger, "palantiri/exo").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "open" -> {
+                        open(
+                            call.argument<String>("url")!!,
+                            (call.argument<Number>("startMs") ?: 0).toLong(),
+                            call.argument<Boolean>("play") ?: true,
+                        )
+                        result.success(null)
+                    }
+                    "play" -> { player?.play(); result.success(null) }
+                    "pause" -> { player?.pause(); result.success(null) }
+                    "seek" -> { player?.seekTo((call.argument<Number>("ms") ?: 0).toLong()); result.success(null) }
+                    "volume" -> { player?.volume = ((call.argument<Number>("v") ?: 100).toFloat() / 100f).coerceIn(0f, 1f); result.success(null) }
+                    "audio" -> { select(C.TRACK_TYPE_AUDIO, call.argument<String>("id")); result.success(null) }
+                    "text" -> { select(C.TRACK_TYPE_TEXT, call.argument<String>("id")); result.success(null) }
+                    "addSub" -> {
+                        addSub(call.argument<String>("url")!!, call.argument<String>("lang"), call.argument<String>("format"))
+                        result.success(null)
+                    }
+                    "stop" -> { stop(); result.success(null) }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("exo", e.message, null)
+            }
+        }
+        EventChannel(messenger, "palantiri/exo/events").setStreamHandler(this)
+    }
+
+    override fun onListen(arguments: Any?, events: EventChannel.EventSink?) { sink = events }
+    override fun onCancel(arguments: Any?) { sink = null }
+
+    private fun send(m: Map<String, Any?>) { sink?.success(m) }
+
+    private fun ensure(): ExoPlayer {
+        player?.let { return it }
+        val renderers = DefaultRenderersFactory(activity)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
+            .setEnableDecoderFallback(true)
+        val p = ExoPlayer.Builder(activity, renderers).build()
+        val v = PlayerView(activity)
+        v.useController = false
+        v.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        v.setShutterBackgroundColor(Color.BLACK)
+        v.setBackgroundColor(Color.BLACK)
+        v.keepScreenOn = true
+        v.isFocusable = false
+        v.player = p
+        // Behind the app's own (see-through) surface.
+        val root = activity.findViewById<ViewGroup>(android.R.id.content)
+        root.addView(v, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        p.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { send(mapOf("playing" to p.playWhenReady)) }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { send(mapOf("playing" to playWhenReady)) }
+            override fun onPlaybackStateChanged(state: Int) {
+                send(mapOf(
+                    "buffering" to (state == Player.STATE_BUFFERING),
+                    "ended" to (state == Player.STATE_ENDED),
+                ))
+                tick()
+            }
+            override fun onTracksChanged(tracks: Tracks) { send(tracksOf(tracks)) }
+            override fun onVideoSizeChanged(size: VideoSize) { send(mapOf("w" to size.width, "h" to size.height)) }
+            override fun onPlayerError(error: PlaybackException) { send(mapOf("error" to (error.message ?: error.errorCodeName))) }
+        })
+        player = p
+        view = v
+        handler.post(ticker)
+        return p
+    }
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            tick()
+            handler.postDelayed(this, 250)
+        }
+    }
+
+    private fun tick() {
+        val p = player ?: return
+        send(mapOf(
+            "pos" to p.currentPosition.coerceAtLeast(0),
+            "dur" to (if (p.duration == C.TIME_UNSET) 0L else p.duration.coerceAtLeast(0)),
+            "buf" to p.bufferedPosition.coerceAtLeast(0),
+        ))
+    }
+
+    private fun open(u: String, startMs: Long, play: Boolean) {
+        val p = ensure()
+        view?.visibility = View.VISIBLE
+        if (u != url) subs = mutableListOf()
+        url = u
+        val b = MediaItem.Builder().setUri(Uri.parse(u)).setSubtitleConfigurations(subs)
+        builder = b
+        p.setMediaItem(b.build(), startMs)
+        p.playWhenReady = play
+        p.prepare()
+    }
+
+    /** A subtitle file from the server, added to what plays now and shown. */
+    private fun addSub(u: String, lang: String?, format: String?) {
+        val p = player ?: return
+        val b = builder ?: return
+        val mime = when (format?.lowercase()) {
+            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        if (subs.none { it.uri.toString() == u }) {
+            subs.add(
+                MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
+                    .setMimeType(mime)
+                    .setLanguage(lang)
+                    .setId("side:$u")
+                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                    .build()
+            )
+            val at = p.currentPosition
+            val playing = p.playWhenReady
+            p.setMediaItem(b.setSubtitleConfigurations(subs).build(), at)
+            p.prepare()
+            p.playWhenReady = playing
+        }
+        wantSide = u
+    }
+
+    /** Side file to pick once its track shows up (after the re-prepare). */
+    private var wantSide: String? = null
+
+    private fun tracksOf(t: Tracks): Map<String, Any?> {
+        val audio = mutableListOf<Map<String, Any?>>()
+        val text = mutableListOf<Map<String, Any?>>()
+        var selAudio: String? = null
+        var selText: String? = null
+        t.groups.forEachIndexed { g, group ->
+            for (i in 0 until group.length) {
+                val f: Format = group.getTrackFormat(i)
+                val id = "$g:$i"
+                val m = mapOf(
+                    "id" to id,
+                    "lang" to f.language,
+                    "title" to f.label,
+                    "codec" to (f.codecs ?: f.sampleMimeType),
+                    "channels" to (if (f.channelCount > 0) f.channelCount else null),
+                    "side" to (f.id?.startsWith("side:") == true || f.id?.contains(":side:") == true),
+                    "picture" to (f.sampleMimeType == MimeTypes.APPLICATION_PGS || f.sampleMimeType == MimeTypes.APPLICATION_VOBSUB || f.sampleMimeType == MimeTypes.APPLICATION_DVBSUBS),
+                    "forced" to ((f.selectionFlags and C.SELECTION_FLAG_FORCED) != 0),
+                )
+                when (group.type) {
+                    C.TRACK_TYPE_AUDIO -> { audio.add(m); if (group.isTrackSelected(i)) selAudio = id }
+                    C.TRACK_TYPE_TEXT -> {
+                        text.add(m)
+                        if (group.isTrackSelected(i)) selText = id
+                        val side = wantSide
+                        if (side != null && f.id?.contains(side) == true) {
+                            wantSide = null
+                            handler.post { select(C.TRACK_TYPE_TEXT, id) }
+                        }
+                    }
+                }
+            }
+        }
+        return mapOf("audio" to audio, "text" to text, "selAudio" to selAudio, "selText" to selText)
+    }
+
+    /** "g:i" picks that track; null or "no" turns subtitles off. */
+    private fun select(type: Int, id: String?) {
+        val p = player ?: return
+        val params = p.trackSelectionParameters.buildUpon()
+        if (id == null || id == "no") {
+            if (type == C.TRACK_TYPE_TEXT) params.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            p.trackSelectionParameters = params.build()
+            return
+        }
+        val (g, i) = id.split(":").map { it.toInt() }
+        val group = p.currentTracks.groups.getOrNull(g) ?: return
+        params.setTrackTypeDisabled(type, false)
+        params.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
+        p.trackSelectionParameters = params.build()
+    }
+
+    fun stop() {
+        handler.removeCallbacks(ticker)
+        player?.release()
+        player = null
+        view?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        view = null
+        url = null
+        subs = mutableListOf()
+    }
+}

@@ -11,7 +11,12 @@ class Device {
   final String model;
   /// The screen takes HDR10 (Android TV over HDMI).
   final bool hdr;
-  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false});
+  /// Films play in Android's own player (Google TV, not the lite build).
+  final bool exo;
+  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false, this.exo = false});
+
+  /// Known once [get] has run: the player uses Android's own player.
+  static bool get useExo => !lite && (_cached?.exo ?? false);
 
   static Device? _cached;
 
@@ -105,6 +110,7 @@ class Device {
             tv: m['tv'] == true,
             model: (m['model'] as String?) ?? 'Android',
             hdr: m['hdr'] == true,
+            exo: m['exo'] == true && !lite,
           );
         }
       } catch (_) {}
