@@ -100,6 +100,7 @@ pub fn router(state: AppState) -> Router {
                     .and(NotForContentType::const_new("application/octet-stream"))
                     .and(NotForContentType::const_new("application/vnd.android"))
                     .and(NotForContentType::const_new("application/zip"))
+                    .and(NotForContentType::const_new("application/widget"))
                     .and(NotForContentType::const_new("application/gzip"))
                     .and(NotForContentType::const_new("application/x-")),
             ),

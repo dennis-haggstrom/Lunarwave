@@ -772,6 +772,13 @@ async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
     if ct.to_str().is_ok_and(|c| c.contains("mpegurl")) {
         return Ok(Redirect::temporary(res.url().as_str()).into_response());
     }
+    // Always a video type, so the stream is never held back to be
+    // compressed (some providers say text/plain or nothing useful).
+    let ct = if ct.to_str().is_ok_and(|c| c.starts_with("video/") || c.starts_with("audio/")) {
+        ct
+    } else {
+        HeaderValue::from_static("video/mp2t")
+    };
     let mut resp = Response::new(Body::from_stream(res.bytes_stream()));
     resp.headers_mut().insert(header::CONTENT_TYPE, ct);
     resp.headers_mut()
