@@ -1254,19 +1254,44 @@ struct AllQ {
 }
 
 async fn fix_all(State(s): State<AppState>, _: AdminUser, axum::extract::Query(q): axum::extract::Query<AllQ>) -> Result<StatusCode, ApiError> {
+    start_all(s, q.all);
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Kept while a "fix everything" run goes on ("all" or "some"), so a
+/// restart (a Force update) carries on with it.
+fn run_marker(s: &AppState) -> std::path::PathBuf {
+    s.config.data_dir.join("subtitle-run")
+}
+
+/// Goes through every file (or only those that break the rules), one at a
+/// time. Files cleaned in the last two days are skipped, so a run that was
+/// stopped or restarted carries on where it was.
+fn start_all(s: AppState, all: bool) {
     if ALL_RUNNING.swap(true, Ordering::SeqCst) {
-        return Ok(StatusCode::ACCEPTED);
+        return;
     }
     STOP.store(false, Ordering::SeqCst);
     NO_DOWNLOADS.store(false, Ordering::SeqCst);
+    let _ = std::fs::write(run_marker(&s), if all { "all" } else { "some" });
     tokio::spawn(async move {
-        let items: Vec<(String, i64)> = sqlx::query_as(if q.all {
-            "SELECT kind, item_id FROM subtitle_checks \
+        let since = (time::OffsetDateTime::now_utc() - time::Duration::days(2))
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap_or_default();
+        let items: Vec<(String, i64)> = sqlx::query_as(if all {
+            "SELECT kind, item_id FROM subtitle_checks c \
+             WHERE NOT EXISTS (SELECT 1 FROM subtitle_fixes f WHERE f.item_id = c.item_id \
+               AND f.kind = CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END \
+               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ?) \
              ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 WHEN 'ok' THEN 3 ELSE 2 END, path"
         } else {
-            "SELECT kind, item_id FROM subtitle_checks WHERE status != 'ok' \
+            "SELECT kind, item_id FROM subtitle_checks c WHERE status != 'ok' \
+             AND NOT EXISTS (SELECT 1 FROM subtitle_fixes f WHERE f.item_id = c.item_id \
+               AND f.kind = CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END \
+               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ?) \
              ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 ELSE 2 END, path"
         })
+        .bind(&since)
         .fetch_all(&s.db)
         .await
         .unwrap_or_default();
@@ -1277,13 +1302,14 @@ async fn fix_all(State(s): State<AppState>, _: AdminUser, axum::extract::Query(q
             let kind = if kind == "movie" { "movie" } else { "episode" };
             run_fix(&s, kind, id).await;
         }
+        let _ = std::fs::remove_file(run_marker(&s));
         ALL_RUNNING.store(false, Ordering::SeqCst);
     });
-    Ok(StatusCode::ACCEPTED)
 }
 
-async fn fix_stop(_: AdminUser) -> StatusCode {
+async fn fix_stop(State(s): State<AppState>, _: AdminUser) -> StatusCode {
     STOP.store(true, Ordering::SeqCst);
+    let _ = std::fs::remove_file(run_marker(&s));
     StatusCode::NO_CONTENT
 }
 
@@ -1436,6 +1462,16 @@ fn ffmpeg() -> Command {
 /// interrupted, and remove its half-written file. The original was never
 /// touched before the hash check, so nothing is lost.
 pub async fn after_restart(s: &AppState) {
+    // A run that a restart cut off goes on by itself (a minute later, once
+    // the library and the subtitle check have settled).
+    if let Ok(kind) = std::fs::read_to_string(run_marker(s)) {
+        let s2 = s.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            tracing::info!("subtitle run: carrying on after the restart");
+            start_all(s2, kind.trim() == "all");
+        });
+    }
     let rows: Vec<(i64, String, String)> =
         sqlx::query_as("SELECT id, path, log FROM subtitle_fixes WHERE status = 'running'")
             .fetch_all(&s.db)
