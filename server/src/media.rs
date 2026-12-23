@@ -804,6 +804,8 @@ struct VideoProbeStream {
     width: Option<u32>,
     height: Option<u32>,
     color_transfer: Option<String>,
+    color_primaries: Option<String>,
+    pix_fmt: Option<String>,
     #[serde(default)]
     side_data_list: Vec<serde_json::Value>,
 }
@@ -823,7 +825,14 @@ pub async fn video_info(path: &str) -> VideoInfo {
             .and_then(|t| t.as_str())
             .is_some_and(|t| t.contains("DOVI"))
     });
-    let hdr = matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
+    // HDR by its transfer; also Dolby Vision without an HDR10 layer, and
+    // 10-bit BT.2020 pictures whose transfer tag was lost in a conversion.
+    // All of these looked green and blocky in mpv on the Google TV Streamer.
+    let ten_bit = v.pix_fmt.as_deref().is_some_and(|f| f.contains("10"));
+    let unknown = matches!(v.color_transfer.as_deref(), None | Some("unknown" | "unspecified" | "reserved"));
+    let hdr = matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"))
+        || dv
+        || (ten_bit && unknown && v.color_primaries.as_deref() == Some("bt2020"));
     VideoInfo {
         codec: v.codec_name,
         width: v.width,

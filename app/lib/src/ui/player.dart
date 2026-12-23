@@ -396,12 +396,14 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<bool> _isHdr() async {
     final item = widget.item;
-    final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
+    // Generous: a sleeping disk can take a while to answer, and a wrong
+    // "no" sends an HDR film to mpv (green picture on the Streamer).
+    final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final path = item.kind == MediaKind.movie ? 'movies' : 'episodes';
       final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/$path/${item.id}/video'));
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
-      final res = await req.close().timeout(const Duration(seconds: 8));
+      final res = await req.close().timeout(const Duration(seconds: 25));
       final body = await res.transform(utf8.decoder).join();
       if (res.statusCode != 200) return false;
       return (jsonDecode(body) as Map)['hdr'] == true;
