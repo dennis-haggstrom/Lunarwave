@@ -48,7 +48,8 @@ pub fn routes() -> Router<AppState> {
 
 #[derive(Deserialize)]
 struct ReportQ {
-    /// "all" lists every file; otherwise only HDR ones and warnings.
+    /// "all" lists every file, "warn" only warnings, a picture name
+    /// ("SDR", "HDR10", ...) only those; empty = HDR ones and warnings.
     #[serde(default)]
     show: String,
 }
@@ -63,7 +64,12 @@ async fn report(_: AdminUser, Query(q): Query<ReportQ>) -> Json<serde_json::Valu
     let mut items: Vec<Row> = r
         .items
         .into_iter()
-        .filter(|x| q.show == "all" || x.warn.is_some() || x.picture != "SDR")
+        .filter(|x| match q.show.as_str() {
+            "all" => true,
+            "warn" => x.warn.is_some(),
+            "" => x.warn.is_some() || x.picture != "SDR",
+            p => x.picture == p,
+        })
         .collect();
     items.sort_by(|a, b| b.warn.is_some().cmp(&a.warn.is_some()).then(a.title.cmp(&b.title)));
     Json(serde_json::json!({

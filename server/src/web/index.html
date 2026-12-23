@@ -1082,8 +1082,8 @@ async function subtitles(main) {
       <div class="actions">${fx.all_running ? '<button class="btn small" id="fixstop">Stop fixing</button>' : '<button class="btn small primary" id="fixall">Fix all</button><button class="btn small" id="fixdeep" title="Also films that already look right: sound descriptions inside the text, spelling, the Swedish lines against the English, and SRT">Clean every subtitle</button>'}<button class="btn small" id="recheck">${o.running ? 'Checking…' : 'Check everything again'}</button></div></div>
     ${fx.opensubtitles === false ? '<div class="muted small" style="margin:-6px 0 12px">OpenSubtitles isn\'t set up (OPENSUBTITLES_API_KEY in the Unraid template), so missing subtitles can only come from files next to the videos.</div>' : ''}
     <div class="grid tiles">
-      ${[['Done', c.ok], ['To embed', c.embed], ['Missing', c.missing], ['Problems', c.problem], ['Not checked yet', c.waiting]]
-        .map(([n, v]) => `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
+      ${[['Done', c.ok, 'ok'], ['To embed', c.embed, 'embed'], ['Missing', c.missing, 'missing'], ['Problems', c.problem, 'problem'], ['Not checked yet', c.waiting, '']]
+        .map(([n, v, k]) => k ? `<a href="#/subtitles" class="tile" data-f="${subFilter === k ? 'attention' : k}" title="${subFilter === k ? 'Show everything that needs attention' : 'Show only these'}" style="cursor:pointer;text-decoration:none;color:inherit;${subFilter === k ? 'outline:2px solid var(--accent,#c9a35a);outline-offset:-2px' : ''}"><b data-n="${v}">${v}</b><span>${n}</span></a>` : `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
     </div>
     <nav style="margin:18px 0 12px">${chips.map(([k, n, v]) => `<a href="#/subtitles" data-f="${k}" class="${k === subFilter ? 'on' : ''}">${n} ${v}</a>`).join('')}</nav>
     ${o.items.length ? `<div class="list">${o.items.map(x => `<div class="item" style="align-items:flex-start"><div class="poster" style="width:40px;height:60px;flex:none;border-radius:8px;background:#16161a center/cover;${x.poster_url ? `background-image:url('${esc(x.poster_url)}?w=120')` : ''}"></div><div style="flex:1;min-width:0">
@@ -1110,7 +1110,7 @@ async function subtitles(main) {
 }
 
 /* ---------- processing ---------- */
-let procTab = 'queue', picAll = false;
+let procTab = 'queue', picShow = '';
 const dur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
 const fname = p => (p || '').split('/').pop();
 const statusPill = st => `<span class="pill"><i class="dot ${st === 'done' ? '' : 'off'}" ${st === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${{ done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped', queued: 'Waiting', running: 'Running' }[st] || esc(st)}</span>`;
@@ -1224,16 +1224,19 @@ async function processing(main) {
     return;
   }
   if (procTab === 'picture') {
-    const r = await api('/api/admin/picture-check' + (picAll ? '?show=all' : ''));
+    const r = await api('/api/admin/picture-check' + (picShow ? '?show=' + encodeURIComponent(picShow) : ''));
     const c = k => r.counts[k] || 0;
-    main.innerHTML = `<div class="page">${head(`<button class="btn small" id="prun" ${r.running ? 'disabled' : ''}>${r.running ? `Checking… ${r.done} of ${r.total}` : r.total ? 'Check again' : 'Check every file'}</button><button class="btn small" id="pall">${picAll ? 'HDR and problems only' : 'Show every file'}</button>`)}
+    main.innerHTML = `<div class="page">${head(`<button class="btn small" id="prun" ${r.running ? 'disabled' : ''}>${r.running ? `Checking… ${r.done} of ${r.total}` : r.total ? 'Check again' : 'Check every file'}</button><button class="btn small" id="pall">${picShow === 'all' ? 'HDR and problems only' : 'Show every file'}</button>`)}
       <p class="muted small" style="margin-top:-4px">Reads the picture of every film and episode (only the file's header) and shows which player the Google TV Streamer uses. Every HDR or Dolby Vision file must say <b>HDR player</b>; the normal player shows HDR green there.</p>
-      <div class="grid tiles">${[['HDR10', c('HDR10')], ['Dolby Vision', c('Dolby Vision')], ['HLG', c('HLG')], ['HDR (tag lost)', c('HDR (tag lost)')], ['SDR', c('SDR')], ['Look at these', r.warnings]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
+      <div class="grid tiles">${[['HDR10', c('HDR10'), 'HDR10'], ['Dolby Vision', c('Dolby Vision'), 'Dolby Vision'], ['HLG', c('HLG'), 'HLG'], ['HDR (tag lost)', c('HDR (tag lost)'), 'HDR (tag lost)'], ['SDR', c('SDR'), 'SDR'], ['Look at these', r.warnings, 'warn']].map(([t, v, k]) => `<a href="#/processing" class="tile" data-pshow="${esc(k)}" style="cursor:pointer;text-decoration:none;color:inherit;${picShow === k ? 'outline:2px solid var(--accent,#c9a35a);outline-offset:-2px' : ''}" title="${picShow === k ? 'Show all again' : 'Show only these'}"><b>${v}</b><span>${t}</span></a>`).join('')}</div>
+      ${picShow && picShow !== 'all' ? `<p class="small" style="margin:12px 0 0">Showing only <b>${esc(picShow === 'warn' ? 'Look at these' : picShow)}</b> · <a href="#/processing" id="pclear">show HDR and problems</a></p>` : ''}
       ${r.items.length ? `<table style="margin-top:18px"><thead><tr><th>Title</th><th>Picture</th><th>Streamer</th><th>Details</th></tr></thead><tbody>${r.items.map(x => `<tr><td><b>${esc(x.title)}</b>${x.warn ? `<div class="small" style="color:var(--warn,#e0a040)">${esc(x.warn)}</div>` : ''}</td><td>${esc(x.picture)}</td><td>${x.picture !== 'SDR' && x.player !== 'HDR player' ? '<b style="color:var(--bad,#e05050)">' + esc(x.player) + '</b>' : esc(x.player)}</td><td class="muted small">${esc(x.detail)}</td></tr>`).join('')}</tbody></table>`
-        : `<div class="empty">${r.total ? 'No HDR files and nothing odd.' : 'Not checked yet. It takes about a second per file.'}</div>`}</div>`;
+        : `<div class="empty">${r.total ? (picShow ? 'None of these.' : 'No HDR files and nothing odd.') : 'Not checked yet. It takes about a second per file.'}</div>`}</div>`;
     wire();
     $('#prun').onclick = async () => { await api('/api/admin/picture-check/run', { method: 'POST' }); toast('Checking in the background'); setTimeout(() => route(true), 1500); };
-    $('#pall').onclick = () => { picAll = !picAll; route(true); };
+    $('#pall').onclick = () => { picShow = picShow === 'all' ? '' : 'all'; route(true); };
+    main.querySelectorAll('[data-pshow]').forEach(t => t.onclick = e => { e.preventDefault(); picShow = picShow === t.dataset.pshow ? '' : t.dataset.pshow; route(true); });
+    if ($('#pclear')) $('#pclear').onclick = e => { e.preventDefault(); picShow = ''; route(true); };
     if (r.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing') && procTab === 'picture') route(true); }, 4000);
     return;
   }
