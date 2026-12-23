@@ -1,5 +1,14 @@
 [
   {
+    "id": 15,
+    "date": "2026-12-23",
+    "title": "Odd-sized films play right",
+    "items": [
+      "Films with an unusual picture size (like Victorian Psycho) no longer turn green on Google TV or get a green strip on the computer.",
+      "More HDR and Dolby Vision films go to Google TV's HDR player."
+    ]
+  },
+  {
     "id": 14,
     "date": "2026-12-22",
     "title": "Watch together, and faster everywhere",

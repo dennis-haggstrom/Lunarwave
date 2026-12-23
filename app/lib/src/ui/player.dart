@@ -216,13 +216,18 @@ class _PlayerPageState extends State<PlayerPage> {
     // A downloaded copy plays without asking the server anything first.
     // All asked at once (one after the other made the start slow on Wi-Fi).
     var hdr = false;
+    var odd = false;
     if (!local) {
       // Who's signed in only matters for later choices: not worth waiting for.
       unawaited(_session.refreshMe());
       await Future.wait<void>([
         _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
         _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
-        if (_tv && !Device.lite && Platform.isAndroid && _height == null) _isHdr().then((v) => hdr = v),
+        if (_height == null && ((_tv && !Device.lite && Platform.isAndroid) || _desktop))
+          _videoInfo().then((v) {
+            hdr = v.hdr;
+            odd = v.odd;
+          }),
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
@@ -246,6 +251,15 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       _height = 1080;
     }
+    // An unusual picture height (3840×1744, say): the Streamer's hardware
+    // decoder turned it into green noise in mpv, and the PC's graphics card
+    // left a green strip at the bottom. Android's own player crops it right;
+    // on computers mpv decodes such files in software.
+    if (_tv && !Device.lite && Platform.isAndroid && !local && _height == null && odd) {
+      await _playHdr(start);
+      return;
+    }
+    if (_desktop && !local && _height == null) await _softwareFor(odd);
     await _open(start);
     if (local == false) _joinParty();
 
@@ -394,21 +408,42 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  Future<bool> _isHdr() async {
+  /// Whether mpv on a computer was switched to software decoding (and what
+  /// it used before), so the next film goes back to the graphics card.
+  static String? _hwdecBefore;
+
+  Future<void> _softwareFor(bool odd) async {
+    final np = _player.platform;
+    if (np is! NativePlayer) return;
+    try {
+      if (odd && _hwdecBefore == null) {
+        _hwdecBefore = await np.getProperty('hwdec');
+        await np.setProperty('hwdec', 'no');
+      } else if (!odd && _hwdecBefore != null) {
+        await np.setProperty('hwdec', _hwdecBefore!);
+        _hwdecBefore = null;
+      }
+    } catch (_) {}
+  }
+
+  /// HDR, and a picture height that hardware decoders get wrong: not a
+  /// multiple of 32 and not one of the usual sizes (1744, 1040, 2072…).
+  Future<({bool hdr, bool odd})> _videoInfo() async {
     final item = widget.item;
-    // Generous: a sleeping disk can take a while to answer, and a wrong
-    // "no" sends an HDR film to mpv (green picture on the Streamer).
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
     try {
       final path = item.kind == MediaKind.movie ? 'movies' : 'episodes';
       final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/$path/${item.id}/video'));
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
-      final res = await req.close().timeout(const Duration(seconds: 25));
+      final res = await req.close().timeout(Duration(seconds: _tv ? 25 : 8));
       final body = await res.transform(utf8.decoder).join();
-      if (res.statusCode != 200) return false;
-      return (jsonDecode(body) as Map)['hdr'] == true;
+      if (res.statusCode != 200) return (hdr: false, odd: false);
+      final m = jsonDecode(body) as Map;
+      final h = (m['height'] as num?)?.toInt() ?? 0;
+      final odd = h > 0 && h % 32 != 0 && !const {480, 540, 720, 1080, 2160}.contains(h);
+      return (hdr: m['hdr'] == true, odd: odd);
     } catch (_) {
-      return false;
+      return (hdr: false, odd: false);
     } finally {
       c.close();
     }
