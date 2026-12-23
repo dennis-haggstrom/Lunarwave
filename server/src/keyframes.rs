@@ -1,0 +1,217 @@
+//! Where a film's key pictures are. A player that jumps to one shows it at
+//! once; anywhere else it first has to decode everything after the last
+//! one, up to 10 seconds of 4K in many films. MKV files list them in their
+//! index (Cues), so only a few small pieces of the file are read.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::{Arc, LazyLock, Mutex};
+
+use axum::extract::{Path, State};
+use axum::routing::get;
+use axum::{Json, Router};
+
+use crate::AppState;
+use crate::auth::CurrentUser;
+use crate::error::ApiError;
+
+pub fn routes() -> Router<AppState> {
+    Router::new().route("/api/{kind}/{id}/keyframes", get(keyframes))
+}
+
+type Times = Arc<Vec<f64>>;
+static CACHE: LazyLock<Mutex<HashMap<String, (u64, Times)>>> = LazyLock::new(Default::default);
+
+/// Seconds of every key picture, in order; empty when the file has no index.
+async fn keyframes(
+    State(s): State<AppState>,
+    _user: CurrentUser,
+    Path((kind, id)): Path<(String, i64)>,
+) -> Result<Json<Times>, ApiError> {
+    let sql = match kind.as_str() {
+        "movies" => "SELECT path FROM movies WHERE id = ? AND missing = 0",
+        "episodes" => "SELECT path FROM episodes WHERE id = ? AND missing = 0",
+        _ => return Err(ApiError::NotFound),
+    };
+    let path: Option<(String,)> = sqlx::query_as(sql).bind(id).fetch_optional(&s.db).await?;
+    let (path,) = path.ok_or(ApiError::NotFound)?;
+    let times = tokio::task::spawn_blocking(move || {
+        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        if let Some((n, t)) = CACHE.lock().unwrap().get(&path) {
+            if *n == size {
+                return t.clone();
+            }
+        }
+        let t: Times = Arc::new(File::open(&path).ok().and_then(|f| read(f, size)).unwrap_or_default());
+        let mut c = CACHE.lock().unwrap();
+        if c.len() > 100 {
+            c.clear();
+        }
+        c.insert(path, (size, t.clone()));
+        t
+    })
+    .await
+    .unwrap_or_default();
+    Ok(Json(times))
+}
+
+const SEGMENT: u32 = 0x1853_8067;
+const SEEK_HEAD: u32 = 0x114D_9B74;
+const INFO: u32 = 0x1549_A966;
+const TRACKS: u32 = 0x1654_AE6B;
+const CUES: u32 = 0x1C53_BB6B;
+const CLUSTER: u32 = 0x1F43_B675;
+/// No index is anywhere near this big.
+const MAX_ELEMENT: u64 = 32 << 20;
+
+/// An element's id and size at the start of `b`, and how long that header is.
+fn header(b: &[u8]) -> Option<(u32, u64, usize)> {
+    let first = *b.first()?;
+    let n = first.leading_zeros() as usize + 1;
+    if n > 4 || b.len() <= n {
+        return None;
+    }
+    let id = b[..n].iter().fold(0u32, |a, x| a << 8 | u32::from(*x));
+    let m = b[n].leading_zeros() as usize + 1;
+    if m > 8 || b.len() < n + m {
+        return None;
+    }
+    let mut size = u64::from(b[n]) & ((1u64 << (8 - m)) - 1);
+    for x in &b[n + 1..n + m] {
+        size = size << 8 | u64::from(*x);
+    }
+    // All ones: "unknown size" (a live recording).
+    if size == (1u64 << (7 * m)) - 1 {
+        size = u64::MAX;
+    }
+    Some((id, size, n + m))
+}
+
+/// The elements inside `b`.
+fn children(mut b: &[u8]) -> impl Iterator<Item = (u32, &[u8])> {
+    std::iter::from_fn(move || {
+        let (id, size, h) = header(b)?;
+        let end = h.checked_add(usize::try_from(size).ok()?)?;
+        let body = b.get(h..end)?;
+        b = &b[end..];
+        Some((id, body))
+    })
+}
+
+fn child(b: &[u8], id: u32) -> Option<&[u8]> {
+    children(b).find(|c| c.0 == id).map(|c| c.1)
+}
+
+fn uint(b: &[u8]) -> u64 {
+    b.iter().take(8).fold(0, |a, x| a << 8 | u64::from(*x))
+}
+
+fn header_at(f: &mut File, at: u64) -> Option<(u32, u64, u64)> {
+    f.seek(SeekFrom::Start(at)).ok()?;
+    let mut b = Vec::with_capacity(12);
+    f.take(12).read_to_end(&mut b).ok()?;
+    header(&b).map(|(id, size, h)| (id, size, at + h as u64))
+}
+
+fn body(f: &mut File, at: u64, size: u64) -> Option<Vec<u8>> {
+    if size > MAX_ELEMENT {
+        return None;
+    }
+    f.seek(SeekFrom::Start(at)).ok()?;
+    let mut b = vec![0; size as usize];
+    f.read_exact(&mut b).ok()?;
+    Some(b)
+}
+
+fn read(mut f: File, len: u64) -> Option<Vec<f64>> {
+    let (id, size, at) = header_at(&mut f, 0)?;
+    if id != 0x1A45_DFA3 {
+        return None;
+    }
+    let (id, _, segment) = header_at(&mut f, at + size)?;
+    if id != SEGMENT {
+        return None;
+    }
+    let (mut scale, mut video, mut cues) = (1_000_000u64, None, None);
+    let mut at = segment;
+    // The parts before the film itself; the index is among them, or the
+    // seek head says where it is.
+    while at < len {
+        let Some((id, size, start)) = header_at(&mut f, at) else { break };
+        match id {
+            CLUSTER => break,
+            SEEK_HEAD => {
+                let b = body(&mut f, start, size)?;
+                for (_, seek) in children(&b).filter(|c| c.0 == 0x4DBB) {
+                    if child(seek, 0x53AB).map(uint) == Some(u64::from(CUES)) {
+                        cues = child(seek, 0x53AC).map(|p| segment + uint(p)).or(cues);
+                    }
+                }
+            }
+            INFO => {
+                if let Some(s) = child(&body(&mut f, start, size)?, 0x2A_D7B1) {
+                    scale = uint(s);
+                }
+            }
+            TRACKS => {
+                let b = body(&mut f, start, size)?;
+                video = children(&b)
+                    .filter(|c| c.0 == 0xAE)
+                    .find(|t| child(t.1, 0x83).map(uint) == Some(1))
+                    .and_then(|t| child(t.1, 0xD7).map(uint));
+            }
+            CUES => cues = Some(at),
+            _ => {}
+        }
+        at = start.checked_add(size)?;
+    }
+    let (video, (id, size, start)) = (video?, header_at(&mut f, cues?)?);
+    if id != CUES {
+        return None;
+    }
+    let b = body(&mut f, start, size)?;
+    let mut times: Vec<f64> = children(&b)
+        .filter(|c| c.0 == 0xBB)
+        .filter(|(_, p)| {
+            children(p).any(|(id, t)| id == 0xB7 && child(t, 0xF7).map(uint) == Some(video))
+        })
+        .filter_map(|(_, p)| child(p, 0xB3).map(|t| uint(t) as f64 * scale as f64 / 1e9))
+        .collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup();
+    Some(times)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_index_ffmpeg_writes() {
+        let path = std::env::temp_dir().join(format!("palantiri-keys-{}.mkv", std::process::id()));
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=10:d=12", "-f", "lavfi", "-i", "sine=d=12"])
+            .args(["-c:v", "libx264", "-g", "30", "-sc_threshold", "0", "-c:a", "aac"])
+            .arg(&path)
+            .status();
+        // No ffmpeg on this machine: nothing to test.
+        if !made.is_ok_and(|s| s.success()) {
+            return;
+        }
+        let len = std::fs::metadata(&path).unwrap().len();
+        let t = read(File::open(&path).unwrap(), len).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(t.len(), 4, "{t:?}");
+        for (a, b) in t.iter().zip([0.0, 3.0, 6.0, 9.0]) {
+            assert!((a - b).abs() < 0.1, "{t:?}");
+        }
+    }
+
+    #[test]
+    fn nonsense_is_no_index() {
+        assert!(header(&[]).is_none());
+        assert!(header(&[0, 0, 0]).is_none());
+        assert_eq!(children(&[0xB3, 0x84, 1]).count(), 0);
+    }
+}

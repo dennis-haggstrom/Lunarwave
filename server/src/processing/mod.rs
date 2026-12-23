@@ -897,7 +897,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                     ("-color_trc", &v.color_transfer),
                     ("-colorspace", &v.color_space),
                 ] {
-                    if let Some(val) = val.as_deref().filter(|x| *x != "unknown") {
+                    if let Some(val) = val.as_deref().filter(|x| !matches!(*x, "" | "unknown" | "reserved")) {
                         a.extend([flag.into(), val.into()]);
                     }
                 }

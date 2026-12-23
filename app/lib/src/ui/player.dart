@@ -15,6 +15,7 @@ import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
+import '../key_pictures.dart';
 import '../mine.dart';
 import '../remote.dart';
 import '../session.dart';
@@ -274,6 +275,7 @@ class _PlayerPageState extends State<PlayerPage> {
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
       if (_big) unawaited(_loadDetails());
+      unawaited(_loadKeyPics());
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
         unawaited(_findRecap());
@@ -411,7 +413,7 @@ class _PlayerPageState extends State<PlayerPage> {
       case 'toggle':
         _player.playOrPause();
       case 'jump':
-        if (value is num) _jump(value.toDouble());
+        if (value is num) _seekBy(value.toDouble());
       case 'seek':
         if (value is num) _jumpTo(value.toDouble());
       case 'audio':
@@ -991,11 +993,22 @@ class _PlayerPageState extends State<PlayerPage> {
   void _seekBy(double by) {
     _poke();
     final len = _duration;
-    var t = (_seekTarget ?? _position) + by;
+    var t = (_seekTarget ?? _from) + by;
     t = t.clamp(0, len == null ? double.infinity : (len - 5).clamp(0, double.infinity)).toDouble();
     setState(() => _seekTarget = t);
+    _commitSoon(600);
+  }
+
+  /// The first press jumps at once; more presses right after it, or a drag
+  /// along the bar, are gathered into one jump. A converted stream always
+  /// waits [converted] ms, as every jump there starts a new conversion.
+  void _commitSoon(int converted) {
     _seekCommit?.cancel();
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 300 : 600), _commitSeek);
+    if (_height == null && _seeking == null && DateTime.now().difference(_landedAt) > const Duration(milliseconds: 400)) {
+      _commitSeek();
+      return;
+    }
+    _seekCommit = Timer(Duration(milliseconds: _height == null ? 180 : converted), _commitSeek);
   }
 
   Future<void>? _seeking;
@@ -1013,15 +1026,16 @@ class _PlayerPageState extends State<PlayerPage> {
       _chap = _chapterIndex(target);
       _scrollStrip();
     }
+    var landed = target;
     final f = _height == null
-        ? _seekFile(target)
+        ? _seekFile(target).then((t) => landed = t)
         : _seekConverted(target);
     _seeking = f;
     try {
       await f;
     } catch (_) {}
     _seeking = null;
-    _tellParty(target);
+    _tellParty(landed);
     // Another press came in meanwhile: that one commits by itself.
     if (mounted && _seekTarget == target) setState(() => _seekTarget = null);
     _poke();
@@ -1451,8 +1465,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _poke();
     final len = _duration ?? 0;
     setState(() => _seekTarget = secs.clamp(0, (len - 5).clamp(0, double.infinity)).toDouble());
-    _seekCommit?.cancel();
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 120 : 350), _commitSeek);
+    _commitSoon(350);
   }
 
   /// Computers: back on the left; watch together and full screen on the right.
@@ -1624,31 +1637,64 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
-  /// Seeking a converted stream restarts the conversion at the new point.
-  /// Jumps in the file as it is. A long jump goes to the key picture at or
-  /// before the target, which shows at once: going to the exact spot means
-  /// decoding everything after that picture first, up to 10 seconds of 4K
-  /// in most of our films. Short jumps, Skip intro and watching together
-  /// stay exact.
-  Future<void> _seekFile(double secs, {bool exact = false}) async {
-    final fast = !exact && Party.active.value == null && (secs - _position).abs() >= 25;
+  /// Where the film's key pictures are (seconds). A jump to one shows at
+  /// once; to anywhere else, everything after the last one has to be
+  /// decoded first, up to 10 seconds of 4K in most of our films.
+  List<double> _keyPics = const [];
+
+  Future<void> _loadKeyPics() async {
+    try {
+      final kind = widget.item.kind == MediaKind.movie ? 'movies' : 'episodes';
+      final r = await callServer(_session, 'GET', '/api/$kind/${widget.item.id}/keyframes');
+      if (r is List) _keyPics = [for (final t in r) (t as num).toDouble()];
+    } catch (_) {}
+  }
+
+  /// Jumps in the file as it is and says where it landed: on the key
+  /// picture nearest to [secs] if that is close enough for a jump this
+  /// long, else (or when [exact]) on the very spot.
+  Future<double> _seekFile(double secs, {bool exact = false}) async {
+    final by = secs - _from;
+    var to = secs;
+    var fast = false;
     final p = _player.platform;
+    if (p is ExoPlatformPlayer) {
+      // Android's player knows the key pictures itself; it takes how far
+      // off a jump may land. Together, everyone has to land alike.
+      p.slack = exact || Party.active.value != null ? 0 : by.abs() >= 25 ? 6 : by.abs() * 0.55;
+    } else if (!exact) {
+      final key = nearKeyPicture(_keyPics, from: _from, to: secs);
+      if (key != null) {
+        // A touch past it, so rounding never picks the one before.
+        to = key + 0.02;
+        fast = true;
+      } else if (_keyPics.isEmpty && by.abs() >= 25 && Party.active.value == null) {
+        fast = true;
+      }
+    }
     if (p is NativePlayer) {
       try {
         await p.setProperty('hr-seek', fast ? 'no' : 'yes');
         // Exact: don't draw the frames on the way there.
         await p.setProperty('hr-seek-framedrop', 'yes');
       } catch (_) {}
-    } else if (p is ExoPlatformPlayer) {
-      p.fastSeek = fast;
     }
-    await _player.seek(Duration(milliseconds: (secs * 1000).round()));
+    _landed = to;
+    _landedAt = DateTime.now();
+    await _player.seek(Duration(milliseconds: (to * 1000).round()));
+    return to;
   }
 
+  /// Where the last jump went. The player's own clock only follows a moment
+  /// later, and the next press has to count from here.
+  double _landed = 0;
+  DateTime _landedAt = DateTime(2000);
+  double get _from => DateTime.now().difference(_landedAt) < const Duration(milliseconds: 700) ? _landed : _position;
+
   Future<void> _jump(double by, {bool exact = false}) async {
-    final to = (_position + by).clamp(0, double.infinity).toDouble();
+    var to = (_position + by).clamp(0, double.infinity).toDouble();
     if (_height == null) {
-      await _seekFile(to, exact: exact);
+      to = await _seekFile(to, exact: exact);
     } else {
       await _seekConverted(to);
     }
@@ -1858,8 +1904,8 @@ class _PlayerPageState extends State<PlayerPage> {
     final converted = _height != null;
     final buttons = <Widget>[
       if (_desktop) ...[
-        IconButton(tooltip: 'Back 10 seconds', onPressed: () => _jump(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
-        IconButton(tooltip: 'Forward 30 seconds', onPressed: () => _jump(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
+        IconButton(tooltip: 'Back 10 seconds', onPressed: () => _seekBy(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
+        IconButton(tooltip: 'Forward 30 seconds', onPressed: () => _seekBy(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
       ],
       IconButton(tooltip: 'Audio and subtitles', onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
       if (_next != null)

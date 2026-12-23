@@ -62,9 +62,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                     "play" -> { player?.play(); result.success(null) }
                     "pause" -> { player?.pause(); result.success(null) }
                     "seek" -> {
-                        // Fast: to the key picture before the target, with nothing to decode first.
-                        player?.setSeekParameters(
-                            if (call.argument<Boolean>("fast") == true) SeekParameters.PREVIOUS_SYNC else SeekParameters.EXACT)
+                        // With some slack it lands on a key picture, with nothing to decode first.
+                        val slackUs = (call.argument<Number>("slackMs") ?: 0).toLong() * 1000
+                        player?.setSeekParameters(SeekParameters(slackUs, slackUs))
                         player?.seekTo((call.argument<Number>("ms") ?: 0).toLong())
                         result.success(null)
                     }

@@ -36,6 +36,7 @@ pub mod together;
 pub mod mine;
 pub mod remote;
 pub mod preview;
+pub mod keyframes;
 pub mod recap;
 pub mod picture_check;
 pub mod tmdb;

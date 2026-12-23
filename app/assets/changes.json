@@ -1,5 +1,14 @@
 [
   {
+    "id": 20,
+    "date": "2026-12-24",
+    "title": "Jumps start at once",
+    "items": [
+      "The first press jumps right away instead of waiting to see if you press again.",
+      "Short jumps are as quick as long ones: they land on the nearest spot that shows at once, a few seconds either side."
+    ]
+  },
+  {
     "id": 19,
     "date": "2026-12-24",
     "title": "Faster jumps",
