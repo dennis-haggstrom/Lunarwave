@@ -1110,13 +1110,13 @@ async function subtitles(main) {
 }
 
 /* ---------- processing ---------- */
-let procTab = 'queue';
+let procTab = 'queue', picAll = false;
 const dur = s => s == null ? '' : s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min' : s >= 60 ? Math.round(s / 60) + ' min' : Math.round(s) + ' s';
 const fname = p => (p || '').split('/').pop();
 const statusPill = st => `<span class="pill"><i class="dot ${st === 'done' ? '' : 'off'}" ${st === 'failed' ? 'style="background:#f25c0f;box-shadow:0 0 10px #f25c0f"' : ''}></i>${{ done: 'Done', skipped: 'Skipped', failed: 'Failed', cancelled: 'Stopped', queued: 'Waiting', running: 'Running' }[st] || esc(st)}</span>`;
 
 async function processing(main) {
-  const tabs = [['queue', 'Queue'], ['history', 'History'], ['flows', 'Flows'], ['libraries', 'Libraries'], ['commentary', 'Commentary check']];
+  const tabs = [['queue', 'Queue'], ['history', 'History'], ['flows', 'Flows'], ['libraries', 'Libraries'], ['commentary', 'Commentary check'], ['picture', 'HDR check']];
   const head = extra => `<div class="title"><h1>Processing</h1><span class="sub">Converting files the way you want them</span><div class="actions">${extra || ''}</div></div>
     <nav style="margin:0 0 16px">${tabs.map(([k, n]) => `<a href="#/processing" data-t="${k}" class="${k === procTab ? 'on' : ''}">${n}</a>`).join('')}</nav>`;
   const wire = () => main.querySelectorAll('[data-t]').forEach(a => a.onclick = e => { e.preventDefault(); procTab = a.dataset.t; route(); });
@@ -1221,6 +1221,20 @@ async function processing(main) {
     const editW = l => { edit(l); pickWire(); };
     $('#ladd').onclick = () => editW(null);
     main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => editW(libs.find(x => x.id == b.dataset.edit)));
+    return;
+  }
+  if (procTab === 'picture') {
+    const r = await api('/api/admin/picture-check' + (picAll ? '?show=all' : ''));
+    const c = k => r.counts[k] || 0;
+    main.innerHTML = `<div class="page">${head(`<button class="btn small" id="prun" ${r.running ? 'disabled' : ''}>${r.running ? `Checking… ${r.done} of ${r.total}` : r.total ? 'Check again' : 'Check every file'}</button><button class="btn small" id="pall">${picAll ? 'HDR and problems only' : 'Show every file'}</button>`)}
+      <p class="muted small" style="margin-top:-4px">Reads the picture of every film and episode (only the file's header) and shows which player the Google TV Streamer uses. Every HDR or Dolby Vision file must say <b>HDR player</b>; the normal player shows HDR green there.</p>
+      <div class="grid tiles">${[['HDR10', c('HDR10')], ['Dolby Vision', c('Dolby Vision')], ['HLG', c('HLG')], ['HDR (tag lost)', c('HDR (tag lost)')], ['SDR', c('SDR')], ['Look at these', r.warnings]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
+      ${r.items.length ? `<table style="margin-top:18px"><thead><tr><th>Title</th><th>Picture</th><th>Streamer</th><th>Details</th></tr></thead><tbody>${r.items.map(x => `<tr><td><b>${esc(x.title)}</b>${x.warn ? `<div class="small" style="color:var(--warn,#e0a040)">${esc(x.warn)}</div>` : ''}</td><td>${esc(x.picture)}</td><td>${x.picture !== 'SDR' && x.player !== 'HDR player' ? '<b style="color:var(--bad,#e05050)">' + esc(x.player) + '</b>' : esc(x.player)}</td><td class="muted small">${esc(x.detail)}</td></tr>`).join('')}</tbody></table>`
+        : `<div class="empty">${r.total ? 'No HDR files and nothing odd.' : 'Not checked yet. It takes about a second per file.'}</div>`}</div>`;
+    wire();
+    $('#prun').onclick = async () => { await api('/api/admin/picture-check/run', { method: 'POST' }); toast('Checking in the background'); setTimeout(() => route(true), 1500); };
+    $('#pall').onclick = () => { picAll = !picAll; route(true); };
+    if (r.running) refreshTimer = setInterval(() => { if (location.hash.includes('processing') && procTab === 'picture') route(true); }, 4000);
     return;
   }
   // commentary

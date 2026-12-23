@@ -57,6 +57,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::app_updates::routes())
         .merge(crate::thumbs::routes())
         .merge(crate::together::routes())
+        .merge(crate::picture_check::routes())
         .merge(crate::api_requests::routes())
         .merge(crate::api_livetv::routes())
         .merge(crate::api_accounts::routes())

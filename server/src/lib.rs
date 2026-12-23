@@ -33,6 +33,7 @@ pub mod subquality;
 pub mod subtitles;
 pub mod thumbs;
 pub mod together;
+pub mod picture_check;
 pub mod tmdb;
 pub mod version;
 

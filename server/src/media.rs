@@ -796,6 +796,11 @@ pub struct VideoInfo {
     pub transfer: Option<String>,
     pub hdr: bool,
     pub dolby_vision: bool,
+    pub primaries: Option<String>,
+    pub pix_fmt: Option<String>,
+    /// Dolby Vision profile and its fallback (0 = none: DV-only).
+    pub dv_profile: Option<i64>,
+    pub dv_compat: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -820,11 +825,12 @@ pub async fn video_info(path: &str) -> VideoInfo {
     else {
         return VideoInfo::default();
     };
-    let dv = v.side_data_list.iter().any(|d| {
+    let dovi = v.side_data_list.iter().find(|d| {
         d.get("side_data_type")
             .and_then(|t| t.as_str())
             .is_some_and(|t| t.contains("DOVI"))
     });
+    let dv = dovi.is_some();
     // HDR by its transfer; also Dolby Vision without an HDR10 layer, and
     // 10-bit BT.2020 pictures whose transfer tag was lost in a conversion.
     // All of these looked green and blocky in mpv on the Google TV Streamer.
@@ -840,6 +846,10 @@ pub async fn video_info(path: &str) -> VideoInfo {
         transfer: v.color_transfer,
         hdr,
         dolby_vision: dv,
+        dv_profile: dovi.and_then(|d| d["dv_profile"].as_i64()),
+        dv_compat: dovi.and_then(|d| d["dv_bl_signal_compatibility_id"].as_i64()),
+        primaries: v.color_primaries,
+        pix_fmt: v.pix_fmt,
     }
 }
 
