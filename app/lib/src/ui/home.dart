@@ -603,6 +603,8 @@ class _HomePageState extends State<HomePage> {
     final floatBar = !tv && ready && !wide && shownNow == 0 && spotlight.isNotEmpty;
     final list = CustomScrollView(
       controller: _scroll,
+      // Computers and phones: posters a screen or two ahead start loading early.
+      scrollCacheExtent: Device.isTv ? null : const ScrollCacheExtent.viewport(1.5),
       slivers: [
         if (!tv && !rail && !floatBar) SliverToBoxAdapter(child: topBar),
         if (rail && !(shownNow == 0 && spotlight.isNotEmpty)) const SliverToBoxAdapter(child: SizedBox(height: 22)),

@@ -131,7 +131,17 @@ class _PlayerPageState extends State<PlayerPage> {
   // With Android's own player the picture is behind the app: nothing here.
   late final Widget _tvVideo = _video == null
       ? const SizedBox.expand()
-      : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls));
+      : RepaintBoundary(child: Video(key: _videoKey, controller: _video!, controls: NoVideoControls));
+  final _videoKey = GlobalKey<VideoState>();
+  double _subLift = 24;
+
+  /// Subtitles move up above the bar and the chapter pictures when they show.
+  void _liftSubtitles(double lift) {
+    if ((lift - _subLift).abs() < 1) return;
+    _subLift = lift;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _videoKey.currentState
+        ?.setSubtitleViewPadding(EdgeInsets.fromLTRB(16, 0, 16, lift), duration: const Duration(milliseconds: 250)));
+  }
   VideoController? get _video => _pv.$2;
   late Session _session;
   Device? _device;
@@ -867,6 +877,11 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     final target = _seekTarget;
     if (target == null || !mounted) return;
+    // Paused: the chapter strip follows to where it jumped.
+    if (_big && _hasPlayed && !_player.state.playing && _row != 1) {
+      _chap = _chapterIndex(target);
+      _scrollStrip();
+    }
     final f = _height == null
         ? _player.seek(Duration(milliseconds: (target * 1000).round()))
         : _seekConverted(target);
@@ -1173,6 +1188,8 @@ class _PlayerPageState extends State<PlayerPage> {
         final len = _duration;
         final paused = _pauseScreen;
         final show = paused || _overlay || !_player.state.playing || _seekTarget != null;
+        final k = _desktop ? (MediaQuery.sizeOf(context).width / 960).clamp(1.0, 2.2) : 1.0;
+        _liftSubtitles(k * (paused ? (_chapters.length > 1 ? 196 : 90) : show ? 112 : 24));
         // TV: the remote does everything. Computers: the mouse works too.
         return IgnorePointer(
           ignoring: _tv || !show,
@@ -1209,7 +1226,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 )),
               ),
               if (_desktop) Positioned(left: 20, right: 20, top: 14, child: _deskTop()),
-              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: 330, child: _tvPausedInfo(pos)),
+              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: _desktop ? 380 : 330, child: _tvPausedInfo(pos)),
               Positioned(
                 left: 48,
                 right: 0,
@@ -1228,8 +1245,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   if (_seekTarget != null && len != null && len > 0)
                     LayoutBuilder(builder: (context, c) {
                       const w = 200.0;
-                      final barW = c.maxWidth - 48 - 120;
-                      final x = 60 + barW * (pos / len).clamp(0, 1) - w / 2;
+                      final barW = c.maxWidth - 48 - 144;
+                      final x = 72 + barW * (pos / len).clamp(0, 1) - w / 2;
                       return Padding(
                         padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - 48 - w).toDouble(), bottom: 10),
                         child: SizedBox(width: w, child: TrickFrame(trick: _trick, secs: pos, width: w, label: _clock(pos))),
@@ -1239,7 +1256,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     padding: const EdgeInsets.only(right: 48),
                     child: Row(children: [
                       SizedBox(
-                        width: 60,
+                        width: 72,
                         child: Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
                       Expanded(
@@ -1258,7 +1275,7 @@ class _PlayerPageState extends State<PlayerPage> {
                             : _tvBar(pos, len, focused: paused && _row < 0),
                       ),
                       SizedBox(
-                        width: 60,
+                        width: 72,
                         child: Text(len == null ? '' : _endsAt(len - pos),
                             textAlign: TextAlign.right,
                             style: const TextStyle(color: Pal.quiet, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),

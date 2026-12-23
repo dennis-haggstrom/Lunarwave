@@ -1,5 +1,17 @@
 [
   {
+    "id": 17,
+    "date": "2026-12-23",
+    "title": "Smoother player on computers",
+    "items": [
+      "Subtitles move up above the bar and the chapter pictures instead of hiding behind them.",
+      "The chapter pictures follow when you jump while paused.",
+      "Escape goes back a page on Windows and Linux, and long films' times no longer touch the bar.",
+      "Posters further down the Films list start loading before you reach them.",
+      "Windows: Palantíri now has its own Start menu entry."
+    ]
+  },
+  {
     "id": 16,
     "date": "2026-12-23",
     "title": "A new pause screen on TV",

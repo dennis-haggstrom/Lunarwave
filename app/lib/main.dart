@@ -64,9 +64,21 @@ Future<void> main(List<String> args) async {
   unawaited(Cast.init());
 }
 
+final _nav = GlobalKey<NavigatorState>();
+
 class PalantiriApp extends StatelessWidget {
   final Session session;
   const PalantiriApp({required this.session, super.key});
+
+
+  /// Computers: Escape goes back a page, like the back arrow (the player and
+  /// dialogs handle it themselves first).
+  Widget _escapeGoesBack(Widget child) => !(Platform.isWindows || Platform.isLinux || Platform.isMacOS) || Device.isTv
+      ? child
+      : CallbackShortcuts(
+          bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => _nav.currentState?.maybePop()},
+          child: child,
+        );
 
   @override
   Widget build(BuildContext context) {
@@ -85,9 +97,10 @@ class PalantiriApp extends StatelessWidget {
           },
           child: FocusTraversalGroup(
             policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
-            child: RemoteFocus(child: child!),
+            child: RemoteFocus(child: _escapeGoesBack(child!)),
           ),
         )),
+        navigatorKey: _nav,
         home: ListenableBuilder(
           listenable: session,
           builder: (context, _) => AnimatedSwitcher(
