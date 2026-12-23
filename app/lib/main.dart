@@ -46,6 +46,7 @@ Future<void> main(List<String> args) async {
     setCacheDir(dir: (await getApplicationSupportDirectory()).path);
   } catch (_) {}
   await Device.get(); // TV or not, before the first screen
+  unawaited(ensureStartMenuShortcut());
   if (Device.isTv) _calmTheRemote();
   // --dart-define=PALANTIRI_FRAMELOG=true prints slow frames (testing).
   if (const bool.fromEnvironment('PALANTIRI_FRAMELOG')) {

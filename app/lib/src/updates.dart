@@ -313,3 +313,27 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     );
   }
 }
+
+/// Windows: puts "Palantiri" in the Start menu once, so the app can be found
+/// by search (and by tools that only see Start menu apps). The app is only
+/// unpacked into %LOCALAPPDATA%\Programs, which adds no shortcut by itself.
+Future<void> ensureStartMenuShortcut() async {
+  if (!Platform.isWindows) return;
+  try {
+    final appData = Platform.environment['APPDATA'];
+    if (appData == null) return;
+    final lnk = '$appData\\Microsoft\\Windows\\Start Menu\\Programs\\Palantiri.lnk';
+    if (File(lnk).existsSync()) return;
+    final exe = Platform.resolvedExecutable;
+    String q(String s) => "'${s.replaceAll("'", "''")}'";
+    final script = '\$s = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)}); '
+        '\$s.TargetPath = ${q(exe)}; \$s.WorkingDirectory = ${q(File(exe).parent.path)}; '
+        '\$s.IconLocation = ${q('$exe,0')}; \$s.Save()';
+    // -EncodedCommand (UTF-16LE base64) keeps the "í" in the folder name intact.
+    final bytes = <int>[];
+    for (final u in script.codeUnits) {
+      bytes..add(u & 0xff)..add(u >> 8);
+    }
+    await Process.run('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', base64Encode(bytes)]);
+  } catch (_) {}
+}
