@@ -249,7 +249,7 @@ class _PlayerPageState extends State<PlayerPage> {
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
-      if (_tv) unawaited(_loadDetails());
+      if (_big) unawaited(_loadDetails());
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
         _session.episode(item.id).then((p) {
@@ -320,7 +320,7 @@ class _PlayerPageState extends State<PlayerPage> {
     // No screensaver while it plays (it may come when paused).
     _subs.add(_player.stream.playing.listen((p) {
       screensaverHold.value = p;
-      if (!_tv) return;
+      if (!_big) return;
       if (p) {
         _hasPlayed = true;
       } else if (_hasPlayed && mounted) {
@@ -342,7 +342,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (mounted) setState(() => _badge = false);
     });
     if (mounted) setState(() {});
-    if (_tv) {
+    if (_big) {
       _poke();
       FocusManager.instance.addListener(_keepKeys);
     }
@@ -882,9 +882,29 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
-    if (!_tv || e is KeyUpEvent) return KeyEventResult.ignored;
+    if (!_big || e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final repeat = e is KeyRepeatEvent;
+    if (_desktop) {
+      // Computers: full screen, sound, and Escape.
+      if ((k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) && !repeat) {
+        _toggleFullscreen();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.escape) {
+        if (_fullscreen) {
+          _toggleFullscreen();
+        } else {
+          Navigator.of(context).maybePop();
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyM && !repeat) {
+        _player.setVolume(_player.state.volume > 0 ? 0 : 100);
+        _poke();
+        return KeyEventResult.handled;
+      }
+    }
     if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space ||
         k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.gameButtonA) {
       if (repeat) return KeyEventResult.handled;
@@ -979,7 +999,19 @@ class _PlayerPageState extends State<PlayerPage> {
     return KeyEventResult.ignored;
   }
 
-  bool get _pauseScreen => _tv && _hasPlayed && !_player.state.playing && _seekTarget == null;
+  /// TV and computers share the big-screen player.
+  bool get _big => _tv || _desktop;
+  bool _fullscreen = false;
+  static const _mkChannel = MethodChannel('com.alexmercerind/media_kit_video');
+
+  Future<void> _toggleFullscreen() async {
+    try {
+      await _mkChannel.invokeMethod(_fullscreen ? 'Utils.ExitNativeFullscreen' : 'Utils.EnterNativeFullscreen');
+      if (mounted) setState(() => _fullscreen = !_fullscreen);
+    } catch (_) {}
+  }
+
+  bool get _pauseScreen => _big && _hasPlayed && !_player.state.playing && _seekTarget == null;
 
   List<(IconData, String)> get _buttons => [
         (Icons.play_arrow_rounded, 'Resume'),
@@ -1141,7 +1173,9 @@ class _PlayerPageState extends State<PlayerPage> {
         final len = _duration;
         final paused = _pauseScreen;
         final show = paused || _overlay || !_player.state.playing || _seekTarget != null;
+        // TV: the remote does everything. Computers: the mouse works too.
         return IgnorePointer(
+          ignoring: _tv || !show,
           child: AnimatedOpacity(
             opacity: show ? 1 : 0,
             duration: const Duration(milliseconds: 300),
@@ -1149,7 +1183,7 @@ class _PlayerPageState extends State<PlayerPage> {
               // The fades: from the left and from the bottom while paused,
               // only from the bottom (under the bar) while it plays.
               Positioned.fill(
-                child: AnimatedOpacity(
+                child: IgnorePointer(child: AnimatedOpacity(
                   opacity: paused ? 1 : 0,
                   duration: const Duration(milliseconds: 300),
                   child: const DecoratedBox(
@@ -1160,10 +1194,10 @@ class _PlayerPageState extends State<PlayerPage> {
                       ),
                     ),
                   ),
-                ),
+                )),
               ),
               Positioned.fill(
-                child: DecoratedBox(
+                child: IgnorePointer(child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.bottomCenter,
@@ -1172,9 +1206,10 @@ class _PlayerPageState extends State<PlayerPage> {
                       stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32],
                     ),
                   ),
-                ),
+                )),
               ),
-              if (paused) Positioned(left: 48, top: 40, width: 330, child: _tvPausedInfo(pos)),
+              if (_desktop) Positioned(left: 20, right: 20, top: 14, child: _deskTop()),
+              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: 330, child: _tvPausedInfo(pos)),
               Positioned(
                 left: 48,
                 right: 0,
@@ -1207,7 +1242,21 @@ class _PlayerPageState extends State<PlayerPage> {
                         width: 60,
                         child: Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
-                      Expanded(child: _tvBar(pos, len, focused: paused && _row < 0)),
+                      Expanded(
+                        child: _desktop && len != null && len > 0
+                            ? LayoutBuilder(
+                                builder: (context, c) => MouseRegion(
+                                  cursor: SystemMouseCursors.click,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTapDown: (d) => _barSeek(d.localPosition.dx / c.maxWidth * len),
+                                    onHorizontalDragUpdate: (d) => _barSeek(d.localPosition.dx / c.maxWidth * len),
+                                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _tvBar(pos, len, focused: paused && _row < 0)),
+                                  ),
+                                ),
+                              )
+                            : _tvBar(pos, len, focused: paused && _row < 0),
+                      ),
                       SizedBox(
                         width: 60,
                         child: Text(len == null ? '' : _endsAt(len - pos),
@@ -1225,6 +1274,52 @@ class _PlayerPageState extends State<PlayerPage> {
       },
     );
   }
+
+  /// Computers: the mouse picks (hover) and presses (click) like the remote.
+  Widget _clickable({required VoidCallback hover, required VoidCallback tap, required Widget child}) => !_desktop
+      ? child
+      : MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => hover(),
+          child: GestureDetector(
+            onTap: () {
+              hover();
+              tap();
+            },
+            child: child,
+          ),
+        );
+
+  /// Computers: a click or drag on the bar jumps there (once the mouse rests).
+  void _barSeek(double secs) {
+    _poke();
+    final len = _duration ?? 0;
+    setState(() => _seekTarget = secs.clamp(0, (len - 5).clamp(0, double.infinity)).toDouble());
+    _seekCommit?.cancel();
+    _seekCommit = Timer(Duration(milliseconds: _height == null ? 150 : 600), _commitSeek);
+  }
+
+  /// Computers: back on the left; watch together and full screen on the right.
+  Widget _deskTop() {
+    Widget b(IconData i, String tip, VoidCallback f) =>
+        IconButton(tooltip: tip, onPressed: f, iconSize: 20, icon: Icon(i, color: Colors.white));
+    return Row(children: [
+      b(Icons.arrow_back_rounded, 'Back', () => Navigator.of(context).maybePop()),
+      const Spacer(),
+      if (widget.item.localFile == null)
+        b(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, 'Watch together', _partyMenu),
+      b(Icons.subtitles_outlined, 'Audio and subtitles', () => _tracks().then((_) => _keys.requestFocus())),
+      b(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _fullscreen ? 'Leave full screen' : 'Full screen', _toggleFullscreen),
+    ]);
+  }
+
+  /// Computers: the TV's layout, made bigger on big windows.
+  Widget _scaled(Widget child) => !_desktop
+      ? child
+      : LayoutBuilder(builder: (context, c) {
+          final k = (c.maxWidth / 960).clamp(1.0, 2.2);
+          return FittedBox(fit: BoxFit.fill, child: SizedBox(width: c.maxWidth / k, height: c.maxHeight / k, child: child));
+        });
 
   Widget _tvBar(double pos, double? len, {required bool focused}) {
     final v = len == null || len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
@@ -1292,7 +1387,15 @@ class _PlayerPageState extends State<PlayerPage> {
         Padding(padding: const EdgeInsets.only(top: 8), child: Text('☾  $z', style: const TextStyle(fontSize: 11.5, color: Pal.quiet))),
       const SizedBox(height: 14),
       Wrap(spacing: 4, runSpacing: 6, children: [
-        for (var i = 0; i < _buttons.length; i++) _tvButton(_buttons[i].$1, _buttons[i].$2, _row == 0 && _btn == i),
+        for (var i = 0; i < _buttons.length; i++)
+          _clickable(
+            hover: () => setState(() {
+              _row = 0;
+              _btn = i;
+            }),
+            tap: _pressPaused,
+            child: _tvButton(_buttons[i].$1, _buttons[i].$2, _row == 0 && _btn == i),
+          ),
       ]),
     ]);
   }
@@ -1322,7 +1425,13 @@ class _PlayerPageState extends State<PlayerPage> {
           final on = _row == 1 && _chap == i;
           final t = c.title;
           final name = t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? 'Chapter ${i + 1}' : '${i + 1} · $t';
-          return SizedBox(
+          return _clickable(
+            hover: () => setState(() {
+              _row = 1;
+              _chap = i;
+            }),
+            tap: _pressPaused,
+            child: SizedBox(
             width: _cardW,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AnimatedContainer(
@@ -1342,7 +1451,7 @@ class _PlayerPageState extends State<PlayerPage> {
               Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white)),
               Text(_clock(c.start), style: const TextStyle(fontSize: 10, color: Pal.quiet)),
             ]),
-          );
+          ));
         },
       ),
     );
@@ -1401,6 +1510,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
     _strip.dispose();
     _sleepTimer?.cancel();
     _infoTimer?.cancel();
@@ -1577,7 +1687,7 @@ class _PlayerPageState extends State<PlayerPage> {
         ]),
       ),
     ];
-    if (_tv) {
+    if (_big) {
       return Scaffold(
         // Android's player draws the picture behind the app.
         backgroundColor: _exo ? Colors.transparent : Colors.black,
@@ -1585,22 +1695,37 @@ class _PlayerPageState extends State<PlayerPage> {
           focusNode: _keys,
           autofocus: true,
           onKeyEvent: _onKey,
-          child: Stack(children: [
+          child: MouseRegion(
+            cursor: !_desktop || _overlay || _pauseScreen ? MouseCursor.defer : SystemMouseCursors.none,
+            onHover: _desktop ? (_) => _poke() : null,
+            child: Stack(children: [
             Positioned.fill(child: _tvVideo),
-            Positioned.fill(child: _tvControls()),
+            if (_desktop)
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    _player.playOrPause();
+                    _poke();
+                  },
+                  onDoubleTap: _toggleFullscreen,
+                ),
+              ),
+            Positioned.fill(child: _scaled(_tvControls())),
             if (_info) Positioned(top: 32, right: 40, child: _InfoPanel(rows: _infoRows)),
             if (_inIntro && !_nextShown && _seekTarget == null)
               // Pressed with OK; it never takes the focus itself.
-              Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: true, onSkip: _skipIntro))),
+              Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: _tv, onSkip: _skipIntro))),
             if (_nextShown && _next != null)
               Positioned(
                 right: 64,
                 bottom: 120,
                 // The remote drives it (OK / up), so its buttons never take
                 // the focus away from the player.
-                child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: true, onPlay: _playNext, onCancel: _closeNext)),
+                child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: _tv, onPlay: _playNext, onCancel: _closeNext)),
               ),
           ]),
+          ),
         ),
       );
     }
