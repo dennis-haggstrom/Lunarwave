@@ -95,7 +95,8 @@ class _FilmPageState extends State<FilmPage> {
     final wide = size.width > 820;
     // TV: everything (poster, details, buttons) fits on the first screen.
     final tv = Device.isTv;
-    final resume = f.positionSecs > 0 && !f.watched;
+    // A watched film being seen again resumes too (finishing sets it back to 0).
+    final resume = f.positionSecs > 0;
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

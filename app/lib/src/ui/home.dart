@@ -895,7 +895,7 @@ class _SpotlightState extends State<_Spotlight> {
     final phone = size.width < 700;
     final h = phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0);
     final left = phone ? 22.0 : widget.pad + 8;
-    final resume = film.positionSecs > 0 && !film.watched;
+    final resume = film.positionSecs > 0;
     return MouseRegion(
       onEnter: (_) => _paused = true,
       onExit: (_) => _paused = false,

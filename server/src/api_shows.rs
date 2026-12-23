@@ -222,7 +222,7 @@ pub async fn next_up_for(
     show_id: i64,
 ) -> Result<Option<Episode>, ApiError> {
     let started = sqlx::query_as::<_, Episode>(&format!(
-        "{EPISODE_SELECT} AND e.show_id = ? AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0 ORDER BY p.updated_at DESC LIMIT 1"
+        "{EPISODE_SELECT} AND e.show_id = ? AND p.position_secs > 0 ORDER BY p.updated_at DESC LIMIT 1"
     ))
     .bind(user.id)
     .bind(show_id)

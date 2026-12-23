@@ -564,7 +564,7 @@ class CastPlayerState extends State<PlayerPage> {
       }));
       _listen.add(Cast.state.listen(_status));
       Cast.changed.addListener(_gone);
-      final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
+      final start = widget.startAt ?? (widget.resume ? item.positionSecs : 0.0);
       await _load(start);
       _saver = Timer.periodic(const Duration(seconds: 10), (_) => _save());
       if (mounted) setState(() => _ready = true);

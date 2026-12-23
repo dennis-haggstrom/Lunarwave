@@ -499,7 +499,9 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
 /// come last (format "pgs"/"dvd", `burn` set), for players that can only
 /// show them burnt into a converted stream.
 pub async fn subtitle_list_with(path: &str, pictures: bool) -> Vec<subtitles::Subtitle> {
-    let mut list = subtitles::find(&PathBuf::from(path));
+    // The film's folder may be on a disk that has to spin up: not on the async threads.
+    let p = PathBuf::from(path);
+    let mut list = tokio::task::spawn_blocking(move || subtitles::find(&p)).await.unwrap_or_default();
     let mut next = list.len();
     let mut pics = Vec::new();
     for (i, s) in embedded_subtitles(path).await.into_iter().enumerate() {

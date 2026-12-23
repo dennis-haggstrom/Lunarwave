@@ -329,8 +329,12 @@ async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
             .bind(c.name.trim())
             .fetch_optional(&s.db)
             .await?;
+    let ok = match &row {
+        Some((_, _, _, hash)) => auth::check_password(&c.password, hash).await,
+        None => false,
+    };
     match row {
-        Some((id, _, _, hash)) if auth::verify_password(&c.password, &hash) => {
+        Some((id, _, _, _)) if ok => {
             let user = auth::user_by_id(&s.db, id)
                 .await?
                 .ok_or(ApiError::NotFound)?;
@@ -673,7 +677,7 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     let continue_watching = films_where(
         &s,
         &user,
-        "AND p.position_secs > 0 AND COALESCE(p.watched, 0) = 0",
+        "AND p.position_secs > 0",
         "p.updated_at DESC",
         20,
         &[],

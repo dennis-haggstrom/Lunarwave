@@ -28,6 +28,13 @@ pub fn verify_password(password: &str, hash: &str) -> bool {
         .unwrap_or(false)
 }
 
+/// Checks a password off the async threads (Argon2 takes a while, and other
+/// requests, streams included, must not wait for it).
+pub async fn check_password(password: &str, hash: &str) -> bool {
+    let (p, h) = (password.to_owned(), hash.to_owned());
+    tokio::task::spawn_blocking(move || verify_password(&p, &h)).await.unwrap_or(false)
+}
+
 pub fn new_token() -> String {
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);

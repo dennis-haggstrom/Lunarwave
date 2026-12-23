@@ -271,7 +271,7 @@ async fn change_my_password(
         .bind(me.id)
         .fetch_one(&s.db)
         .await?;
-    if !auth::verify_password(&c.current, &hash) {
+    if !auth::check_password(&c.current, &hash).await {
         tokio::time::sleep(Duration::from_millis(700)).await;
         return Err(ApiError::BadRequest(
             "your current password is wrong".into(),

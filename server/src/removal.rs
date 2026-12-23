@@ -132,6 +132,11 @@ async fn away(s: &AppState, paths: &[PathBuf]) -> Result<String, ApiError> {
         if !tokio::fs::try_exists(p).await.unwrap_or(false) {
             continue;
         }
+        // Never a library folder itself (or one holding it), nor Palantíri's own data.
+        let c = &s.config;
+        if c.movie_dirs.iter().chain(&c.show_dirs).chain(std::iter::once(&c.data_dir)).any(|r| r.starts_with(p)) {
+            return Err(anyhow::anyhow!("refused to remove {}: it holds a whole library", p.display()).into());
+        }
         match &bin {
             Some(bin) => {
                 tokio::fs::create_dir_all(bin).await.map_err(|e| anyhow::anyhow!("recycle bin: {e}"))?;

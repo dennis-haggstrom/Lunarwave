@@ -745,7 +745,7 @@ async function watch(main) {
   const [films, shows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : []]);
   watchCache = { films, shows };
   if (!films.length && shows.length) watchTab = 'shows';
-  const going = films.filter(f => f.position_secs > 60 && !f.watched).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  const going = films.filter(f => f.position_secs > 60).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
   main.innerHTML = `<div class="page"><div class="title"><h1>Watch</h1><span class="sub">Films and shows, right here in the browser</span>
       <div class="actions"><div class="seg">${[['films', 'Films ' + films.length], ['shows', 'Shows ' + shows.length]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
       <input class="search" id="wq" type="search" placeholder="Search" value="${esc(watchQ)}"></div></div>
@@ -772,7 +772,7 @@ const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-
   ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo" onload="this.classList.add('on')">` : `<h2>${esc(x.title)}</h2>`}</div>`;
 function filmInfo(f) {
   const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, f.genres].filter(Boolean).join(' · ');
-  const resume = f.position_secs > 60 && !f.watched;
+  const resume = f.position_secs > 60;
   dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div>
     ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0">${esc(f.overview || '')}</p>
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button>${resume ? '<button class="btn" value="start">From the start</button>' : ''}
@@ -804,13 +804,13 @@ async function showInfo(s) {
       ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? 'Resume' : 'Play'} S${next.season} E${next.episode}</button>` : ''}</div>
     <div id="weps" style="margin-top:10px;max-height:46vh;overflow:auto"></div>
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button></div>`,
-    async (_, v) => { if (v === 'remove') return setTimeout(() => askRemove('show', s), 0); if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 && !next.watched ? next.position_secs : 0); });
+    async (_, v) => { if (v === 'remove') return setTimeout(() => askRemove('show', s), 0); if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 ? next.position_secs : 0); });
   const draw = () => {
     const eps = (page.seasons.find(x => x.season == season) || { episodes: [] }).episodes;
     $('#weps').innerHTML = eps.map(e => `<div class="row"><div class="grow"><b>${e.episode}. ${esc(e.title || 'Episode ' + e.episode)}</b>
-      <div class="muted small">${e.runtime_min ? e.runtime_min + ' min' : ''}${e.watched ? ' · watched' : e.position_secs > 60 ? ' · ' + clock(e.position_secs) + ' in' : ''}</div></div>
-      <button type="button" class="btn small" data-ep="${e.id}">${e.position_secs > 60 && !e.watched ? 'Resume' : 'Play'}</button></div>`).join('');
-    $('#weps').querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { const e = eps.find(x => x.id == b.dataset.ep); $('#dlg').close(); playItem('episode', e, e.position_secs > 60 && !e.watched ? e.position_secs : 0); });
+      <div class="muted small">${e.runtime_min ? e.runtime_min + ' min' : ''}${e.position_secs > 60 ? ' · ' + clock(e.position_secs) + ' in' : e.watched ? ' · watched' : ''}</div></div>
+      <button type="button" class="btn small" data-ep="${e.id}">${e.position_secs > 60 ? 'Resume' : 'Play'}</button></div>`).join('');
+    $('#weps').querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { const e = eps.find(x => x.id == b.dataset.ep); $('#dlg').close(); playItem('episode', e, e.position_secs > 60 ? e.position_secs : 0); });
   };
   $('#wseason').onchange = e => { season = +e.target.value; draw(); };
   draw();

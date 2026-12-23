@@ -268,7 +268,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     }
     _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
-    final start = widget.startAt ?? (widget.resume && !item.watched ? item.positionSecs : 0.0);
+    final start = widget.startAt ?? (widget.resume ? item.positionSecs : 0.0);
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).
