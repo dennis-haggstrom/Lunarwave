@@ -9,11 +9,14 @@ import 'theme.dart';
 /// "Who's watching?": big round faces for everyone on this device. Kids
 /// profiles are bright; the Keeper's device can pick anyone in the family.
 class WhoIsWatching extends StatefulWidget {
-  const WhoIsWatching({super.key});
+  /// Shown as the app starts: someone has to be picked (with their PIN),
+  /// also when it's the person who was here last.
+  final bool start;
+  const WhoIsWatching({this.start = false, super.key});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(PageRouteBuilder(
+  static Future<void> open(BuildContext context, {bool start = false}) => Navigator.of(context).push(PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 350),
-        pageBuilder: (_, _, _) => const WhoIsWatching(),
+        pageBuilder: (_, _, _) => WhoIsWatching(start: start),
         transitionsBuilder: (_, a, _, child) => FadeTransition(
           opacity: a,
           child: ScaleTransition(scale: Tween(begin: 1.04, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
@@ -55,9 +58,17 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
     });
     try {
       // Someone with a PIN (usually the Keeper): ask it first.
-      final t = p['token'] as String?;
-      if (p['id'] != s.user?.id && t != null) {
-        final pin = await callServer(s, 'GET', '/api/me/pin', token: t).catchError((_) => null);
+      final same = p['id'] == s.user?.id;
+      final t = p['token'] as String? ?? (same ? s.token : null);
+      if ((!same || widget.start) && t != null) {
+        dynamic pin;
+        try {
+          pin = await callServer(s, 'GET', '/api/me/pin', token: t);
+        } catch (_) {
+          // Away from the server: whoever was here last keeps their
+          // downloads; nobody else gets in unasked.
+          if (!same) throw Exception("Can't reach the server to check the PIN.");
+        }
         if (pin is Map && pin['set'] == true) {
           if (!mounted) return;
           final ok = await askPin(context, s, p['name'] as String, t);
@@ -84,7 +95,14 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
     final s = SessionScope.of(context);
     final people = _people;
     final size = Device.isTv ? 120.0 : 104.0;
-    return Scaffold(
+    final me = people?.where((p) => p['id'] == s.user?.id).firstOrNull;
+    return PopScope(
+      canPop: !widget.start,
+      // Back at the start means "still me".
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && me != null && _busy == null) _pick(me);
+      },
+      child: Scaffold(
       backgroundColor: const Color(0xFF060607),
       body: SafeArea(
         child: Center(
@@ -124,7 +142,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   static const size2 = 140.0;

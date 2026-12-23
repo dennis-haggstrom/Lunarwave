@@ -263,7 +263,7 @@ class _ShowPageState extends State<ShowPage> {
                               ]),
                             ),
                             const SizedBox(height: 22),
-                            Wrap(spacing: 12, runSpacing: 12, children: [
+                            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
                               if (next != null)
                                 FilledButton.icon(
                                   autofocus: true,

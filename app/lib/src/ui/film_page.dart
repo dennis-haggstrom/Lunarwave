@@ -156,7 +156,7 @@ class _FilmPageState extends State<FilmPage> {
               }
             });
           },
-          child: Wrap(spacing: 12, runSpacing: 12, children: [
+          child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
           FilledButton.icon(
             autofocus: true,
             onPressed: () => _play(resume: resume),

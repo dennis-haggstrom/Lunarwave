@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -111,7 +112,7 @@ class _RemotePageState extends State<RemotePage> {
                           textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet, fontSize: 16)),
                     ),
                   )
-                : ListView(padding: const EdgeInsets.all(20), children: [
+                : ListView(padding: EdgeInsets.symmetric(vertical: 20, horizontal: math.max(20, (MediaQuery.sizeOf(context).width - 560) / 2)), children: [
                     if (players.length > 1)
                       Wrap(spacing: 8, children: [
                         for (final x in players)

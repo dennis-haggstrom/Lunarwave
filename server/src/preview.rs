@@ -25,6 +25,10 @@ pub fn routes() -> Router<AppState> {
 }
 
 static MAKING: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
+/// Films it didn't work for: not tried again until the server restarts.
+static FAILED: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
+/// One clip at a time.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn file(s: &AppState, id: i64) -> PathBuf {
     s.config.data_dir.join("previews").join(format!("{id}.mp4"))
@@ -45,12 +49,22 @@ async fn preview(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path
     if let Ok(bytes) = tokio::fs::read(&out).await {
         return Ok(([(header::CONTENT_TYPE, "video/mp4"), (header::CACHE_CONTROL, "private, max-age=604800")], bytes).into_response());
     }
+    if FAILED.lock().unwrap().contains(&id) {
+        return Err(ApiError::NotFound);
+    }
     if MAKING.lock().unwrap().insert(id) {
         let s = s.clone();
         tokio::spawn(async move {
-            let start = runtime.map(|m| m as f64 * 60.0 * 0.2).unwrap_or(600.0).max(60.0);
+            let _turn = TURN.lock().await;
+            // The file's own length; TMDB's may be of another cut, or missing.
+            let secs = match crate::processing::probe::probe(&path).await.ok().and_then(|p| p.duration()) {
+                Some(d) => d,
+                None => runtime.unwrap_or(50) as f64 * 60.0,
+            };
+            let start = secs * 0.2;
             if let Err(e) = make(&s, &path, start, &out).await {
                 tracing::warn!("preview for film {id}: {e:#}");
+                FAILED.lock().unwrap().insert(id);
             }
             MAKING.lock().unwrap().remove(&id);
         });

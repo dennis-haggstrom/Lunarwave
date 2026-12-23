@@ -382,6 +382,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   RemoteLink? _remote;
 
+  /// A side subtitle's id is its address; the sign-in in it stays here.
+  static String _plainId(String id) => id.split('?').first;
+
   Map<String, dynamic> _remoteState() {
     String? img(String? u) => u == null ? null : u.startsWith('/') ? u : Uri.tryParse(u)?.path;
     return {
@@ -393,8 +396,8 @@ class _PlayerPageState extends State<PlayerPage> {
       'pos': _seekTarget ?? _position,
       'duration': _duration,
       'playing': _player.state.playing,
-      'audio': [for (final c in _audioChoices()) {'id': c.id, 'name': c.label, 'on': c.on}],
-      'subs': [for (final c in _subChoices()) {'id': c.id, 'name': c.label, 'on': c.on}],
+      'audio': [for (final c in _audioChoices()) {'id': _plainId(c.id), 'name': c.label, 'on': c.on}],
+      'subs': [for (final c in _subChoices()) {'id': _plainId(c.id), 'name': c.label, 'on': c.on}],
     };
   }
 
@@ -412,9 +415,9 @@ class _PlayerPageState extends State<PlayerPage> {
       case 'seek':
         if (value is num) _jumpTo(value.toDouble());
       case 'audio':
-        _audioChoices().where((c) => c.id == value).firstOrNull?.pick();
+        _audioChoices().where((c) => _plainId(c.id) == value).firstOrNull?.pick();
       case 'sub':
-        _subChoices().where((c) => c.id == (value ?? '')).firstOrNull?.pick();
+        _subChoices().where((c) => _plainId(c.id) == (value ?? '')).firstOrNull?.pick();
       case 'stop':
         Navigator.of(context).maybePop();
     }
@@ -1056,7 +1059,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _playNext();
         return KeyEventResult.handled;
       }
-      if (_filmCard && _nextFilm != null && k != LogicalKeyboardKey.mediaPlayPause) {
+      if (_filmCard && !_pauseScreen && _nextFilm != null && k != LogicalKeyboardKey.mediaPlayPause) {
         _playNextFilm();
         return KeyEventResult.handled;
       }
@@ -1132,7 +1135,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _closeNext();
         return KeyEventResult.handled;
       }
-      if (_filmCard && !repeat) {
+      if (_filmCard && !_pauseScreen && !repeat) {
         _closeFilmCard();
         return KeyEventResult.handled;
       }
@@ -1904,7 +1907,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 // the focus away from the player.
                 child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: _tv, onPlay: _playNext, onCancel: _closeNext)),
               ),
-            if (_filmCard && !_nextShown && _seekTarget == null)
+            if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
               Positioned(
                 right: 64,
                 bottom: 120,
@@ -2018,7 +2021,7 @@ class _PlayerPageState extends State<PlayerPage> {
             bottom: 110,
             child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
           ),
-        if (_filmCard && !_nextShown && _seekTarget == null)
+        if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
           Positioned(
             right: 32,
             bottom: 110,

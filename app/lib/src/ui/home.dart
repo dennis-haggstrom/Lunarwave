@@ -243,7 +243,7 @@ class _HomePageState extends State<HomePage> {
       // "Who's watching?" once per start, when this device has several people.
       if (!_askedWho && s.askWho && s.profiles.length > 1) {
         _askedWho = true;
-        await WhoIsWatching.open(context);
+        await WhoIsWatching.open(context, start: true);
         return;
       }
       _askedWho = true;
@@ -981,8 +981,15 @@ class _SpotlightState extends State<_Spotlight> {
                   onPlaying: (on) {
                     if (!mounted) return;
                     _moving = on;
-                    // Over: a fresh wait before the next picture.
-                    if (!on) _restart();
+                    if (on) return;
+                    // Over: the still picture for a moment, then the next.
+                    _restart();
+                    Timer(const Duration(milliseconds: 1500), () {
+                      if (mounted && !_moving && !_paused) {
+                        setState(() => _i = (_i + 1) % widget.films.length);
+                        _restart();
+                      }
+                    });
                   },
                 ),
               DecoratedBox(

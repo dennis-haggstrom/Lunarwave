@@ -1,5 +1,22 @@
 [
   {
+    "id": 18,
+    "date": "2026-12-24",
+    "title": "Twelve new things",
+    "items": [
+      "My list: save films and shows for later. They get their own row on Home.",
+      "Thumbs up and down on films and shows. They steer what More like this suggests.",
+      "Follow a show and your phone tells you when a new episode arrives.",
+      "Use your phone as a remote: Account › Use as a remote, while a TV or computer is playing.",
+      "Skip recap: a button when an episode starts with scenes from earlier ones.",
+      "When a film's credits start, a card suggests the next in the series or one like it.",
+      "Your year in Palantíri, a PIN and profile pictures, all under Account.",
+      "Search by voice on Android phones and TVs: the microphone next to the search box.",
+      "Download a whole season at once on the phone.",
+      "The big film on Home plays a short silent clip on computers. Phones can turn it on under Account."
+    ]
+  },
+  {
     "id": 17,
     "date": "2026-12-23",
     "title": "Smoother player on computers",

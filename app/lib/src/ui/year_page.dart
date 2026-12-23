@@ -56,7 +56,14 @@ class _YearPageState extends State<YearPage> {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(Pal.radius)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(big, style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700, color: Color(0xFFE8CF95), letterSpacing: -1)),
+            SizedBox(
+              height: 46,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(big, maxLines: 1, style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700, color: Color(0xFFE8CF95), letterSpacing: -1)),
+              ),
+            ),
             const SizedBox(height: 4),
             Text(small, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
           ]),

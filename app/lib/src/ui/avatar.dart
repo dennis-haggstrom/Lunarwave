@@ -76,7 +76,7 @@ Future<String?> pickAvatar(BuildContext context, String name, String? current) =
         title: const Text('Your picture'),
         content: SizedBox(
           width: 420,
-          child: Wrap(spacing: 14, runSpacing: 14, children: [
+          child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 12, children: [
             _Pick(onTap: () => Navigator.pop(context, ''), selected: current == null, child: Avatar(name: name, size: 64)),
             for (final k in avatars.keys)
               _Pick(onTap: () => Navigator.pop(context, k), selected: current == k, child: Avatar(name: name, avatar: k, size: 64)),
