@@ -966,3 +966,69 @@ mod shift_tests {
         assert!(out.starts_with("WEBVTT"));
     }
 }
+
+/// Rows of flat green at the bottom of the picture (none = 0). A hardware
+/// AV1 encoder can leave its padding there: rows of zeros, which every
+/// player shows as a dark green strip. One keyframe near `at` seconds is
+/// decoded; the bottom 128 rows are narrowed to 64 columns and read as RGB.
+pub async fn green_rows(path: &str, at: f64) -> Option<u32> {
+    const H: usize = 128;
+    const W: usize = 64;
+    let out = Command::new("ffmpeg")
+        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-skip_frame", "nokey"])
+        .args(["-ss", &format!("{:.1}", at.max(0.0))])
+        .arg("-i")
+        .arg(path)
+        .args([
+            "-map", "0:v:0", "-frames:v", "1",
+            "-vf", &format!("crop=iw:'min({H},ih)':0:ih-'min({H},ih)',scale={W}:{H}:flags=neighbor,format=rgb24"),
+            "-f", "rawvideo", "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .kill_on_drop(true)
+        .output()
+        .await
+        .ok()?;
+    if out.stdout.len() < W * H * 3 {
+        return None;
+    }
+    Some(count_green_rows(&out.stdout[..W * H * 3], W, H))
+}
+
+/// Counts flat dark-green rows from the bottom of an RGB picture.
+fn count_green_rows(rgb: &[u8], w: usize, h: usize) -> u32 {
+    let mut n = 0;
+    for row in (0..h).rev() {
+        let px = &rgb[row * w * 3..(row + 1) * w * 3];
+        let green = px
+            .chunks(3)
+            .filter(|p| p[0] < 40 && p[2] < 40 && p[1] > 60 && p[1] as i32 - (p[0].max(p[2]) as i32) > 40)
+            .count();
+        if green * 10 >= w * 9 {
+            n += 1;
+        } else {
+            break;
+        }
+    }
+    n
+}
+
+#[cfg(test)]
+mod green_tests {
+    #[test]
+    fn counts_padding_rows_only() {
+        let (w, h) = (4, 6);
+        let mut px = vec![0u8; w * h * 3];
+        // Rows 0-2 picture (grey), row 3 black letterbox... rows 4-5 green.
+        for r in 0..3 {
+            for c in 0..w { px[(r * w + c) * 3..(r * w + c) * 3 + 3].copy_from_slice(&[120, 120, 120]); }
+        }
+        for r in 4..6 {
+            for c in 0..w { px[(r * w + c) * 3..(r * w + c) * 3 + 3].copy_from_slice(&[0, 100, 0]); }
+        }
+        assert_eq!(super::count_green_rows(&px, w, h), 2);
+        let black = vec![0u8; w * h * 3];
+        assert_eq!(super::count_green_rows(&black, w, h), 0);
+    }
+}

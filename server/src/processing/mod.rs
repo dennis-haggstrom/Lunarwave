@@ -1128,6 +1128,14 @@ async fn convert(
             duration <= 0.0 || (d - duration).abs() <= (duration * 0.005).max(2.0),
             "the new file is {d:.0} s long, the original {duration:.0} s"
         );
+        // A hardware encoder can leave a green strip at the bottom (its
+        // padding); then the next encoder tries.
+        let at = if duration > 0.0 { duration * 0.2 } else { 30.0 };
+        let new = crate::media::green_rows(&tmp.to_string_lossy(), at).await.unwrap_or(0);
+        if new > 0 {
+            let old = crate::media::green_rows(&src.to_string_lossy(), at).await.unwrap_or(0);
+            anyhow::ensure!(new <= old, "the new file has a green strip at the bottom ({new} rows)");
+        }
         Ok(())
     };
     if let Err(e) = check.await {

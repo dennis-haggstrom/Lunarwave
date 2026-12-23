@@ -38,6 +38,9 @@ struct Row {
     /// Something looks off (an HDR-looking picture marked SDR, unreadable).
     warn: Option<String>,
     detail: String,
+    path: String,
+    /// The picture has a green strip at the bottom.
+    green: bool,
 }
 
 pub fn routes() -> Router<AppState> {
@@ -131,8 +134,18 @@ async fn check(kind: String, id: i64, title: String, path: &str) -> Row {
     } else {
         "SDR"
     };
+    let green = if v.codec.is_some() {
+        match crate::media::green_rows(path, 300.0).await {
+            Some(n) => n,
+            None => crate::media::green_rows(path, 10.0).await.unwrap_or(0),
+        }
+    } else {
+        0
+    };
     let warn = if v.codec.is_none() {
         Some("The file couldn't be read".to_string())
+    } else if green > 0 {
+        Some(format!("Green strip at the bottom ({green} rows): the conversion left its padding in the picture. Get the film again"))
     } else if !v.hdr && prim == "bt2020" {
         Some(format!("BT.2020 colours but marked {} — may look washed out or green", if tr.is_empty() { "without a transfer" } else { tr }))
     } else if v.hdr && !ten {
@@ -161,5 +174,7 @@ async fn check(kind: String, id: i64, title: String, path: &str) -> Row {
         player: if v.hdr { "HDR player" } else { "Normal player" }.into(),
         warn,
         detail,
+        path: path.to_string(),
+        green: green > 0,
     }
 }
