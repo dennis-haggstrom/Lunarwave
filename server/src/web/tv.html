@@ -588,12 +588,12 @@ function play(it) {
   document.body.appendChild(box);
   var v = box.querySelector('video'), subEl = box.querySelector('.sub'), spin = box.querySelector('.spin');
   var base = '/api/' + it.kind + '/' + it.id;
-  var off = 0, cues = [], subs = [], subIdx = -1, target = null, seekT = null, uiT = null, saved = 0, menu = null, failed = false;
+  var off = 0, cues = [], subs = [], subIdx = -1, burn = null, target = null, seekT = null, uiT = null, saved = 0, menu = null, failed = false;
   var now = function () { return target != null ? target : off + (v.currentTime || 0); };
   function load(at) {
     off = Math.max(0, it.dur ? Math.min(at, it.dur - 5) : at);
     spin.classList.remove('hidden');
-    v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + '&' + tq();
+    v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + (burn != null ? '&burn=' + burn : '') + '&' + tq();
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
   }
   function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { if (!v.paused && !menu) box.classList.remove('ui'); }, 4000); }
@@ -609,7 +609,11 @@ function play(it) {
   }
   function pickSub(i) {
     subIdx = i; cues = [];
-    if (i < 0) return;
+    // Picture subtitles (Blu-ray PGS) are burnt into the picture by the
+    // server, so turning one on or off restarts the stream from here.
+    var want = i >= 0 && subs[i].burn != null ? subs[i].burn : null;
+    if (want !== burn) { burn = want; load(now()); }
+    if (i < 0 || want != null) return;
     api(base + '/subtitles/' + subs[i].index).then(function (t) {
       cues = parseVtt(t);
       if (!cues.length) toast("These subtitles can't be shown on this TV");
@@ -634,7 +638,7 @@ function play(it) {
   function toggle() { if (v.paused) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); ui(); }
   function subMenu() {
     var m = el('<div class="menu"><h3>Subtitles</h3></div>');
-    var opts = [{ n: 'Off', i: -1 }].concat(subs.map(function (s, i) { return { n: langName(s.language) + (s.forced ? ' (Forced)' : ''), i: i }; }));
+    var opts = [{ n: 'Off', i: -1 }].concat(subs.map(function (s, i) { return { n: langName(s.language) + (s.forced ? ' (Forced)' : '') + (s.burn != null ? ' (picture)' : ''), i: i }; }));
     opts.forEach(function (o) {
       m.appendChild(act(el('<div class="opt' + (o.i === subIdx ? ' on' : '') + '">' + esc(o.n) + '</div>'), function () { pickSub(o.i); shut(); }));
     });
@@ -680,10 +684,11 @@ function play(it) {
   });
   if (!it.dur) box.querySelector('.track').style.visibility = 'hidden';
   load(it.pos || 0);
-  api(base + '/subtitles').then(function (list) {
-    // Only English and Swedish, full before forced, never SDH (like the apps).
+  api(base + '/subtitles?pictures=true').then(function (list) {
+    // Only English and Swedish, text before pictures, full before forced,
+    // never SDH (like the apps).
     subs = list.filter(function (s) { return langOf(s.language) && !s.sdh; });
-    subs.sort(function (a, b) { return (a.forced ? 1 : 0) - (b.forced ? 1 : 0); });
+    subs.sort(function (a, b) { return ((a.burn != null ? 2 : 0) + (a.forced ? 1 : 0)) - ((b.burn != null ? 2 : 0) + (b.forced ? 1 : 0)); });
     var want = me && me.sub_lang;
     if (want) { for (var i = 0; i < subs.length; i++) if (langOf(subs[i].language) === want && !subs[i].forced) { pickSub(i); break; } }
   }).catch(function () {});

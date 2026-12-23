@@ -849,9 +849,10 @@ async fn movie_subs(
     State(s): State<AppState>,
     _: CurrentUser,
     Path(id): Path<i64>,
+    axum::extract::Query(q): axum::extract::Query<crate::media::ListQuery>,
 ) -> ApiResult<Vec<crate::subtitles::Subtitle>> {
     Ok(Json(
-        crate::media::subtitle_list(&movie_path(&s, id).await?).await,
+        crate::media::subtitle_list_with(&movie_path(&s, id).await?, q.pictures.unwrap_or(false)).await,
     ))
 }
 

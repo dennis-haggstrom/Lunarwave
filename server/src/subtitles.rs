@@ -28,6 +28,11 @@ pub struct Subtitle {
     /// Position among the file's subtitle streams, for embedded ones.
     #[serde(skip)]
     pub stream: Option<usize>,
+    /// A picture subtitle (PGS, DVD) that the web player and the Samsung
+    /// page show by asking the converted stream to burn it in:
+    /// `/convert?burn=<this>`. Only listed with `?pictures=true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub burn: Option<usize>,
 }
 
 pub fn find(video: &Path) -> Vec<Subtitle> {
@@ -78,6 +83,7 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 .find(|t| !matches!(t.as_str(), "forced" | "sdh" | "cc" | "hi" | "default"))
                 .cloned();
             Subtitle {
+                burn: None,
                 index,
                 language,
                 forced,

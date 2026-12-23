@@ -822,23 +822,26 @@ async function playItem(kind, it, startAt) {
   const base = (kind === 'movie' ? '/api/movies/' : '/api/episodes/') + it.id;
   const dur = it.duration_secs || (it.runtime_min || 0) * 60;
   const height = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 1700 ? 1080 : 720;
-  const subs = (await api(base + '/subtitles').catch(() => [])).filter(s => s.format === 'srt' || s.format === 'vtt' || s.embedded);
+  // Picture subtitles (Blu-ray PGS) can't be drawn by the browser, so the
+  // server burns the chosen one into the picture (burn set on the entry).
+  const subs = (await api(base + '/subtitles?pictures=true').catch(() => [])).filter(s => s.format === 'srt' || s.format === 'vtt' || s.embedded);
   const langOf = s => (s.language || '').toLowerCase();
-  const wanted = me.sub_lang ? subs.find(s => !s.forced && !s.sdh && (langOf(s).startsWith(me.sub_lang) || subName(me.sub_lang).toLowerCase() === langOf(s) || (me.sub_lang === 'sv' && langOf(s) === 'swe') || (me.sub_lang === 'en' && langOf(s) === 'eng'))) : null;
+  const fits = s => !s.forced && !s.sdh && (langOf(s).startsWith(me.sub_lang) || subName(me.sub_lang).toLowerCase() === langOf(s) || (me.sub_lang === 'sv' && langOf(s) === 'swe') || (me.sub_lang === 'en' && langOf(s) === 'eng'));
+  const wanted = me.sub_lang ? (subs.find(s => s.burn == null && fits(s)) || subs.find(s => s.burn != null && fits(s))) : null;
   const title = kind === 'movie' ? it.title : `${it.show_title} · S${it.season} E${it.episode}${it.title ? ' · ' + it.title : ''}`;
   const box = document.createElement('div'); box.id = 'wplayer';
   box.innerHTML = `<video playsinline autoplay></video><div class="wspin"></div>
     <div class="wtop"><button class="wbtn" data-x title="Close (Esc)">✕</button><b class="ellipsis">${esc(title)}</b></div>
     <div class="wbar"><button class="wbtn" data-pp title="Play/pause (Space)">❚❚</button><span data-t>0:00</span>
       <input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek><span data-d>${dur ? hms(dur) : ''}</span>
-      <select data-sub title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}</option>`).join('')}</select>
+      <select data-sub title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}${s.burn != null ? ' (picture)' : ''}</option>`).join('')}</select>
       <button class="wbtn" data-fs title="Full screen (F)">⛶</button></div>`;
   document.body.appendChild(box); document.body.style.overflow = 'hidden';
   const v = box.querySelector('video'), seek = box.querySelector('[data-seek]');
-  let off = startAt, cues = [], track = null, dragging = false, idle;
+  let off = startAt, cues = [], track = null, dragging = false, idle, burn = wanted && wanted.burn != null ? wanted.burn : null;
   const now = () => off + (v.currentTime || 0);
   const load = at => { off = Math.max(0, Math.min(at, dur ? dur - 5 : at)); box.classList.add('loading');
-    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
+    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
   const placeCues = () => {
     if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
     for (const c of [...(track.cues || [])]) track.removeCue(c);
@@ -847,6 +850,11 @@ async function playItem(kind, it, startAt) {
   };
   const pickSub = async idx => {
     cues = [];
+    // A picture subtitle on or off means a new stream from where we are.
+    const pic = subs.find(s => String(s.index) === String(idx) && s.burn != null);
+    const want = pic ? pic.burn : null;
+    if (want !== burn) { burn = want; placeCues(); load(now()); }
+    if (pic) return;
     if (idx !== '') {
       try { const r = await fetch(`${base}/subtitles/${idx}?token=${encodeURIComponent(token)}`); cues = parseCues(await r.text()); } catch {}
       if (!cues.length) toast("These subtitles can't be shown in the browser");
@@ -889,7 +897,7 @@ async function playItem(kind, it, startAt) {
   seek.oninput = () => { dragging = true; box.querySelector('[data-t]').textContent = hms(+seek.value); };
   seek.onchange = () => { dragging = false; load(+seek.value); };
   box.querySelector('[data-sub]').onchange = e => pickSub(e.target.value);
-  load(startAt); if (wanted) pickSub(String(wanted.index)); wake();
+  load(startAt); if (wanted && wanted.burn == null) pickSub(String(wanted.index)); wake();
 }
 const hms = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 // SRT or WebVTT text → [{s, e, t}] in seconds.

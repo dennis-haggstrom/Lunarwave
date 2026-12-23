@@ -166,6 +166,10 @@ pub struct ConvertQuery {
     /// sound becomes AAC, in a Matroska stream (Google TV's own player,
     /// which can't play DTS or TrueHD).
     pub video: Option<String>,
+    /// A picture subtitle (position among the file's subtitle streams) to
+    /// draw into the picture, for the web player and the Samsung page,
+    /// which can't show PGS themselves.
+    pub burn: Option<usize>,
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
@@ -227,7 +231,19 @@ fn copy_cmd(path: &str, q: &ConvertQuery) -> Command {
     cmd
 }
 
+/// The filter graph that draws subtitle stream `n` over the converted
+/// picture. `chain` is the usual video filter; `down`/`up` move the frames
+/// off the GPU and back for the overlay.
+fn burn_graph(chain: &str, n: usize, down: &str, up: &str) -> String {
+    format!(
+        "[0:v:0]{chain}{down}[m0];[0:s:{n}][m0]scale2ref=w=iw:h=ih[s][m];[m][s]overlay=eof_action=pass:repeatlast=0{up}[v]"
+    )
+}
+
 fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
+    // Burning a picture subtitle in needs the frames in memory for a moment;
+    // that's only set up for VA-API (Intel Arc, AMD) and the CPU.
+    let hw = if q.burn.is_some() && matches!(hw, Hw::Qsv | Hw::Nvenc) { Hw::Cpu } else { hw };
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
     match hw {
@@ -260,12 +276,6 @@ fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32
         cmd.args(["-ss", &format!("{s:.2}")]);
     }
     cmd.arg("-i").arg(&path);
-    cmd.args([
-        "-map",
-        "0:v:0",
-        "-map",
-        &format!("0:a:{}?", q.audio.unwrap_or(0)),
-    ]);
     // Video: H.264 that every TV and phone plays. With a GPU, decoding the
     // AV1, scaling and encoding all happen on it.
     let mut video: Vec<String> = match hw {
@@ -340,6 +350,22 @@ fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32
     };
     // A keyframe every 2 seconds, so playback starts quickly.
     video.extend(["-g".into(), "48".into()]);
+    if let Some(n) = q.burn {
+        // The picture is scaled (and tone-mapped) first, then the subtitle
+        // pictures are scaled to it and laid on top, so they keep their
+        // colours and their place whatever the film's size.
+        let chain = video[1].clone();
+        let (down, up) = match hw {
+            Hw::Vaapi { .. } => (",hwdownload,format=nv12", ",format=nv12,hwupload"),
+            _ => ("", ""),
+        };
+        video[0] = "-filter_complex".into();
+        video[1] = burn_graph(&chain, n, down, up);
+        cmd.args(["-map", "[v]"]);
+    } else {
+        cmd.args(["-map", "0:v:0"]);
+    }
+    cmd.args(["-map", &format!("0:a:{}?", q.audio.unwrap_or(0))]);
     cmd.args(&video);
     cmd.args(["-maxrate", bitrate, "-bufsize", "8000k"]);
     // Audio: AAC, which every TV decodes in hardware (Opus 7.1 in a TS
@@ -466,8 +492,16 @@ pub async fn convert(
 
 /// Side files first, then the text subtitles inside the file.
 pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
+    subtitle_list_with(path, false).await
+}
+
+/// As subtitle_list; with `pictures`, the picture subtitles inside the file
+/// come last (format "pgs"/"dvd", `burn` set), for players that can only
+/// show them burnt into a converted stream.
+pub async fn subtitle_list_with(path: &str, pictures: bool) -> Vec<subtitles::Subtitle> {
     let mut list = subtitles::find(&PathBuf::from(path));
     let mut next = list.len();
+    let mut pics = Vec::new();
     for (i, s) in embedded_subtitles(path).await.into_iter().enumerate() {
         // Pictures (PGS, DVD) can't become text; mpv still shows them
         // when the original file plays.
@@ -475,6 +509,9 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
             s.codec_name.as_deref(),
             Some("subrip" | "ass" | "ssa" | "webvtt" | "mov_text" | "text")
         ) {
+            if matches!(s.codec_name.as_deref(), Some("hdmv_pgs_subtitle" | "dvd_subtitle")) {
+                pics.push((i, s));
+            }
             continue;
         }
         let title = s.tags.get("title").map(|t| t.to_ascii_lowercase());
@@ -489,8 +526,28 @@ pub async fn subtitle_list(path: &str) -> Vec<subtitles::Subtitle> {
             embedded: true,
             path: PathBuf::from(path),
             stream: Some(i),
+            burn: None,
         });
         next += 1;
+    }
+    if pictures {
+        for (i, s) in pics {
+            let title = s.tags.get("title").map(|t| t.to_ascii_lowercase());
+            list.push(subtitles::Subtitle {
+                index: next,
+                language: s.tags.get("language").cloned(),
+                forced: s.disposition.forced == 1
+                    || title.as_deref().is_some_and(|t| t.contains("forced")),
+                sdh: s.disposition.hearing_impaired == 1
+                    || title.as_deref().is_some_and(crate::subcheck::sdh_title),
+                format: if s.codec_name.as_deref() == Some("dvd_subtitle") { "dvd" } else { "pgs" }.into(),
+                embedded: true,
+                path: PathBuf::from(path),
+                stream: Some(i),
+                burn: Some(i),
+            });
+            next += 1;
+        }
     }
     list
 }
@@ -549,6 +606,12 @@ pub(crate) async fn embedded_subtitles(path: &str) -> Vec<ProbeStream> {
         .into_iter()
         .filter_map(|s| serde_json::from_value(s).ok())
         .collect()
+}
+
+#[derive(Deserialize, Default)]
+pub struct ListQuery {
+    /// Also list the picture subtitles (see subtitle_list_with).
+    pub pictures: Option<bool>,
 }
 
 #[derive(Deserialize, Default)]
@@ -865,6 +928,14 @@ pub(crate) fn shift_vtt(vtt: &str, shift: f64) -> String {
 
 #[cfg(test)]
 mod shift_tests {
+    #[test]
+    fn burn_graph_scales_the_subtitle_to_the_picture() {
+        let g = super::burn_graph("scale=-2:720", 1, "", "");
+        assert_eq!(g, "[0:v:0]scale=-2:720[m0];[0:s:1][m0]scale2ref=w=iw:h=ih[s][m];[m][s]overlay=eof_action=pass:repeatlast=0[v]");
+        let g = super::burn_graph("x", 0, ",hwdownload,format=nv12", ",format=nv12,hwupload");
+        assert!(g.contains("x,hwdownload,format=nv12[m0]") && g.ends_with("repeatlast=0,format=nv12,hwupload[v]"));
+    }
+
     use super::*;
 
     #[test]

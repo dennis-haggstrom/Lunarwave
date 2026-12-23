@@ -332,8 +332,9 @@ async fn subs(
     State(s): State<AppState>,
     _: CurrentUser,
     Path(id): Path<i64>,
+    Query(q): Query<media::ListQuery>,
 ) -> ApiResult<Vec<subtitles::Subtitle>> {
-    Ok(Json(media::subtitle_list(&path_of(&s, id).await?).await))
+    Ok(Json(media::subtitle_list_with(&path_of(&s, id).await?, q.pictures.unwrap_or(false)).await))
 }
 
 /// The next episode is coming up: wake its disk, read its streams and
