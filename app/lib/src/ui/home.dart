@@ -10,6 +10,8 @@ import 'search.dart';
 import '../downloads.dart';
 import '../problems.dart';
 import '../rust/api/palantiri.dart';
+import '../mine.dart';
+import 'hero_clip.dart';
 import '../session.dart';
 import '../updates.dart';
 import 'account.dart';
@@ -125,6 +127,17 @@ class _HomePageState extends State<HomePage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_home == null && _error == null) _load();
+    Mine.instance.load(SessionScope.of(context));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    Mine.instance.addListener(_mineChanged);
+  }
+
+  void _mineChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Showing the saved copy because the server can't be reached.
@@ -390,6 +403,16 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
+  /// My list as films and shows, newest saved first.
+  List<Object> _myList() {
+    final films = {for (final f in _all ?? const <Film>[]) f.id: f};
+    final shows = {for (final x in _shows ?? const <ShowInfo>[]) x.id: x};
+    return [
+      for (final (k, id) in Mine.instance.list)
+        if (k == 'movie' && films[id] != null) films[id]! else if (k == 'show' && shows[id] != null) shows[id]!,
+    ];
+  }
+
   List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad) {
     final session = SessionScope.of(context);
     final resumeW = Device.isTv || MediaQuery.sizeOf(context).width < 900 ? 300.0 : 380.0;
@@ -443,6 +466,23 @@ class _HomePageState extends State<HomePage> {
                   ],
                   child: ResumeCard(film: f, width: resumeW, onTap: () => _play(f)),
                 ),
+              ),
+          ],
+        ),
+      if (_myList().isNotEmpty)
+        _Row(
+          title: 'My list',
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, x) in _myList().indexed)
+              Reveal(
+                index: i,
+                child: switch (x) {
+                  Film f => PosterCard(film: f, width: pw, hero: 'my${f.id}', onTap: () => _open(f, hero: 'my${f.id}')),
+                  ShowInfo sh => ShowCard(show: sh, width: pw, onTap: () => _openShow(sh)),
+                  _ => const SizedBox.shrink(),
+                },
               ),
           ],
         ),
@@ -533,6 +573,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    Mine.instance.removeListener(_mineChanged);
     _retry?.cancel();
     _scroll.dispose();
     _search.dispose();
@@ -862,6 +903,9 @@ class _SpotlightState extends State<_Spotlight> {
   Timer? _timer;
   bool _paused = false;
 
+  /// A clip of the film is playing: the picture stays until it's over.
+  bool _moving = false;
+
   @override
   void initState() {
     super.initState();
@@ -872,13 +916,16 @@ class _SpotlightState extends State<_Spotlight> {
     _timer?.cancel();
     if (widget.films.length > 1) {
       _timer = Timer.periodic(const Duration(seconds: 8), (_) {
-        if (!_paused && mounted) setState(() => _i = (_i + 1) % widget.films.length);
+        if (!_paused && !_moving && mounted) setState(() => _i = (_i + 1) % widget.films.length);
       });
     }
   }
 
   void _go(int i) {
-    setState(() => _i = i % widget.films.length);
+    setState(() {
+      _i = i % widget.films.length;
+      _moving = false;
+    });
     _restart();
   }
 
@@ -927,6 +974,17 @@ class _SpotlightState extends State<_Spotlight> {
                         ]),
                 ),
               ),
+              if (SessionScope.of(context).movingHome)
+                HeroClip(
+                  key: ValueKey('clip${film.id}'),
+                  filmId: film.id,
+                  onPlaying: (on) {
+                    if (!mounted) return;
+                    _moving = on;
+                    // Over: a fresh wait before the next picture.
+                    if (!on) _restart();
+                  },
+                ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

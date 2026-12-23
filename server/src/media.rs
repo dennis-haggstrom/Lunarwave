@@ -170,6 +170,9 @@ pub struct ConvertQuery {
     /// draw into the picture, for the web player and the Samsung page,
     /// which can't show PGS themselves.
     pub burn: Option<usize>,
+    /// Stop after this many seconds (the moving Home picture).
+    #[serde(default)]
+    pub length: Option<f64>,
 }
 
 /// H.264 + AAC in an MPEG-TS stream, which mpv plays while it arrives.
@@ -240,7 +243,7 @@ fn burn_graph(chain: &str, n: usize, down: &str, up: &str) -> String {
     )
 }
 
-fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
+pub(crate) fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
     // Burning a picture subtitle in needs the frames in memory for a moment;
     // that's only set up for VA-API (Intel Arc, AMD) and the CPU.
     let hw = if q.burn.is_some() && matches!(hw, Hw::Qsv | Hw::Nvenc) { Hw::Cpu } else { hw };
@@ -276,6 +279,9 @@ fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32
         cmd.args(["-ss", &format!("{s:.2}")]);
     }
     cmd.arg("-i").arg(&path);
+    if let Some(t) = q.length.filter(|t| *t > 0.0) {
+        cmd.args(["-t", &format!("{t:.1}")]);
+    }
     // Video: H.264 that every TV and phone plays. With a GPU, decoding the
     // AV1, scaling and encoding all happen on it.
     let mut video: Vec<String> = match hw {

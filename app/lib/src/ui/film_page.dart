@@ -7,6 +7,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'collection_page.dart';
 import '../downloads.dart';
+import '../mine.dart';
 import 'downloads_ui.dart';
 import 'player.dart';
 import 'stone.dart';
@@ -168,6 +169,8 @@ class _FilmPageState extends State<FilmPage> {
             icon: Icon(f.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
             label: Text(f.watched ? 'Watched' : 'Mark watched'),
           ),
+          MyListButton(kind: 'movie', id: f.id),
+          Thumbs(kind: 'movie', id: f.id),
           if (Downloads.supported) FilmDownloadButton(film: f),
           if (f.trailer != null)
             OutlinedButton.icon(

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import android.speech.RecognizerIntent
 import androidx.core.content.FileProvider
 import java.io.File
 import android.content.pm.PackageManager
@@ -73,6 +74,40 @@ class MainActivity : FlutterActivity() {
         } catch (_: Exception) { null }
     }
 
+    /** Voice search: Android's own "speak now" screen, which needs no microphone permission from us. */
+    private fun speech() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_WEB_SEARCH)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+
+    private var heard: MethodChannel.Result? = null
+
+    private fun listen(prompt: String?, result: MethodChannel.Result) {
+        heard?.success(null)
+        heard = result
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(speech().putExtra(RecognizerIntent.EXTRA_PROMPT, prompt), LISTEN)
+        } catch (_: Exception) {
+            heard = null
+            result.error("listen", "This device has no voice typing", null)
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == LISTEN) {
+            val text = if (resultCode == RESULT_OK)
+                data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null
+            heard?.success(text)
+            heard = null
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    private val LISTEN = 41
+
     private var channel: MethodChannel? = null
     private var exo: ExoEngine? = null
 
@@ -130,6 +165,8 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "canListen" -> result.success(speech().resolveActivity(packageManager) != null)
+                "listen" -> listen(call.argument<String>("prompt"), result)
                 "capabilities" -> result.success(capabilities())
                 "playHdr" -> {
                     // The answer comes when the HDR player closes.

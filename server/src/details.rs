@@ -83,6 +83,12 @@ fn score(mine: &[String], g: &Option<String>, rating: Option<f64>, year: Option<
     Some((fit, (rating.unwrap_or(0.0) * 10.0) as i64, year.unwrap_or(0)))
 }
 
+/// Moves a match up (or down) by the person's thumbs for its genres.
+fn liked(k: (i64, i64, i64), taste: &std::collections::HashMap<String, i64>, g: &Option<String>) -> (i64, i64, i64) {
+    let t: i64 = genres(g).iter().map(|x| taste.get(x).copied().unwrap_or(0).clamp(-3, 3)).sum();
+    (k.0 + t * 8, k.1, k.2)
+}
+
 async fn movie_more(
     State(s): State<AppState>,
     CurrentUser(user, _): CurrentUser,
@@ -100,11 +106,15 @@ async fn movie_more(
         .bind(id)
         .fetch_all(&s.db)
         .await?;
+    // Thumbs: genres this person liked count more, thumbed-down films go.
+    let taste = crate::mine::genre_taste(&s, user.id).await;
+    let down = crate::mine::disliked(&s, user.id, "movie").await;
     let mut scored: Vec<((i64, i64, i64), Movie)> = all
         .into_iter()
         // The rest of a series has its own row on the page.
         .filter(|m| collection.is_none() || m.collection_id != collection)
-        .filter_map(|m| score(&mine, &m.genres, m.rating, m.year).map(|k| (k, m)))
+        .filter(|m| !down.contains(&m.id))
+        .filter_map(|m| score(&mine, &m.genres, m.rating, m.year).map(|k| (liked(k, &taste, &m.genres), m)))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0));
     let similar = scored.into_iter().take(16).map(|x| crate::api::finish(x.1)).collect();
@@ -132,9 +142,12 @@ async fn show_more(
         .bind(id)
         .fetch_all(&s.db)
         .await?;
+    let taste = crate::mine::genre_taste(&s, user.id).await;
+    let down = crate::mine::disliked(&s, user.id, "show").await;
     let mut scored: Vec<((i64, i64, i64), Show)> = all
         .into_iter()
-        .filter_map(|x| score(&mine, &x.genres, x.rating, x.year).map(|k| (k, x)))
+        .filter(|x| !down.contains(&x.id))
+        .filter_map(|x| score(&mine, &x.genres, x.rating, x.year).map(|k| (liked(k, &taste, &x.genres), x)))
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(Json(ShowMore {

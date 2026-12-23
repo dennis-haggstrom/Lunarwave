@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
 
@@ -359,6 +360,14 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The big Home picture plays a short silent clip. Off on phones until
+  /// turned on (it fetches a few MB per film, maybe over mobile data).
+  bool get movingHome => !Device.isTv && !Device.lite && (_prefs.getBool('moving_home') ?? !Device.isPhone);
+  set movingHome(bool v) {
+    _prefs.setBool('moving_home', v);
+    notifyListeners();
+  }
+
   /// Phones: a light tap on presses. TVs: a click on each remote move (off by default).
   bool get haptics => _prefs.getBool('haptics') ?? true;
   set haptics(bool v) => _prefs.setBool('haptics', v);
@@ -423,6 +432,17 @@ class Session extends ChangeNotifier {
     user = u;
     await _prefs.setString('token', t);
     notifyListeners();
+  }
+
+  /// This device, for the phone remote (made once, kept).
+  String get deviceId {
+    var id = _prefs.getString('device_id');
+    if (id == null) {
+      final r = Random.secure();
+      id = List.generate(16, (_) => r.nextInt(16).toRadixString(16)).join();
+      _prefs.setString('device_id', id);
+    }
+    return id;
   }
 
   bool get autoplayNext => _prefs.getBool('autoplay') ?? true;

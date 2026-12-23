@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../cast.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
+import '../mine.dart';
 import '../session.dart';
 import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
@@ -278,12 +279,18 @@ class _ShowPageState extends State<ShowPage> {
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
                                 label: Text(show.watchedCount == show.episodeCount ? 'All watched' : 'Mark all watched'),
                               ),
+                              MyListButton(kind: 'show', id: show.id),
+                              FollowButton(showId: show.id),
+                              if (season != null)
+                                SeasonDownloadButton(
+                                    episodes: season.episodes, label: season.season == 0 ? 'Specials' : 'Season ${season.season}'),
                               if (show.trailer != null)
                                 OutlinedButton.icon(
                                   onPressed: () => openTrailer(context, show.trailer!),
                                   icon: const Icon(Icons.smart_display_outlined),
                                   label: const Text('Trailer'),
                                 ),
+                              Thumbs(kind: 'show', id: show.id),
                             ]),
                           ]),
                         ),

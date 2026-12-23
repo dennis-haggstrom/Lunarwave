@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../session.dart';
+import 'avatar.dart';
+import '../mine.dart';
 import 'theme.dart';
 
 /// "Who's watching?": big round faces for everyone on this device. Kids
@@ -24,6 +26,7 @@ class WhoIsWatching extends StatefulWidget {
 
 class _WhoIsWatchingState extends State<WhoIsWatching> {
   List<Map<String, dynamic>>? _people;
+  Map<int, String> _avatars = const {};
   String? _error;
   int? _busy;
 
@@ -31,8 +34,12 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_people == null) {
-      SessionScope.of(context).whoCanWatch().then((p) {
+      final s = SessionScope.of(context);
+      s.whoCanWatch().then((p) {
         if (mounted) setState(() => _people = p);
+      });
+      loadAvatars(s).then((a) {
+        if (mounted) setState(() => _avatars = a);
       });
     }
   }
@@ -47,6 +54,19 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
       _error = null;
     });
     try {
+      // Someone with a PIN (usually the Keeper): ask it first.
+      final t = p['token'] as String?;
+      if (p['id'] != s.user?.id && t != null) {
+        final pin = await callServer(s, 'GET', '/api/me/pin', token: t).catchError((_) => null);
+        if (pin is Map && pin['set'] == true) {
+          if (!mounted) return;
+          final ok = await askPin(context, s, p['name'] as String, t);
+          if (!ok) {
+            if (mounted) setState(() => _busy = null);
+            return;
+          }
+        }
+      }
       if (p['id'] != s.user?.id) await s.becomeProfile(p);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {
@@ -80,6 +100,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
                   for (final (i, p) in people.indexed)
                     _Face(
                       name: p['name'] as String,
+                      avatar: _avatars[p['id']],
                       size: size,
                       kid: p['kid'] == true,
                       colors: p['kid'] == true ? _kid : [_colors[(p['id'] as int) % _colors.length]],
@@ -111,6 +132,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
 
 class _Face extends StatefulWidget {
   final String name;
+  final String? avatar;
   final double size;
   final bool kid;
   final bool current;
@@ -120,6 +142,7 @@ class _Face extends StatefulWidget {
   final VoidCallback onTap;
   const _Face({
     required this.name,
+    this.avatar,
     required this.size,
     required this.kid,
     required this.current,
@@ -138,7 +161,8 @@ class _FaceState extends State<_Face> {
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.colors;
+    final a = avatars[widget.avatar];
+    final c = a != null ? [a.$2, a.$3] : widget.colors;
     return FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
       onShowFocusHighlight: (v) => setState(() => _on = v),
@@ -170,6 +194,8 @@ class _FaceState extends State<_Face> {
                 alignment: Alignment.center,
                 child: widget.busy
                     ? const SizedBox(width: 28, height: 28, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))
+                    : avatars[widget.avatar] != null
+                        ? Icon(avatars[widget.avatar]!.$1, size: widget.size * 0.48, color: Colors.white)
                     : widget.kid
                         ? const Icon(Icons.auto_awesome_rounded, size: 46, color: Colors.white)
                         : Text(widget.name.isEmpty ? '?' : widget.name[0].toUpperCase(),

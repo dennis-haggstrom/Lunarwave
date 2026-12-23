@@ -74,6 +74,10 @@
 
          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
     <queries>
+        <!-- Voice search: is there something that turns speech into text? -->
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH"/>
+        </intent>
         <!-- Trailers open in the YouTube app or a browser. -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>

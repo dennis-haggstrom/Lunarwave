@@ -255,6 +255,12 @@ pub async fn run_forever(s: AppState) {
             Ok(n) => tracing::info!("intro and credits found for {n} episodes"),
             Err(e) => tracing::warn!("intro and credits: {e:#}"),
         }
+        // After the intros, as a recap ends where the intro starts.
+        match crate::recap::run(&s).await {
+            Ok(0) => {}
+            Ok(n) => tracing::info!("recaps found in {n} episodes"),
+            Err(e) => tracing::warn!("recaps: {e:#}"),
+        }
         tokio::time::sleep(std::time::Duration::from_secs(30 * 60)).await;
     }
 }

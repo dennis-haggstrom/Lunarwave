@@ -9,6 +9,10 @@ import '../together.dart';
 import 'player.dart';
 import '../updates.dart';
 import 'profiles.dart';
+import 'avatar.dart';
+import 'remote_page.dart';
+import 'year_page.dart';
+import '../mine.dart';
 import 'theme.dart';
 import '../device.dart';
 
@@ -53,7 +57,12 @@ class AccountPage extends StatelessWidget {
               ]),
               const SizedBox(height: 12),
               Row(children: [
-                _Avatar(name: u?.name ?? '?', size: 64),
+                ListenableBuilder(
+                  listenable: Mine.instance,
+                  builder: (context, _) => Mine.instance.avatar == null
+                      ? _Avatar(name: u?.name ?? '?', size: 64)
+                      : Avatar(name: u?.name ?? '?', avatar: Mine.instance.avatar, size: 64),
+                ),
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -92,6 +101,39 @@ class AccountPage extends StatelessWidget {
                   }
                 },
               ),
+              _Tile(
+                icon: Icons.face_rounded,
+                title: 'Your picture',
+                text: 'Shown on Who’s watching and here.',
+                onTap: () async {
+                  final v = await pickAvatar(context, u?.name ?? '', Mine.instance.avatar);
+                  if (v == null || !context.mounted) return;
+                  try {
+                    await Mine.instance.setAvatar(s, v);
+                  } catch (e) {
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                  }
+                },
+              ),
+              _Tile(
+                icon: Icons.pin_rounded,
+                title: 'PIN',
+                text: 'Asked before anyone switches to you on a shared device, like the TV.',
+                onTap: () => showDialog<void>(context: context, builder: (_) => const _SetPinDialog()),
+              ),
+              _Tile(
+                icon: Icons.auto_graph_rounded,
+                title: 'Your ${DateTime.now().year} in Palantíri',
+                text: 'Hours watched, your top films and shows, and more.',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const YearPage())),
+              ),
+              if (!Device.isTv)
+                _Tile(
+                  icon: Icons.settings_remote_rounded,
+                  title: 'Use as a remote',
+                  text: 'Pause, jump and change subtitles on a TV or computer that is playing.',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RemotePage())),
+                ),
               const _PlaybackTiles(),
               if (keeper)
                 _Tile(
@@ -296,6 +338,13 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
         text: 'Snow in December and other small surprises through the year.',
         onTap: () => setState(() => s.seasonal = !s.seasonal),
       ),
+      if (!Device.isTv)
+        _Tile(
+          icon: Icons.movie_filter_rounded,
+          title: 'Moving picture on Home: ${s.movingHome ? 'on' : 'off'}',
+          text: 'The big film on Home plays a short silent clip.${Device.isPhone ? ' Uses a few MB per film.' : ''}',
+          onTap: () => setState(() => s.movingHome = !s.movingHome),
+        ),
       if (Device.isTv)
         _Tile(
           icon: Icons.volume_up_rounded,
@@ -1042,3 +1091,77 @@ String _ageText(int? age) => switch (age) {
       0 => 'Only films and shows for everyone',
       final a => 'Films and shows up to $a',
     };
+
+
+/// Set, change or take away your PIN.
+class _SetPinDialog extends StatefulWidget {
+  const _SetPinDialog();
+  @override
+  State<_SetPinDialog> createState() => _SetPinDialogState();
+}
+
+class _SetPinDialogState extends State<_SetPinDialog> {
+  final _pin = TextEditingController();
+  bool? _set;
+  String? _error;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_set == null) {
+      callServer(SessionScope.of(context), 'GET', '/api/me/pin').then((r) {
+        if (mounted) setState(() => _set = (r as Map)['set'] == true);
+      }).catchError((_) {
+        if (mounted) setState(() => _set = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save(String? pin) async {
+    if (pin != null && !RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
+      setState(() => _error = 'Four digits, please.');
+      return;
+    }
+    try {
+      await callServer(SessionScope.of(context), 'PUT', '/api/me/pin', body: {'pin': pin});
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('PIN'),
+        content: SizedBox(
+          width: 360,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_set == true
+                ? 'You have a PIN. Type a new one to change it.'
+                : 'Four digits. Anyone switching to you on a shared device is asked for it.'),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _pin,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              obscureText: true,
+              maxLength: 4,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: InputDecoration(labelText: 'New PIN', errorText: _error),
+              onSubmitted: _save,
+            ),
+          ]),
+        ),
+        actions: [
+          if (_set == true) TextButton(onPressed: () => _save(null), child: const Text('Take it away')),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          FilledButton(onPressed: () => _save(_pin.text), child: const Text('Save')),
+        ],
+      );
+}

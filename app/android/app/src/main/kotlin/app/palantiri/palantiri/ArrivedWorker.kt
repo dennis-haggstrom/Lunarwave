@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONArray
+import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -60,6 +61,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
             }
             prefs.edit().putString("told", told.takeLast(300).joinToString(",")).apply()
             checkAlerts(server, token)
+            checkEpisodes(server, token)
             Result.success()
         } catch (_: Exception) {
             Result.retry()
@@ -95,7 +97,40 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
         } catch (_: Exception) { }
     }
 
+    /** New episodes of shows this person follows (the show page's Follow). */
+    private fun checkEpisodes(server: String, token: String) {
+        val prefs = applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val last = prefs.getLong("episode", -1L)
+        try {
+            val url = if (last < 0) "$server/api/episodes/new" else "$server/api/episodes/new?after=$last"
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (conn.responseCode != 200) return
+            val body = JSONObject(conn.inputStream.bufferedReader().readText())
+            val items = body.optJSONArray("items") ?: JSONArray()
+            // Several of one show at once (a whole season): one notice.
+            val byShow = LinkedHashMap<Long, MutableList<JSONObject>>()
+            for (i in 0 until items.length()) {
+                val e = items.getJSONObject(i)
+                byShow.getOrPut(e.getLong("show_id")) { mutableListOf() }.add(e)
+            }
+            for ((show, eps) in byShow) {
+                val first = eps.first()
+                val name = first.optString("show_title", "A show you follow")
+                val text = if (eps.size == 1) {
+                    val t = if (first.isNull("title")) "" else " · ${first.optString("title")}"
+                    "S${first.getInt("season")} E${first.getInt("episode")}$t is ready to watch."
+                } else "${eps.size} new episodes are ready to watch."
+                notify(applicationContext, (show % 100000).toInt() + 700000, "New episode of $name", text, EPISODES)
+            }
+            prefs.edit().putLong("episode", body.optLong("last", last)).apply()
+        } catch (_: Exception) { }
+    }
+
     companion object {
+        private const val EPISODES = "episodes"
         private const val ALERTS = "alerts"
         const val PREFS = "palantiri_arrivals"
         private const val WORK = "palantiri-arrivals"
@@ -128,7 +163,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(channel) == null) {
-                val name = if (channel == ALERTS) "Server problems (Keepers)" else "Requests that arrived"
+                val name = when (channel) { ALERTS -> "Server problems (Keepers)"; EPISODES -> "New episodes of shows you follow"; else -> "Requests that arrived" }
                 nm.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)

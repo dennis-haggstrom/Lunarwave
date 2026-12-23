@@ -47,10 +47,14 @@ class _SearchPageState extends State<SearchPage> {
   bool _busy = false;
   /// A person picked from the results: their films and shows.
   FoundPersonInfo? _person;
+  bool _mic = false;
 
   @override
   void initState() {
     super.initState();
+    Device.canListen().then((v) {
+      if (mounted && v) setState(() => _mic = true);
+    });
     SharedPreferences.getInstance().then((p) {
       if (mounted) setState(() => _recent = p.getStringList('recent_searches') ?? const []);
     });
@@ -149,6 +153,17 @@ class _SearchPageState extends State<SearchPage> {
     (await SharedPreferences.getInstance()).remove('recent_searches');
   }
 
+  Future<void> _speak() async {
+    try {
+      final q = await Device.listen('Say a film, show or actor');
+      if (mounted && q != null && q.trim().isNotEmpty) _use(q.trim());
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _mic = false);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text("This device can't listen. Type instead.")));
+    }
+  }
+
   void _use(String q) {
     _text.text = q;
     _search(q);
@@ -203,6 +218,17 @@ class _SearchPageState extends State<SearchPage> {
                       ),
                     ),
                   ),
+                  if (_mic) ...[
+                    const SizedBox(width: 10),
+                    IconButton.filledTonal(
+                      tooltip: 'Search by voice',
+                      autofocus: Device.isTv,
+                      iconSize: 26,
+                      padding: const EdgeInsets.all(13),
+                      onPressed: _speak,
+                      icon: const Icon(Icons.mic_rounded),
+                    ),
+                  ],
                 ]),
               ),
             ),

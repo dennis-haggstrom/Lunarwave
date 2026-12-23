@@ -36,6 +36,19 @@ class Device {
 
   static bool get _android => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Voice search: does this device turn speech into text?
+  static Future<bool> canListen() async {
+    if (!_android) return false;
+    try {
+      return await _channel.invokeMethod<bool>('canListen') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Android's "speak now" screen; null when nothing was said.
+  static Future<String?> listen(String prompt) => _channel.invokeMethod<String>('listen', {'prompt': prompt});
+
   /// While a film plays on a phone, leaving the app keeps it playing in a
   /// small window.
   static Future<void> pipReady(bool ready) async {

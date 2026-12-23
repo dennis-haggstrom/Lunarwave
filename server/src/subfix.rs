@@ -564,7 +564,7 @@ async fn streams(path: &str) -> Vec<Stream> {
 }
 
 /// A text subtitle as SRT cues: an embedded stream or any file ffmpeg reads.
-async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
+pub(crate) async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
     let mut cmd = ffmpeg();
     cmd.args(["-nostdin", "-v", "error", "-i", input]);
     if let Some(i) = sidx {

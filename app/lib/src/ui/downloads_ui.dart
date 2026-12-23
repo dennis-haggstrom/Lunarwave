@@ -227,3 +227,43 @@ class DownloadsRow extends StatelessWidget {
     );
   }
 }
+
+/// Phones: every episode of a season onto the phone in one go (the ones
+/// already there are left alone).
+class SeasonDownloadButton extends StatelessWidget {
+  final List<EpisodeInfo> episodes;
+  final String label;
+  const SeasonDownloadButton({required this.episodes, required this.label, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!Downloads.supported || episodes.isEmpty) return const SizedBox.shrink();
+    final store = Downloads.instance;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final missing = episodes.where((e) {
+          final d = store.of('episode', e.id);
+          return d == null || d.failed;
+        }).toList();
+        final busy = episodes.where((e) => store.of('episode', e.id)?.done == false).length;
+        return OutlinedButton.icon(
+          onPressed: missing.isEmpty
+              ? null
+              : () async {
+                  final s = SessionScope.read(context);
+                  for (final e in missing) {
+                    final d = store.of('episode', e.id);
+                    if (d != null) await store.remove(d);
+                    await store.episode(s, e);
+                  }
+                },
+          icon: Icon(missing.isEmpty && busy == 0 ? Icons.download_done_rounded : Icons.download_rounded),
+          label: Text(missing.isEmpty
+              ? (busy > 0 ? 'Downloading $busy…' : '$label on this phone')
+              : 'Download $label'),
+        );
+      },
+    );
+  }
+}

@@ -15,6 +15,8 @@ import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
 import '../rust/api/palantiri.dart';
+import '../mine.dart';
+import '../remote.dart';
 import '../session.dart';
 import '../together.dart';
 import 'player_controls.dart';
@@ -173,8 +175,20 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _nextShown = false;
   /// Closed by the person: don't bring it back for this episode.
   bool _nextDismissed = false;
-  /// Inside the intro: the Skip intro button shows.
+  /// Inside the intro (or the recap): the Skip button shows.
   bool _inIntro = false;
+  bool _inRecap = false;
+
+  /// "Previously on…": start and end in seconds.
+  (double, double)? _recap;
+
+  Future<void> _findRecap() async {
+    try {
+      final r = await callServer(_session, 'GET', '/api/episodes/${widget.item.id}/recap');
+      if (r is Map && mounted) _recap = ((r['start'] as num).toDouble(), (r['end'] as num).toDouble());
+    } catch (_) {}
+  }
+
   bool _started = false;
   /// Phones: fill the screen (cut the edges) or show the whole picture.
   bool _fill = false;
@@ -262,9 +276,12 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_big) unawaited(_loadDetails());
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
+        unawaited(_findRecap());
         _session.episode(item.id).then((p) {
           if (mounted) setState(() => _next = p.next);
         }, onError: (_) {});
+      } else if (item.localFile == null) {
+        unawaited(_findNextFilm());
       }
     }
     _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
@@ -356,6 +373,53 @@ class _PlayerPageState extends State<PlayerPage> {
       _poke();
       FocusManager.instance.addListener(_keepKeys);
     }
+    // A phone can be the remote for this player.
+    if (widget.item.localFile == null) {
+      _remote = RemoteLink(session: _session, state: _remoteState, onCommand: _remoteCommand)..start();
+      _subs.add(_player.stream.playing.listen((_) => _remote?.now()));
+    }
+  }
+
+  RemoteLink? _remote;
+
+  Map<String, dynamic> _remoteState() {
+    String? img(String? u) => u == null ? null : u.startsWith('/') ? u : Uri.tryParse(u)?.path;
+    return {
+      'kind': widget.item.kind == MediaKind.movie ? 'movie' : 'episode',
+      'id': widget.item.id,
+      'title': widget.item.title,
+      'subtitle': widget.item.subtitle,
+      'poster_url': img(widget.item.image),
+      'pos': _seekTarget ?? _position,
+      'duration': _duration,
+      'playing': _player.state.playing,
+      'audio': [for (final c in _audioChoices()) {'id': c.id, 'name': c.label, 'on': c.on}],
+      'subs': [for (final c in _subChoices()) {'id': c.id, 'name': c.label, 'on': c.on}],
+    };
+  }
+
+  void _remoteCommand(String cmd, dynamic value) {
+    if (!mounted) return;
+    switch (cmd) {
+      case 'play':
+        _player.play();
+      case 'pause':
+        _player.pause();
+      case 'toggle':
+        _player.playOrPause();
+      case 'jump':
+        if (value is num) _jump(value.toDouble());
+      case 'seek':
+        if (value is num) _jumpTo(value.toDouble());
+      case 'audio':
+        _audioChoices().where((c) => c.id == value).firstOrNull?.pick();
+      case 'sub':
+        _subChoices().where((c) => c.id == (value ?? '')).firstOrNull?.pick();
+      case 'stop':
+        Navigator.of(context).maybePop();
+    }
+    if (_big) _poke();
+    Future.delayed(const Duration(milliseconds: 600), () => _remote?.now());
   }
 
   // ---- watch together ----
@@ -765,9 +829,21 @@ class _PlayerPageState extends State<PlayerPage> {
     final pos = _position;
     final s = item.introStart, e = item.introEnd;
     final intro = s != null && e != null && pos >= s && pos < e - 1.5;
-    if (intro != _inIntro) setState(() => _inIntro = intro);
+    final r = _recap;
+    final recap = !intro && r != null && pos >= r.$1 && pos < r.$2 - 1.5;
+    if ((intro || recap) != _inIntro || recap != _inRecap) {
+      setState(() {
+        _inIntro = intro || recap;
+        _inRecap = recap;
+      });
+    }
     final c = item.creditsStart;
     if (c != null && pos >= c && _next != null && !_nextShown && !_nextDismissed) _showNext(15);
+    if (item.kind == MediaKind.movie && !_filmCardDone && (_nextFilm != null || _session.token != null)) {
+      final fc = _filmCredits;
+      final on = fc != null && pos >= fc && pos < (_duration ?? 0) - 2;
+      if (on != _filmCard) setState(() => _filmCard = on);
+    }
     // Two minutes before the end (or the credits): the server gets the
     // next episode ready, so it starts at once.
     final next = _next;
@@ -779,6 +855,58 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   bool _prepared = false;
+
+  // ---- films: a card when the end credits start ----
+  Film? _nextFilm;
+  bool _nextFilmFromSeries = false;
+  bool _filmCard = false;
+  bool _filmCardDone = false;
+
+  /// The next film of its series (collection), else the most alike one.
+  Future<void> _findNextFilm() async {
+    try {
+      final f = await _session.film(widget.item.id);
+      Film? pick;
+      if (f.collectionId != null) {
+        final c = await _session.collection(f.collectionId!);
+        final list = [...c.films]..sort((a, b) => (a.year ?? 0).compareTo(b.year ?? 0));
+        final i = list.indexWhere((x) => x.id == f.id);
+        if (i >= 0 && i + 1 < list.length) {
+          pick = list[i + 1];
+          _nextFilmFromSeries = true;
+        }
+      }
+      if (pick == null) {
+        final more = await filmMore(baseUrl: _session.serverUrl, token: _session.token!, id: f.id);
+        pick = more.similar.where((x) => !x.watched).firstOrNull ?? more.similar.firstOrNull;
+      }
+      if (mounted) setState(() => _nextFilm = pick);
+    } catch (_) {}
+  }
+
+  /// Where a film's end credits start: a chapter called that, else the
+  /// last two and a half minutes of a feature-length film.
+  double? get _filmCredits {
+    for (final c in _chapters.reversed) {
+      if ((c.title ?? '').toLowerCase().contains('credit')) return c.start;
+    }
+    final len = _duration ?? 0;
+    return len > 2400 ? len - 150 : null;
+  }
+
+  void _playNextFilm() {
+    final f = _nextFilm;
+    if (f == null) return;
+    Navigator.of(context).pushReplacement(PageRouteBuilder(
+      pageBuilder: (_, _, _) => PlayerPage(item: Playable.film(f), resume: true),
+      transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
+    ));
+  }
+
+  void _closeFilmCard() => setState(() {
+        _filmCard = false;
+        _filmCardDone = true;
+      });
 
   Future<void> _prepareNext(int id) async {
     final c = HttpClient()..connectionTimeout = const Duration(seconds: 5);
@@ -793,7 +921,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   void _skipIntro() {
-    final e = widget.item.introEnd;
+    final e = _inRecap ? _recap?.$2 : widget.item.introEnd;
     if (e == null) return;
     setState(() => _inIntro = false);
     _jump(e - _position);
@@ -928,6 +1056,10 @@ class _PlayerPageState extends State<PlayerPage> {
         _playNext();
         return KeyEventResult.handled;
       }
+      if (_filmCard && _nextFilm != null && k != LogicalKeyboardKey.mediaPlayPause) {
+        _playNextFilm();
+        return KeyEventResult.handled;
+      }
       if (_inIntro && k != LogicalKeyboardKey.mediaPlayPause) {
         _skipIntro();
         return KeyEventResult.handled;
@@ -998,6 +1130,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (k == LogicalKeyboardKey.arrowUp) {
       if (_nextShown && !repeat) {
         _closeNext();
+        return KeyEventResult.handled;
+      }
+      if (_filmCard && !repeat) {
+        _closeFilmCard();
         return KeyEventResult.handled;
       }
       if (!repeat) _toggleInfo();
@@ -1527,6 +1663,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _remote?.stop();
     if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
     _strip.dispose();
     _sleepTimer?.cancel();
@@ -1552,9 +1689,82 @@ class _PlayerPageState extends State<PlayerPage> {
     super.dispose();
   }
 
-  Future<void> _tracks() async {
+  /// The sound tracks to choose from (the tracks panel and the phone remote).
+  List<({String id, String label, bool on, VoidCallback pick})> _audioChoices() {
     final t = _player.state.tracks;
     final current = _player.state.track;
+    String chan(int? c) => switch (c) { 8 => '7.1', 6 => '5.1', 2 => 'Stereo', 1 => 'Mono', null => '', _ => '$c ch' };
+    return _height == null
+        ? [
+            for (final a in t.audio.where((a) => a.id != 'auto' && a.id != 'no'))
+              (
+                id: 'a${a.id}',
+                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
+                on: current.audio.id == a.id,
+                pick: () {
+                  _player.setAudioTrack(a);
+                  _remember('audio', (a.channelscount ?? 2) > 2 ? 'surround' : 'stereo');
+                },
+              ),
+          ]
+        : [
+            for (final a in _audio)
+              (
+                id: 'c${a.index}',
+                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.index + 1}', chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
+                on: _audioIndex == a.index,
+                pick: () {
+                  _audioIndex = a.index;
+                  _remember('audio', (a.channels ?? 2) > 2 ? 'surround' : 'stereo');
+                  _open(_position);
+                },
+              ),
+          ];
+  }
+
+  /// The subtitles to choose from, Off first.
+  List<({String id, String label, bool on, VoidCallback pick})> _subChoices() {
+    final t = _player.state.tracks;
+    final current = _player.state.track;
+    final embedded = _height == null ? t.subtitle.where((s) => s.id != 'auto' && s.id != 'no' && s.title != _dvdCopy).toList() : <SubtitleTrack>[];
+    return [
+      (
+        id: '',
+        label: 'Off',
+        on: current.subtitle.id == 'no',
+        pick: () {
+          _remember('sub', 'off');
+          _sideSub = null;
+          _player.setSubtitleTrack(SubtitleTrack.no());
+        },
+      ),
+      for (final s in embedded)
+        (
+          id: 'e${s.id}',
+          label: '${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(),
+          on: current.subtitle.id == s.id || _pgsFor == s.id,
+          pick: () {
+            _sideSub = null;
+            if (s.language != null) _remember('sub', s.language!);
+            _player.setSubtitleTrack(s);
+          },
+        ),
+      // Subtitles inside the film come straight from it when the original
+      // plays; a converted stream gets them from the server.
+      for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
+        (
+          id: 's${s.url}',
+          label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}'.trim(),
+          on: current.subtitle.id == s.url,
+          pick: () {
+            if (s.language != null) _remember('sub', s.language!);
+            _useSideSub(s);
+          },
+        ),
+    ];
+  }
+
+  Future<void> _tracks() async {
     // On a TV (and big screens) a panel slides in from the right, with the
     // remote on the track in use; on phones a sheet comes up from below.
     final side = _tv || MediaQuery.sizeOf(context).width > 900;
@@ -1575,59 +1785,12 @@ class _PlayerPageState extends State<PlayerPage> {
                 Navigator.of(context).pop();
               },
             );
-        String chan(int? c) => switch (c) { 8 => '7.1', 6 => '5.1', 2 => 'Stereo', 1 => 'Mono', null => '', _ => '$c ch' };
-        final audio = _height == null
-            ? [
-                for (final a in t.audio.where((a) => a.id != 'auto' && a.id != 'no'))
-                  row(
-                    '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
-                    current.audio.id == a.id,
-                    () {
-                      _player.setAudioTrack(a);
-                      _remember('audio', (a.channelscount ?? 2) > 2 ? 'surround' : 'stereo');
-                    },
-                  ),
-              ]
-            : [
-                for (final a in _audio)
-                  row(
-                    '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.index + 1}', chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
-                    _audioIndex == a.index,
-                    () {
-                      _audioIndex = a.index;
-                      _remember('audio', (a.channels ?? 2) > 2 ? 'surround' : 'stereo');
-                      _open(_position);
-                    },
-                  ),
-              ];
-        final embedded = _height == null ? t.subtitle.where((s) => s.id != 'auto' && s.id != 'no' && s.title != _dvdCopy).toList() : <SubtitleTrack>[];
         return SafeArea(
           child: ListView(shrinkWrap: true, padding: side ? const EdgeInsets.fromLTRB(8, 24, 8, 24) : null, children: [
             head('AUDIO'),
-            ...audio,
+            for (final c in _audioChoices()) row(c.label, c.on, c.pick),
             head('SUBTITLES'),
-            row('Off', current.subtitle.id == 'no', () {
-              _remember('sub', 'off');
-              _sideSub = null;
-              _player.setSubtitleTrack(SubtitleTrack.no());
-            }),
-            for (final s in embedded)
-              row('${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(), current.subtitle.id == s.id || _pgsFor == s.id, () {
-                _sideSub = null;
-                if (s.language != null) _remember('sub', s.language!);
-                _player.setSubtitleTrack(s);
-              }),
-            // Subtitles inside the film come straight from it when the
-            // original plays; a converted stream gets them from the server.
-            for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
-              row(
-                '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}'.trim(),
-                current.subtitle.id == s.url,
-                () {
-                  if (s.language != null) _remember('sub', s.language!);
-                  _useSideSub(s);
-                },
-              ),
+            for (final c in _subChoices()) row(c.label, c.on, c.pick),
             head('SLEEP TIMER'),
             for (final (label, mins) in [('Off', 0), ('In 15 minutes', 15), ('In 30 minutes', 30), ('In 45 minutes', 45), ('In an hour', 60), ('At the end of this one', -1)])
               row(label, mins == 0 ? _sleepAt == null && !_sleepAtEnd : mins == -1 ? _sleepAtEnd : false, () => _setSleep(mins)),
@@ -1732,7 +1895,7 @@ class _PlayerPageState extends State<PlayerPage> {
             if (_info) Positioned(top: 32, right: 40, child: _InfoPanel(rows: _infoRows)),
             if (_inIntro && !_nextShown && _seekTarget == null)
               // Pressed with OK; it never takes the focus itself.
-              Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: _tv, onSkip: _skipIntro))),
+              Positioned(right: 64, bottom: 120, child: ExcludeFocus(child: _SkipIntro(tv: _tv, recap: _inRecap, onSkip: _skipIntro))),
             if (_nextShown && _next != null)
               Positioned(
                 right: 64,
@@ -1740,6 +1903,15 @@ class _PlayerPageState extends State<PlayerPage> {
                 // The remote drives it (OK / up), so its buttons never take
                 // the focus away from the player.
                 child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: _tv, onPlay: _playNext, onCancel: _closeNext)),
+              ),
+            if (_filmCard && !_nextShown && _seekTarget == null)
+              Positioned(
+                right: 64,
+                bottom: 120,
+                child: ExcludeFocus(
+                  excluding: _tv,
+                  child: _FilmEndCard(kind: 'movie', id: widget.item.id, next: _nextFilm, series: _nextFilmFromSeries, tv: _tv, onPlay: _playNextFilm, onClose: _closeFilmCard),
+                ),
               ),
           ]),
           ),
@@ -1839,12 +2011,18 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         ),
         if (_inIntro && !_nextShown && _seekTarget == null)
-          Positioned(right: 32, bottom: 110, child: _SkipIntro(tv: false, onSkip: _skipIntro)),
+          Positioned(right: 32, bottom: 110, child: _SkipIntro(tv: false, recap: _inRecap, onSkip: _skipIntro)),
         if (_nextShown && _next != null)
           Positioned(
             right: 32,
             bottom: 110,
             child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
+          ),
+        if (_filmCard && !_nextShown && _seekTarget == null)
+          Positioned(
+            right: 32,
+            bottom: 110,
+            child: _FilmEndCard(kind: 'movie', id: widget.item.id, next: _nextFilm, series: _nextFilmFromSeries, onPlay: _playNextFilm, onClose: _closeFilmCard),
           ),
       ])),
     );
@@ -1891,8 +2069,9 @@ class _PlayerPageState extends State<PlayerPage> {
 /// "Skip intro", while the intro plays. On a TV, OK presses it.
 class _SkipIntro extends StatelessWidget {
   final bool tv;
+  final bool recap;
   final VoidCallback onSkip;
-  const _SkipIntro({required this.tv, required this.onSkip});
+  const _SkipIntro({required this.tv, required this.recap, required this.onSkip});
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
@@ -1908,7 +2087,7 @@ class _SkipIntro extends StatelessWidget {
             foregroundColor: Colors.black,
           ),
           icon: const Icon(Icons.fast_forward_rounded),
-          label: Text(tv ? 'Skip intro  ·  OK' : 'Skip intro', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          label: Text('Skip ${recap ? 'recap' : 'intro'}${tv ? '  ·  OK' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ),
       );
 }
@@ -1947,6 +2126,53 @@ class _NextCard extends StatelessWidget {
       );
 }
 
+
+/// A film's end credits: rate it, and what to watch next (the next in its
+/// series, or the most alike film).
+class _FilmEndCard extends StatelessWidget {
+  final String kind;
+  final int id;
+  final Film? next;
+  final bool series;
+  final bool tv;
+  final VoidCallback onPlay;
+  final VoidCallback onClose;
+  const _FilmEndCard({required this.kind, required this.id, required this.next, required this.series, this.tv = false, required this.onPlay, required this.onClose});
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeOutCubic,
+        builder: (context, v, c) => Opacity(opacity: v, child: Transform.translate(offset: Offset(30 * (1 - v), 0), child: c)),
+        child: Container(
+          width: 360,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: const Color(0xE6141418), borderRadius: BorderRadius.circular(22)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              const Expanded(child: Text('DID YOU LIKE IT?', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600))),
+              Thumbs(kind: kind, id: id, small: true),
+            ]),
+            if (next != null) ...[
+              const SizedBox(height: 8),
+              Text(series ? 'NEXT IN THE SERIES' : 'MORE LIKE THIS', style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 6),
+              Text('${next!.title}${next!.year != null ? ' (${next!.year})' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 14),
+              Row(children: [
+                FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? 'OK  Play it' : 'Play it')),
+                const SizedBox(width: 10),
+                OutlinedButton(onPressed: onClose, child: Text(tv ? '▲  Close' : 'Close')),
+              ]),
+            ] else ...[
+              const SizedBox(height: 10),
+              OutlinedButton(onPressed: onClose, child: Text(tv ? '▲  Close' : 'Close')),
+            ],
+          ]),
+        ),
+      );
+}
 
 class _InfoPanel extends StatelessWidget {
   final List<(String, String)> rows;
