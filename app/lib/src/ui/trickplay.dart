@@ -145,3 +145,25 @@ class _SheetPainter extends CustomPainter {
   @override
   bool shouldRepaint(_SheetPainter old) => old.image != image || old.src != src;
 }
+
+/// Only the picture at `secs`, filling its box (a dark box while it loads),
+/// e.g. a chapter card on the TV's pause screen.
+class TrickThumb extends StatelessWidget {
+  final Trickplay? trick;
+  final double secs;
+  const TrickThumb({required this.trick, required this.secs, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = trick;
+    return ListenableBuilder(
+      listenable: t ?? const AlwaysStoppedAnimation(0),
+      builder: (context, _) {
+        final hit = t?.at(secs);
+        return hit == null
+            ? const ColoredBox(color: Color(0xFF1A1B20), child: SizedBox.expand())
+            : CustomPaint(painter: _SheetPainter(hit.$1, hit.$2), child: const SizedBox.expand());
+      },
+    );
+  }
+}

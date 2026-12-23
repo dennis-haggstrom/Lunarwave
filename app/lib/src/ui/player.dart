@@ -177,6 +177,15 @@ class _PlayerPageState extends State<PlayerPage> {
   // TV remote: our own controls, since the touch ones don't work with a D-pad.
   bool get _tv => _device?.tv ?? false;
   bool _overlay = true;
+  /// TV pause screen: it shows once the film has played (not while it
+  /// first loads). Rows: -1 the bar (left/right jump), 0 the buttons,
+  /// 1 the chapters.
+  bool _hasPlayed = false;
+  int _row = 0, _btn = 0, _chap = 0;
+  final ScrollController _strip = ScrollController();
+  bool _hdrPic = false;
+  String? _story;
+  List<String> _facts = const [];
   /// Playback info (TV: ▲): what decodes the picture, dropped frames,
   /// buffer, and how fast the server converts.
   bool _info = false;
@@ -234,11 +243,13 @@ class _PlayerPageState extends State<PlayerPage> {
         if (_height == null && ((_tv && !Device.lite && Platform.isAndroid) || _desktop))
           _videoInfo().then((v) {
             hdr = v.hdr;
+            _hdrPic = hdr;
             odd = v.odd;
           }),
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
+      if (_tv) unawaited(_loadDetails());
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
         _session.episode(item.id).then((p) {
@@ -307,7 +318,21 @@ class _PlayerPageState extends State<PlayerPage> {
     // app: mpv draws those into the picture itself.
     _subs.add(_player.stream.track.listen((t) => _pictureSubs(t.subtitle)));
     // No screensaver while it plays (it may come when paused).
-    _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
+    _subs.add(_player.stream.playing.listen((p) {
+      screensaverHold.value = p;
+      if (!_tv) return;
+      if (p) {
+        _hasPlayed = true;
+      } else if (_hasPlayed && mounted) {
+        // Paused: the remote starts on Resume.
+        setState(() {
+          _row = 0;
+          _btn = 0;
+          _chap = _chapterIndex(_position);
+        });
+        _scrollStrip(jump: true);
+      }
+    }));
     _subs.add(_player.stream.position.listen((_) => _markers()));
     _subs.add(_player.stream.completed.listen((done) {
       if (done) _ended();
@@ -872,8 +897,41 @@ class _PlayerPageState extends State<PlayerPage> {
         _skipIntro();
         return KeyEventResult.handled;
       }
+      if (_pauseScreen && k != LogicalKeyboardKey.mediaPlayPause) {
+        _pressPaused();
+        return KeyEventResult.handled;
+      }
       _player.playOrPause();
       _poke();
+      return KeyEventResult.handled;
+    }
+    if (_pauseScreen && _row >= 0) {
+      final step = k == LogicalKeyboardKey.arrowLeft ? -1 : (k == LogicalKeyboardKey.arrowRight ? 1 : 0);
+      if (step != 0) {
+        setState(() {
+          if (_row == 0) {
+            _btn = (_btn + step).clamp(0, _buttons.length - 1);
+          } else {
+            _chap = (_chap + step).clamp(0, _chapters.length - 1);
+          }
+        });
+        if (_row == 1) _scrollStrip();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowDown && !repeat) {
+        if (_row == 0 && _chapters.length > 1) {
+          setState(() => _row = 1);
+          _scrollStrip(jump: true);
+        }
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.arrowUp && !repeat) {
+        setState(() => _row -= 1);
+        return KeyEventResult.handled;
+      }
+    }
+    if (_pauseScreen && _row < 0 && k == LogicalKeyboardKey.arrowDown && !repeat) {
+      setState(() => _row = 0);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.mediaPlay) {
@@ -919,6 +977,104 @@ class _PlayerPageState extends State<PlayerPage> {
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
+  }
+
+  bool get _pauseScreen => _tv && _hasPlayed && !_player.state.playing && _seekTarget == null;
+
+  List<(IconData, String)> get _buttons => [
+        (Icons.play_arrow_rounded, 'Resume'),
+        (Icons.subtitles_outlined, 'Audio & subtitles'),
+        if (_next != null) (Icons.skip_next_rounded, 'Next episode'),
+        (Icons.replay_rounded, 'Start over'),
+      ];
+
+  int _chapterIndex(double secs) {
+    var i = 0;
+    for (var k = 0; k < _chapters.length; k++) {
+      if (_chapters[k].start <= secs + 0.5) i = k;
+    }
+    return i;
+  }
+
+  static const double _cardW = 150, _cardGap = 12;
+
+  void _scrollStrip({bool jump = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!_strip.hasClients) return;
+      final to = ((_chap - 1) * (_cardW + _cardGap)).clamp(0, _strip.position.maxScrollExtent).toDouble();
+      jump ? _strip.jumpTo(to) : _strip.animateTo(to, duration: const Duration(milliseconds: 220), curve: Curves.easeOutCubic);
+    });
+  }
+
+  void _pressPaused() {
+    if (_row == 1 && _chap < _chapters.length) {
+      _jumpTo(_chapters[_chap].start);
+      _player.play();
+      return;
+    }
+    if (_row < 0) {
+      _player.play();
+      return;
+    }
+    switch (_buttons[_btn].$2) {
+      case 'Audio & subtitles':
+        _tracks().then((_) => _keys.requestFocus());
+      case 'Next episode':
+        _playNext();
+      case 'Start over':
+        _jumpTo(0);
+        _player.play();
+      default:
+        _player.play();
+    }
+    _poke();
+  }
+
+  /// A jump from the pause screen (a chapter, the start).
+  void _jumpTo(double secs) {
+    _seekCommit?.cancel();
+    setState(() => _seekTarget = secs);
+    _commitSeek();
+  }
+
+  Future<void> _loadDetails() async {
+    final item = widget.item;
+    final facts = <String>[];
+    String? story;
+    try {
+      if (item.kind == MediaKind.movie) {
+        final f = await _session.film(item.id);
+        story = f.overview;
+        if (f.year != null) facts.add('${f.year}');
+        if (f.runtimeMin != null) facts.add(_runtime(f.runtimeMin!));
+        if ((f.certification ?? '').isNotEmpty) facts.add(RegExp(r'^\d+$').hasMatch(f.certification!) ? '${f.certification}+' : f.certification!);
+      } else if (item.kind == MediaKind.episode) {
+        final e = (await _session.episode(item.id)).episode;
+        story = e.overview;
+        facts.add('Season ${e.season} · Episode ${e.episode}');
+        if (e.runtimeMin != null) facts.add(_runtime(e.runtimeMin!));
+      }
+    } catch (_) {}
+    if (_hdrPic) facts.add('HDR');
+    final a = _audioIndex == null || _audioIndex! >= _audio.length ? null : _audio[_audioIndex!];
+    if (a != null) {
+      final ch = a.channels;
+      final lang = a.language == null || a.language!.isEmpty ? null : _langName(a.language);
+      final sound = [if (lang != null && lang != 'Subtitle') lang, if (ch != null) ch >= 8 ? '7.1' : (ch >= 6 ? '5.1' : (ch == 2 ? 'stereo' : '$ch ch'))].join(' ');
+      if (sound.isNotEmpty) facts.add(sound);
+    }
+    if (!mounted) return;
+    setState(() {
+      _story = story;
+      _facts = facts;
+    });
+  }
+
+  static String _runtime(int min) => min >= 60 ? '${min ~/ 60} h ${min % 60} min' : '$min min';
+
+  static String _endsAt(double left) {
+    final t = DateTime.now().add(Duration(seconds: left.round()));
+    return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
   void _toggleInfo() {
@@ -978,110 +1134,217 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Widget _tvControls() {
-    final item = widget.item;
     return StreamBuilder<Duration>(
       stream: _player.stream.position,
       builder: (context, _) {
         final pos = _seekTarget ?? _position;
         final len = _duration;
-        final playing = _player.state.playing;
-        final show = _overlay || !playing || _seekTarget != null;
+        final paused = _pauseScreen;
+        final show = paused || _overlay || !_player.state.playing || _seekTarget != null;
         return IgnorePointer(
           child: AnimatedOpacity(
             opacity: show ? 1 : 0,
             duration: const Duration(milliseconds: 300),
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x99000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-                  stops: [0, 0.25, 0.6, 1],
+            child: Stack(children: [
+              // The fades: from the left and from the bottom while paused,
+              // only from the bottom (under the bar) while it plays.
+              Positioned.fill(
+                child: AnimatedOpacity(
+                  opacity: paused ? 1 : 0,
+                  duration: const Duration(milliseconds: 300),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xD9000000), Color(0x73000000), Color(0x00000000)],
+                        stops: [0, 0.32, 0.56],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              padding: const EdgeInsets.fromLTRB(64, 40, 64, 40),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(item.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Colors.white)),
-                if (item.subtitle != null)
-                  Text(item.subtitle!, style: const TextStyle(fontSize: 17, color: Pal.quiet)),
-                if (_chapterAt(pos) case final ch?)
-                  Text(ch, style: const TextStyle(fontSize: 15, color: Pal.quiet)),
-                if (_sleepLabel() case final z?)
-                  Padding(padding: const EdgeInsets.only(top: 4), child: Text('☾  $z', style: const TextStyle(fontSize: 14, color: Pal.quiet))),
-                const Spacer(),
-                Center(
-                  child: AnimatedScale(
-                    scale: playing && _seekTarget == null ? 0.6 : 1,
-                    duration: const Duration(milliseconds: 250),
-                    child: AnimatedOpacity(
-                      opacity: playing && _seekTarget == null ? 0 : 1,
-                      duration: const Duration(milliseconds: 250),
-                      child: Container(
-                        width: 96,
-                        height: 96,
-                        decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
-                        child: Icon(
-                            _seekTarget == null
-                                ? Icons.pause_rounded
-                                : (_seekTarget! < _position ? Icons.fast_rewind_rounded : Icons.fast_forward_rounded),
-                            size: 52,
-                            color: Colors.white),
-                      ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: const [Color(0xEB000000), Color(0x66000000), Color(0x00000000)],
+                      stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32],
                     ),
                   ),
                 ),
-                const Spacer(),
-                // Fast-forwarding: a picture of where it lands, over the bar.
-                if (_seekTarget != null && len != null && len > 0)
-                  LayoutBuilder(builder: (context, c) {
-                    const w = 240.0;
-                    // The bar runs between the two clocks (about 70 px each).
-                    final x = 70 + (c.maxWidth - 140) * (pos / len).clamp(0, 1) - w / 2;
-                    return Padding(
-                      padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - w).toDouble(), bottom: 12),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
+              ),
+              if (paused) Positioned(left: 48, top: 40, width: 330, child: _tvPausedInfo(pos)),
+              Positioned(
+                left: 48,
+                right: 0,
+                bottom: paused && _chapters.length > 1 ? 22 : 30,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  if (!paused) ...[
+                    Text(widget.item.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
+                    if (_chapterAt(pos) ?? widget.item.subtitle case final sub?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(sub, style: const TextStyle(fontSize: 12.5, color: Pal.quiet)),
+                      ),
+                    const SizedBox(height: 10),
+                  ],
+                  // Fast-forwarding: a picture of where it lands, over the bar.
+                  if (_seekTarget != null && len != null && len > 0)
+                    LayoutBuilder(builder: (context, c) {
+                      const w = 200.0;
+                      final barW = c.maxWidth - 48 - 120;
+                      final x = 60 + barW * (pos / len).clamp(0, 1) - w / 2;
+                      return Padding(
+                        padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - 48 - w).toDouble(), bottom: 10),
                         child: SizedBox(width: w, child: TrickFrame(trick: _trick, secs: pos, width: w, label: _clock(pos))),
+                      );
+                    }),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 48),
+                    child: Row(children: [
+                      SizedBox(
+                        width: 60,
+                        child: Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
-                    );
-                  }),
-                Row(children: [
-                  Text(_clock(pos), style: const TextStyle(color: Colors.white, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Stack(alignment: Alignment.center, children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: len == null || len <= 0 ? null : (pos / len).clamp(0, 1),
-                        minHeight: 6,
-                        backgroundColor: const Color(0x33FFFFFF),
-                        color: Colors.white,
+                      Expanded(child: _tvBar(pos, len, focused: paused && _row < 0)),
+                      SizedBox(
+                        width: 60,
+                        child: Text(len == null ? '' : _endsAt(len - pos),
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(color: Pal.quiet, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
-                    ),
-                    if (len != null && len > 0) ChapterTicks(chapters: [for (final c in _chapters) c.start], length: len, height: 6),
                     ]),
                   ),
-                  const SizedBox(width: 16),
-                  Text(len == null ? '' : '-${_clock((len - pos).clamp(0, len))}',
-                      style: const TextStyle(color: Pal.quiet, fontSize: 16, fontFeatures: [FontFeature.tabularFigures()])),
+                  if (paused && _chapters.length > 1) ...[const SizedBox(height: 16), _tvChapterStrip()],
                 ]),
-                const SizedBox(height: 14),
-                Text(
-                  [
-                    'OK  play / pause',
-                    '◀ ▶  back 10 s / forward 30 s (hold to keep going)',
-                    '▼  audio and subtitles',
-                    '▲  playback info',
-                    if (_next != null) '⏭  next episode',
-                  ].join('      '),
-                  style: const TextStyle(color: Pal.quiet, fontSize: 13.5),
-                ),
-              ]),
-            ),
+              ),
+            ]),
           ),
         );
       },
+    );
+  }
+
+  Widget _tvBar(double pos, double? len, {required bool focused}) {
+    final v = len == null || len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
+    return SizedBox(
+      height: 14,
+      child: LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth;
+        final knob = focused ? 14.0 : 10.0;
+        return Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+          Container(height: 3, decoration: BoxDecoration(color: const Color(0x38FFFFFF), borderRadius: BorderRadius.circular(3))),
+          Container(width: w * v, height: 3, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(3))),
+          if (len != null && len > 0)
+            for (final ch in _chapters)
+              if (ch.start > 1 && ch.start < len - 1)
+                Positioned(left: w * ch.start / len - 0.5, child: Container(width: 1, height: 7, color: const Color(0x8C000000))),
+          Positioned(
+            left: w * v - knob / 2,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
+              width: knob,
+              height: knob,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                boxShadow: focused ? const [BoxShadow(color: Color(0x66FFFFFF), blurRadius: 0, spreadRadius: 4)] : null,
+              ),
+            ),
+          ),
+        ]);
+      }),
+    );
+  }
+
+  Widget _tvPausedInfo(double pos) {
+    final item = widget.item;
+    final chapter = _chapterAt(pos);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(['Paused', ?chapter].join(' · ').toUpperCase(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: Color(0xFFC9A35A))),
+      const SizedBox(height: 6),
+      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
+      if (item.subtitle != null && item.kind == MediaKind.episode)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(item.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, color: Colors.white)),
+        ),
+      if (_facts.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final f in _facts)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(5)),
+              child: Text(f, style: const TextStyle(fontSize: 10, color: Colors.white)),
+            ),
+        ]),
+      ],
+      if ((_story ?? '').isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Text(_story!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, height: 1.45, color: Pal.quiet)),
+      ],
+      if (_sleepLabel() case final z?)
+        Padding(padding: const EdgeInsets.only(top: 8), child: Text('☾  $z', style: const TextStyle(fontSize: 11.5, color: Pal.quiet))),
+      const SizedBox(height: 14),
+      Wrap(spacing: 4, runSpacing: 6, children: [
+        for (var i = 0; i < _buttons.length; i++) _tvButton(_buttons[i].$1, _buttons[i].$2, _row == 0 && _btn == i),
+      ]),
+    ]);
+  }
+
+  Widget _tvButton(IconData icon, String label, bool on) => AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(color: on ? Colors.white : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(8)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (on || icon == Icons.play_arrow_rounded) ...[Icon(icon, size: 16, color: on ? const Color(0xFF111111) : Colors.white), const SizedBox(width: 6)],
+          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: on ? const Color(0xFF111111) : Colors.white)),
+        ]),
+      );
+
+  Widget _tvChapterStrip() {
+    return SizedBox(
+      height: 84 + 34,
+      child: ListView.separated(
+        controller: _strip,
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.only(right: 48, top: 4),
+        clipBehavior: Clip.none,
+        itemCount: _chapters.length,
+        separatorBuilder: (_, _) => const SizedBox(width: _cardGap),
+        itemBuilder: (context, i) {
+          final c = _chapters[i];
+          final on = _row == 1 && _chap == i;
+          final t = c.title;
+          final name = t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? 'Chapter ${i + 1}' : '${i + 1} · $t';
+          return SizedBox(
+            width: _cardW,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                height: 84,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: on ? Colors.white : const Color(0x00FFFFFF), width: 2),
+                ),
+                padding: const EdgeInsets.all(2),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: Opacity(opacity: on ? 1 : 0.75, child: TrickThumb(trick: _trick, secs: c.start + 8)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w500, color: Colors.white)),
+              Text(_clock(c.start), style: const TextStyle(fontSize: 10, color: Pal.quiet)),
+            ]),
+          );
+        },
+      ),
     );
   }
 
@@ -1138,6 +1401,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _strip.dispose();
     _sleepTimer?.cancel();
     _infoTimer?.cancel();
     _hideOverlay?.cancel();
