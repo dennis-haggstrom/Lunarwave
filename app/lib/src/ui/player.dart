@@ -927,7 +927,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final e = _inRecap ? _recap?.$2 : widget.item.introEnd;
     if (e == null) return;
     setState(() => _inIntro = false);
-    _jump(e - _position);
+    _jump(e - _position, exact: true);
     if (_tv) _poke();
   }
 
@@ -995,7 +995,7 @@ class _PlayerPageState extends State<PlayerPage> {
     t = t.clamp(0, len == null ? double.infinity : (len - 5).clamp(0, double.infinity)).toDouble();
     setState(() => _seekTarget = t);
     _seekCommit?.cancel();
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 450 : 800), _commitSeek);
+    _seekCommit = Timer(Duration(milliseconds: _height == null ? 300 : 600), _commitSeek);
   }
 
   Future<void>? _seeking;
@@ -1014,7 +1014,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _scrollStrip();
     }
     final f = _height == null
-        ? _player.seek(Duration(milliseconds: (target * 1000).round()))
+        ? _seekFile(target)
         : _seekConverted(target);
     _seeking = f;
     try {
@@ -1452,7 +1452,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final len = _duration ?? 0;
     setState(() => _seekTarget = secs.clamp(0, (len - 5).clamp(0, double.infinity)).toDouble());
     _seekCommit?.cancel();
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 150 : 600), _commitSeek);
+    _seekCommit = Timer(Duration(milliseconds: _height == null ? 120 : 350), _commitSeek);
   }
 
   /// Computers: back on the left; watch together and full screen on the right.
@@ -1625,10 +1625,30 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// Seeking a converted stream restarts the conversion at the new point.
-  Future<void> _jump(double by) async {
+  /// Jumps in the file as it is. A long jump goes to the key picture at or
+  /// before the target, which shows at once: going to the exact spot means
+  /// decoding everything after that picture first, up to 10 seconds of 4K
+  /// in most of our films. Short jumps, Skip intro and watching together
+  /// stay exact.
+  Future<void> _seekFile(double secs, {bool exact = false}) async {
+    final fast = !exact && Party.active.value == null && (secs - _position).abs() >= 25;
+    final p = _player.platform;
+    if (p is NativePlayer) {
+      try {
+        await p.setProperty('hr-seek', fast ? 'no' : 'yes');
+        // Exact: don't draw the frames on the way there.
+        await p.setProperty('hr-seek-framedrop', 'yes');
+      } catch (_) {}
+    } else if (p is ExoPlatformPlayer) {
+      p.fastSeek = fast;
+    }
+    await _player.seek(Duration(milliseconds: (secs * 1000).round()));
+  }
+
+  Future<void> _jump(double by, {bool exact = false}) async {
     final to = (_position + by).clamp(0, double.infinity).toDouble();
     if (_height == null) {
-      await _player.seek(_player.state.position + Duration(milliseconds: (by * 1000).round()));
+      await _seekFile(to, exact: exact);
     } else {
       await _seekConverted(to);
     }
@@ -1938,7 +1958,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// Jumps to a point of the film; a converted stream restarts there.
   Future<void> _seekTo(double secs) async {
     if (_height == null) {
-      await _player.seek(Duration(milliseconds: (secs * 1000).round()));
+      await _seekFile(secs, exact: true);
     } else {
       await _seekConverted(secs.clamp(0, double.infinity).toDouble());
     }

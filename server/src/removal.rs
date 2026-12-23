@@ -151,7 +151,7 @@ async fn away(s: &AppState, paths: &[PathBuf]) -> Result<String, ApiError> {
                     if p.is_dir() {
                         tokio::fs::remove_dir_all(p).await.map_err(|e| anyhow::anyhow!("{e}"))?;
                     } else {
-                        tokio::fs::copy(p, &dest).await.map_err(|e| anyhow::anyhow!("{e}"))?;
+                        crate::processing::copy_whole(p, &dest).await.map_err(|e| anyhow::anyhow!("{e}"))?;
                         tokio::fs::remove_file(p).await.map_err(|e| anyhow::anyhow!("{e}"))?;
                     }
                 }

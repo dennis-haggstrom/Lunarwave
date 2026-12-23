@@ -140,7 +140,9 @@ pub async fn spelling(cues: &[Cue], code: &str) -> anyhow::Result<(usize, Vec<(S
         }
     }
     let mut child = tokio::process::Command::new("hunspell")
-        .args(["-d", dict, "-l"])
+        // Without -i it reads the text as Latin-1 where no locale is set (as
+        // in the container) and cuts words at å, ä and ö.
+        .args(["-i", "UTF-8", "-d", dict, "-l"])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -185,6 +187,15 @@ mod tests {
 
     fn cue(i: i64, t: &str) -> Cue {
         Cue { start: i * 3000, end: i * 3000 + 2000, text: t.into() }
+    }
+
+    #[tokio::test]
+    async fn swedish_letters_are_part_of_words() {
+        let c = [cue(0, "Jag förstår att du älskar henne, men hon gick från oss igår.")];
+        // No hunspell on this machine: nothing to test.
+        let Ok((n, bad)) = spelling(&c, "sv").await else { return };
+        assert!(n > 8);
+        assert!(bad.is_empty(), "{bad:?}");
     }
 
     #[test]

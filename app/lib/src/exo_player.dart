@@ -10,6 +10,9 @@ import 'package:media_kit/media_kit.dart';
 /// natively. The picture sits behind the app, so the player page leaves
 /// the video area see-through (see [ExoPlatformPlayer.active]).
 class ExoPlatformPlayer extends PlatformPlayer {
+  /// The next jump may land on the key picture before its target.
+  bool fastSeek = false;
+
   ExoPlatformPlayer() : super(configuration: const PlayerConfiguration()) {
     _sub = _events.receiveBroadcastStream().listen(_onEvent, onError: (_) {});
     completer.complete();
@@ -106,7 +109,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
   Future<void> seek(Duration duration) async {
     state = state.copyWith(position: duration);
     positionController.add(duration);
-    await _call('seek', {'ms': duration.inMilliseconds});
+    await _call('seek', {'ms': duration.inMilliseconds, 'fast': fastSeek});
   }
 
   @override

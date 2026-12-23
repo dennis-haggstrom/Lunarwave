@@ -979,7 +979,9 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 Some((cues, from, _)) => {
                     let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
                     let nq = crate::subquality::check(&clean_sdh(cues), w.code, other).await;
-                    let ok = !nq.wrong_language(w.code) && nq.score() < oq.score() * 0.5;
+                    // About as much text as before, too: a file in capitals or in
+                    // another alphabet has few words to misspell.
+                    let ok = !nq.wrong_language(w.code) && nq.words * 2 >= oq.words && nq.score() < oq.score() * 0.5;
                     log.line(format!(
                         "{}: {from} has {:.1}% misspelled{}: {}",
                         w.name,
@@ -1071,6 +1073,11 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         return Ok("missing");
     }
 
+    // Two films' worth of room is needed: the new file, and the original
+    // in the recycle bin when that is on another disk.
+    let size = tokio::fs::metadata(&src).await.map(|m| m.len()).unwrap_or(0);
+    room_for(s, &src, size).await?;
+
     // Write new subtitles next to the remux, then remux.
     let dir = src.parent().unwrap_or(Path::new("/"));
     let stem = src.file_stem().unwrap_or_default().to_string_lossy().to_string();
@@ -1134,7 +1141,13 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     log.line(format!("Hashes match ({} streams).", a.lines().count()));
 
     // Swap in. The original and the files that went in go to the recycle bin.
-    retire(s, &src, log).await?;
+    if let Err(e) = retire(s, &src, log).await {
+        // The original is still in place: don't leave a second film behind.
+        if src.exists() {
+            let _ = tokio::fs::remove_file(&tmp).await;
+        }
+        return Err(e);
+    }
     tokio::fs::rename(&tmp, &src).await?;
     for f in used_files {
         if f.exists() {
@@ -1148,6 +1161,59 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         return Ok("missing");
     }
     Ok("done")
+}
+
+/// Set when a fix failed for lack of room, so the run stops.
+static FULL: AtomicBool = AtomicBool::new(false);
+
+/// Room for the new file next to the film, and for the original in the
+/// recycle bin when that is on another disk. Nothing is started otherwise.
+async fn room_for(s: &AppState, src: &Path, size: u64) -> anyhow::Result<()> {
+    let need = size + 500_000_000;
+    let dir = src.parent().unwrap_or(Path::new("/"));
+    let mut places = vec![("the film's disk", dir.to_path_buf())];
+    if let Some(bin) = &s.config.recycle_dir {
+        let _ = tokio::fs::create_dir_all(bin).await;
+        places.push(("the recycle bin's disk", bin.clone()));
+    }
+    for (name, p) in places {
+        if let Some((_, free)) = crate::api_admin::disk(&p).await {
+            if free < need {
+                FULL.store(true, Ordering::SeqCst);
+                anyhow::bail!("not enough room on {name}: {:.1} GB free, {:.1} GB needed ({})", free as f64 / 1e9, need as f64 / 1e9, p.display());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Removes the second copies that failed fixes left next to their films
+/// (".<film>.subtitles.mkv"), where the film itself is there and whole.
+async fn clear_leftovers(s: &AppState) {
+    let paths: Vec<(String,)> = sqlx::query_as("SELECT path FROM movies WHERE missing = 0 UNION SELECT path FROM episodes WHERE missing = 0")
+        .fetch_all(&s.db)
+        .await
+        .unwrap_or_default();
+    let (n, bytes) = tokio::task::spawn_blocking(move || {
+        let (mut n, mut bytes) = (0, 0u64);
+        for (path,) in paths {
+            let p = Path::new(&path);
+            let (Some(dir), Some(stem)) = (p.parent(), p.file_stem()) else { continue };
+            let left = dir.join(format!(".{}.subtitles.mkv", stem.to_string_lossy()));
+            let (Ok(l), Ok(film)) = (std::fs::metadata(&left), std::fs::metadata(p)) else { continue };
+            // The same film but for its subtitles: about the same size.
+            if film.len() as f64 > l.len() as f64 * 0.9 && std::fs::remove_file(&left).is_ok() {
+                n += 1;
+                bytes += l.len();
+            }
+        }
+        (n, bytes)
+    })
+    .await
+    .unwrap_or_default();
+    if n > 0 {
+        crate::activity::log(&s.db, "subtitles", format!("Removed {n} leftover copies from failed subtitle fixes ({:.0} GB).", bytes as f64 / 1e9)).await;
+    }
 }
 
 /// MD5 of each video and audio stream's packets.
@@ -1172,7 +1238,7 @@ async fn retire(s: &AppState, f: &Path, log: &mut Log) -> anyhow::Result<()> {
     let t = now().replace([':', '-'], "");
     let dest = bin.join(format!("{}.{name}", &t[..15.min(t.len())]));
     if tokio::fs::rename(f, &dest).await.is_err() {
-        tokio::fs::copy(f, &dest).await?;
+        crate::processing::copy_whole(f, &dest).await?;
         tokio::fs::remove_file(f).await?;
     }
     log.line(format!("Moved {} to the recycle bin", f.display()));
@@ -1272,6 +1338,7 @@ fn start_all(s: AppState, all: bool) {
         return;
     }
     STOP.store(false, Ordering::SeqCst);
+    FULL.store(false, Ordering::SeqCst);
     NO_DOWNLOADS.store(false, Ordering::SeqCst);
     let _ = std::fs::write(run_marker(&s), if all { "all" } else { "some" });
     tokio::spawn(async move {
@@ -1301,6 +1368,11 @@ fn start_all(s: AppState, all: bool) {
             }
             let kind = if kind == "movie" { "movie" } else { "episode" };
             run_fix(&s, kind, id).await;
+            // Every film after this one would fail the same way.
+            if FULL.swap(false, Ordering::SeqCst) {
+                crate::activity::alert(&s.db, "subtitles", "The subtitle run stopped: a disk is full. Empty the recycle bin, then start it again.").await;
+                break;
+            }
         }
         let _ = std::fs::remove_file(run_marker(&s));
         ALL_RUNNING.store(false, Ordering::SeqCst);
@@ -1462,6 +1534,7 @@ fn ffmpeg() -> Command {
 /// interrupted, and remove its half-written file. The original was never
 /// touched before the hash check, so nothing is lost.
 pub async fn after_restart(s: &AppState) {
+    clear_leftovers(s).await;
     // A run that a restart cut off goes on by itself (a minute later, once
     // the library and the subtitle check have settled).
     if let Ok(kind) = std::fs::read_to_string(run_marker(s)) {

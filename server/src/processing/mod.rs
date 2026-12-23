@@ -887,6 +887,9 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                     "yuv420p10le".into(),
                 ]),
             }
+            // A key picture every 4 seconds or so (encoders default to 10):
+            // jumping in the film has to decode from the last one.
+            a.extend(["-g".into(), "96".into()]);
             // Keep HDR10's colour description.
             if let Some(v) = p.video() {
                 for (flag, val) in [
@@ -1148,13 +1151,35 @@ async fn convert(
     let final_path = src.with_extension("mkv");
     set_stage(s, job.id, "Replace the original").await;
     set_live(s, job.id, |l| l.step = "Replacing the original".into()).await;
-    retire(s, src, log).await?;
+    if let Err(e) = retire(s, src, log).await {
+        // The original is still in place: don't leave a second film behind.
+        if src.exists() {
+            let _ = tokio::fs::remove_file(&tmp).await;
+        }
+        return Err(e);
+    }
     tokio::fs::rename(&tmp, &final_path).await?;
     if final_path != src && tokio::fs::metadata(src).await.is_ok() {
         let _ = tokio::fs::remove_file(src).await;
     }
     log.line(format!("Saved {}", final_path.display()));
     Ok(final_path.to_string_lossy().to_string())
+}
+
+/// Copies a file; a copy that fails half-way (a full disk) is removed.
+pub(crate) async fn copy_whole(from: &Path, to: &Path) -> std::io::Result<()> {
+    let done = async {
+        let n = tokio::fs::copy(from, to).await?;
+        if n != tokio::fs::metadata(from).await?.len() {
+            return Err(std::io::Error::other("the copy came out shorter than the original"));
+        }
+        Ok(())
+    }
+    .await;
+    if done.is_err() {
+        let _ = tokio::fs::remove_file(to).await;
+    }
+    done
 }
 
 /// Moves the original out of the way: into the recycle bin if one is
@@ -1171,7 +1196,7 @@ async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<()> {
     let dest = bin.join(format!("{}.{name}", &t[..15.min(t.len())]));
     if tokio::fs::rename(src, &dest).await.is_err() {
         // Another disk or share: copy, then delete.
-        tokio::fs::copy(src, &dest).await?;
+        copy_whole(src, &dest).await?;
         tokio::fs::remove_file(src).await?;
     }
     log.line(format!("Original moved to {}", dest.display()));

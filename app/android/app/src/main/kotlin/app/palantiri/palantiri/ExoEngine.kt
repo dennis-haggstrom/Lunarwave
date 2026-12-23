@@ -19,6 +19,7 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import io.flutter.plugin.common.BinaryMessenger
@@ -60,7 +61,13 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                     }
                     "play" -> { player?.play(); result.success(null) }
                     "pause" -> { player?.pause(); result.success(null) }
-                    "seek" -> { player?.seekTo((call.argument<Number>("ms") ?: 0).toLong()); result.success(null) }
+                    "seek" -> {
+                        // Fast: to the key picture before the target, with nothing to decode first.
+                        player?.setSeekParameters(
+                            if (call.argument<Boolean>("fast") == true) SeekParameters.PREVIOUS_SYNC else SeekParameters.EXACT)
+                        player?.seekTo((call.argument<Number>("ms") ?: 0).toLong())
+                        result.success(null)
+                    }
                     "volume" -> { player?.volume = ((call.argument<Number>("v") ?: 100).toFloat() / 100f).coerceIn(0f, 1f); result.success(null) }
                     "audio" -> { select(C.TRACK_TYPE_AUDIO, call.argument<String>("id")); result.success(null) }
                     "text" -> { select(C.TRACK_TYPE_TEXT, call.argument<String>("id")); result.success(null) }

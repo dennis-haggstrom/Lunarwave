@@ -1,5 +1,15 @@
 [
   {
+    "id": 19,
+    "date": "2026-12-24",
+    "title": "Faster jumps",
+    "items": [
+      "Jumping in a film plays again much sooner. A long jump may land a few seconds before the spot you picked.",
+      "The server no longer leaves copies behind when a disk is full, and the subtitle run stops instead of failing film after film.",
+      "Swedish subtitles are no longer marked as badly spelled because of å, ä and ö."
+    ]
+  },
+  {
     "id": 18,
     "date": "2026-12-24",
     "title": "Twelve new things",
