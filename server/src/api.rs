@@ -6,6 +6,8 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
+use tower_http::compression::CompressionLayer;
 use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
@@ -83,6 +85,25 @@ pub fn router(state: AppState) -> Router {
             crate::sized::sized_images,
         ))
         .layer(CorsLayer::permissive())
+        // Lists, pages and subtitles go out compressed (a 1,500-film list is
+        // ~580 kB as it is, ~60 kB in gzip). Never video, sound, pictures,
+        // app files or live event streams: those are big, already packed,
+        // or must flow as they come.
+        .layer(
+            CompressionLayer::new().compress_when(
+                SizeAbove::new(1024)
+                    .and(NotForContentType::IMAGES)
+                    .and(NotForContentType::SSE)
+                    .and(NotForContentType::GRPC)
+                    .and(NotForContentType::const_new("video/"))
+                    .and(NotForContentType::const_new("audio/"))
+                    .and(NotForContentType::const_new("application/octet-stream"))
+                    .and(NotForContentType::const_new("application/vnd.android"))
+                    .and(NotForContentType::const_new("application/zip"))
+                    .and(NotForContentType::const_new("application/gzip"))
+                    .and(NotForContentType::const_new("application/x-")),
+            ),
+        )
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

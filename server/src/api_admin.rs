@@ -135,9 +135,22 @@ fn cpu_times() -> Option<(u64, u64)> {
 }
 
 async fn system() -> System {
-    let a = cpu_times();
-    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    // Measured since the page last asked (it asks every few seconds), so
+    // the answer doesn't wait; the first time, over a quarter second.
+    static LAST: std::sync::Mutex<Option<(std::time::Instant, (u64, u64))>> = std::sync::Mutex::new(None);
+    let prev = LAST.lock().unwrap().filter(|(at, _)| at.elapsed() < Duration::from_secs(60)).map(|(_, t)| t);
+    let a = match prev {
+        Some(t) => Some(t),
+        None => {
+            let a = cpu_times();
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            a
+        }
+    };
     let b = cpu_times();
+    if let Some(t) = b {
+        *LAST.lock().unwrap() = Some((std::time::Instant::now(), t));
+    }
     let cpu_percent = match (a, b) {
         (Some((t0, i0)), Some((t1, i1))) if t1 > t0 => Some(100.0 * (1.0 - (i1 - i0) as f64 / (t1 - t0) as f64)),
         _ => None,
