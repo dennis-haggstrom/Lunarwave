@@ -332,10 +332,16 @@ class _TvScreensaverState extends State<TvScreensaver> {
     _reset();
   }
 
-  /// Only notices that someone pressed something; never takes the press.
+  /// Notices every press. While the screensaver shows, any button only
+  /// wakes it and does nothing else (the player keeps taking the focus
+  /// back, so the screensaver's own focus can't be relied on).
   bool _key(KeyEvent e) {
-    if (!_on) _reset();
-    return false;
+    if (!_on) {
+      _reset();
+      return false;
+    }
+    if (e is KeyDownEvent) _stop();
+    return true;
   }
 
   @override
