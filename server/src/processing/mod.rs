@@ -190,6 +190,27 @@ fn stamp_of(meta: &std::fs::Metadata) -> String {
     format!("{}:{m}", meta.len())
 }
 
+/// Size and time of a file, to see whether it is still the same one.
+pub(crate) async fn stamp(path: &Path) -> Option<String> {
+    tokio::fs::metadata(path).await.ok().map(|m| stamp_of(&m))
+}
+
+/// Puts a file in the queue, unless it is there or being worked on already.
+pub(crate) async fn queue(db: &sqlx::SqlitePool, library: Option<i64>, flow: Option<i64>, action: &str, path: &str) -> sqlx::Result<bool> {
+    let r = sqlx::query(
+        "INSERT INTO jobs (library_id, flow_id, action, path, created_at) SELECT ?1, ?2, ?3, ?4, ?5 \
+         WHERE NOT EXISTS (SELECT 1 FROM jobs WHERE path = ?4 AND status IN ('queued', 'running'))",
+    )
+    .bind(library)
+    .bind(flow)
+    .bind(action)
+    .bind(path)
+    .bind(now())
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected() > 0)
+}
+
 /// Looks through the enabled libraries and queues new or changed videos.
 pub async fn find_work(s: &AppState) -> anyhow::Result<usize> {
     look_in(s, |_| true).await
@@ -268,25 +289,9 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
             if done.is_some_and(|d| d.0 == stamp) {
                 continue;
             }
-            let open: Option<(i64,)> = sqlx::query_as(
-                "SELECT id FROM jobs WHERE path = ? AND status IN ('queued', 'running')",
-            )
-            .bind(&path)
-            .fetch_optional(&s.db)
-            .await?;
-            if open.is_some() {
-                continue;
+            if queue(&s.db, Some(lib.id), lib.flow_id, "flow", &path).await? {
+                added += 1;
             }
-            sqlx::query(
-                "INSERT INTO jobs (library_id, flow_id, path, created_at) VALUES (?, ?, ?, ?)",
-            )
-            .bind(lib.id)
-            .bind(lib.flow_id)
-            .bind(&path)
-            .bind(now())
-            .execute(&s.db)
-            .await?;
-            added += 1;
         }
     }
     if added > 0 {
@@ -374,7 +379,8 @@ pub async fn run_forever(s: AppState) {
             // workers never pick the same file.
             let next: Option<(i64,)> = sqlx::query_as(
                 "UPDATE jobs SET status = 'running' WHERE id = \
-                 (SELECT id FROM jobs WHERE status = 'queued' ORDER BY priority DESC, id LIMIT 1) RETURNING id",
+                 (SELECT id FROM jobs WHERE status = 'queued' \
+                  AND path NOT IN (SELECT path FROM jobs WHERE status = 'running') ORDER BY priority DESC, id LIMIT 1) RETURNING id",
             )
             .fetch_optional(&s.db)
             .await
@@ -420,7 +426,10 @@ impl Log {
         ));
         // Keep the end of a very long log.
         if self.0.len() > 96_000 {
-            let cut = self.0.len() - 64_000;
+            let mut cut = self.0.len() - 64_000;
+            while !self.0.is_char_boundary(cut) {
+                cut += 1;
+            }
             let cut = self.0[cut..].find('\n').map(|n| cut + n + 1).unwrap_or(cut);
             self.0 = format!("…\n{}", &self.0[cut..]);
         }
@@ -542,12 +551,11 @@ pub async fn run_job(s: &AppState, id: i64) {
     .bind(id)
     .execute(&s.db)
     .await;
-    // Not again until the file changes (a failed one waits for Retry).
-    if status != "cancelled" {
-        mark_processed(s, output.as_deref().unwrap_or(&path)).await;
-        if output.as_deref() != Some(path.as_str()) {
-            mark_processed(s, &path).await;
-        }
+    // Not again until the file changes: a failed one, or one the Keeper
+    // stopped, waits for Run again.
+    mark_processed(s, output.as_deref().unwrap_or(&path)).await;
+    if output.as_deref() != Some(path.as_str()) {
+        mark_processed(s, &path).await;
     }
     s.processing.live.lock().await.retain(|l| l.job_id != id);
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -607,6 +615,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         let n: usize = n.parse()?;
         let audio = probe.audio();
         anyhow::ensure!(n < audio.len(), "the file has no audio track {}", n + 1);
+        anyhow::ensure!(audio.len() > 1, "it is the only audio track in the file");
         Plan {
             video: VideoOut::Copy,
             audio: (0..audio.len())
@@ -720,6 +729,11 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         for c in &plan.changes {
             log.line(format!("  will {c}"));
         }
+        // "Film.mp4" becomes "Film.mkv": never over another film's file.
+        let target = Path::new(&job.path).with_extension("mkv");
+        if target != Path::new(&job.path) && target.exists() {
+            anyhow::bail!("{} is already there next to it. Remove one of the two first", target.file_name().unwrap_or_default().to_string_lossy());
+        }
         let mut plan = plan.clone();
         // Once Quick Sync has failed, go straight to VA-API until the server restarts.
         if let VideoOut::Av1 { encoder, .. } = &mut plan.video {
@@ -734,7 +748,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 Err(e) => {
                     let msg = format!("{e:#}");
                     let next = match &plan.video {
-                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Keeper") => {
+                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Keeper") && !msg.contains(REPLACED) => {
                             match encoder.as_str() {
                                 "qsv" => Some("vaapi"),
                                 "vaapi" => Some("cpu"),
@@ -819,6 +833,9 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
     })
 }
 
+/// Why a finished conversion is thrown away: no other encoder helps.
+const REPLACED: &str = "the original was replaced by another file while it was being converted";
+
 /// "Film.mp4" → ".Film.palantiri.mkv" next to it (hidden while written).
 fn temp_path(src: &Path) -> PathBuf {
     let stem = src.file_stem().unwrap_or_default().to_string_lossy();
@@ -860,7 +877,8 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
         }
     }
     a.extend(["-i".into(), src.into()]);
-    a.extend(["-map".into(), "0:v:0".into()]);
+    // The film itself: some files have their cover first.
+    a.extend(["-map".into(), p.video().map_or("0:v:0".into(), |v| format!("0:{}", v.index))]);
     for o in &plan.audio {
         let i = match o {
             AudioOut::Copy { input } | AudioOut::Opus { input, .. } => *input,
@@ -1015,6 +1033,7 @@ async fn convert(
     log: &mut Log,
 ) -> anyhow::Result<String> {
     let src = Path::new(&job.path);
+    let before = stamp(src).await;
     let tmp = temp_path(src);
     let args = ffmpeg_args(s, &job.path, &tmp, p, plan);
     log.line(format!("ffmpeg {}", args.join(" ")));
@@ -1179,6 +1198,10 @@ async fn convert(
         return Err(e);
     }
     log.line("The new file checks out.");
+    if stamp(src).await != before {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!("{REPLACED}. Run it again to convert the new file");
+    }
 
     // Swap it in: the original goes to the recycle bin (or away).
     let final_path = src.with_extension("mkv");

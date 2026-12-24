@@ -1,5 +1,13 @@
+/// A name part nobody else is using right now, for half-written files.
+pub(crate) fn unique() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    format!("{}-{}", std::process::id(), N.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+}
+
 #[cfg(test)]
 mod access_tests;
+#[cfg(test)]
+mod library_tests;
 pub mod activity;
 pub mod api;
 pub mod api_accounts;

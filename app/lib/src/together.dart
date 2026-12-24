@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'mine.dart' show ServerError;
 import 'rust/api/palantiri.dart';
 import 'session.dart';
 import 'words.dart';
@@ -65,9 +66,9 @@ class Party {
         req.write(jsonEncode(body));
       }
       final res = await req.close().timeout(const Duration(seconds: 10));
-      final text = await res.transform(utf8.decoder).join();
+      final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 10));
       if (res.statusCode == 404) throw const PartyGone();
-      if (res.statusCode >= 300) throw Exception(text.isEmpty ? tr('The server answered {0}', [res.statusCode]) : text);
+      if (res.statusCode >= 300) throw ServerError(res.statusCode, text);
       return jsonDecode(text) as Map<String, dynamic>;
     } finally {
       c.close();
@@ -118,12 +119,14 @@ class Party {
         try {
           final req = await client!.getUrl(_uri('/api/together/$code/events'));
           req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
-          final res = await req.close();
+          final res = await req.close().timeout(const Duration(seconds: 20));
           if (res.statusCode == 404) {
             if (active.value == this) leave();
             break;
           }
-          await for (final line in res.transform(utf8.decoder).transform(const LineSplitter())) {
+          // The server says something every 15 seconds; silence means the
+          // line is dead, however alive it looks.
+          await for (final line in res.timeout(const Duration(seconds: 45)).transform(utf8.decoder).transform(const LineSplitter())) {
             if (stop) break;
             if (line.startsWith('data:')) {
               try {
@@ -152,5 +155,6 @@ class Party {
 class PartyGone implements Exception {
   const PartyGone();
   @override
-  String toString() => tr('That watch party has ended.');
+  // As Exception('…') prints, so plain() passes the words on.
+  String toString() => 'Exception: ${tr('That watch party has ended.')}';
 }

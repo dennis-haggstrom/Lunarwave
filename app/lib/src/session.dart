@@ -719,8 +719,6 @@ class Session extends ChangeNotifier {
 
   bool get autoplayNext => _prefs.getBool('autoplay') ?? true;
   set autoplayNext(bool v) => _prefs.setBool('autoplay', v);
-  Future<void> saveProgress(int id, double position, double? duration) =>
-      api.saveProgress(baseUrl: serverUrl, token: token!, id: id, positionSecs: position, durationSecs: duration);
   Future<void> setWatched(int id, bool watched) => looking
       ? Future.error(Exception(onlyLooking))
       : api.setWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);

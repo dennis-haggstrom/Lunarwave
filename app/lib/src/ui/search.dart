@@ -125,7 +125,7 @@ class _SearchPageState extends State<SearchPage> {
       });
     } catch (_) {
       // Away from the server: titles from the saved lists still work.
-      if (!mounted) return;
+      if (!mounted || _text.text.trim() != q) return;
       setState(() {
         _found = FindView(
           films: [for (final x in widget.films) if (words.every(_fold(x.title).contains)) x],

@@ -9,6 +9,10 @@ void main() {
     expect(isLanguage('sv', title: 'Svenska (forced)'), isTrue);
     expect(isLanguage('sv', language: 'eng'), isFalse);
     expect(isLanguage('en', language: 'eng', title: 'English SDH'), isTrue);
+    // What was picked is kept as that file's own tag; the next one may say it another way.
+    expect(isLanguage('swe', language: 'sv'), isTrue);
+    expect(isLanguage('Swedish', language: 'swe'), isTrue);
+    expect(isLanguage('swe', language: 'eng'), isFalse);
     expect(subLangName(''), 'Off');
   });
 

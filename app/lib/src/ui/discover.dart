@@ -27,7 +27,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   List<RequestInfo> _requests = const [];
   List<FoundItem>? _results;
   bool _searching = false;
-  String? _error;
+  String? _error, _searchError;
 
   @override
   void didChangeDependencies() {
@@ -77,13 +77,14 @@ class _DiscoverSectionState extends State<DiscoverSection> {
       setState(() {
         _results = r;
         _searching = false;
+        _searchError = null;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && _query.text.trim() == q) {
         setState(() {
           _results = const [];
           _searching = false;
-          _error = plain(e);
+          _searchError = plain(e);
         });
       }
     }
@@ -170,7 +171,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: pad, vertical: 30),
-              child: Text(tr('Nothing found.'), style: TextStyle(color: Pal.quiet, fontSize: 15)),
+              child: Text(_searchError ?? tr('Nothing found.'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
             ),
           )
         else
@@ -375,7 +376,7 @@ class _PagedRowState extends State<_PagedRow> {
         if (next.isEmpty) _end = true;
       });
     } catch (_) {
-      _end = true;
+      // Not the end: it asks again when the row moves.
     } finally {
       _loading = false;
     }
@@ -668,7 +669,7 @@ Future<bool?> showRequestSheet(
             if (r.status == 'failed' && admin)
               FilledButton.icon(
                 onPressed: () async {
-                  await session.retryRequest(r.id);
+                  await orSay(ctx, () => session.retryRequest(r.id));
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 },
                 icon: const Icon(Icons.refresh_rounded),
@@ -677,7 +678,7 @@ Future<bool?> showRequestSheet(
             if (r.mine || admin)
               OutlinedButton.icon(
                 onPressed: () async {
-                  await session.removeRequest(r.id);
+                  await orSay(ctx, () => session.removeRequest(r.id));
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 },
                 icon: const Icon(Icons.delete_outline_rounded),

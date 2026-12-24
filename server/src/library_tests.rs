@@ -1,0 +1,119 @@
+//! The library with a real (temporary) database: what a scan, a request and
+//! "Continue watching" do in the cases that went wrong before.
+
+use crate::{AppState, Config, auth::User};
+
+async fn state() -> (AppState, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = Config::from_env();
+    c.data_dir = dir.path().into();
+    c.admin_user = Some("Dennis".into());
+    c.admin_password = Some("ring".into());
+    c.movie_dirs = vec![dir.path().join("films")];
+    c.show_dirs = vec![dir.path().join("shows")];
+    std::fs::create_dir_all(&c.movie_dirs[0]).unwrap();
+    std::fs::create_dir_all(&c.show_dirs[0]).unwrap();
+    let s = AppState::new(c).await.unwrap();
+    (s, dir)
+}
+
+async fn sql(s: &AppState, q: &str) {
+    sqlx::query(q).execute(&s.db).await.unwrap();
+}
+
+async fn count(s: &AppState, q: &str) -> i64 {
+    sqlx::query_scalar(q).fetch_one(&s.db).await.unwrap()
+}
+
+/// A disk that isn't mounted looks like an empty folder: the films on it
+/// must not vanish from the library.
+#[tokio::test]
+async fn an_empty_folder_does_not_empty_the_library() {
+    let (s, dir) = state().await;
+    let films = dir.path().join("films");
+    for i in 0..6 {
+        let p = films.join(format!("Film {i} (2001).mkv"));
+        std::fs::write(&p, "x").unwrap();
+    }
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM movies WHERE missing = 0").await, 6);
+    std::fs::rename(&films, dir.path().join("elsewhere")).unwrap();
+    std::fs::create_dir(&films).unwrap();
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM movies WHERE missing = 0").await, 6);
+    // One film taken away is still noticed.
+    std::fs::remove_dir(&films).unwrap();
+    std::fs::rename(dir.path().join("elsewhere"), &films).unwrap();
+    std::fs::remove_file(films.join("Film 0 (2001).mkv")).unwrap();
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM movies WHERE missing = 0").await, 5);
+}
+
+/// Without Radarr or Sonarr answering, a request is still done once the
+/// film is in the library.
+#[tokio::test]
+async fn a_request_arrives_with_the_film() {
+    let (s, _dir) = state().await;
+    sql(&s, "INSERT INTO requests (user_id, kind, tmdb_id, title, status, created_at, updated_at) \
+             SELECT id, 'movie', 7, 'Seven', 'sent', '2026', '2026' FROM users LIMIT 1").await;
+    crate::api_requests::mark_arrived(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM requests WHERE status = 'available'").await, 0);
+    sql(&s, "INSERT INTO movies (path, title, tmdb_id, size_bytes, added_at) VALUES ('/x/7.mkv', 'Seven', 7, 1, '2026')").await;
+    crate::api_requests::check_requests(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM requests WHERE status = 'available'").await, 1);
+}
+
+/// An episode somebody started long ago doesn't come back when they are
+/// further on in the show.
+#[tokio::test]
+async fn next_up_follows_the_last_thing_watched() {
+    let (s, _dir) = state().await;
+    sql(&s, "INSERT INTO shows (id, path, title, added_at) VALUES (1, '/x/s', 'S', '2026')").await;
+    for e in 1..=4 {
+        sql(&s, &format!("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES ({e}, 1, '/x/s/{e}.mkv', 1, {e}, 1, '2026')")).await;
+    }
+    let user: User = sqlx::query_as("SELECT * FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+    let seen = |e: i64, pos: f64, watched: bool, at: &str| {
+        format!(
+            "INSERT INTO episode_progress (user_id, episode_id, position_secs, watched, updated_at) VALUES ({}, {e}, {pos}, {}, '{at}')",
+            user.id, watched as i64
+        )
+    };
+    sql(&s, &seen(1, 300.0, false, "2026-01-01T00:00:00Z")).await;
+    sql(&s, &seen(2, 0.0, true, "2026-01-02T00:00:00Z")).await;
+    let n = crate::api_shows::next_up_for(&s, &user, 1).await.unwrap().unwrap();
+    assert_eq!(n.episode, 3);
+    // Started again after that: this one it is.
+    sql(&s, "UPDATE episode_progress SET updated_at = '2026-01-03T00:00:00Z' WHERE episode_id = 1").await;
+    let n = crate::api_shows::next_up_for(&s, &user, 1).await.unwrap().unwrap();
+    assert_eq!(n.episode, 1);
+}
+
+/// The same file is never in the queue twice.
+#[tokio::test]
+async fn a_file_is_queued_once() {
+    let (s, _dir) = state().await;
+    let q = async || crate::processing::queue(&s.db, None, None, "flow", "/x/a.mkv").await.unwrap();
+    assert!(q().await);
+    assert!(!q().await);
+    sql(&s, "UPDATE jobs SET status = 'done'").await;
+    assert!(q().await);
+}
+
+/// Old Swedish subtitles aren't UTF-8; no line may go missing for it.
+#[tokio::test]
+async fn old_subtitles_keep_their_letters() {
+    let dir = tempfile::tempdir().unwrap();
+    let f = dir.path().join("a.srt");
+    std::fs::write(&f, b"1\n00:00:01,000 --> 00:00:02,000\nJag \xe4r h\xe4r \x96 nu\n\n2\n00:00:03,000 --> 00:00:04,000\nOk\n").unwrap();
+    let text = String::from_utf8(crate::subfix::as_utf8(std::fs::read(&f).unwrap())).unwrap();
+    assert!(text.contains("Jag är här – nu"));
+    // Pictures are left alone.
+    assert_eq!(crate::subfix::as_utf8(vec![0, 0, 1, 0xBA]), vec![0, 0, 1, 0xBA]);
+    if std::process::Command::new("ffmpeg").arg("-version").output().is_err() {
+        return;
+    }
+    let c = crate::subfix::read_subtitle(&f.to_string_lossy(), None).await.unwrap();
+    assert_eq!(c.len(), 2);
+    assert_eq!(c[0].text, "Jag är här – nu");
+}

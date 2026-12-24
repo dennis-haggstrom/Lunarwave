@@ -770,6 +770,9 @@ async fn list_collections(
     State(s): State<AppState>,
     CurrentUser(user, _): CurrentUser,
 ) -> ApiResult<Vec<Collection>> {
+    if !user.can_films {
+        return Ok(Json(vec![]));
+    }
     Ok(Json(collections_for(&s, &user, None).await?))
 }
 
@@ -778,6 +781,9 @@ async fn get_collection(
     CurrentUser(user, _): CurrentUser,
     Path(id): Path<i64>,
 ) -> ApiResult<Collection> {
+    if !user.can_films {
+        return Err(ApiError::NotFound);
+    }
     let mut c = collections_for(&s, &user, Some(id))
         .await?
         .pop()
@@ -786,7 +792,7 @@ async fn get_collection(
         &s,
         &user,
         "AND m.collection_id = ?",
-        "COALESCE(NULLIF(m.release_date, ''), m.year) , m.title",
+        "COALESCE(NULLIF(m.release_date, ''), CAST(m.year AS TEXT)), m.title",
         100,
         &[id.to_string()],
     )
@@ -968,13 +974,18 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         .await?;
 
     let watching: Vec<(i64,)> = sqlx::query_as(
-        "SELECT e.show_id FROM episode_progress p JOIN episodes e ON e.id = p.episode_id          WHERE p.user_id = ? AND e.missing = 0 GROUP BY e.show_id ORDER BY MAX(p.updated_at) DESC LIMIT 12",
+        "SELECT e.show_id FROM episode_progress p JOIN episodes e ON e.id = p.episode_id \
+         WHERE p.user_id = ? AND e.missing = 0 GROUP BY e.show_id ORDER BY MAX(p.updated_at) DESC LIMIT 60",
     )
     .bind(user.id)
     .fetch_all(&s.db)
     .await?;
     let mut next_up = Vec::new();
     for (show_id,) in watching {
+        // (Shows seen to the end have no next one, so they don't fill it up.)
+        if next_up.len() >= 12 {
+            break;
+        }
         if let Some(e) = crate::api_shows::next_up_for(&s, &user, show_id).await? {
             next_up.push(e);
         }

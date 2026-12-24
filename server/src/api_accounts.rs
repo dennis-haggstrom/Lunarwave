@@ -269,16 +269,11 @@ async fn change_my_password(
     CurrentUser(me, token): CurrentUser,
     Json(c): Json<PasswordChange>,
 ) -> Result<StatusCode, ApiError> {
-    let (hash,): (String,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?")
-        .bind(me.id)
-        .fetch_one(&s.db)
-        .await?;
-    if !auth::check_password(&c.current, &hash).await {
-        tokio::time::sleep(Duration::from_millis(700)).await;
-        return Err(ApiError::BadRequest(
-            "your current password is wrong".into(),
-        ));
-    }
+    // With the same limit on guesses as everywhere else.
+    crate::safety::own_password(&s, &me, &c.current).await.map_err(|e| match e {
+        ApiError::BadRequest(_) => ApiError::BadRequest("your current password is wrong".into()),
+        e => e,
+    })?;
     check_password(&c.new)?;
     sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
         .bind(auth::hash_password(&c.new)?)

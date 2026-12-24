@@ -380,6 +380,9 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
     Ok(done)
 }
 
+/// Something new was matched: fetch its cast, art and age rating now.
+pub static MATCHED: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub async fn run_forever(s: AppState) {
     tokio::time::sleep(Duration::from_secs(90)).await;
     loop {
@@ -396,7 +399,7 @@ pub async fn run_forever(s: AppState) {
                 }
             }
         }
-        tokio::time::sleep(Duration::from_secs(3 * 3600)).await;
+        let _ = tokio::time::timeout(Duration::from_secs(3 * 3600), MATCHED.notified()).await;
     }
 }
 

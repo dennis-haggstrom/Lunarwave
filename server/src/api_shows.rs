@@ -216,13 +216,19 @@ async fn get_show(
 
 /// The episode to play next: one you are partway through, else the first
 /// unwatched one after the last one you watched, else the first episode.
+/// One left halfway no longer counts once a later one has been watched since.
 pub async fn next_up_for(
     s: &AppState,
     user: &User,
     show_id: i64,
 ) -> Result<Option<Episode>, ApiError> {
     let started = sqlx::query_as::<_, Episode>(&format!(
-        "{EPISODE_SELECT} AND e.show_id = ? AND p.position_secs > 0 ORDER BY p.updated_at DESC LIMIT 1"
+        "{EPISODE_SELECT} AND e.show_id = ? AND p.position_secs > 0 AND NOT EXISTS ( \
+           SELECT 1 FROM episode_progress q JOIN episodes x ON x.id = q.episode_id \
+           WHERE q.user_id = u.id AND x.show_id = e.show_id AND q.watched = 1 \
+           AND (x.season > e.season OR (x.season = e.season AND x.episode > e.episode)) \
+           AND julianday(q.updated_at) > julianday(p.updated_at)) \
+         ORDER BY p.updated_at DESC LIMIT 1"
     ))
     .bind(user.id)
     .bind(show_id)

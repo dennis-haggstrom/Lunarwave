@@ -597,7 +597,7 @@ pub async fn subtitle_list_with(path: &str, pictures: bool) -> Vec<subtitles::Su
 /// which used to run ffprobe four times on a disk that may be asleep.
 pub async fn probe_all(path: &str) -> Option<std::sync::Arc<serde_json::Value>> {
     use std::sync::{Arc, LazyLock, Mutex};
-    type Cell = Arc<tokio::sync::OnceCell<Option<Arc<serde_json::Value>>>>;
+    type Cell = Arc<tokio::sync::OnceCell<Arc<serde_json::Value>>>;
     static CACHE: LazyLock<Mutex<std::collections::HashMap<(String, u64, i64), Cell>>> = LazyLock::new(Default::default);
     let meta = tokio::fs::metadata(path).await.ok()?;
     let mtime = meta
@@ -614,17 +614,24 @@ pub async fn probe_all(path: &str) -> Option<std::sync::Arc<serde_json::Value>> 
         }
         c.entry(key).or_default().clone()
     };
-    cell.get_or_init(|| async {
+    // Only a file that could be read is remembered: one bad moment (a disk
+    // waking up) must not leave a film without sound tracks for good.
+    cell.get_or_try_init(|| async {
         let out = Command::new("ffprobe")
             .args(["-v", "error", "-show_streams", "-show_chapters", "-of", "json"])
             .arg(path)
             .output()
             .await
-            .ok()?;
-        serde_json::from_slice::<serde_json::Value>(&out.stdout).ok().map(Arc::new)
+            .map_err(|_| ())?;
+        let v = serde_json::from_slice::<serde_json::Value>(&out.stdout).map_err(|_| ())?;
+        if v["streams"].as_array().is_none_or(|a| a.is_empty()) {
+            return Err(());
+        }
+        Ok(Arc::new(v))
     })
     .await
-    .clone()
+    .ok()
+    .cloned()
 }
 
 /// The streams of one kind ("audio", "subtitle", "video") from probe_all.
@@ -673,9 +680,8 @@ pub async fn subtitle_file(
         .find(|s| s.index == index)
         .ok_or(ApiError::NotFound)?;
     let bytes = match sub.stream {
-        None => tokio::fs::read(&sub.path)
-            .await
-            .map_err(|_| ApiError::NotFound)?,
+        // Players expect UTF-8; many older Swedish files aren't.
+        None => crate::subfix::as_utf8(tokio::fs::read(&sub.path).await.map_err(|_| ApiError::NotFound)?),
         Some(stream) => extract_subtitle(config, path, stream).await?,
     };
     if let Some(shift) = q.shift {
@@ -735,7 +741,8 @@ pub async fn picture_subtitle(
     let cached = dir.join(format!("{:016x}.mks", h.finish()));
     if tokio::fs::metadata(&cached).await.is_err() {
         let _ = tokio::fs::create_dir_all(&dir).await;
-        let part = cached.with_extension("part.mks");
+        // Two people may ask at once: a file of its own for each.
+        let part = cached.with_extension(format!("{}.part.mks", crate::unique()));
         let ok = Command::new("ffmpeg")
             .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"])
             .arg(path)

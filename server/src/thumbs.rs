@@ -200,13 +200,13 @@ pub async fn make(path: &str, dir: &Path) -> anyhow::Result<Meta> {
 
 /// The next file to do: one someone asked for, else the newest file
 /// that has no pictures yet.
-async fn next(s: &AppState) -> anyhow::Result<Option<(String, i64, String)>> {
+async fn next(s: &AppState) -> anyhow::Result<Option<(String, i64, String, i64)>> {
     loop {
         let Some((kind, id)) = WANTED.lock().unwrap().pop_front() else {
             break;
         };
         if let Ok(path) = path_of(s, &kind, id).await {
-            return Ok(Some((kind, id, path)));
+            return Ok(Some((kind, id, path, 0)));
         }
     }
     // Sizes from the last library scan: no need to wake the disks for files
@@ -221,14 +221,14 @@ async fn next(s: &AppState) -> anyhow::Result<Option<(String, i64, String)>> {
     let failed = FAILED.lock().unwrap().clone();
     for (kind, id, path, size) in all {
         let key = (kind, id);
-        if failed.contains(&key) || DONE.lock().unwrap().get(&key) == Some(&size) {
+        if failed.get(&key) == Some(&size) || DONE.lock().unwrap().get(&key) == Some(&size) {
             continue;
         }
         match read_meta(&dir_for(s, &key.0, id)) {
             Some(m) if m.source_size == size as u64 || fresh(&m, &path) => {
                 DONE.lock().unwrap().insert(key, size);
             }
-            _ => return Ok(Some((key.0, id, path))),
+            _ => return Ok(Some((key.0, id, path, size))),
         }
     }
     Ok(None)
@@ -238,21 +238,22 @@ async fn next(s: &AppState) -> anyhow::Result<Option<(String, i64, String)>> {
 /// for them at the time. Looked at again when that changes.
 static DONE: LazyLock<Mutex<HashMap<(String, i64), i64>>> = LazyLock::new(Default::default);
 
-/// Files ffmpeg couldn't read; not tried again until the server restarts.
-static FAILED: LazyLock<Mutex<Vec<(String, i64)>>> = LazyLock::new(Default::default);
+/// Files ffmpeg couldn't read, with their size then: not tried again until
+/// the file is replaced or the server restarts.
+static FAILED: LazyLock<Mutex<HashMap<(String, i64), i64>>> = LazyLock::new(Default::default);
 
 pub async fn run_forever(s: AppState) {
     tokio::time::sleep(std::time::Duration::from_secs(60)).await;
     let mut made = 0u32;
     loop {
         match next(&s).await {
-            Ok(Some((kind, id, path))) => {
+            Ok(Some((kind, id, path, size))) => {
                 let dir = dir_for(&s, &kind, id);
                 match make(&path, &dir).await {
                     Ok(_) => made += 1,
                     Err(e) => {
                         tracing::warn!("timeline pictures for {path}: {e:#}");
-                        FAILED.lock().unwrap().push((kind, id));
+                        FAILED.lock().unwrap().insert((kind, id), size);
                     }
                 }
                 // Leave room for everything else the server does.

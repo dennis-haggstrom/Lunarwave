@@ -178,3 +178,9 @@ it couldn't be started ({0})⇒den gick inte att starta ({0})
 it didn't answer within 5 minutes⇒den svarade inte inom 5 minuter
 it stopped after {0} seconds⇒den stannade efter {0} sekunder
 version {0} isn't here⇒version {0} finns inte här
+the guide had no programmes for your channels, so the old guide was kept⇒tablån hade inga program för dina kanaler, så den gamla tablån behölls
+this file has changed since it was checked. Run the check again first⇒filen har ändrats sedan den kontrollerades. Kör kontrollen igen först
+this file is in the queue already⇒filen är redan i kön
+it is the only audio track in the file⇒det är filens enda ljudspår
+{0} is already there next to it. Remove one of the two first⇒{0} finns redan bredvid. Ta bort en av de två först
+the original was replaced by another file while it was being converted. Run it again to convert the new file⇒originalet byttes ut mot en annan fil medan det konverterades. Kör igen för att konvertera den nya filen

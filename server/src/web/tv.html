@@ -156,7 +156,7 @@ function api(path, opt) {
   if (opt.body) h['Content-Type'] = 'application/json';
   return fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }).catch(function () { throw new Error(NO_ANSWER); }).then(function (r) {
     if (r.status === 401) { signOut(); throw new Error(tr('You are signed out. Sign in again.')); }
-    if (!r.ok) return r.text().then(function (t) { throw new Error(inWords(t, r.status)); });
+    if (!r.ok) return r.text().then(function (t) { var e = new Error(inWords(t, r.status)); e.status = r.status; throw e; });
     var ct = r.headers.get('content-type') || '';
     return ct.indexOf('json') >= 0 ? r.json() : r.text();
   });
@@ -658,7 +658,9 @@ function openShow(id) {
     var s = r.show, b = page(s, true);
     var eps = [];
     r.seasons.forEach(function (se) { se.episodes.forEach(function (e) { e.show_title = s.title; eps.push(e); }); });
-    var next = eps.filter(function (e) { return !e.watched; })[0] || eps[0];
+    // Specials (season 0) come after the show itself.
+    r.seasons.sort(function (a, b) { return (a.season || 1e9) - (b.season || 1e9); });
+    var next = r.next_up || eps.filter(function (e) { return e.season; })[0] || eps[0];
     if (next) {
       var started = next.position_secs > 30;
       b.appendChild(act(el('<div class="btn main">▶ ' + (started ? tr('Resume') : tr('Play')) + ' S' + next.season + ' E' + next.episode + '</div>'), function () {
@@ -669,7 +671,7 @@ function openShow(id) {
     b.appendChild(followBtn(s.id));
     var rows = $('#rowsIn');
     r.seasons.forEach(function (se) {
-      rows.appendChild(row(tr('Season {0}', [se.season]), se.episodes, function (e) {
+      rows.appendChild(row(se.season ? tr('Season {0}', [se.season]) : tr('Specials'), se.episodes, function (e) {
         return epCard(e, function () { var d = $('.page .story'); if (d) d.textContent = (e.title ? e.title + '. ' : '') + (e.overview || s.overview || ''); });
       }));
     });
@@ -748,9 +750,10 @@ function play(it) {
   var timer = setInterval(function () { save(false); }, 15000);
   var tick = setInterval(draw, 250);
   function close() {
-    save(true); link.stop(); clearInterval(timer); clearInterval(tick);
+    var kept = save(true); link.stop(); clearInterval(timer); clearInterval(tick);
     v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null;
-    if (tab === 'home') home();
+    // Once the place is saved, so the rows show it.
+    kept.then(function () { if (tab === 'home' && !player) home(); });
   }
   function jump(d) {
     target = Math.max(0, Math.min(it.dur || 1e9, now() + d));
@@ -832,7 +835,13 @@ function play(it) {
 // ---- start ----
 function start() {
   if (!token) return showSignIn();
-  api('/api/me').then(function (u) { me = u; return myLanguage(); }).then(function (again) { if (!again) return freshLinks().then(function () { go('home'); }); }).catch(function () { if (!token) return; showSignIn(); });
+  api('/api/me').then(function (u) { me = u; return myLanguage(); }).then(function (again) { if (!again) return freshLinks().then(function () { go('home'); }); }).catch(function (e) {
+    if (!token) return;
+    if (e.status && e.status < 500) return showSignIn();
+    // The server is away (an update, a restart): still signed in, so wait for it.
+    $('#app').innerHTML = '<div class="signin"><div class="orb"></div><div class="msg">' + esc(e.message) + '</div></div>';
+    setTimeout(start, 5000);
+  });
 }
 start();
 </script>

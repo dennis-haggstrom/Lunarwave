@@ -68,11 +68,18 @@ pub fn sdh_lines(cues: &[Cue]) -> usize {
 const EN: &[&str] = &["the", "you", "and", "is", "it", "to", "of", "what", "that", "this", "have", "with", "are", "was", "don't", "i'm", "we", "he", "she", "they"];
 const SV: &[&str] = &["och", "det", "är", "jag", "du", "inte", "att", "en", "på", "vi", "har", "vad", "som", "med", "för", "han", "hon", "kan", "ska", "här"];
 
+/// Curly apostrophes as straight ones: "don’t" is one word, spelled right.
+fn straight(t: &str) -> String {
+    t.replace(['\u{2019}', '\u{2018}'], "'")
+}
+
 /// Which language the words look like, by its commonest words.
 pub fn language(cues: &[Cue]) -> Option<&'static str> {
-    let (mut en, mut sv, mut all) = (0usize, 0usize, 0usize);
+    // Words Norwegian and Danish don't share with Swedish.
+    const ONLY_SV: &[&str] = &["och", "är", "jag", "inte", "att", "för", "här", "vad"];
+    let (mut en, mut sv, mut only_sv, mut all) = (0usize, 0usize, 0usize, 0usize);
     for c in cues {
-        for w in WORD.find_iter(&TAGS.replace_all(&c.text, "")) {
+        for w in WORD.find_iter(&TAGS.replace_all(&straight(&c.text), "")) {
             let w = w.as_str().to_lowercase();
             all += 1;
             if EN.contains(&w.as_str()) {
@@ -81,6 +88,9 @@ pub fn language(cues: &[Cue]) -> Option<&'static str> {
             if SV.contains(&w.as_str()) {
                 sv += 1;
             }
+            if ONLY_SV.contains(&w.as_str()) {
+                only_sv += 1;
+            }
         }
     }
     if all < 100 {
@@ -88,7 +98,7 @@ pub fn language(cues: &[Cue]) -> Option<&'static str> {
     }
     if en > sv * 2 && en * 20 > all {
         Some("en")
-    } else if sv > en * 2 && sv * 20 > all {
+    } else if sv > en * 2 && sv * 20 > all && only_sv * 3 > sv {
         Some("sv")
     } else {
         None
@@ -130,7 +140,7 @@ pub async fn spelling(cues: &[Cue], code: &str) -> anyhow::Result<(usize, Vec<(S
     let mut words = Vec::new();
     for c in cues {
         let clean = clean_sdh(std::slice::from_ref(c));
-        let text = clean.first().map(|k| k.text.clone()).unwrap_or_default();
+        let text = clean.first().map(|k| straight(&k.text)).unwrap_or_default();
         for w in WORD.find_iter(&TAGS.replace_all(&text, "")) {
             let w = w.as_str().trim_matches('\'');
             if w.chars().count() < 2 || w.chars().any(|ch| ch.is_uppercase()) {
@@ -196,6 +206,13 @@ mod tests {
         let Ok((n, bad)) = spelling(&c, "sv").await else { return };
         assert!(n > 8);
         assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    #[test]
+    fn norwegian_is_not_swedish_and_curly_marks_are_fine() {
+        let n: Vec<Cue> = (0..60).map(|i| cue(i, "Hva er det? Jeg vet ikke, og du har det med på en båt.")).collect();
+        assert_eq!(language(&n), None);
+        assert_eq!(WORD.find(&straight("don\u{2019}t")).unwrap().as_str(), "don't");
     }
 
     #[test]

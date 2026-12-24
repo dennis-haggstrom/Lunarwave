@@ -68,6 +68,10 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
         files = away(s, &film_files(Path::new(&path)).await).await?;
     }
     sqlx::query("DELETE FROM movies WHERE id = ?").bind(id).execute(&s.db).await?;
+    // Its number may be given to the next film that comes in.
+    let data = &s.config.data_dir;
+    let _ = tokio::fs::remove_file(data.join("previews").join(format!("{id}.mp4"))).await;
+    let _ = tokio::fs::remove_dir_all(data.join("thumbs").join(format!("movie-{id}"))).await;
     if let Some(t) = tmdb_id {
         let _ = sqlx::query("DELETE FROM requests WHERE kind = 'movie' AND tmdb_id = ?")
             .bind(t)
@@ -104,7 +108,13 @@ async fn drop_show(s: &AppState, id: i64) -> Result<Removed, ApiError> {
     if files.is_empty() {
         files = away(s, &[PathBuf::from(&path)]).await?;
     }
+    let episodes: Vec<(i64,)> = sqlx::query_as("SELECT id FROM episodes WHERE show_id = ?").bind(id).fetch_all(&s.db).await?;
     sqlx::query("DELETE FROM shows WHERE id = ?").bind(id).execute(&s.db).await?;
+    let data = &s.config.data_dir;
+    for (e,) in episodes {
+        let _ = tokio::fs::remove_file(data.join("said").join(format!("{e}.bin"))).await;
+        let _ = tokio::fs::remove_dir_all(data.join("thumbs").join(format!("episode-{e}"))).await;
+    }
     if let Some(t) = tmdb_id {
         let _ = sqlx::query("DELETE FROM requests WHERE kind = 'show' AND tmdb_id = ?")
             .bind(t)

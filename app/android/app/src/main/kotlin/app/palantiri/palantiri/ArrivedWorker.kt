@@ -140,7 +140,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
         private const val CHANNEL = "arrivals"
 
         /** In the language of the person the phone asks for ("lang", set by the app). */
-        private fun say(context: Context, english: String, swedish: String) =
+        internal fun say(context: Context, english: String, swedish: String) =
             if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", "en") == "sv") swedish else english
 
         fun start(context: Context, server: String, token: String, lang: String) {

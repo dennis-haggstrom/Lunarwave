@@ -178,7 +178,10 @@ async fn said(s: &AppState, id: i64, path: &str) -> Vec<u32> {
         return raw.chunks_exact(4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
     }
     let r = dialogue(path).await.map(|c| all_runs(&c)).unwrap_or_default();
-    keep(s, id, &r).await;
+    // Nothing found may just mean the subtitles aren't there yet.
+    if !r.is_empty() {
+        keep(s, id, &r).await;
+    }
     r
 }
 

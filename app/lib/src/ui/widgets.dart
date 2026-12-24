@@ -574,7 +574,7 @@ class CollectionCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    done ? '✓ ${c.filmCount}' : tr('{0} films', [c.filmCount]),
+                    done ? '✓ ${c.filmCount}' : count(c.filmCount, 'film'),
                     style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: done ? Colors.black : Colors.white),
                   ),
                 ),
@@ -586,7 +586,7 @@ class CollectionCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
           Text(
-            c.watchedCount == 0 ? tr('{0} films', [c.filmCount]) : tr('{0} of {1} watched', [c.watchedCount, c.filmCount]),
+            c.watchedCount == 0 ? count(c.filmCount, 'film') : tr('{0} of {1} watched', [c.watchedCount, c.filmCount]),
             style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
           ),
         ])),

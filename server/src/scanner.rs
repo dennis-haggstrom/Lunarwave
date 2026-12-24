@@ -76,6 +76,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
             continue;
         }
         scanned_roots.push(root.clone());
+        let root_path = root;
         let root = root.clone();
         let files = tokio::task::spawn_blocking(move || {
             WalkDir::new(&root)
@@ -100,6 +101,12 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                 .collect::<Vec<_>>()
         })
         .await?;
+
+        if files.is_empty() && gone_quiet(state, "movies", root_path).await? {
+            report.skipped_folders.push(root_path.display().to_string());
+            scanned_roots.pop();
+            continue;
+        }
 
         let on_disk: HashSet<String> = files.iter().map(|f| f.0.clone()).collect();
         // What the database says already; a film that is the same is not
@@ -187,7 +194,10 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         .await?;
         for (id, title, year, tmdb_id) in todo {
             match match_movie(state, tmdb, id, &title, year, tmdb_id).await {
-                Ok(true) => report.matched += 1,
+                Ok(true) => {
+                    report.matched += 1;
+                    crate::extras::MATCHED.notify_one();
+                }
                 Ok(false) => report.unmatched += 1,
                 Err(e) => {
                     tracing::warn!("TMDB lookup for {title:?} failed: {e:#}");
@@ -237,6 +247,18 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     }
     *state.last_scan.lock().await = Some((now(), report.clone()));
     Ok(report)
+}
+
+/// A folder that is there but empty, while the library knows several films
+/// or episodes in it: the disk behind it isn't mounted (yet), so nothing is
+/// called gone.
+pub(crate) async fn gone_quiet(state: &AppState, table: &str, root: &Path) -> anyhow::Result<bool> {
+    let paths: Vec<String> = sqlx::query_scalar(&format!("SELECT path FROM {table} WHERE missing = 0")).fetch_all(&state.db).await?;
+    let known = paths.iter().filter(|p| Path::new(p).starts_with(root)).count();
+    if known >= 5 {
+        tracing::warn!("{} is empty, but the library has {known} files in it: skipping", root.display());
+    }
+    Ok(known >= 5)
 }
 
 async fn match_movie(

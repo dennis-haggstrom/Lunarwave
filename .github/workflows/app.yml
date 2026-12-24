@@ -245,6 +245,8 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
       - run: flutter build linux --release $DEFINES
       - name: Collect
         run: |

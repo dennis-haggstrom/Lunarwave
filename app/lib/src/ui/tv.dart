@@ -177,7 +177,7 @@ class TvDetails extends StatelessWidget {
               CollectionInfo c => (
                   c.name,
                   [
-                    tr('{0} films', [c.filmCount]),
+                    count(c.filmCount, 'film'),
                     if (c.watchedCount > 0) c.watchedCount >= c.filmCount ? tr('all watched') : tr('{0} watched', [c.watchedCount]),
                   ],
                   null,

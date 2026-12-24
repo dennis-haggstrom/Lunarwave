@@ -151,7 +151,7 @@ class _ShowPageState extends State<ShowPage> {
     final facts = [
       if (show.year != null) '${show.year}',
       count(show.seasonCount, 'season'),
-      tr('{0} episodes', [show.episodeCount]),
+      count(show.episodeCount, 'episode'),
       if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
     ].join('   ·   ');
     final done = show.episodeCount > 0 ? show.watchedCount / show.episodeCount : 0.0;
@@ -256,7 +256,7 @@ class _ShowPageState extends State<ShowPage> {
                                   if (show.year != null) '${show.year}',
                                   if (show.certification != null && show.certification!.isNotEmpty) show.certification!,
                                   count(show.seasonCount, 'season'),
-                                  tr('{0} episodes', [show.episodeCount]),
+                                  count(show.episodeCount, 'episode'),
                                   if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
                                 ])
                                   Container(
@@ -302,8 +302,8 @@ class _ShowPageState extends State<ShowPage> {
                                 ),
                               OutlinedButton.icon(
                                 onPressed: () async {
-                                  await SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount);
-                                  _load();
+                                  await orSay(context, () => SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount));
+                                  if (mounted) _load();
                                 },
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
                                 label: Text(show.watchedCount == show.episodeCount ? tr('All watched') : tr('Mark all watched')),

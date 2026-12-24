@@ -32,10 +32,12 @@ String subLangName(String? code) {
   return code.toUpperCase();
 }
 
-/// Whether a track's language tag or title is in [code].
+/// Whether a track's language tag or title is in [code], which may also be a
+/// tag as it stood in another file ("swe").
 bool isLanguage(String code, {String? language, String? title}) {
+  code = code.toLowerCase().trim();
   final aliases = subtitleLanguages
-      .firstWhere((l) => l.code == code, orElse: () => Lang(code, code, [code]))
+      .firstWhere((l) => l.code == code || l.aliases.contains(code), orElse: () => Lang(code, code, [code]))
       .aliases;
   final lang = language?.toLowerCase().trim();
   if (lang != null && (aliases.contains(lang) || aliases.contains(lang.split(RegExp(r'[-_]')).first))) return true;

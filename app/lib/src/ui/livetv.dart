@@ -16,6 +16,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'catchup.dart';
 import 'theme.dart';
+import 'tv.dart' show screensaverHold;
 import 'widgets.dart';
 import '../words.dart';
 
@@ -202,8 +203,8 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   }
 
   Future<void> _toggleFav(ChannelInfo c) async {
-    await SessionScope.of(context).setFavourite(c.id, !c.favourite);
-    await _load();
+    await orSay(context, () => SessionScope.of(context).setFavourite(c.id, !c.favourite));
+    if (mounted) await _load();
   }
 
   void _play(List<ChannelInfo> list, int index) {
@@ -966,6 +967,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   void initState() {
     super.initState();
     if (SessionScope.read(context).nightMode) NightSound.apply(_player, true);
+    // The TV's screensaver stays away while a channel plays.
+    _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
     _subs.add(_player.stream.buffering.listen((b) {
       if (mounted) setState(() => _buffering = b);
     }));
@@ -1057,6 +1060,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _stall.dispose();
     _reconnect.dispose();
     _trouble.tell('player: live TV', _channel.name);
+    screensaverHold.value = false;
     _player.dispose();
     super.dispose();
   }
@@ -1117,7 +1121,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   Widget build(BuildContext context) {
     final c = _channel;
     final t = _nowSecs();
-    final now = c.now != null && c.now!.stop > t ? c.now : null;
+    // The list was read when the page opened; by now the next one may be on.
+    final now = [c.now, c.next].where((p) => p != null && p.start <= t && p.stop > t).firstOrNull;
     return Scaffold(
       backgroundColor: Colors.black,
       body: Focus(
@@ -1396,17 +1401,26 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
       final s = await SessionScope.of(context).refreshLiveTv();
       if (mounted) setState(() => _s = s);
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) setState(() => _error = plain(e));
+    }
     if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _remove() async {
-    await SessionScope.of(context).removeLiveTv();
-    if (mounted) Navigator.of(context).pop(true);
+    try {
+      await SessionScope.of(context).removeLiveTv();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) setState(() => _error = plain(e));
+    }
   }
 
   InputDecoration _dec(String label, {String? hint}) => InputDecoration(
@@ -1530,8 +1544,10 @@ class _CountryPickerState extends State<_CountryPicker> {
     try {
       await SessionScope.of(context).setTvCountries(all ? const [] : _on.toList());
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
-      if (mounted) setState(() => _busy = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
     }
   }
 
