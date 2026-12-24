@@ -1294,6 +1294,12 @@ pub async fn remove_livetv(base_url: String, token: String) -> anyhow::Result<()
 
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
+    // Every "can't reach the server" would otherwise record where in the
+    // code it happened. That is slow, and on Linux it crashed the app: it
+    // mixes Flutter's own copy of the unwinder with the system's.
+    std::env::set_var("RUST_LIB_BACKTRACE", "0");
+    #[cfg(target_os = "linux")]
+    std::env::set_var("RUST_BACKTRACE", "0");
     flutter_rust_bridge::setup_default_user_utils();
 }
 

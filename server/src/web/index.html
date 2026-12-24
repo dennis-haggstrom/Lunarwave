@@ -1043,6 +1043,33 @@ async function showInfo(s) {
   draw();
 }
 
+// Starts a stream again when the connection was lost: at once, then with
+// longer and longer pauses. again() opens it, patience(played) is how many
+// seconds the picture may stand still, gone(played) gives up.
+function steady(v, again, patience, gone) {
+  var waits = [1, 2, 4, 8, 15, 30], tries = 0, t = null, last = 0, still = 0, moved = false, played = false, dead = false, idle = false;
+  function lost() {
+    if (t || dead) return;
+    if (tries >= (played ? 20 : 4)) { dead = true; gone(played); return; }
+    t = setTimeout(function () { t = null; still = 0; last = 0; moved = false; again(); }, waits[Math.min(tries, 5)] * 1000);
+    tries++;
+  }
+  var watch = setInterval(function () {
+    var c = v.currentTime || 0;
+    if (!v.error) idle = v.paused;
+    if (t || dead || v.paused || !v.getAttribute('src')) { still = 0; return; }
+    if (c !== last) { if (last > 0 && c > last) { moved = played = true; tries = 0; } last = c; still = 0; return; }
+    if (++still >= patience(moved)) { still = 0; lost(); }
+  }, 1000);
+  return {
+    lost: lost,
+    // Paused by the person (the browser pauses by itself on some errors).
+    idle: function () { return idle; },
+    // Something else was opened: count from the start.
+    fresh: function (other) { clearTimeout(t); t = null; still = 0; last = 0; moved = false; tries = 0; dead = false; if (other) played = false; },
+    stop: function () { clearTimeout(t); clearInterval(watch); dead = true; }
+  };
+}
 // Plays a converted stream (H.264 + AAC in fragmented MP4, which every
 // browser plays). Seeking restarts the conversion at the new point.
 async function playItem(kind, it, startAt) {
@@ -1078,6 +1105,10 @@ async function playItem(kind, it, startAt) {
   const now = () => off + (v.currentTime || 0);
   const load = at => { off = Math.max(0, Math.min(at, dur ? dur - 5 : at)); box.classList.add('loading');
     v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}${night ? '&night=1' : ''}&${lq()}`; v.play().catch(() => {}); placeCues(); };
+  // A new conversion may take a while to start; asking again starts it over.
+  const link = steady(v, () => load(now()), played => played ? 25 : 60, played => { box.classList.remove('loading');
+    toast(played ? "The server can't be reached" : "The server couldn't convert this file for the browser"); });
+  let cutAt = -99, cuts = 0, asleep = false;
   const placeCues = () => {
     if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
     for (const c of [...(track.cues || [])]) track.removeCue(c);
@@ -1101,11 +1132,11 @@ async function playItem(kind, it, startAt) {
   const save = async (force) => { const p = now(); if (!force && Math.abs(p - saved) < 10) return; saved = p;
     try { await api(base + '/progress', { method: 'PUT', body: { position_secs: p, duration_secs: dur || null } }); } catch {} };
   const timer = setInterval(() => save(false), 15000);
-  const close = () => { save(true); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
+  const close = () => { save(true); link.stop(); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
     document.removeEventListener('keydown', keys, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); route(true); };
   let seekTimer;
   const jump = d => { clearTimeout(seekTimer); seek.value = Math.round((+seek.dataset.to || now()) + d); seek.dataset.to = seek.value; box.querySelector('[data-t]').textContent = hms(+seek.value);
-    seekTimer = setTimeout(() => { delete seek.dataset.to; load(+seek.value); }, 600); };
+    seekTimer = setTimeout(() => { delete seek.dataset.to; link.fresh(); load(+seek.value); }, 600); };
   const keys = e => {
     if (e.target.tagName === 'SELECT') return;
     const k = e.key; if (k === 'Escape' && !document.fullscreenElement) { e.preventDefault(); close(); }
@@ -1126,12 +1157,25 @@ async function playItem(kind, it, startAt) {
   v.onclick = () => v.paused ? v.play() : v.pause();
   v.onplaying = () => box.classList.remove('loading');
   v.onwaiting = () => box.classList.add('loading');
+  v.addEventListener('play', () => { if (asleep) { asleep = false; load(now()); } });
   v.onplay = v.onpause = () => { box.querySelector('[data-pp]').textContent = v.paused ? '▶' : '❚❚'; wake(); };
   v.ontimeupdate = () => { if (dragging || seek.dataset.to) return; seek.value = Math.round(now()); box.querySelector('[data-t]').textContent = hms(now()); };
-  v.onended = () => { save(true); if (dur && now() > dur - 60) close(); };
-  v.onerror = () => { box.classList.remove('loading'); if (v.getAttribute('src')) toast("The server couldn't convert this file for the browser"); };
+  v.onended = () => {
+    const at = now(); save(true);
+    if (dur && at > dur - 60) return close();
+    // Far from the end: the connection was lost, unless it keeps stopping
+    // at the same spot (the film is shorter than its official length).
+    cuts = Math.abs(at - cutAt) < 20 ? cuts + 1 : 1; cutAt = at;
+    if (dur && at < dur * .9 && cuts < 3) { box.classList.add('loading'); link.lost(); } else box.classList.remove('loading');
+  };
+  v.onerror = () => {
+    if (!v.getAttribute('src')) return;
+    // Let go while paused: it goes on from there when played again.
+    if (link.idle()) { asleep = true; return; }
+    box.classList.add('loading'); link.lost();
+  };
   seek.oninput = () => { dragging = true; box.querySelector('[data-t]').textContent = hms(+seek.value); };
-  seek.onchange = () => { dragging = false; load(+seek.value); };
+  seek.onchange = () => { dragging = false; link.fresh(); load(+seek.value); };
   box.querySelector('[data-sub]').onchange = e => pickSub(e.target.value);
   load(startAt); if (wanted && wanted.burn == null) pickSub(String(wanted.index)); wake();
 }

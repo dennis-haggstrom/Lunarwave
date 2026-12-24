@@ -15,6 +15,7 @@ import '../film_facts.dart';
 import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
+import '../later.dart';
 import '../rust/api/palantiri.dart';
 import '../key_pictures.dart';
 import '../mine.dart';
@@ -308,7 +309,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     int? pick() => _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
     _audioIndex = pick();
-    final start = widget.startAt ?? (widget.resume ? item.positionSecs : 0.0);
+    final start = widget.startAt ?? (widget.resume ? await Later.position(_session, item.kind, item.id) ?? item.positionSecs : 0.0);
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).

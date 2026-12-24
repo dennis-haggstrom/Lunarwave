@@ -52,6 +52,12 @@ class Later {
     });
   }
 
+  /// Where this person was in it, if the server hasn't been told yet.
+  static Future<double?> position(Session s, MediaKind kind, int id) async {
+    final v = (await _read(_key(s)))['${kind == MediaKind.movie ? 'movies' : 'episodes'}/$id'];
+    return v is Map ? (v['pos'] as num?)?.toDouble() : null;
+  }
+
   /// This one is on the server, so an older one needn't go any more.
   static Future<void> drop(Session s, MediaKind kind, int id) async {
     final key = _key(s);

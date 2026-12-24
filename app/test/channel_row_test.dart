@@ -2,13 +2,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:palantiri/src/device.dart';
-import 'package:palantiri/src/rust/api/palantiri.dart';
+import 'package:palantiri/src/rust/api/palantiri.dart' hide find;
 import 'package:palantiri/src/ui/livetv.dart';
 
 // Run with --dart-define=PALANTIRI_FORCE_TV=true: on a TV, a short OK plays
 // the channel and a held OK opens the menu instead.
 void main() {
-  const c = ChannelInfo(id: 1, number: 1, name: 'SVT1', favourite: false, country: 'SE', countryName: 'Sweden', ppv: false);
+  const c = ChannelInfo(id: 1, number: 1, name: 'SVT1', favourite: false, country: 'SE', countryName: 'Sweden', ppv: false, archiveDays: 0);
 
   Future<(List<String>, WidgetTester)> pump(WidgetTester t) async {
     final calls = <String>[];
