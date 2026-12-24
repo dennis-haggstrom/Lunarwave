@@ -30,4 +30,12 @@ void main() {
     expect(nearKeyPicture(const [], from: 0, to: 30), null);
     expect(nearKeyPicture(const [0, 60], from: 40, to: 30), null);
   });
+
+  test('resume starts at the key picture before the saved spot', () {
+    const keys = [0.0, 10.4, 20.8];
+    expect(keyPictureBefore(keys, 15), 10.4);
+    expect(keyPictureBefore(keys, 10.4), 10.4);
+    expect(keyPictureBefore(keys, 99), 20.8);
+    expect(keyPictureBefore(const [], 5), null);
+  });
 }

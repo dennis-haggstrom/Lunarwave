@@ -100,6 +100,8 @@ async fn movie_more(
             .fetch_optional(&s.db)
             .await?;
     let (cast, g, path, collection) = row.ok_or(ApiError::NotFound)?;
+    // The film's page is open: Play is likely next.
+    crate::keyframes::warm(&s, "movies", vec![id]);
     let mine = genres(&g);
     let all = sqlx::query_as::<_, Movie>(&format!("{MOVIE_SELECT} AND m.id != ?"))
         .bind(user.id)

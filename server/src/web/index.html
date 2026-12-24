@@ -586,7 +586,7 @@ async function overview(main) {
       </div>
       <div class="panel s6"><h3><a href="#/requests" class="plain">Requests</a></h3>
         ${reqs.length ? reqs.slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
-          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? 'Problem' : r.status === 'sent' ? 'Downloading' : 'Waiting')}</span></div>`).join('') : '<div class="muted">Nothing waiting. Everything asked for has arrived.</div>'}
+          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? 'Problem' : r.status === 'downloading' ? 'Downloading' + (r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '') : r.status === 'sent' ? 'Requested' : 'Waiting')}</span></div>`).join('') : '<div class="muted">Nothing waiting. Everything asked for has arrived.</div>'}
       </div>
       ${recent.length ? `<div class="panel s12"><h3>Just added</h3><div class="posters" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=200" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
       <div class="panel"><h3>Disks</h3>
@@ -997,7 +997,7 @@ async function people(main) {
 async function requests(main) {
   const list = await api('/api/requests');
   const hook = me.is_admin ? await api('/api/admin/hooks').catch(() => null) : null;
-  const label = { requested: 'Asked for', sent: 'Being found', available: 'Here', failed: 'Problem' };
+  const label = { requested: 'Asked for', sent: 'Requested', downloading: 'Downloading', available: 'Here', failed: 'Problem' };
   main.innerHTML = `<div class="page"><div class="title"><h1>Requests</h1><span class="sub">${me.is_admin ? 'Everything the family asked for' : 'What has been asked for'}</span></div>
     ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}?w=160')` : ''}"></div>
       <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? 'Film' : 'Show'}</span>

@@ -292,6 +292,16 @@ impl ArrClient {
         Ok(())
     }
 
+    /// What is downloading right now: TMDB id (films) or TVDB id (shows),
+    /// and how much of it is done, 0 to 1. A show's episodes count together.
+    pub async fn downloading(&self, films: bool) -> Result<std::collections::HashMap<i64, f64>> {
+        let include = if films { "includeMovie" } else { "includeSeries" };
+        let q = self
+            .get("queue", &[("page", "1".into()), ("pageSize", "500".into()), (include, "true".into())])
+            .await?;
+        Ok(queue_progress(&q, films))
+    }
+
     /// Whether Sonarr has at least one episode of the show.
     pub async fn show_has_files(&self, tvdb_id: i64) -> Result<bool> {
         let list = self
@@ -323,9 +333,36 @@ fn error_text(body: &str) -> String {
     body.chars().take(200).collect()
 }
 
+/// Adds up a Radarr/Sonarr queue per film or show.
+fn queue_progress(q: &Value, films: bool) -> std::collections::HashMap<i64, f64> {
+    let mut sums: std::collections::HashMap<i64, (f64, f64)> = Default::default();
+    for r in q["records"].as_array().into_iter().flatten() {
+        let id = if films { &r["movie"]["tmdbId"] } else { &r["series"]["tvdbId"] };
+        let Some(id) = id.as_i64() else { continue };
+        let e = sums.entry(id).or_default();
+        e.0 += r["size"].as_f64().unwrap_or(0.0);
+        e.1 += r["sizeleft"].as_f64().unwrap_or(0.0);
+    }
+    sums.into_iter()
+        .map(|(id, (size, left))| (id, if size > 0.0 { (1.0 - left / size).clamp(0.0, 1.0) } else { 0.0 }))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::error_text;
+
+    #[test]
+    fn queue_adds_up_per_title() {
+        let q = serde_json::json!({ "records": [
+            { "movie": { "tmdbId": 5 }, "size": 100.0, "sizeleft": 25.0 },
+            { "series": { "tvdbId": 9 }, "size": 100.0, "sizeleft": 100.0 },
+            { "series": { "tvdbId": 9 }, "size": 100.0, "sizeleft": 0.0 },
+            { "size": 3.0, "sizeleft": 1.0 }
+        ]});
+        assert_eq!(super::queue_progress(&q, true), [(5, 0.75)].into());
+        assert_eq!(super::queue_progress(&q, false), [(9, 0.5)].into());
+    }
 
     #[test]
     fn reads_arr_errors() {

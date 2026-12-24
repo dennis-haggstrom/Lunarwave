@@ -1,3 +1,13 @@
+/// The last key picture at or before [at], or null when there is none.
+double? keyPictureBefore(List<double> keys, double at) {
+  double? best;
+  for (final k in keys) {
+    if (k > at + 0.001) break;
+    best = k;
+  }
+  return best;
+}
+
 /// The key picture (from [keys], in order) a jump from [from] to [to] should
 /// land on, or null when none is close enough: then it's worth decoding up
 /// to the exact spot.

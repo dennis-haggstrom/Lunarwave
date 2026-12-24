@@ -244,6 +244,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   Future<void> _start() async {
     final item = widget.item;
+    _time('Film started in');
     _device = await Device.get();
     final q = _session.quality;
     final local = item.localFile != null;
@@ -259,23 +260,33 @@ class _PlayerPageState extends State<PlayerPage> {
     // All asked at once (one after the other made the start slow on Wi-Fi).
     var hdr = false;
     var odd = false;
+    Future<void>? lists;
     if (!local) {
       // Who's signed in only matters for later choices: not worth waiting for.
       unawaited(_session.refreshMe());
-      await Future.wait<void>([
+      final rest = Future.wait<void>([
         _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
         _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
-        if (_height == null && ((_tv && !Device.lite && Platform.isAndroid) || _desktop))
-          _videoInfo().then((v) {
-            hdr = v.hdr;
-            _hdrPic = hdr;
-            odd = v.odd;
-          }),
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
+      final keys = _loadKeyPics();
+      if (_height == null && ((_tv && !Device.lite && Platform.isAndroid) || _desktop)) {
+        final v = await _videoInfo();
+        hdr = v.hdr;
+        _hdrPic = hdr;
+        odd = v.odd;
+      }
+      if (_height == null && !_tv) {
+        // mpv gets the file as it is: it can start opening it while the
+        // lists of sound, subtitles and chapters are still on their way.
+        lists = rest;
+      } else {
+        await rest;
+        // Android's own player is told where to start (see below).
+        if (_exo && _height == null) await keys.timeout(const Duration(milliseconds: 800), onTimeout: () {});
+      }
       if (_big) unawaited(_loadDetails());
-      unawaited(_loadKeyPics());
       // The next episode only matters near the end: not worth waiting for.
       if (item.kind == MediaKind.episode) {
         unawaited(_findRecap());
@@ -286,7 +297,8 @@ class _PlayerPageState extends State<PlayerPage> {
         unawaited(_findNextFilm());
       }
     }
-    _audioIndex = _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
+    int? pick() => _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
+    _audioIndex = pick();
     final start = widget.startAt ?? (widget.resume ? item.positionSecs : 0.0);
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
@@ -323,10 +335,16 @@ class _PlayerPageState extends State<PlayerPage> {
       return;
     }
     if (_desktop && !local && _height == null) await _softwareFor(odd);
-    await _open(start);
+    if (!mounted) return;
+    await _open(start, exact: widget.startAt != null);
+    if (lists != null) {
+      await lists;
+      _audioIndex = pick();
+    }
+    if (!mounted) return;
     if (local == false) _joinParty();
 
-    _subs.add(_player.stream.tracks.listen((t) {
+    void onTracks(Tracks t) {
       // Original file: mpv sees all tracks, choose ours once.
       if (_height == null && !_audioPicked && t.audio.length > 2) {
         final real = t.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
@@ -338,7 +356,11 @@ class _PlayerPageState extends State<PlayerPage> {
         _subsPicked = true;
         _pickSubtitles(t.subtitle.where((s) => s.id != 'auto' && s.id != 'no').toList());
       }
-    }));
+    }
+
+    _subs.add(_player.stream.tracks.listen(onTracks));
+    // The film may have opened before the lists were here.
+    onTracks(_player.state.tracks);
     if (_height != null) {
       _subsPicked = true;
       _pickSubtitles(const []);
@@ -346,7 +368,12 @@ class _PlayerPageState extends State<PlayerPage> {
     // Picture subtitles (Blu-ray PGS, DVD) can't be drawn as text by the
     // app: mpv draws those into the picture itself.
     _subs.add(_player.stream.track.listen((t) => _pictureSubs(t.subtitle)));
+    if (lists != null) _pictureSubs(_player.state.track.subtitle);
     // No screensaver while it plays (it may come when paused).
+    if (_player.state.playing) {
+      screensaverHold.value = true;
+      if (_big) _hasPlayed = true;
+    }
     _subs.add(_player.stream.playing.listen((p) {
       screensaverHold.value = p;
       if (!_big) return;
@@ -665,10 +692,20 @@ class _PlayerPageState extends State<PlayerPage> {
     return best;
   }
 
-  Future<void> _open(double start) async {
+  /// Plays from [start]. The file as it is starts at the key picture just
+  /// before that, up to 10 seconds earlier, which shows at once; [exact]
+  /// first decodes up to the very spot.
+  Future<void> _open(double start, {bool exact = false}) async {
     final item = widget.item;
+    final mpv = _player.platform;
+    if (mpv is NativePlayer) {
+      try {
+        await mpv.setProperty('hr-seek', _height == null && !exact ? 'no' : 'yes');
+      } catch (_) {}
+    }
     if (_height == null) {
       _offset = 0;
+      if (_exo && !exact && start > 0) start = keyPictureBefore(_keyPics, start) ?? start;
       await _player.open(Media(item.localFile ?? _session.playUrl(item.kind, item.id), start: Duration(milliseconds: (start * 1000).round())));
     } else {
       _offset = start;
@@ -681,7 +718,7 @@ class _PlayerPageState extends State<PlayerPage> {
         // doesn't restart the conversion.
         try {
           await np.setProperty('force-seekable', 'yes');
-          await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : '160MiB');
+          if (!_desktop) await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : '160MiB');
         } catch (_) {}
       }
       await _player.open(Media(url));
@@ -1323,6 +1360,7 @@ class _PlayerPageState extends State<PlayerPage> {
         rows.add(('Server', 'couldn\'t ask ($e)'));
       }
     }
+    rows.addAll([for (final e in _took.entries) (e.key, e.value)]);
     if (mounted && _info) setState(() => _infoRows = rows);
   }
 
@@ -1681,8 +1719,31 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     _landed = to;
     _landedAt = DateTime.now();
+    _time('Last jump took');
     await _player.seek(Duration(milliseconds: (to * 1000).round()));
     return to;
+  }
+
+  /// How long the last start or jump took until the picture moved again
+  /// (shown in Playback info).
+  final Map<String, String> _took = {};
+  StreamSubscription<Duration>? _clocking;
+  void _time(String what) {
+    _clocking?.cancel();
+    final w = Stopwatch()..start();
+    Duration? first;
+    _clocking = _player.stream.position.listen((p) {
+      // The first report is the new spot itself; it plays once that moves.
+      if (p == Duration.zero) return;
+      if (first == null) {
+        first = p;
+      } else if (p > first! && p - first! < const Duration(seconds: 1)) {
+        _took[what] = '${(w.elapsedMilliseconds / 1000).toStringAsFixed(2)} s';
+        _clocking?.cancel();
+      } else {
+        first = p;
+      }
+    });
   }
 
   /// Where the last jump went. The player's own clock only follows a moment
@@ -1735,6 +1796,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _remote?.stop();
     if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
     _strip.dispose();
+    _clocking?.cancel();
     _sleepTimer?.cancel();
     _infoTimer?.cancel();
     _hideOverlay?.cancel();
@@ -2280,7 +2342,15 @@ class WarmPlayer {
     if (Device.useExo) {
       return (Player(platformPlayer: ExoPlatformPlayer()), null);
     }
-    final p = Player();
+    // Computers keep much more of the film in memory, both ways, so a short
+    // jump is already here instead of a new question to the server.
+    final pc = Platform.isWindows || Platform.isLinux;
+    final p = Player(configuration: PlayerConfiguration(bufferSize: (pc ? 256 : 64) << 20));
+    final np = p.platform;
+    if (pc && np is NativePlayer) {
+      unawaited(np.setProperty('cache-on-disk', 'no').catchError((_) {}));
+      unawaited(np.setProperty('cache-pause-wait', '0.3').catchError((_) {}));
+    }
     return (p, VideoController(p, configuration: videoConfig()));
   }
 

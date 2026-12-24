@@ -237,7 +237,8 @@ String _message(Object e) {
 
 String statusLabel(String status, bool isShow) => switch (status) {
       'available' => 'Here',
-      'sent' => 'On its way',
+      'sent' => 'Requested',
+      'downloading' => 'Downloading',
       'failed' => 'Couldn\u2019t send',
       _ => isShow ? 'Waiting for Sonarr' : 'Waiting for Radarr',
     };
@@ -245,6 +246,7 @@ String statusLabel(String status, bool isShow) => switch (status) {
 IconData statusIcon(String status) => switch (status) {
       'available' => Icons.check_rounded,
       'failed' => Icons.priority_high_rounded,
+      'downloading' => Icons.downloading_rounded,
       _ => Icons.schedule_rounded,
     };
 
@@ -679,7 +681,7 @@ Future<bool?> showRequestSheet(
                 label: Text(r.status == 'available' ? 'Remove from list' : 'Cancel request'),
               ),
           ]),
-          if (r.status == 'sent' && (r.mine || admin)) ...[
+          if ((r.status == 'sent' || r.status == 'downloading') && (r.mine || admin)) ...[
             const SizedBox(height: 10),
             Text(
               r.isShow ? 'Cancelling only takes it off this list. Sonarr keeps looking.' : 'Cancelling only takes it off this list. Radarr keeps looking.',

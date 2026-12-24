@@ -17,6 +17,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
@@ -95,7 +96,20 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val renderers = DefaultRenderersFactory(activity)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
-        val p = ExoPlayer.Builder(activity, renderers).build()
+        // Starts as soon as half a second is here (instead of a whole one or
+        // two). With memory to spare, what was just played is kept too, so a
+        // short jump back doesn't have to ask the server again.
+        val roomy = Runtime.getRuntime().maxMemory() >= 384L * 1024 * 1024
+        val load = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(50_000, 50_000, 500, 1_500)
+            .apply {
+                if (roomy) {
+                    setBackBuffer(10_000, true)
+                    setTargetBufferBytes(192 * 1024 * 1024)
+                }
+            }
+            .build()
+        val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load).build()
         val v = PlayerView(activity)
         v.useController = false
         v.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT

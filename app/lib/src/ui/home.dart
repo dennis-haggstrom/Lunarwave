@@ -148,6 +148,8 @@ class _HomePageState extends State<HomePage> {
     _home = home;
     _all = all;
     _shows = shows;
+    // Continue watching plays straight from here: have a player ready.
+    if (!Device.isTv) WarmPlayer.warm();
     screensaverArt
       ..clear()
       ..addAll([

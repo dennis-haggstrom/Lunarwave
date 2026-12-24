@@ -825,6 +825,12 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     // Only what this person may use.
     let films = user.can_films;
     let shows = user.can_shows;
+    if films {
+        crate::keyframes::warm(&s, "movies", continue_watching.iter().take(6).map(|m| m.id).collect());
+    }
+    if shows {
+        crate::keyframes::warm(&s, "episodes", next_up.iter().take(6).map(|e| e.id).collect());
+    }
     Ok(Json(Home {
         spotlight: if films { spotlight } else { vec![] },
         continue_watching: if films { continue_watching } else { vec![] },

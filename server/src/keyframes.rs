@@ -36,7 +36,33 @@ async fn keyframes(
     };
     let path: Option<(String,)> = sqlx::query_as(sql).bind(id).fetch_optional(&s.db).await?;
     let (path,) = path.ok_or(ApiError::NotFound)?;
-    let times = tokio::task::spawn_blocking(move || {
+    Ok(Json(times_of(path).await))
+}
+
+/// Reads what the player asks for first (tracks, key pictures) before Play
+/// is pressed, so the film starts at once. Each file once per server run:
+/// opening Home again shouldn't wake the disks.
+pub fn warm(s: &AppState, kind: &'static str, ids: Vec<i64>) {
+    static DONE: LazyLock<Mutex<std::collections::HashSet<(&'static str, i64)>>> = LazyLock::new(Default::default);
+    let ids: Vec<i64> = {
+        let mut done = DONE.lock().unwrap();
+        ids.into_iter().filter(|id| done.insert((kind, *id))).collect()
+    };
+    if ids.is_empty() {
+        return;
+    }
+    let db = s.db.clone();
+    tokio::spawn(async move {
+        for id in ids {
+            let sql = format!("SELECT path FROM {kind} WHERE id = ? AND missing = 0");
+            let Ok(Some(path)) = sqlx::query_scalar::<_, String>(&sql).bind(id).fetch_optional(&db).await else { continue };
+            tokio::join!(crate::media::probe_all(&path), times_of(path.clone()));
+        }
+    });
+}
+
+async fn times_of(path: String) -> Times {
+    tokio::task::spawn_blocking(move || {
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         if let Some((n, t)) = CACHE.lock().unwrap().get(&path) {
             if *n == size {
@@ -52,8 +78,7 @@ async fn keyframes(
         t
     })
     .await
-    .unwrap_or_default();
-    Ok(Json(times))
+    .unwrap_or_default()
 }
 
 const SEGMENT: u32 = 0x1853_8067;

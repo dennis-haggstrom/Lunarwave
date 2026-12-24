@@ -199,6 +199,9 @@ pub struct Request {
     pub available_at: Option<String>,
     #[sqlx(skip)]
     pub library_id: Option<i64>,
+    /// How much is downloaded, 0 to 1, while Radarr/Sonarr is fetching it.
+    #[sqlx(skip)]
+    pub progress: Option<f64>,
 }
 
 const REQUEST_SELECT: &str = "SELECT r.id, r.kind, r.tmdb_id, r.title, r.year, r.overview, r.poster_path, r.backdrop_path, \
@@ -235,11 +238,63 @@ async fn list(
     ))
     .fetch_all(&s.db)
     .await?;
+    let busy = if rows.iter().any(|r| r.status == "sent") { downloading(&s).await } else { Default::default() };
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        out.push(finish(&s, me.id, r).await?);
+        let mut r = finish(&s, me.id, r).await?;
+        if r.status == "sent" {
+            r.progress = busy.progress(&s, &r.kind, r.tmdb_id).await;
+            if r.progress.is_some() {
+                r.status = "downloading".into();
+            }
+        }
+        out.push(r);
     }
     Ok(Json(out))
+}
+
+/// What Radarr (by TMDB id) and Sonarr (by TVDB id) are downloading now.
+#[derive(Clone, Default)]
+struct Busy {
+    films: std::collections::HashMap<i64, f64>,
+    shows: std::collections::HashMap<i64, f64>,
+}
+
+impl Busy {
+    async fn progress(&self, s: &AppState, kind: &str, tmdb_id: i64) -> Option<f64> {
+        if kind == "movie" {
+            return self.films.get(&tmdb_id).copied();
+        }
+        if self.shows.is_empty() {
+            return None;
+        }
+        let tvdb = s.tmdb.as_ref()?.tvdb_id(tmdb_id).await.ok()??;
+        self.shows.get(&tvdb).copied()
+    }
+}
+
+/// Asked at most every 10 seconds, and never waited for more than 3: the
+/// list has to open even when Radarr or Sonarr is down.
+async fn downloading(s: &AppState) -> Busy {
+    static LAST: tokio::sync::Mutex<Option<(std::time::Instant, Busy)>> = tokio::sync::Mutex::const_new(None);
+    let mut last = LAST.lock().await;
+    if let Some((at, b)) = &*last {
+        if at.elapsed().as_secs() < 10 {
+            return b.clone();
+        }
+    }
+    let (films, shows) = tokio::join!(queue(s.radarr.as_ref(), true), queue(s.sonarr.as_ref(), false));
+    let b = Busy { films, shows };
+    *last = Some((std::time::Instant::now(), b.clone()));
+    b
+}
+
+async fn queue(arr: Option<&crate::arr::ArrClient>, films: bool) -> std::collections::HashMap<i64, f64> {
+    let Some(arr) = arr else { return Default::default() };
+    match tokio::time::timeout(std::time::Duration::from_secs(3), arr.downloading(films)).await {
+        Ok(Ok(m)) => m,
+        _ => Default::default(),
+    }
 }
 
 #[derive(Deserialize)]

@@ -1,5 +1,16 @@
 [
   {
+    "id": 21,
+    "date": "2026-12-24",
+    "title": "Play and jump at once",
+    "items": [
+      "Resume starts right away. It may begin a few seconds before where you stopped.",
+      "Computers keep more of the film in memory, so short jumps don't have to ask the server again.",
+      "Requests say Requested until a download really runs, then Downloading.",
+      "Playback info shows how long the last start and jump took."
+    ]
+  },
+  {
     "id": 20,
     "date": "2026-12-24",
     "title": "Jumps start at once",
@@ -218,14 +229,6 @@
     "items": [
       "Converted films now have AAC sound (stereo, or 5.1 with surround speakers) and 720p picture on the Chromecast 4K.",
       "Press ▲ while a film plays on a TV to see playback info."
-    ]
-  },
-  {
-    "id": 1,
-    "date": "2026-12-21",
-    "title": "Subtitles fixed for you",
-    "items": [
-      "The server keeps exactly one English and one Swedish subtitle in every film, fetches missing ones from OpenSubtitles, syncs them and embeds them."
     ]
   }
 ]
