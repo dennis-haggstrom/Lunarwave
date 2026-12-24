@@ -425,6 +425,20 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = localStorage.getItem('palantiri-token');
 let me = null;
+// Addresses (video, pictures, live updates) carry this key instead of the
+// sign-in: it only opens them, and only for a day.
+let linkKey = null, linkTimer = null;
+async function freshLinks() {
+  clearTimeout(linkTimer);
+  if (!token) return;
+  const t = token;
+  let ok = true;
+  try { const r = await api('/api/me/links?for=page'); if (t === token) linkKey = r.key; } catch { ok = false; }
+  if (t === token) linkTimer = setTimeout(freshLinks, ok ? 6 * 3600e3 : 60e3);
+}
+// A computer that slept: its timer stood still.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && linkKey && Date.now() / 1000 > linkKey.split('.')[2] - 12 * 3600) freshLinks(); });
+const lq = () => 'token=' + encodeURIComponent(linkKey || '');
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {
@@ -498,7 +512,7 @@ $('#signin-form').addEventListener('submit', async e => {
 });
 async function signOut(tell = true) {
   if (tell && token) { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} }
-  token = null; me = null; localStorage.removeItem('palantiri-token');
+  token = null; me = null; linkKey = null; localStorage.removeItem('palantiri-token');
   if (liveSrc) { liveSrc.close(); liveSrc = null; }
   showSignIn();
 }
@@ -521,6 +535,7 @@ const pages = {
 async function start() {
   if (!token) return showSignIn();
   try { me = await api('/api/me'); } catch { return showSignIn(); }
+  await freshLinks();
   $('#signin').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
   route();
@@ -1060,7 +1075,7 @@ async function playItem(kind, it, startAt) {
   nightBtn.onclick = () => { night = !night; localStorage.setItem('night', night ? '1' : '0'); showNight(); toast(night ? 'Night mode on' : 'Night mode off'); load(now()); };
   const now = () => off + (v.currentTime || 0);
   const load = at => { off = Math.max(0, Math.min(at, dur ? dur - 5 : at)); box.classList.add('loading');
-    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}${night ? '&night=1' : ''}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
+    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}${night ? '&night=1' : ''}&${lq()}`; v.play().catch(() => {}); placeCues(); };
   const placeCues = () => {
     if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
     for (const c of [...(track.cues || [])]) track.removeCue(c);
@@ -1075,7 +1090,7 @@ async function playItem(kind, it, startAt) {
     if (want !== burn) { burn = want; placeCues(); load(now()); }
     if (pic) return;
     if (idx !== '') {
-      try { const r = await fetch(`${base}/subtitles/${idx}?token=${encodeURIComponent(token)}`); cues = parseCues(await r.text()); } catch {}
+      try { const r = await fetch(`${base}/subtitles/${idx}?${lq()}`); cues = parseCues(await r.text()); } catch {}
       if (!cues.length) toast("These subtitles can't be shown in the browser");
     }
     placeCues();
@@ -1137,9 +1152,18 @@ let liveOk = false, liveSrc = null, liveTimer = null;
 const LIVE = { overview: ['jobs', 'streams', 'activity', 'subtitles', 'requests'], processing: ['jobs'], subtitles: ['subtitles'], activity: ['activity'], requests: ['requests', 'activity'] };
 function listen() {
   if (liveSrc || !me || !me.is_admin) return;
-  liveSrc = new EventSource('/api/admin/events?token=' + encodeURIComponent(token));
+  liveSrc = new EventSource('/api/admin/events?' + lq());
   liveSrc.onopen = () => { liveOk = true; };
-  liveSrc.onerror = () => { liveOk = false; };
+  liveSrc.onerror = async () => {
+    liveOk = false;
+    // Refused for good (the key ran out): again with a fresh one.
+    if (!liveSrc || liveSrc.readyState !== EventSource.CLOSED) return;
+    const old = liveSrc;
+    await new Promise(r => setTimeout(r, 15000));
+    if (liveSrc !== old) return;
+    await freshLinks();
+    if (liveSrc === old) { liveSrc = null; if (token) listen(); }
+  };
   liveSrc.onmessage = m => {
     let e; try { e = JSON.parse(m.data); } catch { return; }
     const what = e.type === 'activity' ? ['activity', e.entry.kind === 'request' || e.entry.kind === 'arrived' ? 'requests' : ''] :
@@ -1883,7 +1907,7 @@ async function account(main) {
   api('/api/app/latest').then(r => {
     const label = { windows: 'Windows (zip, unpack over the old folder)', 'android-arm64': 'Android phones', 'android-arm32': 'Google TV Streamer', 'android-arm32-lite': 'Chromecast 4K (lite)', 'android-x86_64': 'Android x86_64' };
     $('#apps').innerHTML = !r || !r.files.length ? 'No apps in this server image yet.'
-      : `<div class="muted small" style="margin-bottom:8px">Build ${r.build}</div>` + r.files.map(f => `<div style="margin:6px 0"><a class="btn small" href="/api/app/download/${encodeURIComponent(f.name)}?token=${encodeURIComponent(token)}" download="${esc(f.name)}">${esc(label[f.kind] || f.name)}</a> <span class="muted small">${(f.size / 1048576).toFixed(0)} MB</span></div>`).join('');
+      : `<div class="muted small" style="margin-bottom:8px">Build ${r.build}</div>` + r.files.map(f => `<div style="margin:6px 0"><a class="btn small" href="/api/app/download/${encodeURIComponent(f.name)}?${lq()}" download="${esc(f.name)}">${esc(label[f.kind] || f.name)}</a> <span class="muted small">${(f.size / 1048576).toFixed(0)} MB</span></div>`).join('');
   }).catch(() => { $('#apps').textContent = 'Couldn’t ask the server.'; });
   const code = $('#tvf [name=code]');
   code.oninput = () => { let v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); code.value = v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v; };
@@ -1931,7 +1955,7 @@ const BUG_STATE = { new: ['Sent', '#9a9aa3'], looking: ['Being looked at', '#e8c
 let bugDraft = { title: '', details: '', area: 'playback', device: '', files: [] };
 async function debugging(main) {
   const list = await api('/api/bugs');
-  const pic = (id, n) => `/api/bugs/${id}/pictures/${n}?token=${encodeURIComponent(token)}`;
+  const pic = (id, n) => `/api/bugs/${id}/pictures/${n}?${lq()}`;
   const open = b => !['closed', 'fixed', 'wontfix'].includes(b.state);
   const bugRow = b => {
     const [name, colour] = BUG_STATE[b.state] || BUG_STATE.new;

@@ -428,6 +428,7 @@ pub async fn convert(
     q: ConvertQuery,
     who: &crate::auth::User,
 ) -> Result<Response, ApiError> {
+    let slot = crate::limits::CONVERSIONS.take(who.id, "converted films").await?;
     let height = q.height.unwrap_or(720).clamp(240, 2160);
     let bitrate = match height {
         h if h >= 1080 => "6000k",
@@ -513,10 +514,10 @@ pub async fn convert(
     }
     // The child is moved into the stream so ffmpeg stops when the player hangs up.
     let stream = futures_util::stream::unfold(
-        (ReaderStream::new(stdout), child, StreamGuard(id)),
-        |(mut r, c, g)| async move {
+        (ReaderStream::new(stdout), child, StreamGuard(id), slot),
+        |(mut r, c, g, slot)| async move {
             use futures_util::StreamExt;
-            r.next().await.map(|chunk| (chunk, (r, c, g)))
+            r.next().await.map(|chunk| (chunk, (r, c, g, slot)))
         },
     );
     Ok((

@@ -29,9 +29,13 @@ struct Room {
     at: Instant,
     by: String,
     host: String,
+    host_id: i64,
     tx: broadcast::Sender<String>,
     touched: Instant,
 }
+
+/// Watch parties one person can have open.
+const ROOMS_EACH: usize = 5;
 
 static ROOMS: LazyLock<Mutex<HashMap<String, Room>>> = LazyLock::new(Default::default);
 
@@ -85,6 +89,18 @@ async fn create(CurrentUser(me, _): CurrentUser, Json(b): Json<NewRoom>) -> Resu
     }
     let mut rooms = ROOMS.lock().unwrap();
     rooms.retain(|_, r| r.touched.elapsed() < Duration::from_secs(6 * 3600));
+    // A few each: starting one more closes this person's quietest one.
+    while rooms.values().filter(|r| r.host_id == me.id).count() >= ROOMS_EACH {
+        let oldest = rooms
+            .iter()
+            .filter(|(_, r)| r.host_id == me.id)
+            .min_by_key(|(_, r)| (r.tx.receiver_count() > 0, r.touched))
+            .map(|(c, _)| c.clone());
+        oldest.and_then(|c| rooms.remove(&c));
+    }
+    if rooms.len() >= 1000 {
+        return Err(ApiError::BadRequest("too many watch parties are open, try again later".into()));
+    }
     let mut code;
     loop {
         code = format!("{:04}", rand_u32() % 10_000);
@@ -101,6 +117,7 @@ async fn create(CurrentUser(me, _): CurrentUser, Json(b): Json<NewRoom>) -> Resu
         at: Instant::now(),
         by: b.client,
         host: me.name.clone(),
+        host_id: me.id,
         tx,
         touched: Instant::now(),
     };

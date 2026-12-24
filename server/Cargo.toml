@@ -28,7 +28,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 futures-util = "0.3.34"
-quick-xml = "0.37"
+quick-xml = "0.41"
 flate2 = "1.1.11"
 base64 = "0.22"
 hmac = "0.12"

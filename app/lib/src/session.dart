@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show IOException;
+import 'dart:io' show IOException, InternetAddress, InternetAddressType;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -78,7 +78,7 @@ class Session extends ChangeNotifier {
 
   static Future<Session> restore() async {
     final prefs = await SharedPreferences.getInstance();
-    final s = Session._(prefs, prefs.getString('server') ?? defaultServer, prefs.getString('token'));
+    final s = Session._(prefs, encrypted(prefs.getString('server') ?? defaultServer), prefs.getString('token'));
     final saved = _savedUser(prefs);
     if (s.token != null && s.serverUrl.isNotEmpty && saved != null) {
       // Open at once with who signed in last time; ask the server quietly.
@@ -138,6 +138,35 @@ class Session extends ChangeNotifier {
 
   bool get signedIn => token != null && user != null;
 
+  /// An address in the house (or on Tailscale, which encrypts by itself),
+  /// where plain http is fine. The Rust core has the same list (at_home).
+  static bool atHome(String host) {
+    host = host.toLowerCase().replaceAll(RegExp(r'^\[|\]$|\.$'), '');
+    final ip = InternetAddress.tryParse(host);
+    if (ip == null) {
+      return !host.contains('.') ||
+          const ['.local', '.lan', '.home', '.internal', '.home.arpa', '.ts.net'].any(host.endsWith);
+    }
+    final b = ip.rawAddress;
+    if (ip.type == InternetAddressType.IPv6) {
+      return ip.isLoopback || (b[0] & 0xfe) == 0xfc || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80);
+    }
+    return b[0] == 10 ||
+        b[0] == 127 ||
+        (b[0] == 172 && b[1] >= 16 && b[1] < 32) ||
+        (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 169 && b[1] == 254) ||
+        (b[0] == 100 && b[1] >= 64 && b[1] < 128);
+  }
+
+  /// Outside the home the sign-in never travels unencrypted: http becomes
+  /// https there.
+  static String encrypted(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null || u.scheme != 'http' || u.host.isEmpty || atHome(u.host)) return url;
+    return url.replaceFirst(RegExp('^http:', caseSensitive: false), 'https:');
+  }
+
   /// "192.168.1.10" becomes "http://192.168.1.10:8420" (the server at
   /// home), while a web address like "media.palantíri.se" becomes
   /// "https://media.palantíri.se" (behind a reverse proxy).
@@ -150,6 +179,7 @@ class Session extends ChangeNotifier {
       final host = u.split('/').first.split(':').first;
       u = local(host) ? 'http://$u' : 'https://$u';
     }
+    u = encrypted(u);
     // A home address without a port means the server's own port.
     final m = RegExp(r'^http://([^/:\[]+)(/.*)?$').firstMatch(u);
     if (m != null && local(m[1]!)) u = 'http://${m[1]}:8420${m[2] ?? ''}';
@@ -162,6 +192,9 @@ class Session extends ChangeNotifier {
   /// missing or wrong.
   Future<void> signIn(String url, String name, String password, {required bool firstRun, String? code}) async {
     final base = normalise(url);
+    final unreachable = encrypted(url.trim()) != url.trim()
+        ? 'Could not reach that server over https. Unencrypted http only works at home.'
+        : 'Could not reach that server.';
     final String t;
     final api.UserInfo u;
     if (firstRun) {
@@ -187,11 +220,11 @@ class Session extends ChangeNotifier {
         if (e.twoStep) throw NeedCode(code == null ? null : e.reason);
         throw Exception(e.reason);
       } on FormatException {
-        throw Exception('Could not reach that server.');
+        throw Exception(unreachable);
       } on IOException {
-        throw Exception('Could not reach that server.');
+        throw Exception(unreachable);
       } on TimeoutException {
-        throw Exception('Could not reach that server.');
+        throw Exception(unreachable);
       }
     }
     serverUrl = base;
@@ -297,6 +330,8 @@ class Session extends ChangeNotifier {
   Future<api.Film> film(int id) => api.filmDetails(baseUrl: serverUrl, token: token!, id: id);
   Future<List<api.CollectionInfo>> collections() => api.collections(baseUrl: serverUrl, token: token!);
   Future<api.CollectionInfo> collection(int id) => api.collection(baseUrl: serverUrl, token: token!, id: id);
+  /// The key for addresses that aren't made by the core (see link_key there).
+  String get linkKey => Uri.parse(streamUrl(0)).queryParameters['token'] ?? '';
   String streamUrl(int id) => api.streamUrl(baseUrl: serverUrl, token: token!, id: id);
 
   // ---- shows and episodes ----

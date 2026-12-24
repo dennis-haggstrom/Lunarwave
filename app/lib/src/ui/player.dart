@@ -800,7 +800,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _pgsFor = t.id;
         final kind = widget.item.kind == MediaKind.episode ? 'episodes' : 'movies';
         final url = '${_session.serverUrl}/api/$kind/${widget.item.id}/picture-sub/${n - 1}'
-            '?token=${Uri.encodeQueryComponent(_session.token ?? '')}';
+            '?token=${Uri.encodeQueryComponent(_session.linkKey)}';
         final keep = t.id;
         await _player.setSubtitleTrack(SubtitleTrack.uri(url, title: _dvdCopy, language: t.language));
         _pgsFor = keep;

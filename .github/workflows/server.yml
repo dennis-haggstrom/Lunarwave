@@ -52,7 +52,9 @@ jobs:
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/app.yml/runs?branch=$BRANCH&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
           if [ -n "$run" ]; then
             gh run download "$run" -R "$GITHUB_REPOSITORY" -n palantiri-android -n palantiri-windows -D apps-dl
-            find apps-dl -type f \( -name '*.apk' -o -name '*.zip' \) -exec mv {} apps/ \;
+            # The signature of the Windows app; older app builds have none.
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n palantiri-windows-signature -D apps-dl || echo "no signature"
+            find apps-dl -type f \( -name '*.apk' -o -name '*.zip' -o -name '*.sig' \) -exec mv {} apps/ \;
             echo "{\"build\": $(gh api repos/$GITHUB_REPOSITORY/actions/runs/$run --jq .run_number)}" > apps/version.json
           fi
           ls -la apps

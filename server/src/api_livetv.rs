@@ -109,8 +109,23 @@ async fn settings(s: &AppState) -> Result<Settings, ApiError> {
     })
 }
 
-async fn get_settings(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Settings> {
-    Ok(Json(settings(&s).await?))
+async fn get_settings(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    headers: axum::http::HeaderMap,
+    uri: axum::http::Uri,
+) -> ApiResult<Settings> {
+    let mut x = settings(&s).await?;
+    // The provider's links and name are a login in themselves: the
+    // read-only key only learns whether they are filled in.
+    if crate::auth::token_of(&headers, &uri).is_some_and(|t| crate::auth::is_read_only(&t)) {
+        for v in [&mut x.m3u_url, &mut x.xmltv_url, &mut x.xtream_server, &mut x.xtream_user] {
+            if v.is_some() {
+                *v = Some("(hidden)".into());
+            }
+        }
+    }
+    Ok(Json(x))
 }
 
 #[derive(Deserialize)]
@@ -354,6 +369,9 @@ async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
 async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
     let chosen = chosen_countries(s, user).await?;
     let mut list = all_channels(s, user).await?;
+    if let Some(max) = crate::kids::limit(s, user).await? {
+        list.retain(|c| crate::kids::channel_fits(c.group_name.as_deref(), &c.name, max));
+    }
     if !chosen.is_empty() {
         list.retain(|c| {
             c.favourite
@@ -372,7 +390,11 @@ async fn country_counts(
     chosen: &[String],
 ) -> Result<Vec<Country>, sqlx::Error> {
     let mut counts: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
+    let max = crate::kids::limit(s, user).await?;
     for c in all_channels(s, user).await? {
+        if max.is_some_and(|m| !crate::kids::channel_fits(c.group_name.as_deref(), &c.name, m)) {
+            continue;
+        }
         *counts
             .entry(c.country.unwrap_or_else(|| crate::countries::OTHER.into()))
             .or_insert(0) += 1;
@@ -708,7 +730,7 @@ struct StreamQuery {
 /// (.m3u8) are read here and sent as one MPEG-TS stream.
 async fn stream(
     State(s): State<AppState>,
-    CurrentUser(..): CurrentUser,
+    CurrentUser(me, _): CurrentUser,
     Path(id): Path<i64>,
     Query(q): Query<StreamQuery>,
 ) -> Result<Response, ApiError> {
@@ -719,12 +741,12 @@ async fn stream(
             .await?
             .ok_or(ApiError::NotFound)?;
     if q.format.as_deref() == Some("mp4") {
-        return remux(id, &url, Container::Mp4).await;
+        return remux(me.id, id, &url, Container::Mp4).await;
     }
     if url.contains(".m3u8") {
-        return remux(id, &url, Container::Ts).await;
+        return remux(me.id, id, &url, Container::Ts).await;
     }
-    relay(id, &url).await
+    relay(me.id, id, &url).await
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -740,12 +762,13 @@ enum Container {
 /// The channel through ffmpeg, without converting the picture. ffmpeg stops
 /// when the app hangs up. Only an address on the web is opened, also when a
 /// playlist points elsewhere.
-async fn remux(id: i64, url: &str, to: Container) -> Result<Response, ApiError> {
+async fn remux(me: i64, id: i64, url: &str, to: Container) -> Result<Response, ApiError> {
     use futures_util::StreamExt;
     use std::process::Stdio;
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(ApiError::BadRequest("this channel's address can't be played".into()));
     }
+    let slot = crate::limits::CHANNELS.take(me, "channels").await?;
     let mut cmd = tokio::process::Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts"])
         .args(["-protocol_whitelist", "http,https,tcp,tls,crypto,data", "-user_agent", &iptv::user_agent(), "-i", url]);
@@ -767,8 +790,8 @@ async fn remux(id: i64, url: &str, to: Container) -> Result<Response, ApiError> 
         Ok(Some(Ok(first))) => first,
         _ => return Err(ApiError::BadRequest("the provider doesn't answer for this channel".into())),
     };
-    let rest = futures_util::stream::unfold((out, child), |(mut r, c)| async move {
-        r.next().await.map(|chunk| (chunk, (r, c)))
+    let rest = futures_util::stream::unfold((out, child, slot), |(mut r, c, slot)| async move {
+        r.next().await.map(|chunk| (chunk, (r, c, slot)))
     });
     let body = futures_util::stream::once(async move { Ok(first) }).chain(rest);
     let mut resp = Response::new(Body::from_stream(body));
@@ -779,7 +802,7 @@ async fn remux(id: i64, url: &str, to: Container) -> Result<Response, ApiError> 
 }
 
 /// Passes the provider's stream on to the app.
-async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
+async fn relay(me: i64, id: i64, url: &str) -> Result<Response, ApiError> {
     let res = iptv::http()
         .get(url)
         .send()
@@ -802,7 +825,7 @@ async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
         // one connection.
         let url = res.url().to_string();
         drop(res);
-        return remux(id, &url, Container::Ts).await;
+        return remux(me, id, &url, Container::Ts).await;
     }
     // Always a video type, so the stream is never held back to be
     // compressed (some providers say text/plain or nothing useful).
@@ -829,7 +852,7 @@ struct ArchiveQuery {
 /// provider keeps the last days of channels that have it).
 async fn archive(
     State(s): State<AppState>,
-    CurrentUser(..): CurrentUser,
+    CurrentUser(me, _): CurrentUser,
     Path(id): Path<i64>,
     Query(q): Query<ArchiveQuery>,
 ) -> Result<Response, ApiError> {
@@ -862,7 +885,7 @@ async fn archive(
     let mins = ((q.stop.min(now) - start + 59) / 60 + 5).clamp(1, 600);
     let link =
         iptv::xtream_timeshift(&src, stream, start, mins, offset).map_err(ApiError::Other)?;
-    relay(id, &link).await
+    relay(me.id, id, &link).await
 }
 
 #[derive(Deserialize)]

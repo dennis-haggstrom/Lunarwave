@@ -379,6 +379,7 @@ struct CodePoll {
 
 async fn poll_code(
     State(s): State<AppState>,
+    crate::safety::From(from): crate::safety::From,
     Json(c): Json<CodePoll>,
 ) -> Result<Response, ApiError> {
     let ready = {
@@ -394,6 +395,7 @@ async fn poll_code(
         None => Ok(StatusCode::ACCEPTED.into_response()),
         Some(p) => {
             let user = p.approved_by.expect("approved");
+            crate::safety::tell_sign_in(&s, &user, p.device.as_deref(), from).await?;
             Ok(new_session(&s, user, p.device).await?.into_response())
         }
     }

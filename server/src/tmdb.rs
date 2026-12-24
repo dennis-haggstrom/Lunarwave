@@ -115,6 +115,23 @@ impl Tmdb {
             .await?)
     }
 
+    /// (country, rating) of a film, for the age limit in Discover.
+    pub async fn movie_ratings(&self, id: i64) -> Result<Vec<(String, String)>> {
+        let r: crate::extras::ReleaseDates =
+            self.get(format!("{}/movie/{id}/release_dates", self.api)).send().await?.error_for_status()?.json().await?;
+        Ok(r.results
+            .into_iter()
+            .flat_map(|c| c.release_dates.into_iter().map(move |r| (c.iso_3166_1.clone(), r.certification)))
+            .collect())
+    }
+
+    /// The same for a show.
+    pub async fn show_ratings(&self, id: i64) -> Result<Vec<(String, String)>> {
+        let r: crate::extras::ContentRatings =
+            self.get(format!("{}/tv/{id}/content_ratings", self.api)).send().await?.error_for_status()?.json().await?;
+        Ok(r.results.into_iter().map(|c| (c.iso_3166_1, c.rating)).collect())
+    }
+
     pub async fn show_extras(&self, id: i64) -> Result<crate::extras::ShowExtras> {
         Ok(self
             .get(format!("{}/tv/{id}", self.api))
@@ -334,6 +351,29 @@ impl Tmdb {
             _ => anyhow::bail!("no such row"),
         };
         self.list(path, &[("page", page.as_str())], kind).await
+    }
+
+    /// The Discover rows of a kids profile, from TMDB's films and shows for
+    /// children and families: the ordinary rows would be nearly empty once
+    /// the age limit has gone over them. None: no such row for them.
+    pub async fn kids_row(&self, name: &str, page: u32) -> Result<Vec<Found>> {
+        let page = page.clamp(1, 50).to_string();
+        let today = chrono_today();
+        // 10751 family, 10762 kids, 16 animation (TMDB's genre numbers).
+        let (path, kind, more): (&str, &'static str, Vec<(&str, &str)>) = match name {
+            "trending" | "now_playing" | "popular_movies" => ("discover/movie", "movie", vec![("sort_by", "popularity.desc")]),
+            "top_movies" => ("discover/movie", "movie", vec![("sort_by", "vote_average.desc"), ("vote_count.gte", "500")]),
+            "upcoming" => {
+                ("discover/movie", "movie", vec![("sort_by", "popularity.desc"), ("primary_release_date.gte", today.as_str())])
+            }
+            "popular_shows" | "on_the_air" => ("discover/tv", "show", vec![("sort_by", "popularity.desc")]),
+            "top_shows" => ("discover/tv", "show", vec![("sort_by", "vote_average.desc"), ("vote_count.gte", "100")]),
+            _ => anyhow::bail!("no such row"),
+        };
+        let genres = if kind == "movie" { "10751" } else { "10762|10751" };
+        let mut q = vec![("with_genres", genres), ("include_adult", "false"), ("page", page.as_str())];
+        q.extend(more);
+        self.list(path, &q, Some(kind)).await
     }
 
     /// Trending this week, films and shows mixed.

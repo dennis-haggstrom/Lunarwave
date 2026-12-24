@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
 import 'session.dart';
+import 'signed.dart';
 import 'ui/theme.dart';
 
 /// This build's number (CI run number); 0 for a build made by hand, which
@@ -19,7 +20,10 @@ class AppUpdate {
   final int build;
   final String name;
   final int size;
-  const AppUpdate(this.build, this.name, this.size);
+
+  /// Windows: made with Palantíri's own key (signed.dart).
+  final String? signature;
+  const AppUpdate(this.build, this.name, this.size, [this.signature]);
 }
 
 const _channel = MethodChannel('palantiri/device');
@@ -72,7 +76,7 @@ Future<AppUpdate?> checkForUpdate(Session s) async {
     if (build <= appBuild) return null;
     for (final f in (body['files'] as List? ?? const [])) {
       final m = f as Map<String, dynamic>;
-      if (m['kind'] == kind) return AppUpdate(build, m['name'] as String, (m['size'] as num?)?.toInt() ?? 0);
+      if (m['kind'] == kind) return AppUpdate(build, m['name'] as String, (m['size'] as num?)?.toInt() ?? 0, m['signature'] as String?);
     }
     return null;
   } catch (_) {
@@ -125,6 +129,12 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     final dir = Directory('${Directory.systemTemp.path}\\palantiri-update');
     if (await dir.exists()) await dir.delete(recursive: true);
     final zip = await _download(s, u, dir, progress);
+    // Before anything of it is unpacked or run. (Android checks APKs itself.)
+    if (!await isOurs(zip, u.build, u.signature)) {
+      await dir.delete(recursive: true);
+      return 'This update isn’t signed by Palantíri, so it wasn’t installed. Nothing was changed. '
+          'Try again later, and tell the Keeper if it keeps happening.';
+    }
     // Unpack here, while the app still runs, so the script only has to copy.
     final stage = '${dir.path}\\new';
     await extractFileToDisk(zip.path, stage);

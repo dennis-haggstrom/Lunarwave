@@ -43,6 +43,10 @@ pub struct AppFile {
     /// android-arm64, android-arm32, android-arm32-lite, android-x86_64, windows
     pub kind: String,
     pub size: u64,
+    /// Windows: the signature the app checks before it installs (from
+    /// ci/sign-windows.sh). Android checks APKs itself.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -84,7 +88,12 @@ async fn latest(_: CurrentUser) -> Json<Latest> {
         while let Ok(Some(e)) = rd.next_entry().await {
             let name = e.file_name().to_string_lossy().to_string();
             if let (Some(kind), Ok(meta)) = (kind_of(&name), e.metadata().await) {
+                let signature = match kind {
+                    "windows" => tokio::fs::read_to_string(d.join(format!("{name}.sig"))).await.ok(),
+                    _ => None,
+                };
                 files.push(AppFile {
+                    signature: signature.map(|s| s.trim().to_string()),
                     name,
                     kind: kind.into(),
                     size: meta.len(),
@@ -137,6 +146,7 @@ mod tests {
             Some("android-arm64")
         );
         assert_eq!(kind_of("Palantiri-windows.zip"), Some("windows"));
+        assert_eq!(kind_of("Palantiri-windows.zip.sig"), None);
         assert_eq!(kind_of("version.json"), None);
     }
 }

@@ -110,7 +110,18 @@ var me = null;
 var $ = function (s, el) { return (el || document).querySelector(s); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var img = function (u, w) { return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'w=' + w : ''; };
-var tq = function () { return 'token=' + encodeURIComponent(token); };
+// Video addresses carry this key instead of the sign-in: it only plays, and
+// only for a day.
+var linkKey = '', linkTimer;
+function freshLinks() {
+  clearTimeout(linkTimer);
+  if (!token) return Promise.resolve();
+  var t = token;
+  return api('/api/me/links').then(function (r) { if (t === token) linkKey = r.key; return true; }, function () { return false; })
+    .then(function (ok) { if (t === token) linkTimer = setTimeout(freshLinks, ok ? 6 * 3600e3 : 60e3); });
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && linkKey && Date.now() / 1000 > linkKey.split('.')[2] - 12 * 3600) freshLinks(); });
+var tq = function () { return 'token=' + encodeURIComponent(linkKey); };
 function api(path, opt) {
   opt = opt || {};
   var h = { 'Authorization': 'Bearer ' + token };
@@ -231,7 +242,7 @@ function el(html) { var d = document.createElement('div'); d.innerHTML = html.tr
 function act(node, fn) { node.classList.add('f'); node.onclick2 = fn; return node; }
 
 // ---- sign in ----
-function signOut() { token = ''; localStorage.removeItem('pal.tv.token'); showSignIn(); }
+function signOut() { token = ''; linkKey = ''; localStorage.removeItem('pal.tv.token'); showSignIn(); }
 function showSignIn() {
   onBack = null; setBg(null); scope = null;
   var app = $('#app');
@@ -753,7 +764,7 @@ function play(it) {
 // ---- start ----
 function start() {
   if (!token) return showSignIn();
-  api('/api/me').then(function (u) { me = u; go('home'); }).catch(function () { if (!token) return; showSignIn(); });
+  api('/api/me').then(function (u) { me = u; return freshLinks(); }).then(function () { go('home'); }).catch(function () { if (!token) return; showSignIn(); });
 }
 start();
 </script>

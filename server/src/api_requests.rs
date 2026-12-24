@@ -108,8 +108,31 @@ struct Discover {
     can_request_shows: bool,
 }
 
-async fn discover(State(s): State<AppState>, CurrentUser(..): CurrentUser) -> ApiResult<Discover> {
+async fn discover(State(s): State<AppState>, CurrentUser(me, _): CurrentUser) -> ApiResult<Discover> {
     let t = tmdb(&s)?;
+    if let Some(max) = crate::kids::limit(&s, me.id).await? {
+        let row = |name: &'static str| {
+            let s = &s;
+            async move {
+                match t.kids_row(name, 1).await {
+                    Ok(found) => crate::kids::only(s, found, Some(max)).await,
+                    Err(e) => {
+                        tracing::warn!("TMDB discover: {e:#}");
+                        Vec::new()
+                    }
+                }
+            }
+        };
+        let (b, c, d) = tokio::join!(row("popular_movies"), row("popular_shows"), row("upcoming"));
+        return Ok(Json(Discover {
+            trending: Vec::new(),
+            popular_movies: annotate(&s, b).await?,
+            popular_shows: annotate(&s, c).await?,
+            upcoming: annotate(&s, d).await?,
+            can_request_movies: s.radarr.is_some(),
+            can_request_shows: s.sonarr.is_some(),
+        }));
+    }
     let (a, b, c, d) = tokio::join!(
         t.trending(),
         t.popular_movies(),
@@ -143,15 +166,25 @@ struct RowQuery {
 /// is scrolled.
 async fn discover_row(
     State(s): State<AppState>,
-    CurrentUser(..): CurrentUser,
+    CurrentUser(me, _): CurrentUser,
     axum::extract::Query(q): axum::extract::Query<RowQuery>,
 ) -> ApiResult<Vec<Item>> {
     let t = tmdb(&s)?;
-    let found = t
-        .row(&q.name, q.page.unwrap_or(1))
-        .await
-        .map_err(|e| ApiError::BadRequest(format!("TMDB: {e:#}")))?;
-    Ok(Json(annotate(&s, found).await?))
+    let max = crate::kids::limit(&s, me.id).await?;
+    let first = q.page.unwrap_or(1);
+    let mut page = first;
+    loop {
+        let found = if max.is_some() { t.kids_row(&q.name, page).await } else { t.row(&q.name, page).await }
+            .map_err(|e| ApiError::BadRequest(format!("TMDB: {e:#}")))?;
+        let end = found.is_empty();
+        let found = crate::kids::only(&s, found, max).await;
+        // An empty page tells the app the row has ended: when the age limit
+        // took everything on it, look a little further.
+        if !found.is_empty() || end || page >= first + 3 {
+            return Ok(Json(annotate(&s, found).await?));
+        }
+        page += 1;
+    }
 }
 
 #[derive(Deserialize)]
@@ -161,7 +194,7 @@ struct SearchQuery {
 
 async fn search(
     State(s): State<AppState>,
-    CurrentUser(..): CurrentUser,
+    CurrentUser(me, _): CurrentUser,
     Query(q): Query<SearchQuery>,
 ) -> ApiResult<Vec<Item>> {
     let words = q.q.trim();
@@ -169,6 +202,7 @@ async fn search(
         return Ok(Json(Vec::new()));
     }
     let found = tmdb(&s)?.search(words).await.map_err(ApiError::Other)?;
+    let found = crate::kids::only(&s, found, crate::kids::limit(&s, me.id).await?).await;
     Ok(Json(annotate(&s, found).await?))
 }
 
@@ -239,8 +273,15 @@ async fn list(
     .fetch_all(&s.db)
     .await?;
     let busy = if rows.iter().any(|r| r.status == "sent") { downloading(&s).await } else { Default::default() };
+    let max = crate::kids::limit(&s, me.id).await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
+        if let (Some(max), false) = (max, r.user_id == me.id) {
+            let kind = if r.kind == "movie" { "movie" } else { "show" };
+            if !crate::kids::fits(&s, kind, r.tmdb_id, max).await {
+                continue;
+            }
+        }
         let mut r = finish(&s, me.id, r).await?;
         if r.status == "sent" {
             r.progress = busy.progress(&s, &r.kind, r.tmdb_id).await;
@@ -313,6 +354,7 @@ async fn create(
         "show" | "tv" => "show",
         _ => return Err(ApiError::BadRequest("kind must be movie or show".into())),
     };
+    crate::kids::check_request(&s, me.id, kind, body.tmdb_id).await?;
     if let Some((id,)) =
         sqlx::query_as::<_, (i64,)>("SELECT id FROM requests WHERE kind = ? AND tmdb_id = ?")
             .bind(kind)
@@ -326,6 +368,9 @@ async fn create(
         return Err(ApiError::BadRequest(
             "that is already in the library".into(),
         ));
+    }
+    if !me.is_admin {
+        crate::safety::may_request(me.id)?;
     }
     let f = tmdb(&s)?
         .found(kind, body.tmdb_id)

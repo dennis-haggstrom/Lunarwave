@@ -211,17 +211,20 @@ pub fn parse_xmltv<R: BufRead>(
     to: i64,
 ) -> Result<Vec<Programme>> {
     let mut xml = quick_xml::Reader::from_reader(reader);
-    xml.config_mut().trim_text(true);
+    // Many guides write a plain "&" where "&amp;" belongs.
+    xml.config_mut().allow_dangling_amp = true;
     let mut buf = Vec::new();
     let mut out = Vec::new();
     let mut cur: Option<Programme> = None;
     let mut field: Option<&'static str> = None;
+    // A text comes in pieces: around every "&amp;" and CDATA.
+    let mut text = String::new();
     loop {
         match xml.read_event_into(&mut buf)? {
             Event::Start(e) if e.name().as_ref() == b"programme" => {
                 let mut p = Programme::default();
                 for a in e.attributes().flatten() {
-                    let v = a.unescape_value().unwrap_or_default().to_string();
+                    let v = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).unwrap_or_default().to_string();
                     match a.key.as_ref() {
                         b"channel" => p.epg_id = v,
                         b"start" => p.start = xmltv_time(&v).unwrap_or(0),
@@ -234,6 +237,7 @@ pub fn parse_xmltv<R: BufRead>(
                 cur = keep.then_some(p);
             }
             Event::Start(e) if cur.is_some() => {
+                text.clear();
                 field = match e.name().as_ref() {
                     b"title" => Some("title"),
                     b"sub-title" => Some("subtitle"),
@@ -242,22 +246,17 @@ pub fn parse_xmltv<R: BufRead>(
                     _ => None,
                 };
             }
-            Event::Text(t) => {
-                if let (Some(p), Some(f)) = (cur.as_mut(), field) {
-                    let text = t.unescape().unwrap_or_default().to_string();
-                    match f {
-                        "title" if p.title.is_empty() => p.title = text,
-                        "subtitle" if p.subtitle.is_none() => p.subtitle = Some(text),
-                        "desc" if p.descr.is_none() => p.descr = Some(text),
-                        "category" if p.category.is_none() => p.category = Some(text),
-                        _ => {}
-                    }
-                }
-            }
-            Event::CData(t) => {
-                if let (Some(p), Some("desc")) = (cur.as_mut(), field) {
-                    if p.descr.is_none() {
-                        p.descr = Some(String::from_utf8_lossy(&t).to_string());
+            Event::Text(t) if field.is_some() => text.push_str(&String::from_utf8_lossy(&t)),
+            Event::CData(t) if field.is_some() => text.push_str(&String::from_utf8_lossy(&t)),
+            Event::GeneralRef(r) if field.is_some() => {
+                let name = String::from_utf8_lossy(&r).into_owned();
+                match (r.resolve_char_ref(), quick_xml::escape::resolve_predefined_entity(&name)) {
+                    (Ok(Some(c)), _) => text.push(c),
+                    (_, Some(known)) => text.push_str(known),
+                    _ => {
+                        text.push('&');
+                        text.push_str(&name);
+                        text.push(';');
                     }
                 }
             }
@@ -269,7 +268,20 @@ pub fn parse_xmltv<R: BufRead>(
                 }
                 field = None;
             }
-            Event::End(_) => field = None,
+            Event::End(_) => {
+                if let (Some(p), Some(f)) = (cur.as_mut(), field.take()) {
+                    let text = text.trim();
+                    if !text.is_empty() {
+                        match f {
+                            "title" if p.title.is_empty() => p.title = text.into(),
+                            "subtitle" if p.subtitle.is_none() => p.subtitle = Some(text.into()),
+                            "desc" if p.descr.is_none() => p.descr = Some(text.into()),
+                            "category" if p.category.is_none() => p.category = Some(text.into()),
+                            _ => {}
+                        }
+                    }
+                }
+            }
             Event::Eof => break,
             _ => {}
         }
@@ -651,6 +663,21 @@ http://provider/4.m3u8
         assert_eq!(p[0].title, "Morgonstudion");
         assert_eq!(p[0].descr.as_deref(), Some("News & talk"));
         assert_eq!(p[0].stop - p[0].start, 3600);
+    }
+
+    #[test]
+    fn guide_texts_in_pieces() {
+        let xml = r#"<tv><programme channel="a&amp;b" start="20261224180000 +0000" stop="20261224190000 +0000">
+            <title lang="sv"> Tom &amp; Jerry &#39;s jul </title><title>Second</title>
+            <sub-title><![CDATA[Fish & chips]]></sub-title><desc>Rock & roll &hearts; caf&#xE9;</desc><category></category>
+            </programme><programme channel="a&amp;b" start="20261224190000 +0000" stop="20261224200000 +0000"><title>Next</title></programme></tv>"#;
+        let p = parse_xmltv(xml.as_bytes(), &HashSet::from(["a&b".to_string()]), 0, i64::MAX).unwrap();
+        assert_eq!(p.len(), 2);
+        assert_eq!(p[0].title, "Tom & Jerry 's jul");
+        assert_eq!(p[0].subtitle.as_deref(), Some("Fish & chips"));
+        assert_eq!(p[0].descr.as_deref(), Some("Rock & roll &hearts; café"));
+        assert_eq!(p[0].category, None);
+        assert_eq!((p[1].title.as_str(), p[1].descr.as_deref()), ("Next", None));
     }
 
     #[test]

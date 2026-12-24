@@ -39,6 +39,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/switch", post(switch_person))
         .route("/api/profiles", get(profiles))
         .route("/api/me", get(me))
+        .route("/api/me/links", get(links))
         .route("/api/home", get(home))
         .route("/api/movies", get(list_movies))
         .route("/api/movies/{id}", get(get_movie))
@@ -121,8 +122,8 @@ pub fn router(state: AppState) -> Router {
 
 // ---------- server and accounts ----------
 
-/// The film or episode/show a path is about: `/api/movies/12/stream`,
-/// `/api/thumbs/episode/7/0`. Err: a number written in a way we don't read
+/// The film, episode, show or channel a path is about:
+/// `/api/movies/12/stream`, `/api/thumbs/episode/7/0`. Err: a number written in a way we don't read
 /// the same as the handlers might, so better not answered.
 fn item_of(path: &str) -> Result<Option<(&'static str, i64)>, ()> {
     let mut p = path.trim_start_matches('/').split('/');
@@ -137,6 +138,10 @@ fn item_of(path: &str) -> Result<Option<(&'static str, i64)>, ()> {
             Some("movie") => "movie",
             Some("episode") => "episode",
             _ => return Err(()),
+        },
+        Some("livetv") => match p.next() {
+            Some("channels") => "channel",
+            _ => return Ok(None),
         },
         _ => return Ok(None),
     };
@@ -183,7 +188,7 @@ async fn access_guard(
     };
     if let Some(allowed) = need {
         if let Some(token) = auth::token_of(req.headers(), req.uri()) {
-            match auth::user_for_token(&s.db, &token).await {
+            match auth::who(&s, &token, req.method(), path).await {
                 Ok(Some(x)) => {
                     if !allowed(&x.user) {
                         return ApiError::BadRequest("you don't have access to that".into())
@@ -191,6 +196,7 @@ async fn access_guard(
                     }
                     if let Some(age) = x.max_age {
                         let fits = match item_of(path) {
+                            Ok(Some(("channel", id))) => crate::kids::may_watch(&s, age, id).await,
                             Ok(None) => Ok(true),
                             Ok(Some((kind, id))) => fit_for(&s, kind, id, age).await,
                             Err(()) => Ok(false),
@@ -298,6 +304,37 @@ pub(crate) struct LoginResponse {
     pub(crate) user: User,
 }
 
+#[derive(Deserialize)]
+struct LinksFor {
+    /// "page": also for what a web page opens by address.
+    r#for: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Links {
+    key: String,
+    /// How long it works.
+    seconds: i64,
+}
+
+/// A key to put in the address of a film, channel or picture (as `?token=`),
+/// so the sign-in itself never stands in one: addresses end up in logs and
+/// on the Chromecast.
+async fn links(
+    State(s): State<AppState>,
+    CurrentUser(_, kept): CurrentUser,
+    Query(q): Query<LinksFor>,
+) -> Result<Response, ApiError> {
+    let id: String = sqlx::query_scalar::<_, Option<String>>("SELECT public_id FROM sessions WHERE token = ?")
+        .bind(kept)
+        .fetch_optional(&s.db)
+        .await?
+        .flatten()
+        .ok_or(ApiError::NotFound)?;
+    let key = auth::link_key(&s.link_secret, &id, q.r#for.as_deref() == Some("page"));
+    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(Links { key, seconds: auth::LINK_HOURS * 3600 })).into_response())
+}
+
 pub(crate) async fn new_session(
     s: &AppState,
     user: User,
@@ -391,7 +428,7 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
 }
 
 /// First run only: creates the Keeper (admin) account.
-async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
+async fn setup(State(s): State<AppState>, crate::safety::From(from): crate::safety::From, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
     let mut tx = s.db.begin().await?;
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
@@ -413,6 +450,7 @@ async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
     let user = auth::user_by_id(&s.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
+    crate::safety::remember_device(&s.db, user.id, c.device.as_deref(), from).await?;
     new_session(&s, user, c.device).await
 }
 
@@ -442,7 +480,7 @@ async fn login(
                 .await?
                 .ok_or(ApiError::NotFound)?;
             crate::safety::second_step(&s, &user, c.code.as_deref()).await?;
-            crate::activity::log(&s.db, "signin", format!("{} signed in on {}.", user.name, c.device.as_deref().unwrap_or("a device"))).await;
+            crate::safety::tell_sign_in(&s, &user, c.device.as_deref(), from).await?;
             new_session(&s, user, c.device).await
         }
         _ => {
