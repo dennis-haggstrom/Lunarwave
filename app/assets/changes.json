@@ -1,5 +1,23 @@
 [
   {
+    "id": 34,
+    "date": "2026-12-24",
+    "title": "English and Swedish",
+    "items": [
+      "The app, the web page and the Samsung TV page now speak Swedish too.",
+      "Everyone picks their own language under Account, Language, and it follows them to all their devices.",
+      "Alerts and error messages come in your language as well."
+    ],
+    "sv": {
+      "title": "Engelska och svenska",
+      "items": [
+        "Appen, webbsidan och Samsung-tv-sidan finns nu också på svenska.",
+        "Alla väljer sitt eget språk under Konto, Språk, och det följer med till alla enheter.",
+        "Även aviseringar och felmeddelanden kommer på ditt språk."
+      ]
+    }
+  },
+  {
     "id": 33,
     "date": "2026-12-24",
     "title": "Your own downloads",
@@ -203,21 +221,6 @@
       "On Google TV every film and show now plays with Android's own player, with all of Palantíri's controls: skip intro, next episode, watch together, chapters and the rest.",
       "HDR and Dolby Vision reach the TV as they are, and films with an unusual picture size (like Victorian Psycho) no longer turn green.",
       "On computers, films with an unusual picture size are decoded without the graphics card, so the green strip at the bottom is gone."
-    ]
-  },
-  {
-    "id": 14,
-    "date": "2026-12-22",
-    "title": "Watch together, and faster everywhere",
-    "items": [
-      "Watch together: press the people button in the player and share the 4-digit code. Others join under Account › Join a watch party, and play, pause and jumps happen for everyone.",
-      "Films start faster: the player is ready before you press Play.",
-      "The player shows the title art, a bigger clock with the time left, and a thin bar that grows under your finger.",
-      "Jumping back a little in a converted film no longer restarts it.",
-      "Search also finds films and shows you don't have yet, ready to request.",
-      "Each person can pick English or Swedish sound (Account).",
-      "Casting a show plays on to the next episode.",
-      "Tabs remember where you were; bigger posters on big screens."
     ]
   }
 ]
