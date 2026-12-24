@@ -1,13 +1,21 @@
 import 'dart:math';
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show IOException;
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
+import 'mine.dart' show ServerError, callServer;
 import 'rust/api/palantiri.dart' as api;
+
+/// The password was right, now the code from the authenticator app (or a
+/// recovery code). [message] says what was wrong with the last one.
+class NeedCode implements Exception {
+  final String? message;
+  const NeedCode(this.message);
+}
 
 /// Who is signed in to which Palantíri server. All server calls go
 /// through the Rust core.
@@ -75,7 +83,7 @@ class Session extends ChangeNotifier {
     if (s.token != null && s.serverUrl.isNotEmpty && saved != null) {
       // Open at once with who signed in last time; ask the server quietly.
       s._user = saved;
-      unawaited(s._recheck());
+      unawaited(s.recheck());
     } else if (s.token != null && s.serverUrl.isNotEmpty) {
       try {
         s.user = await api.whoami(baseUrl: s.serverUrl, token: s.token!);
@@ -90,13 +98,42 @@ class Session extends ChangeNotifier {
 
   /// Signed out on the server (or removed): back to sign-in. Not being able
   /// to reach the server is fine, the saved copies keep the app useful.
-  Future<void> _recheck() async {
+  Future<void> recheck() async {
+    final t = token;
+    if (t == null || _checking) return;
+    _checking = true;
     try {
-      user = await api.whoami(baseUrl: serverUrl, token: token!);
+      final u = await api.whoami(baseUrl: serverUrl, token: t);
+      if (token != t) return; // someone else took over meanwhile
+      user = u;
       notifyListeners();
+      unawaited(_tellName(t));
     } catch (e) {
-      if (e.toString().contains('sign in first')) await signOut();
+      if (token == t && e.toString().contains('sign in first')) {
+        onSignedOut?.call();
+        await signOut();
+      }
+    } finally {
+      _checking = false;
     }
+  }
+
+  bool _checking = false;
+
+  /// Closes the pages on top of Home before the sign-in page shows.
+  VoidCallback? onSignedOut;
+
+  static String get _device => 'Palantíri for ${Device.name}';
+
+  /// Sign-ins from before the devices list were all called "android" or
+  /// "windows": tell the server the proper name, once.
+  Future<void> _tellName(String t) async {
+    final told = '${t.substring(0, min(8, t.length))} $_device';
+    if (_prefs.getString('device_named') == told) return;
+    try {
+      await callServer(this, 'PUT', '/api/devices/this', body: {'name': _device}, token: t);
+      await _prefs.setString('device_named', told);
+    } catch (_) {} // an older server: next time
   }
 
   bool get signedIn => token != null && user != null;
@@ -121,26 +158,53 @@ class Session extends ChangeNotifier {
 
   Future<api.ServerInfo> check(String url) => api.serverInfo(baseUrl: normalise(url));
 
-  Future<void> signIn(String url, String name, String password, {required bool firstRun}) async {
+  /// Throws [NeedCode] when the account has two-step sign-in and [code] is
+  /// missing or wrong.
+  Future<void> signIn(String url, String name, String password, {required bool firstRun, String? code}) async {
     final base = normalise(url);
-    final res = await api.signIn(
-      baseUrl: base,
-      name: name.trim(),
-      password: password,
-      device: 'Palantíri for ${defaultTargetPlatform.name}',
-      firstRun: firstRun,
-    );
+    final String t;
+    final api.UserInfo u;
+    if (firstRun) {
+      final res = await api.signIn(baseUrl: base, name: name.trim(), password: password, device: _device, firstRun: true);
+      t = res.token;
+      u = res.user;
+    } else {
+      try {
+        final r = await callServer(this, 'POST', '/api/auth/login',
+            server: base, body: {'name': name.trim(), 'password': password, 'device': _device, 'code': ?code}) as Map<String, dynamic>;
+        final m = r['user'] as Map<String, dynamic>;
+        t = r['token'] as String;
+        u = api.UserInfo(
+          id: m['id'] as int,
+          name: m['name'] as String,
+          isAdmin: m['is_admin'] as bool,
+          canFilms: m['can_films'] as bool,
+          canShows: m['can_shows'] as bool,
+          canLivetv: m['can_livetv'] as bool,
+          subLang: m['sub_lang'] as String?,
+        );
+      } on ServerError catch (e) {
+        if (e.twoStep) throw NeedCode(code == null ? null : e.reason);
+        throw Exception(e.reason);
+      } on FormatException {
+        throw Exception('Could not reach that server.');
+      } on IOException {
+        throw Exception('Could not reach that server.');
+      } on TimeoutException {
+        throw Exception('Could not reach that server.');
+      }
+    }
     serverUrl = base;
-    token = res.token;
-    user = res.user;
+    token = t;
+    user = u;
     await _prefs.setString('server', base);
-    await _prefs.setString('token', res.token);
+    await _prefs.setString('token', t);
     notifyListeners();
   }
 
   /// A TV shows a code; someone signed in elsewhere types it in.
   Future<api.SignInCodeView> startSignInCode(String url) =>
-      api.startSignInCode(baseUrl: normalise(url), device: 'Palantíri for ${defaultTargetPlatform.name}');
+      api.startSignInCode(baseUrl: normalise(url), device: _device);
 
   /// True once the code was approved and this device is signed in.
   Future<bool> pollSignInCode(String url, String secret) async {
@@ -425,7 +489,7 @@ class Session extends ChangeNotifier {
           (user?.isAdmin == true ? token : null);
       if (keeper == null) throw Exception('Ask the Keeper to sign in on this device first.');
       final r = await api.switchPerson(
-          baseUrl: serverUrl, token: keeper, userId: p['id'] as int, device: 'Palantíri for ${defaultTargetPlatform.name}');
+          baseUrl: serverUrl, token: keeper, userId: p['id'] as int, device: _device);
       t = r.token;
       u = r.user;
     }

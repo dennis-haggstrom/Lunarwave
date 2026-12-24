@@ -9,8 +9,15 @@ async fn main() -> anyhow::Result<()> {
         )
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
-    palantiri_server::api_admin::mark_started();
     let config = Config::from_env();
+    // `palantiri-server two-step-off <name>`, typed in the container's
+    // console: the way back in when phone and recovery codes are both gone.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == "two-step-off") {
+        println!("{}", palantiri_server::safety::turn_off_from_console(&config, args.get(1).map(String::as_str)).await?);
+        return Ok(());
+    }
+    palantiri_server::api_admin::mark_started();
     tracing::info!(
         "Palantíri server {} starting; movies in {:?}, data in {}",
         env!("CARGO_PKG_VERSION"),
@@ -80,7 +87,12 @@ async fn main() -> anyhow::Result<()> {
 
     let listener = tokio::net::TcpListener::bind(&listen).await?;
     tracing::info!("listening on http://{listen}");
-    axum::serve(listener, api::router(state))
+    axum::serve(
+        listener,
+        // With who is asking, for the signed-in devices list and to slow
+        // down password guessing.
+        api::router(state).into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
         .with_graceful_shutdown(shutdown())
         .await?;
     Ok(())

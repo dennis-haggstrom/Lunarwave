@@ -49,6 +49,7 @@ struct Person {
     created_at: String,
     /// Devices signed in now.
     devices: i64,
+    two_step: bool,
     /// What they last watched (film or episode), if anything.
     last_watched: Option<String>,
     last_watched_at: Option<String>,
@@ -68,6 +69,7 @@ async fn list_people(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<P
              )
              SELECT u.id, u.name, u.is_admin, u.can_films, u.can_shows, u.can_livetv, u.sub_lang, u.max_age, u.created_at,
                 (SELECT COUNT(*) FROM sessions x WHERE x.user_id = u.id) AS devices,
+                u.totp_key IS NOT NULL AS two_step,
                 (SELECT title FROM watched WHERE uid = u.id ORDER BY at DESC LIMIT 1) AS last_watched,
                 (SELECT MAX(at) FROM watched WHERE uid = u.id) AS last_watched_at
              FROM users u
@@ -125,7 +127,8 @@ async fn find_user(s: &AppState, id: i64) -> Result<User, ApiError> {
 
 async fn change_user(
     State(s): State<AppState>,
-    AdminUser(me): AdminUser,
+    _: AdminUser,
+    CurrentUser(_, token): CurrentUser,
     Path(id): Path<i64>,
     Json(c): Json<UserChange>,
 ) -> ApiResult<User> {
@@ -183,14 +186,13 @@ async fn change_user(
             .bind(id)
             .execute(&s.db)
             .await?;
-        // A new password signs the person out everywhere (but not the
-        // Keeper who is changing their own).
-        if id != me.id {
-            sqlx::query("DELETE FROM sessions WHERE user_id = ?")
-                .bind(id)
-                .execute(&s.db)
-                .await?;
-        }
+        // A new password signs the person out everywhere (but not this
+        // device, when the Keeper is changing their own).
+        sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token != ?")
+            .bind(id)
+            .bind(token)
+            .execute(&s.db)
+            .await?;
     }
     let _ = &mut user;
     Ok(Json(find_user(&s, id).await?))
@@ -303,6 +305,8 @@ struct Pending {
     device: Option<String>,
     made: Instant,
     approved_by: Option<User>,
+    /// Who asked for it, so one address can't use up all the codes.
+    from: Option<std::net::IpAddr>,
 }
 
 static PENDING: LazyLock<Mutex<HashMap<String, Pending>>> =
@@ -333,10 +337,10 @@ struct CodeStarted {
     expires_in: u64,
 }
 
-async fn start_code(Json(c): Json<CodeStart>) -> ApiResult<CodeStarted> {
+async fn start_code(crate::safety::From(from): crate::safety::From, Json(c): Json<CodeStart>) -> ApiResult<CodeStarted> {
     let mut map = PENDING.lock().unwrap();
     tidy(&mut map);
-    if map.len() > 50 {
+    if map.len() > 200 || map.values().filter(|p| p.from == from).count() >= 20 {
         return Err(ApiError::BadRequest(
             "too many codes waiting, try again soon".into(),
         ));
@@ -355,9 +359,10 @@ async fn start_code(Json(c): Json<CodeStart>) -> ApiResult<CodeStarted> {
         secret.clone(),
         Pending {
             code: code.clone(),
-            device: c.device,
+            device: c.device.map(|d| crate::safety::clean_device(&d)),
             made: Instant::now(),
             approved_by: None,
+            from,
         },
     );
     Ok(Json(CodeStarted {

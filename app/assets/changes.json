@@ -1,5 +1,15 @@
 [
   {
+    "id": 25,
+    "date": "2026-12-24",
+    "title": "Safer sign-in",
+    "items": [
+      "Two-step sign-in for the Keeper: a new sign-in also asks for a code from your phone. Turn it on under Account, and save the recovery codes.",
+      "Signed-in devices under Account: see where you are signed in and sign out what you no longer use. The Keeper sees everyone's.",
+      "Too many wrong passwords from one place now have to wait ten minutes."
+    ]
+  },
+  {
     "id": 24,
     "date": "2026-12-24",
     "title": "Clean up and My list everywhere",
@@ -209,21 +219,6 @@
       "Removing something can be undone for a few seconds.",
       "Keyboard shortcuts: press ? to see them (g then p for People, / to search).",
       "Works properly on a phone."
-    ]
-  },
-  {
-    "id": 5,
-    "date": "2026-12-21",
-    "title": "A nicer-looking app",
-    "items": [
-      "Film and show pages: big backdrop, the title as artwork, cast, chapters and More like this.",
-      "Posters glide into the film page when you open them.",
-      "Search finds films, shows, episodes, channels and actors as you type, and remembers recent searches.",
-      "Continue watching shows time left; hold a card to remove it or mark it watched.",
-      "Player: chapter marks, flags beside languages, and a sleep timer.",
-      "Live TV: OK opens a mini guide, and number keys jump to a channel.",
-      "\"Who's watching?\" profiles on shared devices, with a brighter look for kids.",
-      "Snow in December (turn off under Account), vibration on phones, optional click sound on TV."
     ]
   }
 ]

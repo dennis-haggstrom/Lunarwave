@@ -12,6 +12,7 @@ import 'profiles.dart';
 import 'avatar.dart';
 import 'debugging_page.dart';
 import 'remote_page.dart';
+import 'safety.dart';
 import 'year_page.dart';
 import '../mine.dart';
 import 'theme.dart';
@@ -85,6 +86,19 @@ class AccountPage extends StatelessWidget {
                 title: 'Change your password',
                 text: 'Your other devices are signed out afterwards.',
                 onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
+              ),
+              if (keeper)
+                _Tile(
+                  icon: Icons.verified_user_rounded,
+                  title: 'Two-step sign-in',
+                  text: 'A new sign-in also needs a code from your phone.',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TwoStepPage())),
+                ),
+              _Tile(
+                icon: Icons.devices_rounded,
+                title: 'Signed-in devices',
+                text: 'See where you are signed in, and sign out what you no longer use.',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DevicesPage())),
               ),
               _Tile(
                 icon: Icons.subtitles_rounded,

@@ -62,6 +62,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::mine::routes())
         .merge(crate::bugs::routes())
         .merge(crate::remote::routes())
+        .merge(crate::safety::routes())
         .merge(crate::preview::routes())
         .merge(crate::recap::routes())
         .merge(crate::keyframes::routes())
@@ -239,6 +240,8 @@ struct Credentials {
     name: String,
     password: String,
     device: Option<String>,
+    /// Two-step sign-in: the authenticator app's code or a recovery code.
+    code: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -253,11 +256,13 @@ pub(crate) async fn new_session(
     device: Option<String>,
 ) -> ApiResult<LoginResponse> {
     let token = auth::new_token();
-    sqlx::query("INSERT INTO sessions (token, user_id, device, created_at) VALUES (?, ?, ?, ?)")
+    sqlx::query("INSERT INTO sessions (token, user_id, device, created_at, last_seen, public_id) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(&token)
         .bind(user.id)
-        .bind(device)
+        .bind(device.map(|d| crate::safety::clean_device(&d)))
         .bind(now())
+        .bind(now())
+        .bind(&auth::new_token()[..24])
         .execute(&s.db)
         .await?;
     Ok(Json(LoginResponse { token, user }))
@@ -330,7 +335,12 @@ async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
     new_session(&s, user, c.device).await
 }
 
-async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
+async fn login(
+    State(s): State<AppState>,
+    crate::safety::From(from): crate::safety::From,
+    Json(c): Json<Credentials>,
+) -> ApiResult<LoginResponse> {
+    crate::safety::may_try_password(from)?;
     let row: Option<(i64, String, bool, String)> =
         sqlx::query_as("SELECT id, name, is_admin, password_hash FROM users WHERE name = ?")
             .bind(c.name.trim())
@@ -338,17 +348,24 @@ async fn login(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
             .await?;
     let ok = match &row {
         Some((_, _, _, hash)) => auth::check_password(&c.password, hash).await,
-        None => false,
+        None => {
+            // As slow as a real one, so it doesn't tell which names exist.
+            auth::check_password(&c.password, crate::safety::nobodys_password()).await;
+            false
+        }
     };
     match row {
         Some((id, _, _, _)) if ok => {
+            crate::safety::right_password(from);
             let user = auth::user_by_id(&s.db, id)
                 .await?
                 .ok_or(ApiError::NotFound)?;
+            crate::safety::second_step(&s, &user, c.code.as_deref()).await?;
             crate::activity::log(&s.db, "signin", format!("{} signed in on {}.", user.name, c.device.as_deref().unwrap_or("a device"))).await;
             new_session(&s, user, c.device).await
         }
         _ => {
+            crate::safety::wrong_password(&s, from).await;
             crate::activity::log(&s.db, "signin", format!("A sign-in as “{}” failed (wrong name or password).", c.name.trim())).await;
             // Slow down password guessing.
             tokio::time::sleep(std::time::Duration::from_millis(700)).await;
@@ -412,6 +429,7 @@ async fn create_user(
         name: u.name.clone(),
         password: u.password.clone(),
         device: None,
+        code: None,
     })?;
     let res = sqlx::query(
         "INSERT INTO users (name, password_hash, is_admin, created_at, can_films, can_shows, can_livetv, sub_lang) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

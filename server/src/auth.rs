@@ -117,7 +117,10 @@ where
             }
         }
         match user_for_token(&state.db, &token).await? {
-            Some(user) => Ok(CurrentUser(user, token)),
+            Some(user) => {
+                crate::safety::seen(&state.db, &token, crate::safety::address(parts));
+                Ok(CurrentUser(user, token))
+            }
             None => Err(ApiError::Unauthorized),
         }
     }

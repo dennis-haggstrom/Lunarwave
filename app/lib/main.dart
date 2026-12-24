@@ -59,6 +59,15 @@ Future<void> main(List<String> args) async {
     });
   }
   final session = await Session.restore();
+  session.onSignedOut = () => _nav.currentState?.popUntil((r) => r.isFirst);
+  // Back in the app after a while: still signed in? (Someone may have signed
+  // this device out from another one.)
+  var checked = DateTime.now();
+  AppLifecycleListener(onResume: () {
+    if (!session.signedIn || DateTime.now().difference(checked).inSeconds < 60) return;
+    checked = DateTime.now();
+    unawaited(session.recheck());
+  });
   runApp(PalantiriApp(session: session));
   // Finds Chromecasts and Google TVs in the background (phones, tablets).
   unawaited(Cast.init());

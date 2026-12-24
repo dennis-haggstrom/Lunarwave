@@ -22,11 +22,16 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   late final _server = TextEditingController(text: SessionScope.of(context).serverUrl);
   final _name = TextEditingController();
   final _password = TextEditingController();
+  final _twoStep = TextEditingController();
   late final AnimationController _intro =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..forward();
   bool _busy = false;
   bool _firstRun = false;
   String? _error;
+
+  /// The password was right; the account wants a code too.
+  bool _needCode = false;
+  int _codeTries = 0;
 
   /// Signing in with a code typed on another device (easiest on a TV).
   bool _codeMode = false;
@@ -101,6 +106,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
     _server.dispose();
     _name.dispose();
     _password.dispose();
+    _twoStep.dispose();
     super.dispose();
   }
 
@@ -118,6 +124,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       setState(() => _error = 'Fill in the server, your name and your password.');
       return;
     }
+    if (_needCode && _twoStep.text.trim().isEmpty) {
+      setState(() => _error = 'Type the code first.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -127,7 +137,16 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
         final info = await session.check(_server.text);
         _firstRun = info.setupNeeded;
       }
-      await session.signIn(_server.text, _name.text, _password.text, firstRun: _firstRun);
+      await session.signIn(_server.text, _name.text, _password.text, firstRun: _firstRun, code: _needCode ? _twoStep.text.trim() : null);
+    } on NeedCode catch (e) {
+      if (mounted) {
+        setState(() {
+          _needCode = true;
+          _codeTries++; // a new field, which takes the focus again
+          _error = e.message;
+          _twoStep.clear();
+        });
+      }
     } catch (e) {
       final msg = e.toString().replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
       if (mounted) setState(() => _error = msg.contains('reach') ? 'Could not reach that server.' : msg);
@@ -193,6 +212,50 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
     );
   }
 
+  /// Two-step sign-in: the code from the authenticator app.
+  Widget _twoStepCard() => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('One more step', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          const SizedBox(height: 6),
+          const Text(
+            'Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.',
+            style: TextStyle(color: Pal.quiet, fontSize: 14, height: 1.4),
+          ),
+          const SizedBox(height: 22),
+          TvField(
+            key: ValueKey('two-step $_codeTries'),
+            controller: _twoStep,
+            autofocus: true,
+            autocorrect: false,
+            textAlign: TextAlign.center,
+            textCapitalization: TextCapitalization.characters,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 3),
+            decoration: const InputDecoration(hintText: '123456', hintStyle: TextStyle(color: Pal.faint, fontWeight: FontWeight.w500)),
+            onSubmitted: (_) => _submit(),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),
+            ),
+          const SizedBox(height: 22),
+          FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Checking…' : 'Sign in')),
+          const SizedBox(height: 10),
+          OutlinedButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() {
+                      _needCode = false;
+                      _error = null;
+                    }),
+            child: const Text('Back'),
+          ),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -219,7 +282,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
             color: const Color(0x0FFFFFFF),
             borderRadius: BorderRadius.circular(28),
           ),
-          child: _codeMode ? _codeCard() : AutofillGroup(
+          child: _codeMode ? _codeCard() : _needCode ? _twoStepCard() : AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,

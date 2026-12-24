@@ -137,6 +137,8 @@
   th { color: var(--quiet); font-weight: 600; font-size: 12.5px; letter-spacing: .04em; border-top: 0; }
   tr.dim td { opacity: .45; }
   td select { padding: 8px 12px; border-radius: 12px; width: auto; }
+  .code.long { font-size: 23px !important; letter-spacing: .12em !important; padding-left: 8px; padding-right: 8px; }
+  .devs { max-height: 460px; overflow-y: auto; }
   .code { font-size: 34px; font-weight: 700; letter-spacing: .25em; text-align: center; text-transform: uppercase; }
 
   /* Dialog */
@@ -397,8 +399,10 @@
       <p id="signin-text">Sign in to this Palantíri server.</p>
       <label class="field"><input type="text" name="name" placeholder="Name" autocomplete="username" required></label>
       <label class="field"><input type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
+      <label class="field hidden" id="signin-code"><input type="text" name="code" class="code long" placeholder="123456" maxlength="16" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
       <div class="err" id="signin-err"></div>
       <button class="btn primary wide" id="signin-btn">Sign in</button>
+      <button type="button" class="btn wide hidden" id="signin-back" style="margin-top:10px">Back</button>
       <p class="small" style="margin:18px 0 0;text-align:center">Watch in the Palantíri app on your TV, phone or computer.</p>
     </form>
   </div>
@@ -430,9 +434,9 @@ async function api(path, opts = {}) {
   });
   if (res.status === 401) { signOut(false); throw new Error('Sign in again.'); }
   if (!res.ok) {
-    let msg = res.statusText;
-    try { const j = await res.json(); msg = j.error || j.message || msg; } catch {}
-    throw new Error(msg.charAt(0).toUpperCase() + msg.slice(1));
+    let msg = res.statusText, twoStep = false;
+    try { const j = await res.json(); msg = j.error || j.message || msg; twoStep = !!j.two_step; } catch {}
+    throw Object.assign(new Error(msg.charAt(0).toUpperCase() + msg.slice(1)), { twoStep });
   }
   return res.status === 204 || res.status === 202 ? null : res.json();
 }
@@ -452,7 +456,24 @@ const countUp = el => { const to = +el.dataset.n; const t0 = performance.now(); 
 
 /* ---------- sign in ---------- */
 let setupNeeded = false;
+// Two-step sign-in: after the right password the form asks for the code.
+let wantCode = false;
+function askCode(on) {
+  wantCode = on;
+  $('#signin-code').classList.toggle('hidden', !on);
+  $('#signin-form [name=name]').parentElement.classList.toggle('hidden', on);
+  $('#signin-form [name=password]').parentElement.classList.toggle('hidden', on);
+  $('#signin-back').classList.toggle('hidden', !on);
+  $('#signin-form [name=code]').value = '';
+  if (on) {
+    $('#signin-title').textContent = 'One more step';
+    $('#signin-text').textContent = 'Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.';
+    $('#signin-form [name=code]').focus();
+  }
+}
+$('#signin-back').onclick = () => { $('#signin-err').textContent = ''; showSignIn(); };
 async function showSignIn() {
+  askCode(false);
   $('#app').classList.add('hidden'); $('#signin').classList.remove('hidden');
   try { const h = await api('/api/health'); setupNeeded = h.setup_needed; } catch {}
   $('#signin-title').textContent = setupNeeded ? 'Create the Keeper account' : 'Look into the stone';
@@ -465,10 +486,14 @@ $('#signin-form').addEventListener('submit', async e => {
   const f = new FormData(e.target);
   $('#signin-err').textContent = ''; $('#signin-btn').disabled = true;
   try {
-    const r = await api(setupNeeded ? '/api/setup' : '/api/auth/login', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), device: 'Web browser' } });
+    const r = await api(setupNeeded ? '/api/setup' : '/api/auth/login', { method: 'POST', body: { name: f.get('name'), password: f.get('password'), device: browserName(), ...(wantCode ? { code: f.get('code') } : {}) } });
     token = r.token; localStorage.setItem('palantiri-token', token);
+    askCode(false); e.target.reset();
     await start();
-  } catch (err) { $('#signin-err').textContent = err.message; }
+  } catch (err) {
+    if (err.twoStep && !wantCode) askCode(true);
+    else { $('#signin-err').textContent = err.message; if (wantCode) $('#signin-form [name=code]').select(); }
+  }
   $('#signin-btn').disabled = false;
 });
 async function signOut(tell = true) {
@@ -1064,7 +1089,7 @@ async function people(main) {
   main.innerHTML = `<div class="page">
     <div class="title"><h1>People</h1><span class="sub">Everyone who can sign in</span><div class="actions"><button class="btn primary small" id="add">Add someone</button></div></div>
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
-      <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}</div>
+      <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}${p.two_step ? ' <span class="pill">Two-step</span>' : ''}</div>
       <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
       <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
@@ -1089,6 +1114,7 @@ async function people(main) {
       ${accessRows(p, p.is_admin)}
       ${p.is_admin ? '' : ageRow(p.max_age)}
       ${subRow(p.sub_lang)}
+      ${p.two_step && !self ? '<label class="row" style="border:0;padding:6px 2px"><div class="grow">Turn off two-step sign-in<div class="muted small">If they lost their phone and recovery codes</div></div><input type="checkbox" class="toggle" name="two_step_off"></label>' : ''}
       <div class="btns">${self ? '' : '<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">Remove</button>'}<button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`,
       async (f, action) => {
         if (action === 'remove') {
@@ -1097,6 +1123,7 @@ async function people(main) {
         const body = { name: f.get('name'), is_admin: f.get('keeper') === 'on', ...(p.is_admin ? {} : accessBody(f)), sub_lang: f.get('sub_lang') };
         if (f.get('password')) body.password = f.get('password');
         await api('/api/users/' + p.id, { method: 'PATCH', body });
+        if (f.get('two_step_off') === 'on') await api('/api/users/' + p.id + '/two-step', { method: 'DELETE' });
         if (!p.is_admin) await api('/api/users/' + p.id + '/age', { method: 'PUT', body: ageBody(f) });
         toast('Saved'); route();
       });
@@ -1667,6 +1694,82 @@ function flowEditor(flow, flows) {
   requestAnimationFrame(fit);
 }
 
+/* ---------- two-step sign-in and signed-in devices ---------- */
+function qrSvg(rows) {
+  const n = rows.length + 8;
+  const d = rows.map((r, y) => [...r].map((c, x) => c === '1' ? `M${x + 4} ${y + 4}h1v1h-1z` : '').join('')).join('');
+  return `<svg viewBox="0 0 ${n} ${n}" width="220" height="220" shape-rendering="crispEdges" role="img" aria-label="QR code" style="background:#fff;border-radius:14px;display:block;margin:0 auto 14px"><path d="${d}" fill="#000"/></svg>`;
+}
+const nextDialog = fn => setTimeout(fn, 0); // once the one before has closed
+function showRecovery(codes, done) {
+  dialog(`<h2>Your recovery codes</h2><p class="muted small">If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.</p>
+    <pre id="rec" style="font-size:16px;line-height:1.8;columns:2;text-align:center;user-select:all;margin:0 0 14px">${codes.map(esc).join('\n')}</pre>
+    <div class="btns"><button type="button" class="btn" id="rec-copy">Copy</button><button type="button" class="btn" id="rec-save" style="margin-right:auto">Save as file</button><button class="btn primary" value="ok">I saved them</button></div>`, async () => { done(); });
+  const text = 'Palantíri recovery codes for ' + me.name + '\nEach works once.\n\n' + codes.join('\n') + '\n';
+  $('#rec-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(text); } catch { getSelection().selectAllChildren($('#rec')); document.execCommand('copy'); }
+    toast('Copied');
+  };
+  $('#rec-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'palantiri-recovery-codes.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+}
+const CODE_FIELD = '<label class="field"><span>Code from the app, or a recovery code</span><input type="text" name="code" class="code long" maxlength="16" autocomplete="one-time-code" spellcheck="false" required></label>';
+async function twoStepPanel() {
+  const box = $('#two'); if (!box) return;
+  let t; try { t = await api('/api/me/two-step'); } catch { box.textContent = 'Couldn’t ask the server.'; return; }
+  if (!t.on && !t.can_turn_on) { box.closest('.panel').remove(); return; }
+  box.innerHTML = t.on
+    ? `<p class="small"><span class="pill"><i class="dot"></i>On</span> <span class="muted" ${t.codes_left < 4 ? 'style="color:var(--ember)"' : ''}>${t.codes_left} recovery code${t.codes_left === 1 ? '' : 's'} left</span></p>
+       <button class="btn small" id="two-codes">New recovery codes</button> <button class="btn small danger" id="two-off">Turn off</button>`
+    : '<button class="btn primary wide" id="two-on">Turn on</button>';
+  if (!t.on) $('#two-on').onclick = () => dialog(`<h2>Turn on two-step sign-in</h2><p class="muted small">You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.</p>
+      <label class="field"><span>Your password</span><input type="password" name="password" autocomplete="current-password" required></label>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Next</button></div>`, async f => {
+    const r = await api('/api/me/two-step/start', { method: 'POST', body: { password: f.get('password') } });
+    nextDialog(() => dialog(`<h2>Scan this with the app</h2>${qrSvg(r.qr)}
+      <p class="muted small" style="text-align:center">Can’t scan it? Type this key in the app:<br><b style="user-select:all;color:#fff">${esc(r.key)}</b><br><a href="${esc(r.uri)}">Open it on this phone</a></p>
+      <label class="field"><span>Then type the 6-digit code it shows</span><input type="text" name="code" class="code" maxlength="7" inputmode="numeric" autocomplete="one-time-code" required></label>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Turn on</button></div>`, async f2 => {
+      const c = await api('/api/me/two-step/confirm', { method: 'POST', body: { code: f2.get('code') } });
+      nextDialog(() => showRecovery(c.recovery_codes, () => { toast('Two-step sign-in is on'); twoStepPanel(); }));
+    }));
+  });
+  else {
+    $('#two-codes').onclick = () => dialog(`<h2>New recovery codes</h2><p class="muted small">The old ones stop working.</p>${CODE_FIELD}
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Make new ones</button></div>`, async f => {
+      const c = await api('/api/me/two-step/codes', { method: 'POST', body: { code: f.get('code') } });
+      nextDialog(() => showRecovery(c.recovery_codes, twoStepPanel));
+    });
+    $('#two-off').onclick = () => dialog(`<h2>Turn off two-step sign-in</h2><p class="muted small">Your password alone signs in after this. To move to a new phone, turn it off here and on again.</p>
+      <label class="field"><span>Your password</span><input type="password" name="password" autocomplete="current-password" required></label>${CODE_FIELD}
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn danger" value="ok">Turn off</button></div>`, async f => {
+      await api('/api/me/two-step/off', { method: 'POST', body: { password: f.get('password'), code: f.get('code') } });
+      toast('Two-step sign-in is off'); twoStepPanel();
+    });
+  }
+}
+let devEveryone = false;
+const devName = d => (d.device || 'A device').replace('Palantíri for ', '').replace(/^(android|windows|linux|macOS|iOS)$/, n => ({ android: 'Android', windows: 'Windows PC', linux: 'Linux computer' }[n] || n));
+async function devicesPanel() {
+  const box = $('#devs'); if (!box) return;
+  let list; try { list = await api('/api/devices' + (devEveryone ? '?everyone=true' : '')); } catch { box.textContent = 'Couldn’t ask the server.'; return; }
+  const others = list.filter(d => !d.current && d.user_id === me.id).length;
+  box.innerHTML = (me.is_admin ? `<div class="seg" style="margin-bottom:12px"><button type="button" class="${devEveryone ? '' : 'on'}" data-w="">Yours</button><button type="button" class="${devEveryone ? 'on' : ''}" data-w="1">Everyone’s</button></div>` : '')
+    + '<div class="devs">' + list.map(d => `<div class="row"><div class="grow" style="min-width:0"><b>${esc(devName(d))}</b>${devEveryone ? ` <span class="muted">${esc(d.person)}</span>` : ''}${d.current ? ' <span class="pill">This one</span>' : ''}
+      <div class="muted small">${d.last_seen ? (Date.now() - new Date(d.last_seen) < 6e5 ? 'Active now' : 'Last used ' + ago(d.last_seen)) + (d.last_ip ? (d.home ? ' · at home' : ' · from ' + esc(d.last_ip)) : '') : 'Not used since this list began'} · signed in ${ago(d.created_at)}</div></div>
+      ${d.current ? '' : `<button class="btn small" data-dev="${esc(d.id)}">Sign out</button>`}</div>`).join('') + '</div>'
+    + (others > 1 ? '<button class="btn wide" id="dev-all" style="margin-top:12px">Sign out all my other devices</button>' : '');
+  box.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { devEveryone = !!b.dataset.w; devicesPanel(); });
+  box.querySelectorAll('[data-dev]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api('/api/devices/' + b.dataset.dev, { method: 'DELETE' }); toast('Signed out'); } catch (e) { toast(e.message); }
+    devicesPanel();
+  });
+  if ($('#dev-all')) $('#dev-all').onclick = () => dialog(`<h2>Sign out all your other devices?</h2><p class="muted small">Only this browser stays signed in. TVs and phones have to sign in again.</p>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn danger" value="ok">Sign them out</button></div>`, async () => {
+    const r = await api('/api/devices/sign-out-others', { method: 'POST' }); toast(r.count + ' signed out'); devicesPanel();
+  });
+}
+
 async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? 'Keeper of this server' : 'Family'}</div></div>
@@ -1680,6 +1783,8 @@ async function account(main) {
         <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="4"></label>
         <label class="field"><input type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
+      <div class="panel"><h3>Two-step sign-in</h3><p class="muted small" style="margin-top:-6px">Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.</p><div id="two" class="muted small">Looking…</div></div>
+      <div class="panel" style="grid-column:1/-1"><h3>Signed-in devices</h3><p class="muted small" style="margin-top:-6px">Sign out anything you don’t recognise or no longer use.</p><div id="devs" class="muted small">Looking…</div></div>
       <form class="panel" id="subf"><h3>Subtitles</h3><p class="muted small" style="margin-top:-6px">Subtitles in this language turn on by themselves whenever a film or episode has them.</p>
         ${subRow(me.sub_lang, 'Language')}<button class="btn wide">Save</button></form>
       <div class="panel" id="appsp"><h3>Get the apps</h3><p class="muted small" style="margin-top:-6px">The newest apps this server carries. Once installed they update themselves.</p><div id="apps" class="muted small">Looking…</div></div>
@@ -1690,6 +1795,7 @@ async function account(main) {
         <input type="file" id="eyef" accept="audio/*" style="display:none"><button class="btn small" id="eyeup">Upload a sound</button> <button class="btn small" id="eyedel" style="display:none">Remove</button></div>` : ''}
     </div></div>`;
   $('#out').onclick = () => signOut();
+  twoStepPanel(); devicesPanel();
   api('/api/app/latest').then(r => {
     const label = { windows: 'Windows (zip, unpack over the old folder)', 'android-arm64': 'Android phones', 'android-arm32': 'Google TV Streamer', 'android-arm32-lite': 'Chromecast 4K (lite)', 'android-x86_64': 'Android x86_64' };
     $('#apps').innerHTML = !r || !r.files.length ? 'No apps in this server image yet.'

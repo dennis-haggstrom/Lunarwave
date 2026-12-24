@@ -24,3 +24,14 @@ The server listens on port 8420.
 | `PALANTIRI_ADMIN_USER` / `PALANTIRI_ADMIN_PASSWORD` | First Keeper (admin) account | none, set up from the app |
 | `PALANTIRI_SCAN_INTERVAL_MIN` | Rescan every N minutes, 0 = only on start | 60 |
 | `PALANTIRI_LISTEN` | Address and port | `0.0.0.0:8420` |
+
+## Two-step sign-in
+
+A Keeper turns it on under Account (app or web page). If the phone with the
+authenticator app is lost, any of these gets you back in:
+
+- one of the ten recovery codes shown when it was turned on;
+- "Sign in with a code" on the new device, approved on one still signed in;
+- another Keeper turns it off for you under People on the web page;
+- in the server's console (Unraid: click the container, Console):
+  `palantiri-server two-step-off "<name>"`.
