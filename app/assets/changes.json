@@ -6,7 +6,11 @@
     "items": [
       "Your PIN is now a real lock: on a shared TV, nothing of yours opens until it's typed. Changing it needs the old PIN or your password.",
       "The age limit on kids profiles is now also enforced by the server.",
-      "New passwords need at least 10 characters. Devices not used for 90 days are signed out."
+      "New passwords need at least 10 characters. Devices not used for 90 days are signed out.",
+      "Kids profiles only find, request and watch what suits their age, also in Discover and Live TV.",
+      "Your phone tells the Keeper when someone signs in from a new device or place.",
+      "Links to films stop working after a day, and app updates for Windows are checked before they are installed.",
+      "Posters and server details are hidden from anyone who isn't signed in."
     ]
   },
   {

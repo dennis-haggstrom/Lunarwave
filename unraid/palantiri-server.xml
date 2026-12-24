@@ -8,7 +8,7 @@
   <Privileged>false</Privileged>
   <Overview>Palantíri: films, shows, requests and live TV in one self-hosted server.</Overview>
   <Category>MediaServer:Video</Category>
-  <Icon>http://192.168.68.57:8420/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/dennis-haggstrom/palantiri/claude/project-thread-uq2zzs/server/src/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
@@ -19,7 +19,7 @@
   <Config Name="Graphics card" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Intel Arc / Intel / AMD GPU for converting AV1 (e.g. for a Chromecast 4K)" Type="Device" Display="always" Required="false">/dev/dri</Config>
   <Config Name="Video conversion" Target="PALANTIRI_HWACCEL" Default="auto" Mode="" Description="auto = use the GPU if it works, none = CPU only" Type="Variable" Display="advanced" Required="false">auto</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="Radarr address" Target="RADARR_URL" Default="http://192.168.68.57:7878" Mode="" Description="Where film requests are sent" Type="Variable" Display="always" Required="false">http://192.168.68.57:7878</Config>
+  <Config Name="Radarr address" Target="RADARR_URL" Default="http://192.168.1.10:7878" Mode="" Description="Where film requests are sent" Type="Variable" Display="always" Required="false">http://192.168.1.10:7878</Config>
   <Config Name="OpenSubtitles API key" Target="OPENSUBTITLES_API_KEY" Default="" Mode="" Description="opensubtitles.com consumer API key (fetches missing subtitles)" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="OpenSubtitles user" Target="OPENSUBTITLES_USER" Default="" Mode="" Description="opensubtitles.com username (more downloads a day)" Type="Variable" Display="always" Required="false" Mask="false"></Config>
   <Config Name="OpenSubtitles password" Target="OPENSUBTITLES_PASSWORD" Default="" Mode="" Description="opensubtitles.com password" Type="Variable" Display="always" Required="false" Mask="true"></Config>
@@ -27,7 +27,7 @@
   <Config Name="Group" Target="PGID" Default="100" Mode="" Description="The group it runs as (100 = users)" Type="Variable" Display="advanced" Required="false">100</Config>
   <Config Name="Read-only key" Target="PALANTIRI_READONLY_TOKEN" Default="" Mode="" Description="Optional. A long random key (24+ characters) that can look at everything the Keeper sees but change nothing. For Claude's cloud sessions." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Radarr API key" Target="RADARR_API_KEY" Default="" Mode="" Description="Radarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
-  <Config Name="Sonarr address" Target="SONARR_URL" Default="http://192.168.68.57:8989" Mode="" Description="Where show requests are sent" Type="Variable" Display="always" Required="false">http://192.168.68.57:8989</Config>
+  <Config Name="Sonarr address" Target="SONARR_URL" Default="http://192.168.1.10:8989" Mode="" Description="Where show requests are sent" Type="Variable" Display="always" Required="false">http://192.168.1.10:8989</Config>
   <Config Name="Sonarr API key" Target="SONARR_API_KEY" Default="" Mode="" Description="Sonarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Radarr root folder" Target="RADARR_ROOT_FOLDER" Default="" Mode="" Description="Optional. Blank = Radarr's first root folder" Type="Variable" Display="advanced" Required="false"></Config>
   <Config Name="Radarr quality profile" Target="RADARR_QUALITY_PROFILE" Default="" Mode="" Description="Optional name or id. Blank = the first profile" Type="Variable" Display="advanced" Required="false"></Config>

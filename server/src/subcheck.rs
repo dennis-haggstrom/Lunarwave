@@ -366,7 +366,7 @@ async fn list(
         .into_iter()
         .map(
             |(kind, id, title, status, problems, tracks, checked_at, poster)| Item {
-                poster_url: poster.map(|p| format!("/images/{p}")),
+                poster_url: poster.map(|p| crate::sized::url(&p)),
                 kind,
                 id,
                 title,

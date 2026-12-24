@@ -13,10 +13,10 @@ void main() {
   });
 
   test('server addresses', () {
-    expect(Session.normalise('192.168.68.57'), 'http://192.168.68.57:8420');
+    expect(Session.normalise('192.168.1.10'), 'http://192.168.1.10:8420');
     expect(Session.normalise('media.palantíri.se'), 'https://media.palantíri.se');
     expect(Session.normalise('https://media.palantíri.se/'), 'https://media.palantíri.se');
-    expect(Session.normalise('http://192.168.68.57:8420'), 'http://192.168.68.57:8420');
+    expect(Session.normalise('http://192.168.1.10:8420'), 'http://192.168.1.10:8420');
     expect(Session.normalise('tower'), 'http://tower:8420');
   });
 }

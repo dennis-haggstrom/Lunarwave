@@ -8,6 +8,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 reqwest = { workspace = true }
 thiserror = { workspace = true }
+tokio = { version = "1", features = ["macros", "rt", "time"] }
 
 [dev-dependencies]
 tokio = { workspace = true }

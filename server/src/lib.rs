@@ -38,9 +38,12 @@ pub mod subtitles;
 pub mod thumbs;
 pub mod together;
 pub mod mine;
+pub mod kids;
+pub mod limits;
 pub mod remote;
 pub mod rights;
 pub mod preview;
+pub mod protect;
 pub mod keyframes;
 pub mod recap;
 pub mod picture_check;
@@ -71,6 +74,8 @@ pub struct AppState {
     pub rescan: Arc<tokio::sync::Notify>,
     pub processing: processing::Shared,
     pub audiocheck_lock: Arc<Mutex<()>>,
+    /// What keys for links are made with (auth::link_key).
+    pub link_secret: Arc<Vec<u8>>,
 }
 
 pub fn now() -> String {
@@ -109,8 +114,11 @@ impl AppState {
             .map(|k| tmdb::Tmdb::new(k, config.tmdb_api.clone(), config.tmdb_images.clone()));
         let radarr = config.radarr.clone().map(arr::ArrClient::new);
         let sonarr = config.sonarr.clone().map(arr::ArrClient::new);
+        let link_secret = Arc::new(auth::link_secret(&config.data_dir).await?);
+        sized::set_secret(&link_secret);
         let state = Self {
             db,
+            link_secret,
             radarr,
             sonarr,
             config: Arc::new(config),

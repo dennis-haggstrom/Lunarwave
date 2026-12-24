@@ -135,6 +135,15 @@ static CODES: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
 /// Wrong PINs, per person. (Signing in with the password always works.)
 static PINS: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
 
+/// New requests, per person and day (not for Keepers).
+static REQUESTS: LazyLock<Brake> = LazyLock::new(|| Brake::new(25, 24 * 60));
+
+pub(crate) fn may_request(user_id: i64) -> Result<(), ApiError> {
+    REQUESTS.take(&user_id.to_string()).map_err(|_| {
+        ApiError::BadRequest(format!("that was {} requests in a day, which is the most. Try again tomorrow", REQUESTS.max))
+    })
+}
+
 /// Checks someone's PIN, with a brake: four digits are quickly guessed.
 pub(crate) async fn right_pin(s: &AppState, u: &User, pin: &str, hash: &str) -> Result<bool, ApiError> {
     let key = u.id.to_string();
@@ -523,6 +532,65 @@ pub(crate) fn clean_device(d: &str) -> String {
     d.trim().chars().filter(|c| !c.is_control()).take(60).collect()
 }
 
+/// Where a sign-in came from, roughly: phones and home connections change
+/// address all the time within the same network.
+fn area(from: Option<IpAddr>) -> String {
+    match from {
+        None => "unknown".into(),
+        Some(ip) if at_home(ip) => "home".into(),
+        Some(IpAddr::V4(a)) => {
+            let [x, y, z, _] = a.octets();
+            format!("{x}.{y}.{z}")
+        }
+        Some(IpAddr::V6(a)) => {
+            let g = a.segments();
+            format!("{:x}:{:x}:{:x}", g[0], g[1], g[2])
+        }
+    }
+}
+
+/// Writes down that this person signed in with this device from here.
+/// Returns whether that is new.
+pub(crate) async fn remember_device(db: &SqlitePool, user_id: i64, device: Option<&str>, from: Option<IpAddr>) -> Result<bool, sqlx::Error> {
+    let device = clean_device(device.unwrap_or_default());
+    let new = sqlx::query("INSERT OR IGNORE INTO known_devices (user_id, device, place, first_at) VALUES (?, ?, ?, ?)")
+        .bind(user_id)
+        .bind(&device)
+        .bind(area(from))
+        .bind(now())
+        .execute(db)
+        .await?
+        .rows_affected()
+        > 0;
+    Ok(new)
+}
+
+/// A line under Activity for every sign-in. From a device or place this
+/// person hasn't signed in with before, the Keeper's phone hears about it.
+pub(crate) async fn tell_sign_in(s: &AppState, user: &User, device: Option<&str>, from: Option<IpAddr>) -> Result<(), sqlx::Error> {
+    let name = clean_device(device.unwrap_or_default());
+    let name = if name.is_empty() { "a device".to_string() } else { name };
+    if !remember_device(&s.db, user.id, device, from).await? {
+        activity::log(&s.db, "signin", format!("{} signed in on {name}.", user.name)).await;
+        return Ok(());
+    }
+    let from = match from {
+        Some(ip) if at_home(ip) => "at home".to_string(),
+        Some(ip) => format!("from {ip}"),
+        None => "from an unknown address".to_string(),
+    };
+    activity::alert(
+        &s.db,
+        "signin",
+        format!(
+            "New sign-in: {} on {name}, {from}. Not one of you? Sign it out under Account, Signed-in devices, and change {}'s password.",
+            user.name, user.name
+        ),
+    )
+    .await;
+    Ok(())
+}
+
 /// Remembers when and from where a device was last here, written down at
 /// most every five minutes.
 pub(crate) fn seen(db: &SqlitePool, token: &str, from: Option<IpAddr>) {
@@ -668,10 +736,10 @@ mod tests {
             address(&p).unwrap().to_string()
         };
         assert_eq!(get("172.17.0.1", Some("6.6.6.6, 81.2.3.4")), "81.2.3.4");
-        assert_eq!(get("192.168.68.20", None), "192.168.68.20");
+        assert_eq!(get("192.168.1.20", None), "192.168.1.20");
         // Straight from the internet: what it claims doesn't count.
-        assert_eq!(get("81.2.3.4", Some("192.168.68.20")), "81.2.3.4");
-        assert_eq!(get("::ffff:192.168.68.20", None), "192.168.68.20");
+        assert_eq!(get("81.2.3.4", Some("192.168.1.20")), "81.2.3.4");
+        assert_eq!(get("::ffff:192.168.1.20", None), "192.168.1.20");
     }
 
     #[test]
@@ -977,5 +1045,204 @@ mod tests {
         assert_eq!(t.call("GET", "/api/me", &other, Value::Null).await.0, 401);
         assert_eq!(t.call("POST", "/api/auth/logout", &tok, Value::Null).await.0, 204);
         assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 401);
+    }
+
+    async fn with_kid(t: &T, age: i64) -> (String, String) {
+        let tok = token(t, "Dennis", "ring").await;
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took"})).await;
+        t.call("PUT", "/api/users/2/age", &tok, json!({"max_age": age})).await;
+        (tok, token(t, "Pippin", "fool of a took").await)
+    }
+
+    #[tokio::test]
+    async fn keys_for_links() {
+        let t = T::new().await;
+        let (tok, kid) = with_kid(&t, 7).await;
+        let file = t.s.config.data_dir.join("film.mkv").to_string_lossy().to_string();
+        std::fs::write(&file, "not really a film").unwrap();
+        for (id, age) in [(1, 15), (2, 0)] {
+            sqlx::query("INSERT INTO movies (id, path, title, added_at, size_bytes, age) VALUES (?, ?, 'Film', '2026', 1, ?)")
+                .bind(id).bind(if id == 1 { file.clone() } else { format!("{file}2") }).bind(age).execute(&t.s.db).await.unwrap();
+        }
+        std::fs::write(format!("{file}2"), "not really a film").unwrap();
+        let get = async |p: &str, k: &str| t.call("GET", &format!("{p}?token={k}"), "", Value::Null).await.0;
+        let key = async |tok: &str, q: &str| {
+            let (st, r) = t.call("GET", &format!("/api/me/links{q}"), tok, Value::Null).await;
+            assert_eq!(st, 200, "{r}");
+            r["key"].as_str().unwrap().to_string()
+        };
+
+        let play = key(&tok, "").await;
+        assert!(!play.contains(&tok));
+        assert_eq!(get("/api/movies/1/stream", &play).await, 200);
+        // It plays and nothing else, whichever way it is sent.
+        for p in ["/api/me", "/api/people", "/api/movies/1", "/api/me/links", "/api/admin/events", "/api/devices", "/api/livetv/settings"] {
+            assert_eq!(get(p, &play).await, 401, "{p}");
+            assert_eq!(t.call("GET", p, &play, Value::Null).await.0, 401, "{p}");
+        }
+        assert_eq!(t.call("POST", "/api/movies/1/stream", &play, Value::Null).await.0, 405);
+        assert_eq!(t.call("PUT", "/api/eye-sound", &play, Value::Null).await.0, 401);
+
+        // A web page's key opens a little more.
+        let page = key(&tok, "?for=page").await;
+        assert_eq!(get("/api/movies/1/stream", &page).await, 200);
+        assert_eq!(get("/api/bugs/1/pictures/1", &page).await, 404);
+        assert_eq!(get("/api/bugs/1/pictures/1", &play).await, 401);
+        assert_eq!(get("/api/me", &page).await, 401);
+
+        // Made up, changed or run out.
+        let id: String = sqlx::query_scalar("SELECT public_id FROM sessions WHERE token = ?").bind(auth::stored(&tok)).fetch_one(&t.s.db).await.unwrap();
+        let (body, _) = play.rsplit_once('.').unwrap();
+        for bad in [format!("{body}.{}", "0".repeat(64)), body.to_string(), play.replacen("play", "page", 1), format!("play.{id}"), "play.".into()] {
+            assert_eq!(get("/api/movies/1/stream", &bad).await, 401, "{bad}");
+        }
+        let late = auth::link_key_until(&t.s.link_secret, &id, false, time::OffsetDateTime::now_utc().unix_timestamp() - 1);
+        assert_eq!(get("/api/movies/1/stream", &late).await, 401);
+
+        // The age limit holds for these too.
+        let kids = key(&kid, "").await;
+        assert_eq!(get("/api/movies/1/stream", &kids).await, 404);
+        assert_eq!(get("/api/movies/2/stream", &kids).await, 200);
+
+        // It ends with the sign-in it came from.
+        assert_eq!(t.call("POST", "/api/auth/logout", &tok, Value::Null).await.0, 204);
+        assert_eq!(get("/api/movies/1/stream", &play).await, 401);
+    }
+
+    #[tokio::test]
+    async fn live_tv_for_kids() {
+        let t = T::new().await;
+        let (tok, kid) = with_kid(&t, 7).await;
+        for (id, group, name) in [(1, "SE | Barn", "SVT Barn"), (2, "SE | Film", "Action"), (3, "SE | XXX", "Late")] {
+            sqlx::query("INSERT INTO channels (id, key, number, name, group_name, stream_url, country, ppv) VALUES (?, ?, ?, ?, ?, 'file:///nowhere.m3u8', 'SE', 0)")
+                .bind(id).bind(name).bind(id).bind(name).bind(group).execute(&t.s.db).await.unwrap();
+        }
+        let ids = async |tok: &str| -> Vec<i64> {
+            let (_, r) = t.call("GET", "/api/livetv/channels", tok, Value::Null).await;
+            r["channels"].as_array().unwrap_or_else(|| panic!("{r}")).iter().map(|c| c["id"].as_i64().unwrap()).collect()
+        };
+        assert_eq!(ids(&kid).await, [1]);
+        assert_eq!(ids(&tok).await.len(), 3);
+        let (_, g) = t.call("GET", "/api/livetv/guide", &kid, Value::Null).await;
+        assert_eq!(g["rows"].as_array().unwrap().len(), 1);
+        assert_eq!(t.call("GET", "/api/livetv/channels/2/stream", &kid, Value::Null).await.0, 404);
+        assert_eq!(t.call("GET", "/api/livetv/channels/2/programmes", &kid, Value::Null).await.0, 404);
+        assert_eq!(t.call("GET", "/api/livetv/channels/1/programmes", &kid, Value::Null).await.0, 200);
+        assert_eq!(t.call("GET", "/api/livetv/channels/3/programmes", &tok, Value::Null).await.0, 200);
+    }
+
+    #[tokio::test]
+    async fn new_devices_are_told_once() {
+        let t = T::new().await;
+        let alerts = async || -> Vec<String> {
+            sqlx::query_scalar("SELECT text FROM activity WHERE level = 'alert' ORDER BY id").fetch_all(&t.s.db).await.unwrap()
+        };
+        let tok = token(&t, "Dennis", "ring").await;
+        assert_eq!(alerts().await.len(), 1);
+        assert!(alerts().await[0].starts_with("New sign-in: Dennis on Test, at home."), "{:?}", alerts().await);
+        // Out and in again on the same device: not news.
+        t.call("POST", "/api/auth/logout", &tok, Value::Null).await;
+        let tok = token(&t, "Dennis", "ring").await;
+        assert_eq!(alerts().await.len(), 1);
+        let from = |ip: &str| Some(ip.parse::<IpAddr>().unwrap());
+        let me = auth::user_by_id(&t.s.db, 1).await.unwrap().unwrap();
+        // The same name from somewhere else is; that place again isn't.
+        tell_sign_in(&t.s, &me, Some("Test"), from("81.2.3.4")).await.unwrap();
+        tell_sign_in(&t.s, &me, Some("Test"), from("81.2.3.99")).await.unwrap();
+        assert_eq!(alerts().await.len(), 2);
+        assert!(alerts().await[1].contains("from 81.2.3.4"));
+        // Switching person on a signed-in TV says nothing.
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took"})).await;
+        assert_eq!(t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 2, "device": "TV"})).await.0, 200);
+        assert_eq!(alerts().await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_few_watch_parties_each() {
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        let room = json!({"kind": "movie", "id": 1, "pos": 0.0, "playing": false, "client": "a"});
+        let mut codes = Vec::new();
+        for _ in 0..6 {
+            let (st, r) = t.call("POST", "/api/together", &tok, room.clone()).await;
+            assert_eq!(st, 200, "{r}");
+            codes.push(r["code"].as_str().unwrap().to_string());
+        }
+        assert_eq!(t.call("GET", &format!("/api/together/{}", codes[0]), &tok, Value::Null).await.0, 404);
+        assert_eq!(t.call("GET", &format!("/api/together/{}", codes[5]), &tok, Value::Null).await.0, 200);
+    }
+
+    #[test]
+    fn requests_a_day() {
+        for _ in 0..25 {
+            may_request(-7).unwrap();
+        }
+        assert!(may_request(-7).is_err());
+        assert!(may_request(-8).is_ok());
+    }
+
+    /// Status and headers of an answer.
+    async fn head(t: &T, method: &str, path: &str) -> (u16, axum::http::HeaderMap) {
+        let r = Request::builder().method(method).uri(path).header("origin", "https://elsewhere.example").header("x-forwarded-proto", "https");
+        let r = t.app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap();
+        (r.status().as_u16(), r.headers().clone())
+    }
+
+    #[tokio::test]
+    async fn strangers_see_no_pictures_or_version() {
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        let (_, h) = t.call("GET", "/api/health", "", Value::Null).await;
+        assert_eq!(h, json!({"name": "Palantíri", "version": "", "setup_needed": false}));
+        let (_, h) = t.call("GET", "/api/health", &tok, Value::Null).await;
+        assert!(h["film_count"] == 0 && h["converter"].is_string() && h["version"] != "", "{h}");
+
+        let dir = t.s.config.images_dir();
+        std::fs::write(dir.join("w342-a b.jpg"), "picture").unwrap();
+        let good = crate::sized::url("w342-a%20b.jpg").replace(&crate::sized::seal("w342-a%20b.jpg"), &crate::sized::seal("w342-a b.jpg"));
+        assert_eq!(head(&t, "GET", &good).await.0, 200);
+        let other = crate::sized::url("w342-other.jpg").replace("other.jpg", "a%20b.jpg");
+        for bad in ["/images/w342-a%20b.jpg", "/images/w342-a%20b.jpg?w=32", "/images/", "/images", &other, "/images/s/x/%", "/images/s//w342-a%20b.jpg", "/images/s/x/%E9%2%C3"] {
+            assert_eq!(head(&t, "GET", bad).await.0, 404, "{bad}");
+        }
+        assert_eq!(head(&t, "GET", "/api/tmdb/image/w342/a.jpg").await.0, 404);
+        assert_eq!(head(&t, "GET", "/api/tmdb/image/abc/w342/a.jpg").await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn other_websites_are_kept_out() {
+        let t = T::new().await;
+        for p in ["/", "/tv", "/api/health", "/api/me", "/api/people"] {
+            let (_, h) = head(&t, "GET", p).await;
+            assert!(h.get("access-control-allow-origin").is_none(), "{p}");
+            assert_eq!(h["x-content-type-options"], "nosniff");
+            assert_eq!(h["referrer-policy"], "no-referrer");
+            assert!(h.contains_key("strict-transport-security"));
+            assert_eq!(h.contains_key("content-security-policy"), !p.starts_with("/api"), "{p}");
+        }
+        let (_, h) = head(&t, "OPTIONS", "/api/people").await;
+        assert!(h.get("access-control-allow-origin").is_none());
+        // Google Cast reads films and subtitles from its own page.
+        let (st, h) = head(&t, "OPTIONS", "/api/movies/1/subtitles/0").await;
+        assert_eq!((st, &h["access-control-allow-origin"]), (204, &axum::http::HeaderValue::from_static("*")));
+        assert_eq!(head(&t, "GET", "/api/movies/1/convert").await.1["access-control-allow-origin"], "*");
+        // The Samsung app checks the address from its own page.
+        assert_eq!(head(&t, "GET", "/tv/ping").await.1["access-control-allow-origin"], "*");
+    }
+
+    /// A wrong password takes as long for a name that doesn't exist.
+    #[tokio::test]
+    async fn names_are_not_given_away() {
+        let t = T::new().await;
+        let mut took = [Duration::ZERO; 2];
+        for _ in 0..3 {
+            for (i, name) in ["Dennis", "Nobody"].into_iter().enumerate() {
+                let at = Instant::now();
+                assert_eq!(t.login(name, "wrong", None).await.0, 400);
+                took[i] += at.elapsed();
+            }
+        }
+        let (a, b) = (took[0].as_secs_f64(), took[1].as_secs_f64());
+        assert!(a.min(b) > a.max(b) * 0.4, "{a} {b}");
     }
 }

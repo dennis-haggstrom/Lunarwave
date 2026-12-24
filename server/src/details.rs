@@ -56,7 +56,7 @@ struct ShowMore {
 pub fn cast_of(json: Option<&str>) -> Vec<Person> {
     let mut v: Vec<Person> = json.and_then(|j| serde_json::from_str(j).ok()).unwrap_or_default();
     for p in &mut v {
-        p.photo_url = p.photo.as_ref().map(|f| format!("/images/{f}"));
+        p.photo_url = p.photo.as_ref().map(|f| crate::sized::url(&f));
     }
     v
 }

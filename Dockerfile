@@ -1,5 +1,7 @@
 # Palantíri server image for Unraid (or any Docker host).
-FROM rust:1-bookworm AS build
+# The compiler by its exact checksum: nobody can swap it for another. (The
+# Ubuntu base below follows its tag, so it keeps getting security fixes.)
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS build
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY server server
@@ -57,7 +59,7 @@ EXPOSE 8420
 # Unraid shows the WebUI button and icon from these, even for a
 # container that was not added from the template.
 LABEL net.unraid.docker.webui="http://[IP]:[PORT:8420]/" \
-      net.unraid.docker.icon="http://192.168.68.57:8420/icon.png" \
+      net.unraid.docker.icon="https://raw.githubusercontent.com/dennis-haggstrom/palantiri/claude/project-thread-uq2zzs/server/src/icon.png" \
       org.opencontainers.image.title="Palantíri server" \
       palantiri.image="$PALANTIRI_IMAGE" \
       palantiri.base="$PALANTIRI_BASE"

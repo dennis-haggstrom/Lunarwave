@@ -8,7 +8,6 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
@@ -39,6 +38,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/switch", post(switch_person))
         .route("/api/profiles", get(profiles))
         .route("/api/me", get(me))
+        .route("/api/me/links", get(links))
         .route("/api/home", get(home))
         .route("/api/movies", get(list_movies))
         .route("/api/movies/{id}", get(get_movie))
@@ -94,7 +94,7 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             crate::sized::sized_images,
         ))
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(crate::protect::protect))
         // Lists, pages and subtitles go out compressed (a 1,500-film list is
         // ~580 kB as it is, ~60 kB in gzip). Never video, sound, pictures,
         // app files or live event streams: those are big, already packed,
@@ -121,8 +121,8 @@ pub fn router(state: AppState) -> Router {
 
 // ---------- server and accounts ----------
 
-/// The film or episode/show a path is about: `/api/movies/12/stream`,
-/// `/api/thumbs/episode/7/0`. Err: a number written in a way we don't read
+/// The film, episode, show or channel a path is about:
+/// `/api/movies/12/stream`, `/api/thumbs/episode/7/0`. Err: a number written in a way we don't read
 /// the same as the handlers might, so better not answered.
 fn item_of(path: &str) -> Result<Option<(&'static str, i64)>, ()> {
     let mut p = path.trim_start_matches('/').split('/');
@@ -137,6 +137,10 @@ fn item_of(path: &str) -> Result<Option<(&'static str, i64)>, ()> {
             Some("movie") => "movie",
             Some("episode") => "episode",
             _ => return Err(()),
+        },
+        Some("livetv") => match p.next() {
+            Some("channels") => "channel",
+            _ => return Ok(None),
         },
         _ => return Ok(None),
     };
@@ -183,7 +187,7 @@ async fn access_guard(
     };
     if let Some(allowed) = need {
         if let Some(token) = auth::token_of(req.headers(), req.uri()) {
-            match auth::user_for_token(&s.db, &token).await {
+            match auth::who(&s, &token, req.method(), path).await {
                 Ok(Some(x)) => {
                     if !allowed(&x.user) {
                         return ApiError::BadRequest("you don't have access to that".into())
@@ -191,6 +195,7 @@ async fn access_guard(
                     }
                     if let Some(age) = x.max_age {
                         let fits = match item_of(path) {
+                            Ok(Some(("channel", id))) => crate::kids::may_watch(&s, age, id).await,
                             Ok(None) => Ok(true),
                             Ok(Some((kind, id))) => fit_for(&s, kind, id, age).await,
                             Err(()) => Ok(false),
@@ -226,11 +231,7 @@ fn png(bytes: &'static [u8]) -> Response {
 /// What you see when you open the server's address in a browser: the
 /// web page (sign in, Keeper overview, people, requests, live TV).
 async fn status_page() -> Response {
-    (
-        [(axum::http::header::CACHE_CONTROL, "no-cache")],
-        axum::response::Html(include_str!("web/index.html")),
-    )
-        .into_response()
+    crate::protect::page(include_str!("web/index.html"))
 }
 
 async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
@@ -256,8 +257,15 @@ async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
 #[derive(Serialize)]
 struct Health {
     name: &'static str,
+    /// Empty for strangers, who also don't get the rest.
     version: &'static str,
     setup_needed: bool,
+    #[serde(flatten)]
+    inside: Option<Inside>,
+}
+
+#[derive(Serialize)]
+struct Inside {
     film_count: i64,
     can_request_movies: bool,
     can_request_shows: bool,
@@ -265,21 +273,26 @@ struct Health {
     converter: &'static str,
 }
 
-async fn health(State(s): State<AppState>) -> ApiResult<Health> {
+async fn health(State(s): State<AppState>, who: Result<CurrentUser, ApiError>) -> ApiResult<Health> {
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
         .fetch_one(&s.db)
         .await?;
-    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
-        .fetch_one(&s.db)
-        .await?;
+    // The apps ask this before anyone has signed in, and the container's
+    // health check without ever signing in.
+    let inside = match who {
+        Ok(_) => Some(Inside {
+            film_count: sqlx::query_scalar("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?,
+            can_request_movies: s.radarr.is_some(),
+            can_request_shows: s.sonarr.is_some(),
+            converter: crate::media::hardware(&s.config).label(),
+        }),
+        Err(_) => None,
+    };
     Ok(Json(Health {
         name: "Palantíri",
-        version: env!("CARGO_PKG_VERSION"),
+        version: if inside.is_some() { env!("CARGO_PKG_VERSION") } else { "" },
         setup_needed: count == 0,
-        film_count,
-        can_request_movies: s.radarr.is_some(),
-        can_request_shows: s.sonarr.is_some(),
-        converter: crate::media::hardware(&s.config).label(),
+        inside,
     }))
 }
 
@@ -296,6 +309,37 @@ struct Credentials {
 pub(crate) struct LoginResponse {
     pub(crate) token: String,
     pub(crate) user: User,
+}
+
+#[derive(Deserialize)]
+struct LinksFor {
+    /// "page": also for what a web page opens by address.
+    r#for: Option<String>,
+}
+
+#[derive(Serialize)]
+struct Links {
+    key: String,
+    /// How long it works.
+    seconds: i64,
+}
+
+/// A key to put in the address of a film, channel or picture (as `?token=`),
+/// so the sign-in itself never stands in one: addresses end up in logs and
+/// on the Chromecast.
+async fn links(
+    State(s): State<AppState>,
+    CurrentUser(_, kept): CurrentUser,
+    Query(q): Query<LinksFor>,
+) -> Result<Response, ApiError> {
+    let id: String = sqlx::query_scalar::<_, Option<String>>("SELECT public_id FROM sessions WHERE token = ?")
+        .bind(kept)
+        .fetch_optional(&s.db)
+        .await?
+        .flatten()
+        .ok_or(ApiError::NotFound)?;
+    let key = auth::link_key(&s.link_secret, &id, q.r#for.as_deref() == Some("page"));
+    Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(Links { key, seconds: auth::LINK_HOURS * 3600 })).into_response())
 }
 
 pub(crate) async fn new_session(
@@ -391,7 +435,7 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
 }
 
 /// First run only: creates the Keeper (admin) account.
-async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
+async fn setup(State(s): State<AppState>, crate::safety::From(from): crate::safety::From, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
     let mut tx = s.db.begin().await?;
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
@@ -413,6 +457,7 @@ async fn setup(State(s): State<AppState>, Json(c): Json<Credentials>) -> ApiResu
     let user = auth::user_by_id(&s.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
+    crate::safety::remember_device(&s.db, user.id, c.device.as_deref(), from).await?;
     new_session(&s, user, c.device).await
 }
 
@@ -442,7 +487,7 @@ async fn login(
                 .await?
                 .ok_or(ApiError::NotFound)?;
             crate::safety::second_step(&s, &user, c.code.as_deref()).await?;
-            crate::activity::log(&s.db, "signin", format!("{} signed in on {}.", user.name, c.device.as_deref().unwrap_or("a device"))).await;
+            crate::safety::tell_sign_in(&s, &user, c.device.as_deref(), from).await?;
             new_session(&s, user, c.device).await
         }
         _ => {
@@ -596,9 +641,9 @@ pub(crate) const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview,
     WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
 
 pub(crate) fn finish(mut m: Movie) -> Movie {
-    m.logo_url = m.logo.as_ref().map(|p| format!("/images/{p}"));
-    m.poster_url = m.poster.as_ref().map(|p| format!("/images/{p}"));
-    m.backdrop_url = m.backdrop.as_ref().map(|p| format!("/images/{p}"));
+    m.logo_url = m.logo.as_ref().map(|p| crate::sized::url(&p));
+    m.poster_url = m.poster.as_ref().map(|p| crate::sized::url(&p));
+    m.backdrop_url = m.backdrop.as_ref().map(|p| crate::sized::url(&p));
     m
 }
 
@@ -699,8 +744,8 @@ async fn collections_for(
     }
     let mut list = q.bind(user.id).fetch_all(&s.db).await?;
     for c in &mut list {
-        c.poster_url = c.poster.as_ref().map(|p| format!("/images/{p}"));
-        c.backdrop_url = c.backdrop.as_ref().map(|p| format!("/images/{p}"));
+        c.poster_url = c.poster.as_ref().map(|p| crate::sized::url(&p));
+        c.backdrop_url = c.backdrop.as_ref().map(|p| crate::sized::url(&p));
     }
     Ok(list)
 }

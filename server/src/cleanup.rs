@@ -124,7 +124,7 @@ fn suggestion(r: Row, since: String) -> Suggestion {
         id: r.id,
         title: r.title,
         year: r.year,
-        poster_url: r.poster.map(|p| format!("/images/{p}")),
+        poster_url: r.poster.map(|p| crate::sized::url(&p)),
         size_bytes: r.size_bytes,
         added_at: r.added_at,
         here_since: since,

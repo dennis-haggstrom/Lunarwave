@@ -524,11 +524,77 @@ struct ErrorBody {
     error: String,
 }
 
+/// An address in the house (or on Tailscale, which encrypts by itself),
+/// where plain http is fine. The app has the same list in session.dart.
+fn at_home(u: &reqwest::Url) -> bool {
+    use std::net::IpAddr;
+    let host = u.host_str().unwrap_or_default().trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    match host.parse::<IpAddr>().map(|ip| ip.to_canonical()) {
+        Ok(IpAddr::V4(a)) => {
+            let o = a.octets();
+            a.is_private() || a.is_loopback() || a.is_link_local() || (o[0] == 100 && (64..128).contains(&o[1]))
+        }
+        Ok(IpAddr::V6(a)) => a.is_loopback() || (a.segments()[0] & 0xfe00) == 0xfc00 || (a.segments()[0] & 0xffc0) == 0xfe80,
+        Err(_) => {
+            !host.contains('.')
+                || [".local", ".lan", ".home", ".internal", ".home.arpa", ".ts.net"].iter().any(|e| host.ends_with(e))
+        }
+    }
+}
+
+/// Never sent on from https to plain http outside the home.
+fn redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|a| {
+        if a.previous().len() > 5 {
+            a.error("too many redirects")
+        } else if a.url().scheme() == "http" && !at_home(a.url()) {
+            a.error("the server points to an unencrypted address")
+        } else {
+            a.follow()
+        }
+    })
+}
+
+/// A key for links (see [Client::link_key]), by server and sign-in.
+#[derive(Clone)]
+struct LinkKey {
+    key: Option<String>,
+    got: std::time::SystemTime,
+    seconds: u64,
+    /// When the server was last asked.
+    asked: std::time::SystemTime,
+}
+
+type LinkKeys = std::collections::HashMap<(String, String), LinkKey>;
+static LINK_KEYS: std::sync::LazyLock<std::sync::Mutex<LinkKeys>> = std::sync::LazyLock::new(Default::default);
+
+/// Seconds since then by the clock on the wall, which also runs while the
+/// device sleeps. A clock that was put back counts as very long ago.
+fn since(t: std::time::SystemTime) -> u64 {
+    t.elapsed().map(|d| d.as_secs()).unwrap_or(u64::MAX)
+}
+
+impl LinkKey {
+    /// Good for at least two more hours of opening links.
+    fn usable(&self) -> Option<&str> {
+        self.key.as_deref().filter(|_| since(self.got).saturating_add(2 * 3600) < self.seconds)
+    }
+}
+
 /// Turns "https://media.palantíri.se/" into "https://media.xn--palantri-h2a.se",
 /// so names with å, ä, ö or í work everywhere, including in the video player.
+///
+/// Outside the home the sign-in never travels unencrypted: http becomes
+/// https there.
 fn clean_base(base_url: &str) -> String {
     let raw = base_url.trim().trim_end_matches('/');
     reqwest::Url::parse(raw)
+        .map(|mut u| {
+            if u.scheme() == "http" && !at_home(&u) {
+                let _ = u.set_scheme("https");
+            }
+            u
+        })
         .map(|u| u.as_str().trim_end_matches('/').to_string())
         .unwrap_or_else(|_| raw.to_string())
 }
@@ -538,6 +604,7 @@ impl Client {
         let http = reqwest::Client::builder()
             .user_agent(concat!("Palantiri-App/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(std::time::Duration::from_secs(10))
+            .redirect(redirects())
             .build()
             .expect("http client");
         Self {
@@ -584,8 +651,75 @@ impl Client {
         Err(CoreError::Server(msg))
     }
 
+    /// What goes into the address of a film, channel or picture: a key the
+    /// server made for that, which only plays and only for a day. Until the
+    /// first one is here (or with an older server) the sign-in itself.
+    pub fn link_key(&self) -> String {
+        let Some(token) = &self.token else { return String::new() };
+        LINK_KEYS
+            .lock()
+            .unwrap()
+            .get(&(self.base.clone(), token.clone()))
+            .and_then(|k| k.usable().map(str::to_owned))
+            .unwrap_or_else(|| token.clone())
+    }
+
+    /// Fetches a new key when there is none or it is getting old. Runs next
+    /// to the ordinary calls, so there is one by the time something plays.
+    async fn renew_link_key(&self) {
+        #[derive(Deserialize)]
+        struct Answer {
+            key: String,
+            seconds: u64,
+        }
+        let Some(token) = &self.token else { return };
+        let id = (self.base.clone(), token.clone());
+        let now = std::time::SystemTime::now();
+        {
+            let mut all = LINK_KEYS.lock().unwrap();
+            if let Some(k) = all.get_mut(&id) {
+                let fresh = k.usable().is_some() && since(k.got) < k.seconds / 4;
+                // seconds 0: this server has no such keys. Ask again later.
+                let wait = if k.seconds == 0 { 600 } else { 10 };
+                if fresh || since(k.asked) < wait {
+                    return;
+                }
+                k.asked = now;
+            } else {
+                all.retain(|_, k| since(k.got) < 7 * 86_400);
+                all.insert(id.clone(), LinkKey { key: None, got: now, seconds: 1, asked: now });
+            }
+        }
+        let ask = self.req(reqwest::Method::GET, "/api/me/links").timeout(std::time::Duration::from_secs(8)).send();
+        let Ok(res) = ask.await else { return };
+        let missing = res.status() == reqwest::StatusCode::NOT_FOUND;
+        let answer = if res.status().is_success() { res.json::<Answer>().await.ok() } else { None };
+        if let Some(k) = LINK_KEYS.lock().unwrap().get_mut(&id) {
+            if let Some(a) = answer {
+                *k = LinkKey { key: Some(a.key), got: now, seconds: a.seconds, asked: now };
+            } else if missing {
+                *k = LinkKey { key: None, got: now, seconds: 0, asked: now };
+            }
+        }
+    }
+
     async fn get<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T> {
-        let res = self.req(reqwest::Method::GET, path).send().await?;
+        let ask = self.req(reqwest::Method::GET, path).send();
+        let res = if self.token.is_some() {
+            // Together, so it takes no longer. With a key that still works,
+            // nobody waits for the next one.
+            let has = self.link_key() != self.token.as_deref().unwrap_or_default();
+            if has {
+                let me = self.clone();
+                tokio::spawn(async move { me.renew_link_key().await });
+                ask.await?
+            } else {
+                let renew = tokio::time::timeout(std::time::Duration::from_secs(3), self.renew_link_key());
+                tokio::join!(ask, renew).0?
+            }
+        } else {
+            ask.await?
+        };
         Ok(Self::check(res).await?.json().await?)
     }
 
@@ -843,7 +977,7 @@ impl Client {
             "{}/api/{}/{id}/subtitles/{index}?token={}",
             self.base,
             kind.path(),
-            self.token.as_deref().unwrap_or_default()
+            self.link_key()
         )
     }
 
@@ -856,7 +990,7 @@ impl Client {
         start_secs: f64,
         audio: Option<u32>,
     ) -> String {
-        let t = self.token.as_deref().unwrap_or_default();
+        let t = self.link_key();
         match height {
             None => format!("{}/api/{}/{id}/stream?token={t}", self.base, kind.path()),
             Some(h) => {
@@ -932,12 +1066,12 @@ impl Client {
         Self::check(res).await.map(|_| ())
     }
 
-    /// A link mpv can open directly (the token rides in the query).
+    /// A link mpv can open directly (the key rides in the query).
     pub fn stream_url(&self, id: i64) -> String {
         format!(
             "{}/api/movies/{id}/stream?token={}",
             self.base,
-            self.token.as_deref().unwrap_or_default()
+            self.link_key()
         )
     }
 
@@ -1075,7 +1209,7 @@ impl Client {
         format!(
             "{}/api/livetv/channels/{channel}/archive?start={start}&stop={stop}&token={}",
             self.base,
-            self.token.as_deref().unwrap_or_default()
+            self.link_key()
         )
     }
 
@@ -1088,7 +1222,7 @@ impl Client {
         format!(
             "{}/api/livetv/channels/{channel}/stream?token={}",
             self.base,
-            self.token.as_deref().unwrap_or_default()
+            self.link_key()
         )
     }
 
@@ -1133,7 +1267,7 @@ impl Client {
             "{}/api/thumbs/{}/{id}/{n}?token={}",
             self.base,
             kind.one(),
-            self.token.as_deref().unwrap_or_default()
+            self.link_key()
         )
     }
 
@@ -1151,8 +1285,73 @@ mod base_tests {
             "https://media.xn--palantri-h2a.se"
         );
         assert_eq!(
-            super::clean_base("http://192.168.68.57:8420"),
-            "http://192.168.68.57:8420"
+            super::clean_base("http://192.168.1.10:8420"),
+            "http://192.168.1.10:8420"
         );
+    }
+
+    #[test]
+    fn plain_http_only_at_home() {
+        for u in [
+            "http://10.0.0.2:8420", "http://172.20.1.1", "http://tower:8420", "http://nas.local", "http://100.70.1.2:8420", "http://[fd00::1]:8420",
+            "http://box.tail1.ts.net", "http://127.0.0.1:1",
+        ] {
+            assert_eq!(super::clean_base(u), u);
+        }
+        assert_eq!(super::clean_base("http://81.2.3.4:8420"), "https://81.2.3.4:8420");
+        assert_eq!(super::clean_base("http://100.200.1.2:8420"), "https://100.200.1.2:8420");
+        assert_eq!(super::clean_base("http://media.palantíri.se"), "https://media.xn--palantri-h2a.se");
+        assert_eq!(super::clean_base("http://172.40.1.1"), "https://172.40.1.1");
+    }
+
+    /// A tiny server: answers each path with a status and a body, and
+    /// remembers what was asked.
+    fn serve(answer: fn(&str) -> (u16, String)) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let asked = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = asked.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming() {
+                let mut s = s.unwrap();
+                let mut b = [0u8; 4096];
+                let n = s.read(&mut b).unwrap_or(0);
+                let path = String::from_utf8_lossy(&b[..n]).split(' ').nth(1).unwrap_or("").to_string();
+                let (st, body) = answer(&path);
+                log.lock().unwrap().push(path);
+                let _ = write!(s, "HTTP/1.1 {st} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (base, asked)
+    }
+
+    #[tokio::test]
+    async fn links_carry_a_key_not_the_sign_in() {
+        let (base, asked) = serve(|p| match p {
+            "/api/me/links" => (200, r#"{"key":"play.x.1.y","seconds":86400}"#.into()),
+            _ => (200, "[]".into()),
+        });
+        let c = super::Client::new(&base).with_token("SIGNIN");
+        assert!(c.stream_url(1).ends_with("token=SIGNIN"));
+        c.shows("title").await.unwrap();
+        for u in [c.stream_url(1), c.channel_url(2), c.archive_url(2, 1, 2), c.play_url(super::Kind::Movie, 1, Some(720), 0.0, None), c.subtitle_url(super::Kind::Movie, 1, 0), c.thumb_sheet_url(super::Kind::Movie, 1, 0)] {
+            assert!(u.contains("token=play.x.1.y") && !u.contains("SIGNIN"), "{u}");
+        }
+        // Asked for once, by whichever copy of the client.
+        super::Client::new(&base).with_token("SIGNIN").shows("title").await.unwrap();
+        assert_eq!(asked.lock().unwrap().iter().filter(|p| *p == "/api/me/links").count(), 1);
+        // Someone else on this device doesn't get it.
+        assert!(super::Client::new(&base).with_token("OTHER").stream_url(1).ends_with("token=OTHER"));
+    }
+
+    #[tokio::test]
+    async fn an_older_server_still_plays() {
+        let (base, asked) = serve(|p| if p == "/api/me/links" { (404, "{}".into()) } else { (200, "[]".into()) });
+        let c = super::Client::new(&base).with_token("SIGNIN");
+        c.shows("title").await.unwrap();
+        c.shows("title").await.unwrap();
+        assert!(c.stream_url(1).ends_with("token=SIGNIN"));
+        assert_eq!(asked.lock().unwrap().iter().filter(|p| *p == "/api/me/links").count(), 1);
     }
 }

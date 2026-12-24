@@ -41,7 +41,7 @@ pub async fn hook_key(s: &AppState) -> Result<String, sqlx::Error> {
 
 #[derive(Serialize)]
 struct HookInfo {
-    /// Path to put after the server address, e.g. http://192.168.68.57:8420.
+    /// Path to put after the server address, e.g. http://192.168.1.10:8420.
     path: String,
     last: Option<String>,
 }
@@ -71,7 +71,7 @@ async fn arr_hook(
     Path(key): Path<String>,
     Json(ev): Json<ArrEvent>,
 ) -> Result<StatusCode, ApiError> {
-    if key != hook_key(&s).await? {
+    if !crate::auth::same(key.as_bytes(), hook_key(&s).await?.as_bytes()) {
         return Err(ApiError::Unauthorized);
     }
     let from = ev.instance_name.unwrap_or_else(|| "Radarr/Sonarr".into());

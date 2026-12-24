@@ -41,7 +41,7 @@ class Eye {
     var played = 0.0; // how far the sound got
     final trouble = <String>[];
     final subs = <StreamSubscription>[];
-    final url = '${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.token ?? '')}';
+    final url = '${session.serverUrl}/api/eye-sound?token=${Uri.encodeQueryComponent(session.linkKey)}';
     try {
       final p = _sound ??= Player();
       subs.add(p.stream.duration.listen((d) {
