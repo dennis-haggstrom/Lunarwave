@@ -1,4 +1,5 @@
 import 'dart:io' show Platform;
+import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -33,7 +34,9 @@ class Device {
 
   static String named(String own, String kind) {
     own = own.trim();
-    if (own.length > 32) own = own.substring(0, 32).trim();
+    // The server keeps 60 characters.
+    final room = max(12, 57 - kind.length);
+    if (own.length > room) own = own.substring(0, room).trim();
     final o = own.toLowerCase(), k = kind.toLowerCase();
     // Never renamed: the name is the model again.
     if (o.isEmpty || o == 'localhost' || k.contains(o)) return kind;

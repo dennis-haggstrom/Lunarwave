@@ -180,6 +180,7 @@
   .search:focus { box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
   .lookbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px);
     padding: 10px 12px 10px 20px; border-radius: 22px; background: #f25c0f; color: #000; box-shadow: 0 10px 40px #000a; }
+  .lookbar .btn { background: #000; color: #fff; }
   .looking main { padding-bottom: 90px; }
   .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; padding: 12px 20px; border-radius: 999px;
            background: #fff; color: #000; font-weight: 600; transition: all .35s cubic-bezier(.2,.8,.2,1); z-index: 50; pointer-events: none; }
@@ -400,9 +401,9 @@
     <form class="card" id="signin-form">
       <h2 id="signin-title">Look into the stone</h2>
       <p id="signin-text">Sign in to this Palantíri server.</p>
-      <label class="field"><input type="text" name="name" placeholder="Name" autocomplete="username" required></label>
-      <label class="field"><input type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
-      <label class="field hidden" id="signin-code"><input type="text" name="code" class="code long" placeholder="123456" maxlength="16" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
+      <label class="field"><input type="text" name="name" aria-label="Name" placeholder="Name" autocomplete="username" required></label>
+      <label class="field"><input aria-label="Password" type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
+      <label class="field hidden" id="signin-code"><input aria-label="Code" type="text" name="code" class="code long" placeholder="123456" maxlength="16" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
       <div class="err" id="signin-err"></div>
       <button class="btn primary wide" id="signin-btn">Sign in</button>
       <button type="button" class="btn wide hidden" id="signin-back" style="margin-top:10px">Back</button>
@@ -415,13 +416,13 @@
   <aside class="side">
     <div class="logo" id="logo" title="Palantíri"></div>
     <nav id="nav" aria-label="Pages"></nav>
-    <div class="me"><button class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Account" style="text-decoration:none"></a></div>
+    <div class="me"><button aria-label="Keyboard shortcuts (?)" class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Account" style="text-decoration:none"></a></div>
   </aside>
   <main id="main"></main>
 </section>
 
 <dialog id="dlg"><form method="dialog" id="dlg-form"></form></dialog>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (s, el = document) => el.querySelector(s);
@@ -467,6 +468,14 @@ async function api(path, opts = {}) {
   if (!res.ok) { const { msg, twoStep } = await said(res); throw Object.assign(new Error(msg), { twoStep: !!twoStep }); }
   return res.status === 204 || res.status === 202 ? null : res.json();
 }
+
+// Screen readers: the lit one of a row of choices is said as chosen.
+function sayChosen(root) {
+  root.querySelectorAll('.seg button').forEach(b => { const v = String(b.classList.contains('on')); if (b.getAttribute('aria-pressed') !== v) b.setAttribute('aria-pressed', v); });
+  document.querySelectorAll('#nav a').forEach(a => a.classList.contains('on') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+}
+new MutationObserver(() => { clearTimeout(sayChosen.h); sayChosen.h = setTimeout(sayChosen, 50, document); })
+  .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 
 function toast(msg, undo) {
   const t = $('#toast');
@@ -590,7 +599,14 @@ async function route(quiet) {
 function dialog(html, onSubmit) {
   const d = $('#dlg'), f = $('#dlg-form');
   d.classList.toggle('wide', html.includes('data-wide'));
-  f.innerHTML = html + '<div class="err" id="dlg-err"></div>';
+  f.innerHTML = html + '<div class="err" id="dlg-err" role="alert"></div>';
+  d.setAttribute('aria-label', f.querySelector('h2')?.textContent || '');
+  // Enter in a field means Save, not the first button (that is Cancel).
+  f.onkeydown = e => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.tagName !== 'INPUT') return;
+    const ok = f.querySelector('button.primary:not([type=button]):not([value=cancel])');
+    if (ok) { e.preventDefault(); if (!ok.disabled) f.requestSubmit(ok); }
+  };
   f.onsubmit = async e => {
     const btn = e.submitter;
     if (!btn || btn.value === 'cancel') return;
@@ -799,7 +815,7 @@ async function activity(main) {
   main.innerHTML = `<div class="page"><div class="title"><h1>Activity</h1><span class="sub">Everything the server did, newest first</span></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px">
       <nav style="margin:0">${ACT_KINDS.map(([k, n]) => `<a href="#/activity" data-k="${k}" class="${k === actKind ? 'on' : ''}">${n}</a>`).join('')}</nav>
-      <input id="actq" class="search" placeholder="Search" value="${esc(actQ)}" style="margin-left:auto"></div>
+      <input aria-label="Search" id="actq" class="search" placeholder="Search" value="${esc(actQ)}" style="margin-left:auto"></div>
     <div class="panel" id="acts">${rows.length ? rows.map(actRow).join('') : '<div class="muted">Nothing here yet.</div>'}</div>
     ${rows.length === 100 ? '<button class="btn small" id="actmore" style="margin-top:12px">Older</button>' : ''}</div>`;
   main.querySelectorAll('[data-k]').forEach(a => a.onclick = e => { e.preventDefault(); actKind = a.dataset.k; route(); });
@@ -904,7 +920,7 @@ function enhance(main, key) {
     const id = key + i, st = listState[id] || (listState[id] = { q: '', order: '' });
     items.forEach((x, n) => { x.dataset.n = n; });
     const bar = document.createElement('div'); bar.className = 'ltools';
-    bar.innerHTML = `<input class="search" type="search" placeholder="Filter ${items.length}" value="${esc(st.q)}">
+    bar.innerHTML = `<input aria-label="Filter the list" class="search" type="search" placeholder="Filter ${items.length}" value="${esc(st.q)}">
       <div class="seg">${[['', 'As listed'], ['az', 'A–Z'], ['za', 'Z–A']].map(([k, n]) => `<button type="button" data-o="${k}" class="${st.order === k ? 'on' : ''}">${n}</button>`).join('')}</div>
       <span class="muted small" data-count></span>`;
     list.before(bar);
@@ -973,7 +989,7 @@ async function watch(main) {
   const going = films.filter(f => f.position_secs > 60).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
   main.innerHTML = `<div class="page"><div class="title"><h1>Watch</h1><span class="sub">Films and shows, right here in the browser</span>
       <div class="actions"><div class="seg">${[['films', 'Films ' + films.length], ['shows', 'Shows ' + shows.length]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <input class="search" id="wq" type="search" placeholder="Search" value="${esc(watchQ)}"></div></div>
+      <input aria-label="Search" class="search" id="wq" type="search" placeholder="Search" value="${esc(watchQ)}"></div></div>
     ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">Continue watching</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film')).join('')}</div>` : ''}
     ${list.length && !watchQ ? `<h3 class="wh">My list</h3><div class="wgrid">${list.join('')}</div>` : ''}
     ${!watchQ && (list.length || (going.length && watchTab === 'films')) ? `<h3 class="wh">All ${watchTab}</h3>` : ''}
@@ -1104,12 +1120,12 @@ async function playItem(kind, it, startAt) {
   const title = kind === 'movie' ? it.title : `${it.show_title} · S${it.season} E${it.episode}${it.title ? ' · ' + it.title : ''}`;
   const box = document.createElement('div'); box.id = 'wplayer';
   box.innerHTML = `<video playsinline autoplay></video><div class="wspin"></div>
-    <div class="wtop"><button class="wbtn" data-x title="Close (Esc)">✕</button><b class="ellipsis">${esc(title)}</b></div>
-    <div class="wbar"><button class="wbtn" data-pp title="Play/pause (Space)">❚❚</button><span data-t>0:00</span>
-      <input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek><span data-d>${dur ? hms(dur) : ''}</span>
-      <select data-sub title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}${s.burn != null ? ' (picture)' : ''}</option>`).join('')}</select>
+    <div class="wtop"><button aria-label="Close" class="wbtn" data-x title="Close (Esc)">✕</button><b class="ellipsis">${esc(title)}</b></div>
+    <div class="wbar"><button aria-label="Play/pause" class="wbtn" data-pp title="Play/pause (Space)">❚❚</button><span data-t>0:00</span>
+      <input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek aria-label="Place in the film"><span data-d>${dur ? hms(dur) : ''}</span>
+      <select data-sub aria-label="Subtitles" title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}${s.burn != null ? ' (picture)' : ''}</option>`).join('')}</select>
       <button class="wbtn" data-night></button>
-      <button class="wbtn" data-fs title="Full screen (F)">⛶</button></div>`;
+      <button aria-label="Full screen" class="wbtn" data-fs title="Full screen (F)">⛶</button></div>`;
   document.body.appendChild(box); document.body.style.overflow = 'hidden';
   const v = box.querySelector('video'), seek = box.querySelector('[data-seek]');
   let off = startAt, cues = [], track = null, dragging = false, idle, burn = wanted && wanted.burn != null ? wanted.burn : null;
@@ -1118,7 +1134,7 @@ async function playItem(kind, it, startAt) {
   let night = localStorage.getItem('night') === '1';
   const nightBtn = box.querySelector('[data-night]');
   const showNight = () => { nightBtn.textContent = '☾'; nightBtn.style.opacity = night ? 1 : .45; nightBtn.setAttribute('aria-pressed', night);
-    nightBtn.title = night ? 'Night mode is on: quieter bangs, clearer voices' : 'Night mode: quieter bangs, clearer voices'; };
+    nightBtn.setAttribute('aria-label', 'Night mode'); nightBtn.title = night ? 'Night mode is on: quieter bangs, clearer voices' : 'Night mode: quieter bangs, clearer voices'; };
   showNight();
   nightBtn.onclick = () => { night = !night; localStorage.setItem('night', night ? '1' : '0'); showNight(); toast(night ? 'Night mode on' : 'Night mode off'); load(now()); };
   const now = () => off + (v.currentTime || 0);
@@ -1330,7 +1346,7 @@ async function requests(main) {
     const url = location.origin + hook.path;
     main.querySelector('.page').insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:14px"><h3>Tell Palantíri when Radarr and Sonarr import</h3>
       <p class="muted small" style="margin-top:-6px">In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.</p>
-      <div class="row" style="border:0;gap:10px"><input type="text" readonly value="${esc(url)}" id="hook-url" style="flex:1"><button class="btn small" id="hook-copy">Copy</button></div>
+      <div class="row" style="border:0;gap:10px"><input type="text" readonly value="${esc(url)}" id="hook-url" aria-label="Webhook address" style="flex:1"><button class="btn small" id="hook-copy">Copy</button></div>
       ${location.protocol === 'https:' ? '<div class="muted small" style="margin-bottom:6px">If Radarr or Sonarr can’t reach that address from inside your network, open this page with the server’s home address (like http://192.168.1.10:8420) and copy the one shown there.</div>' : ''}
       <div class="muted small">${hook.last ? (([at, ...rest]) => 'Last heard ' + esc(ago(at)) + ' from ' + esc(rest.join(' · ')))(hook.last.split(' · ')) : 'Nothing heard yet. Press Test in Radarr or Sonarr to check.'}</div></div>`);
     $('#hook-copy').onclick = () => { $('#hook-url').select(); navigator.clipboard?.writeText($('#hook-url').value); toast('Copied'); };
@@ -1349,7 +1365,7 @@ async function livetv(main) {
       <div class="actions">${s.configured ? '<button class="btn small" id="reload">Reload now</button>' : ''}<button class="btn small primary" id="provider">${s.configured ? 'Provider' : 'Set up'}</button></div></div>
     ${s.last_error ? `<div class="panel" style="margin-bottom:14px;color:#ff9e80">${esc(s.last_error)}</div>` : ''}
     ${s.configured ? `<div class="muted small" style="margin:-10px 0 16px">Updated ${ago(s.last_refresh)} · ${s.mode === 'xtream' ? 'Xtream login' : 'M3U link'}</div>` : ''}
-    <div class="panel"><h3 style="justify-content:space-between">Channel groups <input type="text" id="gf" placeholder="Find a group or country" style="max-width:280px;padding:10px 16px"></h3>
+    <div class="panel"><h3 style="justify-content:space-between">Channel groups <input aria-label="Find a group or country" type="text" id="gf" placeholder="Find a group or country" style="max-width:280px;padding:10px 16px"></h3>
       <table><thead><tr><th>Group</th><th>Channels</th><th>Country</th><th>PPV</th><th>Shown</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
   const draw = () => {
     const f = filter.toLowerCase();
@@ -1652,14 +1668,14 @@ function flowEditor(flow, flows) {
   root.className = 'fe';
   root.innerHTML = `<div class="fe-top">
       <button class="btn small" id="fe-back">← Flows</button>
-      <input type="text" id="fe-name" placeholder="Flow name" value="${esc(flow?.name || '')}" style="width:240px">
-      <input type="text" id="fe-desc" placeholder="What it does" value="${esc(flow?.description || '')}" style="flex:1;min-width:160px">
+      <input aria-label="Flow name" type="text" id="fe-name" placeholder="Flow name" value="${esc(flow?.name || '')}" style="width:240px">
+      <input aria-label="What it does" type="text" id="fe-desc" placeholder="What it does" value="${esc(flow?.description || '')}" style="flex:1;min-width:160px">
       <button class="btn small" id="fe-test">Test on a file</button>
       ${flow?.id ? '<button class="btn small danger" id="fe-del">Remove</button>' : ''}
       <button class="btn small primary" id="fe-save">Save</button></div>
     <div class="fe-body"><div class="fe-canvas" id="fe-c"><div class="fe-world" id="fe-w"><svg id="fe-s"></svg></div>
-      <div class="fe-zoom"><button class="btn small" data-z="in" title="Zoom in">+</button><button class="btn small" data-z="out" title="Zoom out">−</button>
-        <button class="btn small" data-z="fit" title="Show the whole flow">⤢</button><button class="btn small" data-z="undo" title="Undo (Ctrl+Z)">↶</button></div>
+      <div class="fe-zoom"><button aria-label="Zoom in" class="btn small" data-z="in" title="Zoom in">+</button><button aria-label="Zoom out" class="btn small" data-z="out" title="Zoom out">−</button>
+        <button aria-label="Show the whole flow" class="btn small" data-z="fit" title="Show the whole flow">⤢</button><button aria-label="Undo (Ctrl+Z)" class="btn small" data-z="undo" title="Undo (Ctrl+Z)">↶</button></div>
       <div class="fe-hint muted small">Drag from a dot under a box onto another box to wire them. A wire that goes nowhere ends the flow: the changes are made in one go and the original is replaced.</div></div>
     <aside class="fe-side" id="fe-p"></aside></div>`;
   document.body.appendChild(root);
@@ -1748,7 +1764,7 @@ function flowEditor(flow, flows) {
         <label class="field"><span>Name on the box</span><input type="text" data-p="label" value="${esc(n.label || '')}" placeholder="${esc(k.name)}"></label>
         ${k.fields.map(f => fieldHtml(n, f)).join('')}
         ${k.outs.length ? `<div class="grp">Goes on to</div><div class="outs">${k.outs.map((o, i) => { const t = n.next[i] && node(n.next[i]);
-          return `<div><b style="min-width:52px">${esc(o || 'next')}</b><span class="muted" style="flex:1">${t ? esc(t.label || kindOf(t).name) : 'nothing (the flow ends: changes are made)'}</span>${t ? `<button class="btn small" data-unwire="${i}">✕</button>` : ''}</div>`; }).join('')}</div>` : '<div class="muted small" style="margin-top:8px">The flow ends here.</div>'}
+          return `<div><b style="min-width:52px">${esc(o || 'next')}</b><span class="muted" style="flex:1">${t ? esc(t.label || kindOf(t).name) : 'nothing (the flow ends: changes are made)'}</span>${t ? `<button class="btn small" data-unwire="${i}" aria-label="Remove the wire">✕</button>` : ''}</div>`; }).join('')}</div>` : '<div class="muted small" style="margin-top:8px">The flow ends here.</div>'}
         ${n.type === 'input' ? '' : '<button class="btn small danger" id="fe-rm" style="margin-top:16px">Remove this box</button>'}`;
       side.querySelectorAll('[data-p]').forEach(el => el.onchange = () => {
         snap(); let v = el.value.trim();
@@ -1780,7 +1796,7 @@ function flowEditor(flow, flows) {
           : test.changes.length ? `<ul style="margin:6px 0 0;padding-left:18px">${test.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : '<div style="margin-top:6px">Nothing to change.</div>'}
         ${test.arr_import ? '<div class="muted small" style="margin-top:6px">Then Radarr/Sonarr imports it.</div>' : ''}</div>` : '';
     side.innerHTML = `${res}${pending ? '<div class="res">Pick the box to put at the end of the wire.</div>' : ''}<h3>Boxes</h3>
-      <input type="text" id="fe-q" placeholder="Find a box" value="${esc(q)}" style="padding:10px 12px;border-radius:12px">${groups}
+      <input aria-label="Find a box" type="text" id="fe-q" placeholder="Find a box" value="${esc(q)}" style="padding:10px 12px;border-radius:12px">${groups}
       <p class="muted small" style="margin-top:14px">Drag a box onto the canvas, or click it. Click a box to change it. Delete removes what is selected.</p>`;
     const qi = side.querySelector('#fe-q'); qi.oninput = () => { const pos = qi.selectionStart; panel(); const n2 = side.querySelector('#fe-q'); n2.focus(); n2.setSelectionRange(pos, pos); };
     side.querySelectorAll('[data-add]').forEach(el => {
@@ -1968,12 +1984,12 @@ async function account(main) {
       <div class="actions"><button class="btn small" id="out">Sign out</button></div></div>
     <div class="grid two">
       <form class="panel" id="tvf"><h3>Sign in a TV</h3><p class="muted small" style="margin-top:-6px">On the TV choose "Sign in with a code", then type the code it shows.</p>
-        <input type="text" name="code" class="code" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
+        <input type="text" name="code" class="code" aria-label="Code from the TV" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
         <div class="err" id="tv-err"></div><button class="btn primary wide">Sign it in</button></form>
       <form class="panel" id="pwf"><h3>Change your password</h3>
-        <label class="field"><input type="password" name="current" placeholder="Current password" autocomplete="current-password" required></label>
-        <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="10"></label>
-        <label class="field"><input type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
+        <label class="field"><input aria-label="Current password" type="password" name="current" placeholder="Current password" autocomplete="current-password" required></label>
+        <label class="field"><input aria-label="New password" type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="10"></label>
+        <label class="field"><input aria-label="New password again" type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
       <div class="panel"><h3>Two-step sign-in</h3><p class="muted small" style="margin-top:-6px">Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.</p><div id="two" class="muted small">Looking…</div></div>
       <div class="panel" style="grid-column:1/-1"><h3>Signed-in devices</h3><p class="muted small" style="margin-top:-6px">Sign out anything you don’t recognise or no longer use.</p><div id="devs" class="muted small">Looking…</div></div>
@@ -2073,7 +2089,7 @@ async function debugging(main) {
   const f = $('#bugf');
   for (const k of ['title', 'details', 'area', 'device']) { f.elements[k].value = bugDraft[k]; f.elements[k].oninput = () => { bugDraft[k] = f.elements[k].value; }; }
   const shots = () => {
-    $('#bugshots').innerHTML = bugDraft.files.map((x, i) => `<button type="button" data-i="${i}" title="Remove"><img src="${x.url}" alt=""><span class="x">✕</span></button>`).join('');
+    $('#bugshots').innerHTML = bugDraft.files.map((x, i) => `<button type="button" data-i="${i}" title="Remove" aria-label="Remove the picture"><img src="${x.url}" alt=""><span class="x">✕</span></button>`).join('');
   };
   const add = files => {
     for (const file of files) {

@@ -130,7 +130,7 @@ class Session extends ChangeNotifier {
   /// Closes the pages on top of Home before the sign-in page shows.
   VoidCallback? onSignedOut;
 
-  static String get _device => 'Palantíri for ${Device.name}';
+  static String get _device => Device.name;
 
   /// Tells the server this device's name when it has changed (sign-ins from
   /// before the devices list were all called "android" or "windows"). Only
