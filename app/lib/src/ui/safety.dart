@@ -8,6 +8,7 @@ import '../mine.dart';
 import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 String _why(Object e) => plain(e);
 
@@ -32,7 +33,7 @@ class _Page extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 16, wide ? 32 : 20, 32), children: [
               Row(children: [
-                IconButton(autofocus: back == null, tooltip: 'Back', onPressed: back ?? () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+                IconButton(autofocus: back == null, tooltip: tr('Back'), onPressed: back ?? () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
               ]),
               const SizedBox(height: 12),
               Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
@@ -158,7 +159,7 @@ class _TwoStepPageState extends State<TwoStepPage> {
         autofocus: true,
         obscureText: true,
         textInputAction: last ? TextInputAction.done : TextInputAction.next,
-        decoration: const InputDecoration(labelText: 'Your password', prefixIcon: Icon(Icons.lock_rounded, color: Pal.quiet)),
+        decoration: InputDecoration(labelText: tr('Your password'), prefixIcon: Icon(Icons.lock_rounded, color: Pal.quiet)),
         onSubmitted: last ? (_) => done() : null,
       );
 
@@ -176,40 +177,40 @@ class _TwoStepPageState extends State<TwoStepPage> {
   Widget _buttons(String label, VoidCallback go) => Padding(
         padding: const EdgeInsets.only(top: 18),
         child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          TextButton(onPressed: _busy ? null : () => _go(_Step.status), child: const Text('Cancel')),
+          TextButton(onPressed: _busy ? null : () => _go(_Step.status), child: Text(tr('Cancel'))),
           const SizedBox(width: 8),
-          FilledButton(onPressed: _busy ? null : go, child: Text(_busy ? 'One moment…' : label)),
+          FilledButton(onPressed: _busy ? null : go, child: Text(_busy ? tr('One moment…') : label)),
         ]),
       );
 
   Future<void> _copy(String text) async {
     await Clipboard.setData(ClipboardData(text: text));
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied')));
+    if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Copied'))));
   }
 
   @override
   Widget build(BuildContext context) => switch (_step) {
         _Step.status => _Page(
             key: ValueKey(_step),
-            title: 'Two-step sign-in',
-            text: 'Signing in with your password also asks for a code from an authenticator app on your phone, so a stolen password isn’t enough. '
-                'Devices that are signed in stay signed in.',
+            title: tr('Two-step sign-in'),
+            text: tr('Signing in with your password also asks for a code from an authenticator app on your phone, so a stolen password isn’t enough. '
+                'Devices that are signed in stay signed in.'),
             children: [
               if (_on == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(30), child: CircularProgressIndicator())),
-              if (_on == false) FilledButton(onPressed: () => _go(_Step.password), child: const Text('Turn on')),
+              if (_on == false) FilledButton(onPressed: () => _go(_Step.password), child: Text(tr('Turn on'))),
               if (_on == true) ...[
                 Row(children: [
                   const Icon(Icons.verified_user_rounded, color: Color(0xFF7BD88F)),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text('On. $_left recovery code${_left == 1 ? '' : 's'} left.',
+                    child: Text(tr('On. {0} left.', [count(_left, 'recovery code')]),
                         style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: _left < 4 ? Pal.ember : null)),
                   ),
                 ]),
                 const SizedBox(height: 20),
                 Wrap(spacing: 12, runSpacing: 12, children: [
-                  OutlinedButton(onPressed: () => _go(_Step.newCodes), child: const Text('New recovery codes')),
-                  OutlinedButton(onPressed: () => _go(_Step.off), child: const Text('Turn off')),
+                  OutlinedButton(onPressed: () => _go(_Step.newCodes), child: Text(tr('New recovery codes'))),
+                  OutlinedButton(onPressed: () => _go(_Step.off), child: Text(tr('Turn off'))),
                 ]),
               ],
               _errorText(_error),
@@ -218,24 +219,24 @@ class _TwoStepPageState extends State<TwoStepPage> {
         _Step.password => _Page(
             key: ValueKey(_step),
             back: () => _go(_Step.status),
-            title: 'Turn on two-step sign-in',
-            text: 'You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.',
-            children: [_passwordField(_start), _errorText(_error), _buttons('Next', _start)],
+            title: tr('Turn on two-step sign-in'),
+            text: tr('You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.'),
+            children: [_passwordField(_start), _errorText(_error), _buttons(tr('Next'), _start)],
           ),
         _Step.scan => _Page(
             key: ValueKey(_step),
             back: () => _go(_Step.status),
-            title: 'Scan this with the app',
-            text: 'In the authenticator app, add an account and scan the code. Then type the 6 digits it shows.',
+            title: tr('Scan this with the app'),
+            text: tr('In the authenticator app, add an account and scan the code. Then type the 6 digits it shows.'),
             children: [
               Center(child: _Qr((_setup!['qr'] as List).cast<String>())),
               const SizedBox(height: 16),
-              const Text('Can’t scan it? Type this key in the app:', textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet, fontSize: 13.5)),
+              Text(tr('Can’t scan it? Type this key in the app:'), textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet, fontSize: 13.5)),
               const SizedBox(height: 4),
               SelectableText(_setup!['key'] as String, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600, letterSpacing: 0.6)),
               if (!Device.isTv)
                 Wrap(alignment: WrapAlignment.center, children: [
-                  TextButton(onPressed: () => _copy((_setup!['key'] as String).replaceAll(' ', '')), child: const Text('Copy the key')),
+                  TextButton(onPressed: () => _copy((_setup!['key'] as String).replaceAll(' ', '')), child: Text(tr('Copy the key'))),
                   if (Device.isPhone)
                     TextButton(
                       onPressed: () async {
@@ -244,23 +245,23 @@ class _TwoStepPageState extends State<TwoStepPage> {
                           ok = await launchUrl(Uri.parse(_setup!['uri'] as String), mode: LaunchMode.externalApplication);
                         } catch (_) {}
                         if (!ok && context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No authenticator app found on this phone.')));
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('No authenticator app found on this phone.'))));
                         }
                       },
-                      child: const Text('Open it on this phone'),
+                      child: Text(tr('Open it on this phone')),
                     ),
                 ]),
               const SizedBox(height: 16),
-              _codeField('The 6-digit code', _confirm),
+              _codeField(tr('The 6-digit code'), _confirm),
               _errorText(_error),
-              _buttons('Turn on', _confirm),
+              _buttons(tr('Turn on'), _confirm),
             ],
           ),
         _Step.codes => _Page(
             key: ValueKey(_step),
             back: () => _go(_Step.status),
-            title: 'Your recovery codes',
-            text: 'If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.',
+            title: tr('Your recovery codes'),
+            text: tr('If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.'),
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
@@ -277,34 +278,34 @@ class _TwoStepPageState extends State<TwoStepPage> {
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 if (!Device.isTv) ...[
                   OutlinedButton.icon(
-                    onPressed: () => _copy('Palantíri recovery codes, each works once:\n${_codes.join('\n')}'),
+                    onPressed: () => _copy(tr('Palantíri recovery codes, each works once:\n{0}', [_codes.join('\n')])),
                     icon: const Icon(Icons.copy_rounded, size: 19),
-                    label: const Text('Copy'),
+                    label: Text(tr('Copy')),
                   ),
                   const SizedBox(width: 10),
                 ],
-                Flexible(child: FilledButton(autofocus: Device.isTv, onPressed: () => _go(_Step.status), child: const Text('I saved them'))),
+                Flexible(child: FilledButton(autofocus: Device.isTv, onPressed: () => _go(_Step.status), child: Text(tr('I saved them')))),
               ]),
             ],
           ),
         _Step.newCodes => _Page(
             key: ValueKey(_step),
             back: () => _go(_Step.status),
-            title: 'New recovery codes',
-            text: 'The old ones stop working.',
-            children: [_codeField('Code from the app, or a recovery code', _newCodes), _errorText(_error), _buttons('Make new ones', _newCodes)],
+            title: tr('New recovery codes'),
+            text: tr('The old ones stop working.'),
+            children: [_codeField(tr('Code from the app, or a recovery code'), _newCodes), _errorText(_error), _buttons(tr('Make new ones'), _newCodes)],
           ),
         _Step.off => _Page(
             key: ValueKey(_step),
             back: () => _go(_Step.status),
-            title: 'Turn off two-step sign-in',
-            text: 'Your password alone signs in after this. To move to a new phone, turn it off here and on again.',
+            title: tr('Turn off two-step sign-in'),
+            text: tr('Your password alone signs in after this. To move to a new phone, turn it off here and on again.'),
             children: [
               _passwordField(_off, last: false),
               const SizedBox(height: 12),
-              _codeField('Code from the app, or a recovery code', _off, focus: false),
+              _codeField(tr('Code from the app, or a recovery code'), _off, focus: false),
               _errorText(_error),
-              _buttons('Turn off', _off),
+              _buttons(tr('Turn off'), _off),
             ],
           ),
       };
@@ -386,7 +387,7 @@ class _DevicesPageState extends State<DevicesPage> {
   Future<void> _signOut(Map<String, dynamic> d) async {
     try {
       await callServer(SessionScope.read(context), 'DELETE', '/api/devices/${d['id']}');
-      _say('${_name(d)} is signed out');
+      _say(tr('{0} is signed out', [_name(d)]));
     } catch (e) {
       _say(_why(e));
     }
@@ -398,17 +399,17 @@ class _DevicesPageState extends State<DevicesPage> {
     final n = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Name this device'),
+        title: Text(tr('Name this device')),
         content: TvField(
           controller: c,
           autofocus: true,
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
-          decoration: const InputDecoration(labelText: 'Name', hintText: 'Kitchen TV'),
+          decoration: InputDecoration(labelText: tr('Name'), hintText: tr('Kitchen TV')),
           onSubmitted: Device.isTv ? null : (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(tr('Save'))),
         ],
       ),
     );
@@ -425,18 +426,18 @@ class _DevicesPageState extends State<DevicesPage> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Sign out all your other devices?'),
-        content: const Text('Only this one stays signed in. TVs and phones have to sign in again.'),
+        title: Text(tr('Sign out all your other devices?')),
+        content: Text(tr('Only this one stays signed in. TVs and phones have to sign in again.')),
         actions: [
-          TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Sign them out')),
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Sign them out'))),
         ],
       ),
     );
     if (yes != true || !mounted) return;
     try {
       final r = await callServer(SessionScope.read(context), 'POST', '/api/devices/sign-out-others') as Map;
-      _say('${r['count']} signed out');
+      _say(tr('{0} signed out', [r['count']]));
     } catch (e) {
       _say(_why(e));
     }
@@ -444,7 +445,7 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   static String _name(Map<String, dynamic> d) {
-    final n = ((d['device'] as String?) ?? 'A device').replaceFirst('Palantíri for ', '');
+    final n = ((d['device'] as String?) ?? tr('A device')).replaceFirst('Palantíri for ', '');
     return switch (n) { 'android' => 'Android', 'windows' => 'Windows PC', 'linux' => 'Linux computer', _ => n };
   }
 
@@ -458,12 +459,12 @@ class _DevicesPageState extends State<DevicesPage> {
 
   static String _ago(String? at) {
     final t = at == null ? null : DateTime.tryParse(at);
-    if (t == null) return 'some time ago';
+    if (t == null) return tr('some time ago');
     final d = DateTime.now().difference(t);
-    if (d.inMinutes < 1) return 'just now';
-    if (d.inMinutes < 60) return '${d.inMinutes} min ago';
-    if (d.inHours < 24) return '${d.inHours} h ago';
-    return d.inDays == 1 ? 'yesterday' : '${d.inDays} days ago';
+    if (d.inMinutes < 1) return tr('just now');
+    if (d.inMinutes < 60) return tr('{0} min ago', [d.inMinutes]);
+    if (d.inHours < 24) return tr('{0} h ago', [d.inHours]);
+    return d.inDays == 1 ? 'yesterday' : tr('{0} days ago', [d.inDays]);
   }
 
   static String _facts(Map<String, dynamic> d) {
@@ -471,13 +472,13 @@ class _DevicesPageState extends State<DevicesPage> {
     final t = seen == null ? null : DateTime.tryParse(seen);
     return [
       if (t == null)
-        'Not used since this list began'
+        tr('Not used since this list began')
       else if (DateTime.now().difference(t).inMinutes < 10)
-        'Active now'
+        tr('Active now')
       else
-        'Last used ${_ago(seen)}',
-      if (t != null && d['last_ip'] != null) d['home'] == true ? 'at home' : 'from ${d['last_ip']}',
-      'signed in ${_ago(d['created_at'] as String?)}',
+        tr('Last used {0}', [_ago(seen)]),
+      if (t != null && d['last_ip'] != null) d['home'] == true ? tr('at home') : tr('from {0}', [d['last_ip']]),
+      tr('signed in {0}', [_ago(d['created_at'] as String?)]),
     ].join(' · ');
   }
 
@@ -487,14 +488,14 @@ class _DevicesPageState extends State<DevicesPage> {
     final list = _list;
     final others = list?.where((d) => d['current'] != true && d['user_id'] == s.user?.id).length ?? 0;
     return _Page(
-      title: 'Signed-in devices',
-      text: 'Sign out anything you don’t recognise or no longer use. It has to sign in again after that.',
+      title: tr('Signed-in devices'),
+      text: tr('Sign out anything you don’t recognise or no longer use. It has to sign in again after that.'),
       children: [
         if (s.user?.isAdmin ?? false)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Wrap(spacing: 10, children: [
-              for (final (label, all) in const [('Yours', false), ('Everyone’s', true)])
+              for (final (label, all) in [(tr('Yours'), false), (tr('Everyone’s'), true)])
                 ChoiceChip(
                   label: Text(label),
                   selected: _everyone == all,
@@ -524,18 +525,18 @@ class _DevicesPageState extends State<DevicesPage> {
                   ]),
                 ),
                 const SizedBox(width: 10),
-                IconButton(tooltip: 'Rename ${_name(d)}', onPressed: () => _rename(d), icon: const Icon(Icons.edit_rounded, size: 20, color: Pal.quiet)),
+                IconButton(tooltip: tr('Rename {0}', [_name(d)]), onPressed: () => _rename(d), icon: const Icon(Icons.edit_rounded, size: 20, color: Pal.quiet)),
                 if (d['current'] == true)
-                  const Padding(padding: EdgeInsets.only(right: 8), child: Text('This one', style: TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600)))
+                  Padding(padding: EdgeInsets.only(right: 8), child: Text(tr('This one'), style: TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600)))
                 else
-                  TextButton(onPressed: () => _signOut(d), child: const Text('Sign out')),
+                  TextButton(onPressed: () => _signOut(d), child: Text(tr('Sign out'))),
               ]),
             ),
           ),
         if (others > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: OutlinedButton(onPressed: _others, child: const Text('Sign out all my other devices')),
+            child: OutlinedButton(onPressed: _others, child: Text(tr('Sign out all my other devices'))),
           ),
       ],
     );

@@ -86,11 +86,16 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
         .merge(crate::processing::api::routes())
+        .merge(crate::words::routes())
         .nest_service("/images", images)
         .layer(axum::middleware::from_fn(crate::unchanged::unchanged))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             access_guard,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::words::speak,
         ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),

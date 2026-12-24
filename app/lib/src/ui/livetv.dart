@@ -17,6 +17,7 @@ import '../session.dart';
 import 'catchup.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 const _favourites = 'FAV';
 const _all = 'ALL';
@@ -111,7 +112,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       });
       if (_guideMode) _loadGuide();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Couldn’t load the channels. ${plain(e)}');
+      if (mounted) setState(() => _error = tr('Couldn’t load the channels. {0}', [plain(e)]));
     }
   }
 
@@ -141,9 +142,9 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   }
 
   String _tabLabel(ChannelListView l, String tab) {
-    if (tab == _favourites) return '\u2605 Favourites';
-    if (tab == _all) return 'All';
-    if (tab == _ppv) return 'PPV & events';
+    if (tab == _favourites) return tr('\u2605 Favourites');
+    if (tab == _all) return tr('All');
+    if (tab == _ppv) return tr('PPV & events');
     if (tab.startsWith(_pkg)) return tab.substring(_pkg.length);
     final c = l.countries.where((c) => c.code == tab).firstOrNull;
     return c == null ? tab : '${_flagOf(c)}${c.name}';
@@ -233,14 +234,14 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
         child: Row(children: [
-          const Text('Live TV', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          Text(tr('Live TV'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
           if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
           const Spacer(),
           // Not set up yet: the Keeper's settings button sits here; once
           // there are channels it moves to the row with the tabs.
           if (admin && (l == null || !l.configured || l.channels.isEmpty))
-            IconButton(tooltip: 'Live TV settings', onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
+            IconButton(tooltip: tr('Live TV settings'), onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
         ]),
       ),
     );
@@ -267,16 +268,16 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                 const Icon(Icons.live_tv_rounded, size: 36, color: Pal.quiet),
                 const SizedBox(height: 14),
                 Text(
-                  !l.configured ? 'Live TV isn\u2019t set up yet' : 'No channels yet',
+                  !l.configured ? tr('Live TV isn\u2019t set up yet') : tr('No channels yet'),
                   style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 6),
                 Text(
                   admin
                       ? (!l.configured
-                          ? 'Add your IPTV provider: an M3U playlist link or an Xtream login. It stays on the server.'
-                          : 'The channels are still loading, or the provider didn\u2019t send any. Open the settings to check.')
-                      : 'Ask the Keeper to add the IPTV provider.',
+                          ? tr('Add your IPTV provider: an M3U playlist link or an Xtream login. It stays on the server.')
+                          : tr('The channels are still loading, or the provider didn\u2019t send any. Open the settings to check.'))
+                      : tr('Ask the Keeper to add the IPTV provider.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 14.5),
                 ),
                 if (admin) ...[
@@ -284,11 +285,11 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                   FilledButton.icon(
                     onPressed: _settings,
                     icon: const Icon(Icons.add_rounded),
-                    label: Text(!l.configured ? 'Set up live TV' : 'Open settings'),
+                    label: Text(!l.configured ? tr('Set up live TV') : tr('Open settings')),
                   ),
                   if (l.configured) ...[
                     const SizedBox(height: 8),
-                    TextButton(onPressed: _load, child: const Text('Check again')),
+                    TextButton(onPressed: _load, child: Text(tr('Check again'))),
                   ],
                 ],
               ]),
@@ -331,10 +332,10 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                     const Icon(Icons.public_rounded, color: Pal.quiet),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text('${l.countries.length} countries in your channel list. Pick the ones you want to see.',
+                      child: Text(tr('{0} countries in your channel list. Pick the ones you want to see.', [l.countries.length]),
                           style: const TextStyle(fontSize: 14.5)),
                     ),
-                    const Text('Choose', style: TextStyle(fontWeight: FontWeight.w700)),
+                    Text(tr('Choose'), style: TextStyle(fontWeight: FontWeight.w700)),
                   ]),
                 ),
               ),
@@ -355,7 +356,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
               if (i == tabs.length) {
                 return ActionChip(
                   avatar: const Icon(Icons.public_rounded, size: 18, color: Pal.quiet),
-                  label: Text(l.filtered ? 'Countries' : 'Choose countries'),
+                  label: Text(l.filtered ? tr('Countries') : tr('Choose countries')),
                   backgroundColor: Colors.transparent,
                   side: const BorderSide(color: Pal.line),
                   shape: const StadiumBorder(),
@@ -384,8 +385,8 @@ class _LiveTvSectionState extends State<LiveTvSection> {
             )),
             // A phone has little room on this line: icons only there.
             segments: [
-              ButtonSegment(value: false, label: narrow ? null : const Text('Channels'), icon: const Icon(Icons.list_rounded), tooltip: 'Channels'),
-              ButtonSegment(value: true, label: narrow ? null : const Text('Guide'), icon: const Icon(Icons.grid_view_rounded), tooltip: 'Guide'),
+              ButtonSegment(value: false, label: narrow ? null : Text(tr('Channels')), icon: const Icon(Icons.list_rounded), tooltip: tr('Channels')),
+              ButtonSegment(value: true, label: narrow ? null : Text(tr('Guide')), icon: const Icon(Icons.grid_view_rounded), tooltip: tr('Guide')),
             ],
             selected: {_guideMode},
             onSelectionChanged: (v) {
@@ -395,7 +396,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           ),
           if (admin) ...[
             const SizedBox(width: 4),
-            IconButton(tooltip: 'Live TV settings', onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
+            IconButton(tooltip: tr('Live TV settings'), onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
           ],
           SizedBox(width: pad - 8),
         ]),
@@ -418,7 +419,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                   ),
                   onPressed: () => setState(() => _group = g),
-                  child: Text(g.isEmpty ? 'All' : _uniqueLabel(groupsIn, g)),
+                  child: Text(g.isEmpty ? tr('All') : _uniqueLabel(groupsIn, g)),
                 );
               },
             ),
@@ -448,7 +449,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       header,
       pills,
       if (shown.isEmpty)
-        _note(pad, Device.isTv ? 'No channels here yet. Hold OK on a channel to add it to your favourites.' : 'No channels here yet. Tap the star on a channel to add it to your favourites.')
+        _note(pad, Device.isTv ? tr('No channels here yet. Hold OK on a channel to add it to your favourites.') : tr('No channels here yet. Tap the star on a channel to add it to your favourites.'))
       else
         SliverPadding(
           padding: EdgeInsets.fromLTRB(pad, 6, pad, 48),
@@ -561,11 +562,11 @@ class _ChannelRowState extends State<ChannelRow> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         children: [
-          _option(ctx, 'watch', Icons.play_arrow_rounded, 'Watch', autofocus: true),
-          if (c.archiveDays > 0 && c.now != null) _option(ctx, 'over', Icons.replay_rounded, 'Start over: ${c.now!.title}'),
-          if (c.archiveDays > 0) _option(ctx, 'again', Icons.history_rounded, 'Watch something from earlier'),
+          _option(ctx, 'watch', Icons.play_arrow_rounded, tr('Watch'), autofocus: true),
+          if (c.archiveDays > 0 && c.now != null) _option(ctx, 'over', Icons.replay_rounded, tr('Start over: {0}', [c.now!.title])),
+          if (c.archiveDays > 0) _option(ctx, 'again', Icons.history_rounded, tr('Watch something from earlier')),
           _option(ctx, 'fav', c.favourite ? Icons.star_outline_rounded : Icons.star_rounded,
-              c.favourite ? 'Remove from favourites' : 'Add to favourites'),
+              c.favourite ? tr('Remove from favourites') : tr('Add to favourites')),
         ],
       ),
     );
@@ -637,17 +638,17 @@ class _ChannelRowState extends State<ChannelRow> {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Text('${((now.stop - t) / 60).ceil()} min left', style: const TextStyle(color: Pal.quiet, fontSize: 12)),
+                  Text(tr('{0} min left', [((now.stop - t) / 60).ceil()]), style: const TextStyle(color: Pal.quiet, fontSize: 12)),
                 ]),
               ] else
-                Text(c.group ?? 'No guide', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                Text(c.group ?? tr('No guide'), style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ]),
           ),
           if (c.next != null && MediaQuery.sizeOf(context).width > 700)
             SizedBox(
               width: 260,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('NEXT', style: TextStyle(color: Pal.faint, fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w600)),
+                Text(tr('NEXT'), style: TextStyle(color: Pal.faint, fontSize: 11, letterSpacing: 1.4, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 3),
                 Text('${_clock(c.next!.start)}  ${c.next!.title}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
@@ -656,7 +657,7 @@ class _ChannelRowState extends State<ChannelRow> {
           ExcludeFocus(
             excluding: Device.isTv,
             child: IconButton(
-              tooltip: c.favourite ? 'Remove from favourites' : 'Add to favourites',
+              tooltip: c.favourite ? tr('Remove from favourites') : tr('Add to favourites'),
               onPressed: onFavourite,
               icon: Icon(c.favourite ? Icons.star_rounded : Icons.star_outline_rounded, color: c.favourite ? Colors.white : Pal.faint),
             ),
@@ -930,7 +931,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       final i = widget.channels.indexWhere((c) => c.number == n);
       setState(() {
         _digits = '';
-        _digitNote = i < 0 ? 'No channel $n here' : null;
+        _digitNote = i < 0 ? tr('No channel {0} here', [n]) : null;
       });
       if (i >= 0) {
         _jumpTo(i);
@@ -990,7 +991,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   }
 
   // ---- a lost connection ----
-  late final _reconnect = Reconnect(open: _again, gone: "This channel can't be reached. Try another one, or come back later.");
+  late final _reconnect = Reconnect(open: _again, gone: tr("This channel can't be reached. Try another one, or come back later."));
   late final _stall = StallWatch(_player, onStall: () => _lost('stood still'), patience: (played) => Duration(seconds: played ? 12 : 25));
   final _trouble = PlayerTrouble();
   /// Counts every opening, so a late error isn't blamed on the next channel.
@@ -1003,8 +1004,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _trouble.add('${_channel.name}: $why');
     _reconnect.lost();
     // Not a word about reconnecting to something that never was there.
-    if (!_worked && _reconnect.note.value == 'Reconnecting…') {
-      _reconnect.note.value = _reconnect.tries < 3 ? null : 'This channel didn\u2019t start. Still trying\u2026';
+    if (!_worked && _reconnect.note.value == tr('Reconnecting…')) {
+      _reconnect.note.value = _reconnect.tries < 3 ? null : tr('This channel didn\u2019t start. Still trying\u2026');
     }
   }
 
@@ -1160,7 +1161,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                   child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: IconButton.filledTonal(
-                      tooltip: 'Back',
+                      tooltip: tr('Back'),
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
@@ -1218,17 +1219,17 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                               ],
                               if (c.next != null) ...[
                                 const SizedBox(height: 8),
-                                Text('Next  ${_clock(c.next!.start)}  ${c.next!.title}',
+                                Text(tr('Next  {0}  {1}', [_clock(c.next!.start), c.next!.title]),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
                               ],
                             ]),
                           ),
                           Column(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton.filledTonal(tooltip: 'Channels', onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
+                            IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
                             const SizedBox(height: 8),
-                            IconButton.filledTonal(tooltip: 'Previous channel', onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
+                            IconButton.filledTonal(tooltip: tr('Previous channel'), onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
                             const SizedBox(height: 8),
-                            IconButton.filledTonal(tooltip: 'Next channel', onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
+                            IconButton.filledTonal(tooltip: tr('Next channel'), onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
                           ]),
                         ]),
                       ),
@@ -1269,7 +1270,7 @@ class _MiniGuide extends StatelessWidget {
       ),
       padding: const EdgeInsets.fromLTRB(28, 40, 40, 40),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('CHANNELS', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+        Text(tr('CHANNELS'), style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
         for (var i = first; i < (first + shown).clamp(0, n); i++)
           Semantics(container: true, button: true, selected: i == playing, child: GestureDetector(
@@ -1308,7 +1309,7 @@ class _MiniGuide extends StatelessWidget {
             ),
           )),
         const Spacer(),
-        const Text('▲ ▼  move    OK  watch    ◀  close', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+        Text(tr('▲ ▼  move    OK  watch    ◀  close'), style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
       ]),
     );
   }
@@ -1357,7 +1358,7 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
         _user.text = s.xtreamUser ?? '';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Couldn’t load the settings. ${plain(e)}');
+      if (mounted) setState(() => _error = tr('Couldn’t load the settings. {0}', [plain(e)]));
     }
   }
 
@@ -1427,9 +1428,9 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            const Text('Live TV provider', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Live TV provider'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            const Text('Saved on your server. The apps never see the login.', style: TextStyle(color: Pal.quiet, fontSize: 14)),
+            Text(tr('Saved on your server. The apps never see the login.'), style: TextStyle(color: Pal.quiet, fontSize: 14)),
             const SizedBox(height: 20),
             SegmentedButton<String>(
               showSelectedIcon: false,
@@ -1439,34 +1440,34 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
                 selectedForegroundColor: Colors.black,
                 side: BorderSide.none,
               )),
-              segments: const [
-                ButtonSegment(value: 'xtream', label: Text('Xtream login')),
-                ButtonSegment(value: 'm3u', label: Text('M3U link')),
+              segments: [
+                ButtonSegment(value: 'xtream', label: Text(tr('Xtream login'))),
+                ButtonSegment(value: 'm3u', label: Text(tr('M3U link'))),
               ],
               selected: {_mode},
               onSelectionChanged: (v) => setState(() => _mode = v.first),
             ),
             const SizedBox(height: 18),
             if (_mode == 'xtream') ...[
-              TvField(controller: _server, decoration: _dec('Server', hint: 'http://line.provider.com:8080')),
+              TvField(controller: _server, decoration: _dec(tr('Server'), hint: 'http://line.provider.com:8080')),
               const SizedBox(height: 12),
-              TvField(controller: _user, decoration: _dec('Username'), autocorrect: false),
+              TvField(controller: _user, decoration: _dec(tr('Username')), autocorrect: false),
               const SizedBox(height: 12),
               TvField(
                 controller: _pass,
                 obscureText: true,
-                decoration: _dec(s?.hasPassword == true ? 'Password (saved, leave empty to keep it)' : 'Password'),
+                decoration: _dec(s?.hasPassword == true ? tr('Password (saved, leave empty to keep it)') : tr('Password')),
               ),
             ] else ...[
-              TvField(controller: _m3u, decoration: _dec('Playlist link (M3U)', hint: 'http://\u2026/playlist.m3u')),
+              TvField(controller: _m3u, decoration: _dec(tr('Playlist link (M3U)'), hint: 'http://\u2026/playlist.m3u')),
               const SizedBox(height: 12),
-              TvField(controller: _xmltv, decoration: _dec('Guide link (XMLTV), optional', hint: 'http://\u2026/epg.xml.gz')),
+              TvField(controller: _xmltv, decoration: _dec(tr('Guide link (XMLTV), optional'), hint: 'http://\u2026/epg.xml.gz')),
             ],
             if (s != null && s.configured) ...[
               const SizedBox(height: 16),
               Text(
-                '${s.channelCount} channels \u00b7 ${s.programmeCount} guide entries'
-                '${s.lastRefresh != null ? ' \u00b7 updated ${_when(s.lastRefresh!)}' : ''}',
+                tr('{0} channels \u00b7 {1} guide entries'
+                '{2}', [s.channelCount, s.programmeCount, s.lastRefresh != null ? tr(' \u00b7 updated {0}', [_when(s.lastRefresh!)]) : '']),
                 style: const TextStyle(color: Pal.quiet, fontSize: 13),
               ),
               if (s.lastError != null) ...[
@@ -1480,9 +1481,9 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
             ],
             const SizedBox(height: 22),
             Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving\u2026' : 'Save and load channels')),
+              FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? tr('Saving\u2026') : tr('Save and load channels'))),
               if (s != null && s.configured) ...[
-                OutlinedButton(onPressed: _busy ? null : _refresh, child: const Text('Reload now')),
+                OutlinedButton(onPressed: _busy ? null : _refresh, child: Text(tr('Reload now'))),
                 OutlinedButton.icon(
                   onPressed: _busy
                       ? null
@@ -1491,11 +1492,11 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
                           if (changed == true && context.mounted) Navigator.of(context).pop(true);
                         },
                   icon: const Icon(Icons.folder_open_rounded, size: 18),
-                  label: const Text('Groups'),
+                  label: Text(tr('Groups')),
                 ),
-                TextButton(onPressed: _busy ? null : _remove, child: const Text('Remove', style: TextStyle(color: Pal.ember))),
+                TextButton(onPressed: _busy ? null : _remove, child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
               ],
-              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
             ]),
           ]),
         ),
@@ -1545,9 +1546,9 @@ class _CountryPickerState extends State<_CountryPicker> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Countries', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Countries'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text('Only channels from these countries show. Your favourites always do.',
+            Text(tr('Only channels from these countries show. Your favourites always do.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14)),
             const SizedBox(height: 14),
             if (widget.countries.length > 8)
@@ -1556,7 +1557,7 @@ class _CountryPickerState extends State<_CountryPicker> {
                 child: TvField(
                   onChanged: (v) => setState(() => _filter = v),
                   decoration: InputDecoration(
-                    hintText: 'Find a country',
+                    hintText: tr('Find a country'),
                     prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
                     filled: true,
                     fillColor: Pal.glass,
@@ -1566,10 +1567,10 @@ class _CountryPickerState extends State<_CountryPicker> {
                 ),
               ),
             Row(children: [
-              TextButton(onPressed: () => setState(() => _on.addAll(widget.countries.map((c) => c.code))), child: const Text('All')),
-              TextButton(onPressed: () => setState(_on.clear), child: const Text('None')),
+              TextButton(onPressed: () => setState(() => _on.addAll(widget.countries.map((c) => c.code))), child: Text(tr('All'))),
+              TextButton(onPressed: () => setState(_on.clear), child: Text(tr('None'))),
               const Spacer(),
-              Text('${_on.length} of ${widget.countries.length}', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+              Text(tr('{0} of {1}', [_on.length, widget.countries.length]), style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ]),
             Flexible(
               child: ListView.builder(
@@ -1586,16 +1587,16 @@ class _CountryPickerState extends State<_CountryPicker> {
                     activeColor: Colors.white,
                     checkColor: Colors.black,
                     title: Text('${_flagOf(c)}${c.name}', style: const TextStyle(fontSize: 15.5)),
-                    subtitle: Text('${c.count} channels', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                    subtitle: Text(tr('{0} channels', [c.count]), style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
                   );
                 },
               ),
             ),
             const SizedBox(height: 12),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-              TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
               const SizedBox(width: 8),
-              FilledButton(onPressed: _busy || _on.isEmpty ? null : _save, child: const Text('Save')),
+              FilledButton(onPressed: _busy || _on.isEmpty ? null : _save, child: Text(tr('Save'))),
             ]),
           ]),
         ),
@@ -1635,7 +1636,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
       final d = await SessionScope.read(context).tvGroups();
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Couldn’t load the groups. ${plain(e)}');
+      if (mounted) setState(() => _error = tr('Couldn’t load the groups. {0}', [plain(e)]));
     }
   }
 
@@ -1653,7 +1654,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
       _changed = true;
       await _load();
     } catch (_) {
-      if (mounted) setState(() => _error = 'Could not save that change.');
+      if (mounted) setState(() => _error = tr('Could not save that change.'));
     }
   }
 
@@ -1669,7 +1670,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, ''),
-            child: Text('Automatic (${_countryName(g.detectedCountry)})'),
+            child: Text(tr('Automatic ({0})', [_countryName(g.detectedCountry)])),
           ),
           for (final c in d.countries)
             SimpleDialogOption(onPressed: () => Navigator.pop(ctx, c.code), child: Text(c.name)),
@@ -1699,15 +1700,15 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Channel groups', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Channel groups'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            const Text('Fix a group sorted under the wrong country, mark it as PPV, or hide it for everyone.',
+            Text(tr('Fix a group sorted under the wrong country, mark it as PPV, or hide it for everyone.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14)),
             const SizedBox(height: 12),
             TvField(
               onChanged: (v) => setState(() => _filter = v),
               decoration: InputDecoration(
-                hintText: 'Find a group or country',
+                hintText: tr('Find a group or country'),
                 prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
                 filled: true,
                 fillColor: Pal.glass,
@@ -1733,7 +1734,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
-              child: FilledButton(onPressed: () => Navigator.of(context).pop(_changed), child: const Text('Done')),
+              child: FilledButton(onPressed: () => Navigator.of(context).pop(_changed), child: Text(tr('Done'))),
             ),
           ]),
         ),
@@ -1772,7 +1773,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
             shape: const StadiumBorder(),
           ),
           IconButton(
-            tooltip: g.hidden ? 'Show for everyone' : 'Hide for everyone',
+            tooltip: g.hidden ? tr('Show for everyone') : tr('Hide for everyone'),
             icon: Icon(g.hidden ? Icons.visibility_off_rounded : Icons.visibility_rounded),
             onPressed: () => _set(g, hidden: !g.hidden),
           ),

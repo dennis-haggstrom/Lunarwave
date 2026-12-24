@@ -13,6 +13,7 @@ import 'fetch.dart';
 import 'session.dart';
 import 'signed.dart';
 import 'ui/theme.dart';
+import 'words.dart';
 
 /// This build's number (CI run number); 0 for a build made by hand, which
 /// never offers updates.
@@ -116,8 +117,8 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     final apk = await _download(s, u, dir, progress, lost);
     final r = await _channel.invokeMethod<String>('install', {'path': apk.path});
     if (r == 'permission') {
-      return 'Android needs to allow Palantíri to install apps. Turn it on in the page that opened '
-          '(on a TV: Settings > Apps > Security & restrictions > Unknown sources > Palantíri), then choose Update again.';
+      return tr('Android needs to allow Palantíri to install apps. Turn it on in the page that opened '
+          '(on a TV: Settings > Apps > Security & restrictions > Unknown sources > Palantíri), then choose Update again.');
     }
     return null;
   }
@@ -127,14 +128,14 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     // Before anything of it is unpacked or run. (Android checks APKs itself.)
     if (!await isOurs(zip, u.build, u.signature)) {
       await dir.delete(recursive: true);
-      return 'This update isn’t signed by Palantíri, so it wasn’t installed. Nothing was changed. '
-          'Try again later, and tell the Keeper if it keeps happening.';
+      return tr('This update isn’t signed by Palantíri, so it wasn’t installed. Nothing was changed. '
+          'Try again later, and tell the Keeper if it keeps happening.');
     }
     // Unpack here, while the app still runs, so the script only has to copy.
     final stage = '${dir.path}\\new';
     await extractFileToDisk(zip.path, stage);
     if (!File('$stage\\${File(Platform.resolvedExecutable).uri.pathSegments.last}').existsSync()) {
-      return 'The download doesn’t look like the Windows app. Nothing was changed.';
+      return tr('The download doesn’t look like the Windows app. Nothing was changed.');
     }
     final exe = Platform.resolvedExecutable;
     final home = File(exe).parent.path;
@@ -172,7 +173,7 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     }
     exit(0);
   }
-  return 'Updates aren’t available on this device.';
+  return tr('Updates aren’t available on this device.');
 }
 
 /// Run by the NEW app from the download folder: wait for the old app (pid)
@@ -233,7 +234,7 @@ Future<void> checkNow(BuildContext context, Session s) async {
   final u = await checkForUpdate(s);
   if (!context.mounted) return;
   if (u == null) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You have the newest version.')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('You have the newest version.'))));
     return;
   }
   await showUpdateDialog(context, s, u);
@@ -256,8 +257,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   bool _lost = false;
   String? _message = lastWindowsUpdateFailure() == null
       ? null
-      : 'The last update couldn’t copy its files:\n${lastWindowsUpdateFailure()}\n\n'
-          'If the app is in Program Files, move its folder to your user folder (e.g. Documents) and try again.';
+      : tr('The last update couldn’t copy its files:\n{0}\n\n'
+          'If the app is in Program Files, move its folder to your user folder (e.g. Documents) and try again.', [lastWindowsUpdateFailure()]);
 
   Future<void> _go() async {
     setState(() {
@@ -284,7 +285,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _message = 'The update didn’t download. ${plain(e)}\nChoose Update to carry on from where it stopped.';
+          _message = tr('The update didn’t download. {0}\nChoose Update to carry on from where it stopped.', [plain(e)]);
         });
       }
     }
@@ -297,11 +298,11 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     // Not closed by a tap beside it while it downloads: it would go on unseen,
     // and a second one could start next to it.
     return PopScope(canPop: p == null, child: AlertDialog(
-      title: const Text('A new Palantíri is ready'),
+      title: Text(tr('A new Palantíri is ready')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Version ${widget.update.build} is on your server$mb. You have $appBuild.',
+          Text(tr('Version {0} is on your server{1}. You have {2}.', [widget.update.build, mb, appBuild]),
               style: const TextStyle(color: Pal.quiet)),
           if (p != null) ...[
             const SizedBox(height: 18),
@@ -309,8 +310,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             const SizedBox(height: 8),
             Text(
               _lost
-                  ? 'The connection was lost. Carrying on from ${(p * 100).round()}%…'
-                  : 'Downloading… ${(p * 100).round()}%',
+                  ? tr('The connection was lost. Carrying on from {0}%…', [(p * 100).round()])
+                  : tr('Downloading… {0}%', [(p * 100).round()]),
               style: const TextStyle(color: Pal.quiet, fontSize: 13),
             ),
           ],
@@ -323,8 +324,8 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       actions: p != null
           ? const []
           : [
-              TextButton(onPressed: () => Navigator.pop(context), child: const Text('Later')),
-              FilledButton(autofocus: true, onPressed: _go, child: const Text('Update')),
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Later'))),
+              FilledButton(autofocus: true, onPressed: _go, child: Text(tr('Update'))),
             ],
     ));
   }

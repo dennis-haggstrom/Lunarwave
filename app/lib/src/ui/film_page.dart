@@ -16,6 +16,7 @@ import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 class FilmPage extends StatefulWidget {
   final Film film;
@@ -140,7 +141,7 @@ class _FilmPageState extends State<FilmPage> {
               if (f.certification != null && f.certification!.isNotEmpty) f.certification!,
               if (f.runtimeMin != null) '${f.runtimeMin! ~/ 60 > 0 ? '${f.runtimeMin! ~/ 60} h ' : ''}${f.runtimeMin! % 60} min',
               if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
-              if (f.genres != null) ...f.genres!.split(', '),
+              if (f.genres != null) ...f.genres!.split(', ').map(genreName),
             ])
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -180,13 +181,13 @@ class _FilmPageState extends State<FilmPage> {
             autofocus: true,
             onPressed: () => _play(resume: resume),
             icon: const Icon(Icons.play_arrow_rounded, size: 26),
-            label: Text(resume ? 'Resume from ${_clock(f.positionSecs)}' : 'Play'),
+            label: Text(resume ? tr('Resume from {0}', [_clock(f.positionSecs)]) : tr('Play')),
           ),
-          if (resume) OutlinedButton(onPressed: () => _play(resume: false), child: const Text('From the start')),
+          if (resume) OutlinedButton(onPressed: () => _play(resume: false), child: Text(tr('From the start'))),
           OutlinedButton.icon(
             onPressed: _toggleWatched,
             icon: Icon(f.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
-            label: Text(f.watched ? 'Watched' : 'Mark watched'),
+            label: Text(f.watched ? tr('Watched') : tr('Mark watched')),
           ),
           MyListButton(kind: 'movie', id: f.id),
           Thumbs(kind: 'movie', id: f.id),
@@ -195,14 +196,14 @@ class _FilmPageState extends State<FilmPage> {
             OutlinedButton.icon(
               onPressed: () => openTrailer(context, f.trailer!),
               icon: const Icon(Icons.smart_display_outlined),
-              label: const Text('Trailer'),
+              label: Text(tr('Trailer')),
             ),
           if (f.collectionId != null)
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => CollectionPage(id: f.collectionId!, name: f.collectionName ?? 'Collection'))),
+                  builder: (_) => CollectionPage(id: f.collectionId!, name: f.collectionName ?? tr('Collection')))),
               icon: const Icon(Icons.collections_bookmark_outlined),
-              label: Text(f.collectionName ?? 'Collection', overflow: TextOverflow.ellipsis),
+              label: Text(f.collectionName ?? tr('Collection'), overflow: TextOverflow.ellipsis),
             ),
         ])),
       ],
@@ -265,7 +266,7 @@ class _FilmPageState extends State<FilmPage> {
                 // TV: the remote's Back button goes back; no button for it.
                 if (!tv) Row(children: [
                   IconButton.filledTonal(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                     icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
@@ -307,7 +308,7 @@ class _FilmPageState extends State<FilmPage> {
       // The remote goes from the buttons straight down to more like this.
       excluding: tv,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Cast', style: TextStyle(fontSize: tv ? 16 : 19, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        Text(tr('Cast'), style: TextStyle(fontSize: tv ? 16 : 19, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         SizedBox(height: tv ? 8 : 12),
         Wrap(spacing: tv ? 10 : 14, runSpacing: tv ? 8 : 14, children: [
           for (final p in cast)
@@ -347,7 +348,7 @@ class _FilmPageState extends State<FilmPage> {
     final castInline = wide && !castBelow && m.cast.isNotEmpty;
     final similar = <Widget>[
       if (m.similar.isNotEmpty) ...[
-        heading('More like this'),
+        heading(tr('More like this')),
         SideRow(
           height: (Device.isTv ? 104 : 128) * 1.5 + 46,
           pad: 0,
@@ -362,7 +363,7 @@ class _FilmPageState extends State<FilmPage> {
     return [
       if (wide) ...similar,
       if (m.chapters.isNotEmpty) ...[
-        heading('Chapters'),
+        heading(tr('Chapters')),
         SideRow(
           height: 64,
           pad: 0,
@@ -380,7 +381,7 @@ class _FilmPageState extends State<FilmPage> {
                 color: Pal.glass,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Text('${i + 1}  ·  ${_clock(c.start)}', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
-                  Text(c.title ?? 'Chapter ${i + 1}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(c.title ?? tr('Chapter {0}', [i + 1]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                 ]),
               ),
             );
@@ -388,7 +389,7 @@ class _FilmPageState extends State<FilmPage> {
         ),
       ],
       if (m.cast.isNotEmpty && !castInline) ...[
-        heading('Cast'),
+        heading(tr('Cast')),
         SideRow(
           height: 170,
           pad: 0,
@@ -398,7 +399,7 @@ class _FilmPageState extends State<FilmPage> {
         ),
       ],
       if (m.similar.isNotEmpty && !wide) ...[
-        heading('More like this'),
+        heading(tr('More like this')),
         SideRow(
           height: (Device.isTv ? 128 : 140) * 1.5 + 50,
           pad: 0,

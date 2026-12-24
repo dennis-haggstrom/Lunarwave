@@ -15,6 +15,7 @@ import 'player.dart';
 import 'stone.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// A show: its art, Play next, season pills and the episodes.
 class ShowPage extends StatefulWidget {
@@ -84,12 +85,12 @@ class _ShowPageState extends State<ShowPage> {
       sliver: SliverToBoxAdapter(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (m.cast.isNotEmpty) ...[
-            heading('Cast'),
+            heading(tr('Cast')),
             SideRow(height: 170, pad: 0, gap: 16, itemCount: m.cast.length, itemBuilder: (_, i) => CastCard(person: m.cast[i])),
             const SizedBox(height: 28),
           ],
           if (m.similar.isNotEmpty) ...[
-            heading('More like this'),
+            heading(tr('More like this')),
             SideRow(
               height: w * 1.5 + 50,
               pad: 0,
@@ -149,8 +150,8 @@ class _ShowPageState extends State<ShowPage> {
     final season = p?.seasons.where((s) => s.season == _season).firstOrNull;
     final facts = [
       if (show.year != null) '${show.year}',
-      '${show.seasonCount} ${show.seasonCount == 1 ? 'season' : 'seasons'}',
-      '${show.episodeCount} episodes',
+      count(show.seasonCount, 'season'),
+      tr('{0} episodes', [show.episodeCount]),
       if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
     ].join('   ·   ');
     final done = show.episodeCount > 0 ? show.watchedCount / show.episodeCount : 0.0;
@@ -197,7 +198,7 @@ class _ShowPageState extends State<ShowPage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       IconButton.filledTonal(
-                        tooltip: 'Back',
+                        tooltip: tr('Back'),
                         onPressed: () => Navigator.of(context).pop(),
                         style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                         icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
@@ -254,8 +255,8 @@ class _ShowPageState extends State<ShowPage> {
                                 for (final m in [
                                   if (show.year != null) '${show.year}',
                                   if (show.certification != null && show.certification!.isNotEmpty) show.certification!,
-                                  '${show.seasonCount} ${show.seasonCount == 1 ? 'season' : 'seasons'}',
-                                  '${show.episodeCount} episodes',
+                                  count(show.seasonCount, 'season'),
+                                  tr('{0} episodes', [show.episodeCount]),
                                   if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
                                 ])
                                   Container(
@@ -287,7 +288,7 @@ class _ShowPageState extends State<ShowPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                Text('${show.watchedCount} of ${show.episodeCount} watched', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                                Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.quiet, fontSize: 13)),
                               ]),
                             ),
                             const SizedBox(height: 22),
@@ -297,7 +298,7 @@ class _ShowPageState extends State<ShowPage> {
                                   autofocus: true,
                                   onPressed: () => _play(next),
                                   icon: const Icon(Icons.play_arrow_rounded, size: 26),
-                                  label: Text('${next.positionSecs > 0 ? 'Resume' : 'Play'} S${next.season} E${next.episode}'),
+                                  label: Text('${next.positionSecs > 0 ? tr('Resume') : tr('Play')} S${next.season} E${next.episode}'),
                                 ),
                               OutlinedButton.icon(
                                 onPressed: () async {
@@ -305,18 +306,18 @@ class _ShowPageState extends State<ShowPage> {
                                   _load();
                                 },
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
-                                label: Text(show.watchedCount == show.episodeCount ? 'All watched' : 'Mark all watched'),
+                                label: Text(show.watchedCount == show.episodeCount ? tr('All watched') : tr('Mark all watched')),
                               ),
                               MyListButton(kind: 'show', id: show.id),
                               FollowButton(showId: show.id),
                               if (season != null)
                                 SeasonDownloadButton(
-                                    episodes: season.episodes, label: season.season == 0 ? 'Specials' : 'Season ${season.season}'),
+                                    episodes: season.episodes, label: season.season == 0 ? tr('Specials') : tr('Season {0}', [season.season])),
                               if (show.trailer != null)
                                 OutlinedButton.icon(
                                   onPressed: () => openTrailer(context, show.trailer!),
                                   icon: const Icon(Icons.smart_display_outlined),
-                                  label: const Text('Trailer'),
+                                  label: Text(tr('Trailer')),
                                 ),
                               Thumbs(kind: 'show', id: show.id),
                             ]),
@@ -334,7 +335,7 @@ class _ShowPageState extends State<ShowPage> {
                             Padding(
                               padding: const EdgeInsets.only(right: 10),
                               child: _Pill(
-                                label: s.season == 0 ? 'Specials' : 'Season ${s.season}',
+                                label: s.season == 0 ? tr('Specials') : tr('Season {0}', [s.season]),
                                 selected: s.season == _season,
                                 onTap: () => setState(() => _season = s.season),
                               ),
@@ -356,7 +357,7 @@ class _ShowPageState extends State<ShowPage> {
                           setState(() => _error = null);
                           _load();
                         },
-                        child: const Text('Try again'),
+                        child: Text(tr('Try again')),
                       ),
                     ]),
                   ),
@@ -445,10 +446,10 @@ class _EpisodeRow extends StatelessWidget {
               ),
             ),
           if (e.watched)
-            const Positioned(
+            Positioned(
               top: 8,
               right: 8,
-              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black, semanticLabel: 'Watched')),
+              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black, semanticLabel: tr('Watched'))),
             ),
         ]),
       ),
@@ -469,14 +470,14 @@ class _EpisodeRow extends StatelessWidget {
                 Text('${e.episode}', style: const TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600, fontSize: 15)),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(e.title ?? 'Episode ${e.episode}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16.5)),
+                  child: Text(e.title ?? tr('Episode {0}', [e.episode]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16.5)),
                 ),
                 if (isNext)
                   Container(
                     margin: const EdgeInsets.only(left: 8),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                    child: const Text('Up next', style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w600)),
+                    child: Text(tr('Up next'), style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
               ]),
               const SizedBox(height: 4),
@@ -492,7 +493,7 @@ class _EpisodeRow extends StatelessWidget {
           ),
           EpisodeDownloadIcon(episode: e),
           IconButton(
-            tooltip: e.watched ? 'Mark unwatched' : 'Mark watched',
+            tooltip: e.watched ? tr('Mark unwatched') : tr('Mark watched'),
             onPressed: onToggle,
             icon: Icon(e.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, color: e.watched ? Colors.white : Pal.quiet),
           ),

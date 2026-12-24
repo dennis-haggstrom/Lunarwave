@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'device.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'words.dart';
 
 /// One film or episode kept on the phone.
 class Download {
@@ -309,4 +310,4 @@ class Downloads extends ChangeNotifier {
   }
 }
 
-String gigabytes(int bytes) => bytes >= 1e9 ? '${(bytes / 1e9).toStringAsFixed(1)} GB' : '${(bytes / 1e6).round()} MB';
+String gigabytes(int bytes) => bytes >= 1e9 ? '${decimal(bytes / 1e9)} GB' : '${(bytes / 1e6).round()} MB';

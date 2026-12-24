@@ -7,6 +7,7 @@ import '../session.dart';
 import 'server_parts.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 // What the server works on, for the Keeper: converting, subtitles,
 // cleaning up, and the activity log.
@@ -38,7 +39,7 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
       final r = await callServer(SessionScope.read(context), 'POST', '/api/admin/processing/scan', timeout: const Duration(minutes: 2)) as Map;
       if (!mounted) return;
       final n = r['queued'] as int;
-      tell(context, n == 0 ? 'No new files.' : '${count(n, 'file')} added.');
+      tell(context, n == 0 ? tr('No new files.') : tr('{0} added.', [count(n, 'file')]));
       await refresh();
     } catch (e) {
       if (mounted) tell(context, why(e));
@@ -57,12 +58,12 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
   Future<void> _stop(Map j) async {
     final ok = await confirm(
       context,
-      title: 'Stop converting this?',
-      text: '${fileName(j['path'] as String)} stays as it is. What is done so far is thrown away.',
-      yes: 'Stop',
-      no: 'Keep going',
+      title: tr('Stop converting this?'),
+      text: tr('{0} stays as it is. What is done so far is thrown away.', [fileName(j['path'] as String)]),
+      yes: tr('Stop'),
+      no: tr('Keep going'),
     );
-    if (ok && mounted) await order('POST', '/api/admin/processing/jobs/${j['job_id']}/cancel', done: 'Stopped.');
+    if (ok && mounted) await order('POST', '/api/admin/processing/jobs/${j['job_id']}/cancel', done: tr('Stopped.'));
   }
 
   @override
@@ -76,25 +77,25 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
     final c = (p?['counts'] as Map?) ?? const {};
     final saved = (c['saved_bytes'] as num?) ?? 0;
     return ServerShell(
-      title: 'Converting',
-      text: 'Files being made the way you want them.',
+      title: tr('Converting'),
+      text: tr('Files being made the way you want them.'),
       trouble: trouble,
       loading: p == null,
       onRefresh: refresh,
       children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
           FilledButton.icon(
-            onPressed: () => order('POST', '/api/admin/processing/pause', body: {'paused': !paused}, done: paused ? 'Going again.' : 'Paused.'),
+            onPressed: () => order('POST', '/api/admin/processing/pause', body: {'paused': !paused}, done: paused ? tr('Going again.') : tr('Paused.')),
             icon: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded),
-            label: Text(paused ? 'Resume' : 'Pause'),
+            label: Text(paused ? tr('Resume') : tr('Pause')),
           ),
-          OutlinedButton(onPressed: _scan, child: const Text('Look for new files')),
+          OutlinedButton(onPressed: _scan, child: Text(tr('Look for new files'))),
         ]),
         const SizedBox(height: 16),
         Glass(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const CardTitle('Now'),
-            if (live.isEmpty) Quiet(paused ? 'Paused.' : 'Nothing is being converted.'),
+            CardTitle(tr('Now')),
+            if (live.isEmpty) Quiet(paused ? tr('Paused.') : tr('Nothing is being converted.')),
             for (final j in live) ...[
               Row(children: [
                 Expanded(child: Text(fileName(j['path'] as String), style: const TextStyle(fontWeight: FontWeight.w600))),
@@ -104,19 +105,19 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
               const SizedBox(height: 4),
               Quiet([
                 '${j['step']}',
-                if (j['fps'] != null) '${(j['fps'] as num).round()} fps',
-                if (j['eta_secs'] != null) '${spanText(j['eta_secs'] as num)} left',
+                if (j['fps'] != null) tr('{0} fps', [(j['fps'] as num).round()]),
+                if (j['eta_secs'] != null) tr('{0} left', [spanText(j['eta_secs'] as num)]),
               ].join(' · ')),
               const SizedBox(height: 10),
               Bar((j['percent'] as num) / 100, color: Pal.ember),
               Row(children: [
-                TextButton(onPressed: () => _log(j['job_id'] as Object), child: const Text('Log')),
-                TextButton(onPressed: () => _stop(j), child: const Text('Stop', style: TextStyle(color: warm))),
+                TextButton(onPressed: () => _log(j['job_id'] as Object), child: Text(tr('Log'))),
+                TextButton(onPressed: () => _stop(j), child: Text(tr('Stop'), style: TextStyle(color: warm))),
               ]),
             ],
             const SizedBox(height: 12),
             Row(children: [
-              const Expanded(child: Quiet('Files at once')),
+              Expanded(child: Quiet(tr('Files at once'))),
               for (final n in [1, 2, 3, 4])
                 Padding(
                   padding: const EdgeInsets.only(left: 6),
@@ -132,18 +133,18 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 16),
-          child: Quiet('${c['done']} done, ${c['skipped']} skipped, ${c['failed']} failed · '
-              '${saved >= 0 ? '${sizeText(saved)} saved' : '${sizeText(-saved)} more space used'}'),
+          child: Quiet(tr('{0} done, {1} skipped, {2} failed · '
+              '{3}', [c['done'], c['skipped'], c['failed'], saved >= 0 ? tr('{0} saved', [sizeText(saved)]) : tr('{0} more space used', [sizeText(-saved)])])),
         ),
         Choices<bool>(
-          options: {false: 'Waiting ($waiting)', true: 'History'},
+          options: {false: tr('Waiting ({0})', [waiting]), true: tr('History')},
           value: _history,
           onPick: (v) => setState(() => _history = v),
         ),
-        if (!_history && queued.isEmpty) const Quiet('Nothing is waiting.'),
-        if (_history && past.isEmpty) const Quiet('Nothing yet.'),
+        if (!_history && queued.isEmpty) Quiet(tr('Nothing is waiting.')),
+        if (_history && past.isEmpty) Quiet(tr('Nothing yet.')),
         for (final j in _history ? past : queued) _job(j),
-        if (!_history && waiting > queued.length) Quiet('and ${waiting - queued.length} more'),
+        if (!_history && waiting > queued.length) Quiet(tr('and {0} more', [waiting - queued.length])),
       ],
     );
   }
@@ -151,11 +152,11 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
   Widget _job(Map j) {
     final status = j['status'] as String;
     final (name, colour) = switch (status) {
-      'done' => ('Done', good),
-      'failed' => ('Failed', Pal.ember),
-      'skipped' => ('Skipped', Pal.quiet),
-      'cancelled' => ('Stopped', Pal.quiet),
-      'queued' => ('Waiting', Pal.quiet),
+      'done' => (tr('Done'), good),
+      'failed' => (tr('Failed'), Pal.ember),
+      'skipped' => (tr('Skipped'), Pal.quiet),
+      'cancelled' => (tr('Stopped'), Pal.quiet),
+      'queued' => (tr('Waiting'), Pal.quiet),
       _ => (status, Pal.quiet),
     };
     final before = j['size_before'] as num?, after = j['size_after'] as num?;
@@ -169,17 +170,17 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
         ]),
         const SizedBox(height: 4),
         Quiet([
-          if (j['finished_at'] != null) agoText(j['finished_at'] as String) else 'added ${agoText(j['created_at'] as String)}',
+          if (j['finished_at'] != null) agoText(j['finished_at'] as String) else tr('added {0}', [agoText(j['created_at'] as String)]),
           if (before != null && after != null) '${sizeText(before)} → ${sizeText(after)}',
           if (j['note'] != null) '${j['note']}',
         ].join(' · ')),
         Wrap(children: [
-          TextButton(onPressed: () => _log(j['id'] as Object), child: const Text('Log')),
+          TextButton(onPressed: () => _log(j['id'] as Object), child: Text(tr('Log'))),
           if (status == 'queued') ...[
-            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/next', done: 'That one goes next.'), child: const Text('Do next')),
-            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/cancel', done: 'Taken off the queue.'), child: const Text('Remove')),
+            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/next', done: tr('That one goes next.')), child: Text(tr('Do next'))),
+            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/cancel', done: tr('Taken off the queue.')), child: Text(tr('Remove'))),
           ] else
-            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/retry', done: 'Queued again.'), child: const Text('Run again')),
+            TextButton(onPressed: () => order('POST', '/api/admin/processing/jobs/${j['id']}/retry', done: tr('Queued again.')), child: Text(tr('Run again'))),
         ]),
       ]),
     );
@@ -226,12 +227,12 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
   Future<void> _deep() async {
     final ok = await confirm(
       context,
-      title: 'Clean every subtitle?',
-      text: 'Goes through every film and episode: takes sound descriptions out, checks spelling and the translation, and turns tracks into SRT. '
-          'A bad track is swapped only for a clearly better one. It runs in the background and takes a while.',
-      yes: 'Start',
+      title: tr('Clean every subtitle?'),
+      text: tr('Goes through every film and episode: takes sound descriptions out, checks spelling and the translation, and turns tracks into SRT. '
+          'A bad track is swapped only for a clearly better one. It runs in the background and takes a while.'),
+      yes: tr('Start'),
     );
-    if (ok && mounted) await order('POST', '/api/admin/subtitles/fix-all?all=true', done: 'Cleaning every subtitle, one file at a time.');
+    if (ok && mounted) await order('POST', '/api/admin/subtitles/fix-all?all=true', done: tr('Cleaning every subtitle, one file at a time.'));
   }
 
   @override
@@ -244,8 +245,8 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
     final fixing = _fixing;
     final recent = ((_fixes?['items'] as List?) ?? const []).cast<Map>().take(20);
     return ServerShell(
-      title: 'Subtitles',
-      text: 'English and Swedish, one of each, for everything.',
+      title: tr('Subtitles'),
+      text: tr('English and Swedish, one of each, for everything.'),
       trouble: trouble,
       loading: o == null,
       onRefresh: refresh,
@@ -253,34 +254,34 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (all)
             FilledButton(
-              onPressed: () => order('POST', '/api/admin/subtitles/fix-stop', done: 'Stops after the one it is on.'),
-              child: const Text('Stop fixing'),
+              onPressed: () => order('POST', '/api/admin/subtitles/fix-stop', done: tr('Stops after the one it is on.')),
+              child: Text(tr('Stop fixing')),
             )
           else ...[
             FilledButton(
-              onPressed: () => order('POST', '/api/admin/subtitles/fix-all', done: 'Fixing everything that needs it, one at a time.'),
-              child: const Text('Fix all'),
+              onPressed: () => order('POST', '/api/admin/subtitles/fix-all', done: tr('Fixing everything that needs it, one at a time.')),
+              child: Text(tr('Fix all')),
             ),
-            OutlinedButton(onPressed: _deep, child: const Text('Clean every subtitle')),
+            OutlinedButton(onPressed: _deep, child: Text(tr('Clean every subtitle'))),
           ],
           OutlinedButton(
-            onPressed: o?['running'] == true ? null : () => order('POST', '/api/admin/subtitles/check', done: 'Checking every film and episode.'),
-            child: Text(o?['running'] == true ? 'Checking…' : 'Check again'),
+            onPressed: o?['running'] == true ? null : () => order('POST', '/api/admin/subtitles/check', done: tr('Checking every film and episode.')),
+            child: Text(o?['running'] == true ? tr('Checking…') : tr('Check again')),
           ),
         ]),
         const SizedBox(height: 18),
         if (_fixes?['opensubtitles'] == false)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 14),
-            child: Quiet('OpenSubtitles isn’t set up, so missing subtitles can only come from files next to the videos.'),
+            child: Quiet(tr('OpenSubtitles isn’t set up, so missing subtitles can only come from files next to the videos.')),
           ),
         Choices<String>(
           options: {
-            'attention': 'Needs attention ${n('missing') + n('problem') + n('embed')}',
-            'missing': 'Missing ${n('missing')}',
-            'problem': 'Problems ${n('problem')}',
-            'embed': 'To embed ${n('embed')}',
-            'ok': 'Done ${n('ok')}',
+            'attention': tr('Needs attention {0}', [n('missing') + n('problem') + n('embed')]),
+            'missing': tr('Missing {0}', [n('missing')]),
+            'problem': tr('Problems {0}', [n('problem')]),
+            'embed': tr('To embed {0}', [n('embed')]),
+            'ok': tr('Done {0}', [n('ok')]),
           },
           value: _show,
           onPick: (v) {
@@ -288,11 +289,11 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
             refresh();
           },
         ),
-        if (n('waiting') > 0) Padding(padding: const EdgeInsets.only(bottom: 12), child: Quiet('${n('waiting')} not checked yet.')),
-        if (items.isEmpty) const Quiet('Nothing here.'),
+        if (n('waiting') > 0) Padding(padding: const EdgeInsets.only(bottom: 12), child: Quiet(tr('{0} not checked yet.', [n('waiting')]))),
+        if (items.isEmpty) Quiet(tr('Nothing here.')),
         for (final x in items) _item(x, fixing.contains('${x['kind']}/${x['id']}')),
-        if (items.length >= 500) const Quiet('Showing the first 500.'),
-        if (recent.isNotEmpty) const Heading('Recent fixes'),
+        if (items.length >= 500) Quiet(tr('Showing the first 500.')),
+        if (recent.isNotEmpty) Heading(tr('Recent fixes')),
         for (final f in recent)
           Glass(
             onTap: () => showLog(context, fileName(f['path'] as String), '${f['log']}'),
@@ -308,11 +309,11 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
               const SizedBox(width: 12),
               Text(
                 switch (f['status']) {
-                  'running' => 'Fixing…',
-                  'done' => 'Fixed',
-                  'missing' => 'Still missing',
-                  'skipped' => 'Skipped',
-                  'failed' => 'Failed',
+                  'running' => tr('Fixing…'),
+                  'done' => tr('Fixed'),
+                  'missing' => tr('Still missing'),
+                  'skipped' => tr('Skipped'),
+                  'failed' => tr('Failed'),
                   final s => '$s',
                 },
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: f['status'] == 'done' ? good : f['status'] == 'failed' ? Pal.ember : Pal.quiet),
@@ -334,22 +335,22 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             // A removed film stays listed until the next check, without its name.
-            Text((x['title'] as String).trim().isEmpty ? 'Removed from the library' : x['title'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text((x['title'] as String).trim().isEmpty ? tr('Removed from the library') : x['title'] as String, style: const TextStyle(fontWeight: FontWeight.w600)),
             if (problems.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(problems, style: const TextStyle(color: warm, fontSize: 13, height: 1.35))),
             const SizedBox(height: 3),
             Quiet(tracks.isEmpty
-                ? 'No subtitles at all'
+                ? tr('No subtitles at all')
                 : [
                     for (final t in tracks)
-                      '${((t['language'] as String?) ?? '?').toUpperCase()}${t['forced'] == true ? ' forced' : ''}${t['sdh'] == true ? ' SDH' : ''}${t['image'] == true ? ' picture' : ''}${t['embedded'] == true ? '' : ' (file)'}',
+                      '${((t['language'] as String?) ?? '?').toUpperCase()}${t['forced'] == true ? tr(' forced') : ''}${t['sdh'] == true ? ' SDH' : ''}${t['image'] == true ? tr(' picture') : ''}${t['embedded'] == true ? '' : tr(' (file)')}',
                   ].join(', ')),
           ]),
         ),
         if (x['status'] != 'ok') ...[
           const SizedBox(width: 10),
           OutlinedButton(
-            onPressed: fixing ? null : () => order('POST', '/api/admin/subtitles/fix/${x['kind']}/${x['id']}', done: 'Fixing the subtitles.'),
-            child: Text(fixing ? 'Fixing…' : 'Fix'),
+            onPressed: fixing ? null : () => order('POST', '/api/admin/subtitles/fix/${x['kind']}/${x['id']}', done: tr('Fixing the subtitles.')),
+            child: Text(fixing ? tr('Fixing…') : tr('Fix')),
           ),
         ],
       ]),
@@ -400,13 +401,13 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
     final names = films.take(8).map((f) => '${f['title']}').join(', ');
     final ok = await confirm(
       context,
-      title: 'Remove ${films.length == 1 ? films.first['title'] : count(films.length, 'film')}?',
-      text: '${films.length == 1 ? '' : '$names${films.length > 8 ? ' and ${films.length - 8} more' : ''}.\n\n'}'
-          '${sizeText(_size(films))} in all. Radarr deletes the files and won’t download them again until someone requests them. '
-          'Files Radarr doesn’t know go to the recycle bin if you have one, otherwise they are deleted.',
-      warning: 'This can’t be undone here.',
-      yes: 'Remove',
-      no: films.length == 1 ? 'Keep it' : 'Keep them',
+      title: tr('Remove {0}?', [films.length == 1 ? films.first['title'] : count(films.length, 'film')]),
+      text: tr('{0}'
+          '{1} in all. Radarr deletes the files and won’t download them again until someone requests them. '
+          'Files Radarr doesn’t know go to the recycle bin if you have one, otherwise they are deleted.', [films.length == 1 ? '' : '$names${films.length > 8 ? tr(' and {0} more', [films.length - 8]) : ''}.\n\n', sizeText(_size(films))]),
+      warning: tr('This can’t be undone here.'),
+      yes: tr('Remove'),
+      no: films.length == 1 ? tr('Keep it') : tr('Keep them'),
     );
     if (!ok || !mounted) return;
     final s = SessionScope.read(context);
@@ -415,7 +416,7 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
     for (final (i, f) in films.indexed) {
       // Leaving the page stops it after the film it is on.
       if (!mounted) return;
-      setState(() => _removing = 'Removing ${i + 1} of ${films.length}…');
+      setState(() => _removing = tr('Removing {0} of {1}…', [i + 1, films.length]));
       try {
         final x = await callServer(s, 'POST', '/api/admin/cleanup/remove',
             body: {'id': f['id'], 'added_at': f['added_at'], 'months': months}, timeout: const Duration(minutes: 2)) as Map;
@@ -430,8 +431,8 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
       _removing = null;
       _picked.clear();
     });
-    if (gone > 0) tell(context, '${count(gone, 'film')} removed${freed > 0 ? ', ${sizeText(freed)} freed' : ''}${binned > 0 ? ', ${sizeText(binned)} in the recycle bin until you empty it' : ''}.');
-    if (left.isNotEmpty) unawaited(showLog(context, 'Not removed', left.join('\n')));
+    if (gone > 0) tell(context, tr('{0} removed{1}{2}.', [count(gone, 'film'), freed > 0 ? tr(', {0} freed', [sizeText(freed)]) : '', binned > 0 ? tr(', {0} in the recycle bin until you empty it', [sizeText(binned)]) : '']));
+    if (left.isNotEmpty) unawaited(showLog(context, tr('Not removed'), left.join('\n')));
     await refresh();
   }
 
@@ -446,8 +447,8 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
     final picked = [for (final f in films) if (_picked.contains(f['id'])) f];
     final lists = (r?['on_lists'] as int?) ?? 0;
     return ServerShell(
-      title: 'Clean up',
-      text: 'Films nobody has watched for a while, biggest first.',
+      title: tr('Clean up'),
+      text: tr('Films nobody has watched for a while, biggest first.'),
       trouble: trouble,
       loading: r == null,
       onRefresh: refresh,
@@ -458,13 +459,13 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
                 padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
                 child: FilledButton(
                   onPressed: _removing == null ? _remove : null,
-                  child: Text(_removing ?? 'Remove ${count(picked.length, 'film')}, ${sizeText(_size(picked))}'),
+                  child: Text(_removing ?? tr('Remove {0}, {1}', [count(picked.length, 'film'), sizeText(_size(picked))])),
                 ),
               ),
             ),
       children: [
         Choices<int>(
-          options: const {3: '3 months', 6: '6 months', 12: '1 year', 24: '2 years'},
+          options: {3: tr('3 months'), 6: tr('6 months'), 12: tr('1 year'), 24: tr('2 years')},
           value: _months,
           onPick: (v) {
             // Not while films are going: their list would change underneath.
@@ -478,11 +479,11 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
         ),
         if (young)
           Glass(
-            child: Quiet('Look before you remove. Palantíri has only kept track of watching since ${dayText(since)}. '
-                'A film you saw in Jellyfin before that says “Not watched here”.'),
+            child: Quiet(tr('Look before you remove. Palantíri has only kept track of watching since {0}. '
+                'A film you saw in Jellyfin before that says “Not watched here”.', [dayText(since)])),
           ),
         if (films.isEmpty)
-          Quiet('Nothing to suggest.${r?['first_from'] == null ? '' : ' The first film can show up here on ${dayText(r!['first_from'] as String)}.'}')
+          Quiet(tr('Nothing to suggest.{0}', [r?['first_from'] == null ? '' : tr(' The first film can show up here on {0}.', [dayText(r!['first_from'] as String)])]))
         else
           Row(children: [
             Expanded(child: Quiet('${count(films.length, 'film')}, ${sizeText(_size(films))}')),
@@ -490,7 +491,7 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
               onPressed: _removing != null
                   ? null
                   : () => setState(() => picked.length == films.length ? _picked.clear() : _picked.addAll([for (final f in films) f['id'] as int])),
-              child: Text(picked.length == films.length ? 'Select none' : 'Select all'),
+              child: Text(picked.length == films.length ? tr('Select none') : tr('Select all')),
             ),
           ]),
         const SizedBox(height: 6),
@@ -498,16 +499,16 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
           _film(
             f,
             pickable: true,
-            end: TextButton(onPressed: _removing != null ? null : () => order('PUT', '/api/admin/cleanup/keep/${f['id']}', done: 'Kept. It won’t be suggested again.'), child: const Text('Keep')),
+            end: TextButton(onPressed: _removing != null ? null : () => order('PUT', '/api/admin/cleanup/keep/${f['id']}', done: tr('Kept. It won’t be suggested again.')), child: Text(tr('Keep'))),
           ),
         if (lists > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Quiet('${count(lists, 'more film is', 'more films are')} left out because someone has saved ${lists == 1 ? 'it' : 'them'} in My list.'),
+            child: Quiet(tr('{0} left out because someone has saved {1} in My list.', [count(lists, 'more film is', 'more films are'), tr(lists == 1 ? 'it' : 'them')])),
           ),
-        if (kept.isNotEmpty) const Heading('Films you keep'),
+        if (kept.isNotEmpty) Heading(tr('Films you keep')),
         for (final f in kept)
-          _film(f, end: TextButton(onPressed: () => order('DELETE', '/api/admin/cleanup/keep/${f['id']}'), child: const Text('Suggest again'))),
+          _film(f, end: TextButton(onPressed: () => order('DELETE', '/api/admin/cleanup/keep/${f['id']}'), child: Text(tr('Suggest again')))),
       ],
     );
   }
@@ -527,9 +528,9 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${f['title']}${f['year'] == null ? '' : ' (${f['year']})'}', style: const TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Quiet('${sizeText(f['size_bytes'] as int)}\n'
-                '${last == null ? 'Not watched here' : 'Last watched ${dayText(last)}${f['last_by'] == null ? '' : ' by ${f['last_by']}'}'}\n'
-                'Here since ${dayText(f['here_since'] as String)}'),
+            Quiet(tr('{0}\n'
+                '{1}\n'
+                'Here since {2}', [sizeText(f['size_bytes'] as int), last == null ? tr('Not watched here') : tr('Last watched {0}{1}', [dayText(last), f['last_by'] == null ? '' : tr(' by {0}', [f['last_by']])]), dayText(f['here_since'] as String)])),
           ]),
         ),
         end,
@@ -549,20 +550,20 @@ class ActivityPage extends StatefulWidget {
 
 class _ActivityPageState extends State<ActivityPage> with ServerPolling {
   static const _page = 100;
-  static const _kinds = {
-    '': 'Everything',
-    'alert': 'Problems',
-    'signin': 'Sign-ins',
-    'request': 'Requests',
-    'arrived': 'Arrivals',
-    'convert': 'Conversions',
-    'subtitles': 'Subtitles',
-    'update': 'Updates',
-    'scan': 'Scans',
-    'health': 'Health',
-    'app': 'App problems',
-    'bug': 'Bug reports',
-    'backup': 'Backups',
+  static Map<String, String> get _kinds => {
+    '': tr('Everything'),
+    'alert': tr('Problems'),
+    'signin': tr('Sign-ins'),
+    'request': tr('Requests'),
+    'arrived': tr('Arrivals'),
+    'convert': tr('Conversions'),
+    'subtitles': tr('Subtitles'),
+    'update': tr('Updates'),
+    'scan': tr('Scans'),
+    'health': tr('Health'),
+    'app': tr('App problems'),
+    'bug': tr('Bug reports'),
+    'backup': tr('Backups'),
   };
   static const _icons = {
     'signin': Icons.login_rounded,
@@ -642,14 +643,14 @@ class _ActivityPageState extends State<ActivityPage> with ServerPolling {
   Widget build(BuildContext context) {
     final rows = _rows;
     return ServerShell(
-      title: 'Activity',
-      text: 'Everything the server did, newest first.',
+      title: tr('Activity'),
+      text: tr('Everything the server did, newest first.'),
       trouble: trouble,
       loading: false,
       onRefresh: refresh,
       children: [
         TvField(
-          decoration: const InputDecoration(labelText: 'Search', prefixIcon: Icon(Icons.search_rounded, color: Pal.quiet)),
+          decoration: InputDecoration(labelText: tr('Search'), prefixIcon: Icon(Icons.search_rounded, color: Pal.quiet)),
           onChanged: (v) {
             _typing?.cancel();
             _typing = Timer(const Duration(milliseconds: 350), () {
@@ -660,10 +661,10 @@ class _ActivityPageState extends State<ActivityPage> with ServerPolling {
         const SizedBox(height: 14),
         Choices<String>(options: _kinds, value: _kind, onPick: (v) => _find(() => _kind = v)),
         if (rows == null && trouble == null) const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator())),
-        if (rows != null && rows.isEmpty) const Quiet('Nothing here.'),
+        if (rows != null && rows.isEmpty) Quiet(tr('Nothing here.')),
         for (final e in rows ?? const <Map<String, dynamic>>[]) _row(e),
         if (_more && rows != null)
-          Center(child: TextButton(onPressed: _older ? null : _loadOlder, child: Text(_older ? 'Loading…' : 'Older'))),
+          Center(child: TextButton(onPressed: _older ? null : _loadOlder, child: Text(_older ? tr('Loading…') : tr('Older')))),
       ],
     );
   }
@@ -682,7 +683,7 @@ class _ActivityPageState extends State<ActivityPage> with ServerPolling {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(lines.first, style: const TextStyle(fontSize: 14.5, height: 1.35)),
             const SizedBox(height: 2),
-            Quiet('${agoText(e['at'] as String)}${lines.length > 1 ? ' · tap for details' : ''}'),
+            Quiet('${agoText(e['at'] as String)}${lines.length > 1 ? tr(' · tap for details') : ''}'),
           ]),
         ),
       ]),

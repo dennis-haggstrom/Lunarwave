@@ -1,10 +1,15 @@
+import 'words.dart';
+
 /// Subtitle languages a person can choose, and how to recognise them in
 /// track tags and file names ("sv", "swe", "Swedish", "Svenska" …).
 class Lang {
   final String code;
-  final String name;
+  final String english;
   final List<String> aliases;
-  const Lang(this.code, this.name, this.aliases);
+  const Lang(this.code, this.english, this.aliases);
+
+  /// Its name in the language of the app.
+  String get name => tr(english);
 }
 
 const subtitleLanguages = <Lang>[
@@ -20,7 +25,7 @@ const subtitleLanguages = <Lang>[
 
 /// "Off" for null or empty, else the language's name.
 String subLangName(String? code) {
-  if (code == null || code.isEmpty) return 'Off';
+  if (code == null || code.isEmpty) return tr('Off');
   for (final l in subtitleLanguages) {
     if (l.code == code) return l.name;
   }

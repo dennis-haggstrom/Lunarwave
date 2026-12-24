@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'plain.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'words.dart';
 
 /// The server said no, with its reason in plain words.
 class ServerError extends HttpException {
@@ -22,7 +23,7 @@ class ServerError extends HttpException {
       final r = m['error'] as String;
       return ServerError._(text, status, r[0].toUpperCase() + r.substring(1), m['two_step'] == true);
     } catch (_) {
-      return ServerError._(text.isEmpty ? 'The server answered $status' : text, status, byNumber(status), false);
+      return ServerError._(text.isEmpty ? tr('The server answered {0}', [status]) : text, status, byNumber(status), false);
     }
   }
 }
@@ -35,6 +36,7 @@ Future<dynamic> callServer(Session s, String method, String path,
   try {
     final req = await c.openUrl(method, Uri.parse('${serverBase(baseUrl: server ?? s.serverUrl)}$path'));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${token ?? s.token}');
+    req.headers.set(HttpHeaders.acceptLanguageHeader, language.value);
     if (body != null) {
       req.headers.contentType = ContentType.json;
       req.write(jsonEncode(body));
@@ -164,8 +166,8 @@ class Thumbs extends StatelessWidget {
               icon: Icon(r == v ? on : off, color: r == v ? const Color(0xFFE8CF95) : Colors.white70),
             );
         return Row(mainAxisSize: MainAxisSize.min, children: [
-          b(1, Icons.thumb_up_rounded, Icons.thumb_up_outlined, 'I liked it'),
-          b(-1, Icons.thumb_down_rounded, Icons.thumb_down_outlined, 'Not for me'),
+          b(1, Icons.thumb_up_rounded, Icons.thumb_up_outlined, tr('I liked it')),
+          b(-1, Icons.thumb_down_rounded, Icons.thumb_down_outlined, tr('Not for me')),
         ]);
       },
     );
@@ -188,7 +190,7 @@ class MyListButton extends StatelessWidget {
         return OutlinedButton.icon(
           onPressed: () => Mine.instance.toggleList(s, kind, id),
           icon: Icon(on ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
-          label: Text(on ? 'In my list' : 'My list'),
+          label: Text(on ? tr('In my list') : tr('My list')),
         );
       },
     );
@@ -210,7 +212,7 @@ class FollowButton extends StatelessWidget {
         return OutlinedButton.icon(
           onPressed: () => Mine.instance.toggleFollow(s, showId),
           icon: Icon(on ? Icons.notifications_active_rounded : Icons.notifications_none_rounded),
-          label: Text(on ? 'Following' : 'Follow'),
+          label: Text(on ? tr('Following') : tr('Follow')),
         );
       },
     );

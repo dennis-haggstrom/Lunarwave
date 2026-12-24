@@ -29,6 +29,7 @@ import 'player_controls.dart';
 import 'theme.dart';
 import 'trickplay.dart';
 import 'tv.dart';
+import '../words.dart';
 
 /// Something that plays: a film or an episode.
 class Playable {
@@ -441,7 +442,7 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   // ---- a lost connection ----
-  late final _reconnect = Reconnect(open: _openAgain, gone: "The server can't be reached. Go back and start it again later.");
+  late final _reconnect = Reconnect(open: _openAgain, gone: tr("The server can't be reached. Go back and start it again later."));
   late final _stall = StallWatch(
     _player,
     onStall: () => _lost('stood still'),
@@ -479,7 +480,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_reconnect.tries > 5 && !_stall.played && await _serverAnswers()) {
       if (!mounted) return;
       _trouble.add('would not play');
-      _reconnect.stop("This won't play right now. The Keeper can see why under App problems.");
+      _reconnect.stop(tr("This won't play right now. The Keeper can see why under App problems."));
       return;
     }
     if (!mounted) return;
@@ -646,25 +647,25 @@ class _PlayerPageState extends State<PlayerPage> {
         p = Party.active.value;
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Couldn’t start a watch party. ${plain(e)}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Couldn’t start a watch party. {0}', [plain(e)]))));
       return;
     }
     if (!mounted || p == null) return;
     final leave = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Watch together'),
+        title: Text(tr('Watch together')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Others open Account › Join a watch party and type this code:'),
+          Text(tr('Others open Account › Join a watch party and type this code:')),
           const SizedBox(height: 16),
           Text(p!.code, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 10)),
           const SizedBox(height: 12),
-          Text(st == null ? 'Play, pause and jumps happen for everyone in the party.' : 'Started. Play, pause and jumps happen for everyone.',
+          Text(st == null ? tr('Play, pause and jumps happen for everyone in the party.') : tr('Started. Play, pause and jumps happen for everyone.'),
               style: const TextStyle(color: Pal.quiet)),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Leave the party')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Leave the party'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('OK'))),
         ],
       ),
     );
@@ -683,7 +684,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _setNight(bool on) async {
     final local = widget.item.localFile != null;
     if (NightSound.byServer && local) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Night mode doesn't work on downloaded films on this device")));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr("Night mode doesn't work on downloaded films on this device"))));
       return;
     }
     _session.nightMode = on;
@@ -704,7 +705,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
     } else if (!await NightSound.apply(_player, on)) {
       _session.nightMode = false;
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("This device can't do night mode")));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr("This device can't do night mode"))));
     } else if (on) {
       await _nightDolby(_player.state.track.audio);
     }
@@ -965,11 +966,11 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     if (i < 0) return null;
     final t = _chapters[i].title;
-    return t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? 'Chapter ${i + 1}' : 'Chapter ${i + 1} · $t';
+    return t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? tr('Chapter {0}', [i + 1]) : tr('Chapter {0} · {1}', [i + 1, t]);
   }
 
   static String _langName(String? code) {
-    if (code == null || code.isEmpty) return 'Subtitle';
+    if (code == null || code.isEmpty) return tr('Subtitle');
     for (final l in subtitleLanguages) {
       if (isLanguage(l.code, language: code)) return l.name;
     }
@@ -977,11 +978,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   String? _sleepLabel() {
-    if (_sleepAtEnd) return 'Stops at the end';
+    if (_sleepAtEnd) return tr('Stops at the end');
     final at = _sleepAt;
     if (at == null) return null;
     final m = at.difference(DateTime.now()).inMinutes + 1;
-    return 'Stops in $m min';
+    return tr('Stops in {0} min', [m]);
   }
 
   /// 0 = off, -1 = at the end, else minutes from now.
@@ -1385,10 +1386,10 @@ class _PlayerPageState extends State<PlayerPage> {
   bool get _pauseScreen => _big && _hasPlayed && !_player.state.playing && _seekTarget == null && !_reconnect.busy;
 
   List<(IconData, String)> get _buttons => [
-        (Icons.play_arrow_rounded, 'Resume'),
-        (Icons.subtitles_outlined, 'Audio & subtitles'),
-        if (_next != null) (Icons.skip_next_rounded, 'Next episode'),
-        (Icons.replay_rounded, 'Start over'),
+        (Icons.play_arrow_rounded, tr('Resume')),
+        (Icons.subtitles_outlined, tr('Audio & subtitles')),
+        if (_next != null) (Icons.skip_next_rounded, tr('Next episode')),
+        (Icons.replay_rounded, tr('Start over')),
       ];
 
   int _chapterIndex(double secs) {
@@ -1419,12 +1420,12 @@ class _PlayerPageState extends State<PlayerPage> {
       _player.play();
       return;
     }
-    switch (_buttons[_btn].$2) {
-      case 'Audio & subtitles':
+    switch (_buttons[_btn].$1) {
+      case Icons.subtitles_outlined:
         _tracks().then((_) => _keys.requestFocus());
-      case 'Next episode':
+      case Icons.skip_next_rounded:
         _playNext();
-      case 'Start over':
+      case Icons.replay_rounded:
         _jumpTo(0);
         _player.play();
       default:
@@ -1454,7 +1455,7 @@ class _PlayerPageState extends State<PlayerPage> {
       } else if (item.kind == MediaKind.episode) {
         final e = (await _session.episode(item.id)).episode;
         story = e.overview;
-        facts.add('Season ${e.season} · Episode ${e.episode}');
+        facts.add(tr('Season {0} · Episode {1}', [e.season, e.episode]));
         if (e.runtimeMin != null) facts.add(_runtime(e.runtimeMin!));
       }
     } catch (_) {}
@@ -1463,7 +1464,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (a != null) {
       final ch = a.channels;
       final lang = a.language == null || a.language!.isEmpty ? null : _langName(a.language);
-      final sound = [if (lang != null && lang != 'Subtitle') lang, if (ch != null) ch >= 8 ? '7.1' : (ch >= 6 ? '5.1' : (ch == 2 ? 'stereo' : '$ch ch'))].join(' ');
+      final sound = [if (lang != null && lang != tr('Subtitle')) lang, if (ch != null) ch >= 8 ? '7.1' : (ch >= 6 ? '5.1' : (ch == 2 ? 'stereo' : '$ch ch'))].join(' ');
       if (sound.isNotEmpty) facts.add(sound);
     }
     if (!mounted) return;
@@ -1496,17 +1497,17 @@ class _PlayerPageState extends State<PlayerPage> {
       Future<String> p(String name) => np.getProperty(name).catchError((_) => '');
       final w = await p('video-params/w'), h = await p('video-params/h');
       final hw = await p('hwdec-current');
-      rows.add(('Picture', '${(await p('video-codec')).split(' / ').first}  ${w}x$h'));
-      rows.add(('Decoder', hw.isEmpty || hw == 'no' ? 'software (CPU)' : 'hardware ($hw)'));
-      rows.add(('Frame rate', double.tryParse(await p('estimated-vf-fps'))?.toStringAsFixed(1) ?? '?'));
-      rows.add(('Dropped frames', 'player ${await p('frame-drop-count')} · decoder ${await p('decoder-frame-drop-count')}'));
+      rows.add((tr('Picture'), '${(await p('video-codec')).split(' / ').first}  ${w}x$h'));
+      rows.add((tr('Decoder'), hw.isEmpty || hw == 'no' ? tr('software (CPU)') : tr('hardware ({0})', [hw])));
+      rows.add((tr('Frame rate'), double.tryParse(await p('estimated-vf-fps'))?.toStringAsFixed(1) ?? '?'));
+      rows.add((tr('Dropped frames'), tr('player {0} · decoder {1}', [await p('frame-drop-count'), await p('decoder-frame-drop-count')])));
       final cache = double.tryParse(await p('demuxer-cache-duration'));
-      rows.add(('Buffered', cache == null ? '?' : '${cache.toStringAsFixed(1)} s'));
-      rows.add(('Sound', '${await p('audio-codec-name')} · ${await p('audio-params/channel-count')} ch'));
+      rows.add((tr('Buffered'), cache == null ? '?' : '${cache.toStringAsFixed(1)} s'));
+      rows.add((tr('Sound'), '${await p('audio-codec-name')} · ${await p('audio-params/channel-count')} ch'));
     }
-    if (_session.nightMode) rows.add(('Night mode', 'on'));
+    if (_session.nightMode) rows.add((tr('Night mode'), tr('on')));
     if (_height == null) {
-      rows.add(('Server', 'playing the original file'));
+      rows.add((tr('Server'), tr('playing the original file')));
     } else {
       try {
         final c = HttpClient()..connectionTimeout = const Duration(seconds: 4);
@@ -1516,15 +1517,15 @@ class _PlayerPageState extends State<PlayerPage> {
         final list = jsonDecode(await res.transform(utf8.decoder).join()) as List;
         c.close();
         if (list.isEmpty) {
-          rows.add(('Server', 'no conversion running'));
+          rows.add((tr('Server'), tr('no conversion running')));
         } else {
           final x = list.last as Map;
           final speed = (x['speed'] as num?)?.toDouble();
-          rows.add(('Server', '${x['height']}p on ${x['converter']}'));
-          rows.add(('Converting at', speed == null ? 'starting…' : '${speed.toStringAsFixed(2)}× ${speed < 1.05 ? '(too slow!)' : ''}'));
+          rows.add((tr('Server'), tr('{0}p on {1}', [x['height'], x['converter']])));
+          rows.add((tr('Converting at'), speed == null ? tr('starting…') : '${speed.toStringAsFixed(2)}× ${speed < 1.05 ? tr('(too slow!)') : ''}'));
         }
       } catch (_) {
-        rows.add(('Server', 'couldn’t be asked'));
+        rows.add((tr('Server'), tr('couldn’t be asked')));
       }
     }
     rows.addAll([for (final e in _took.entries) (e.key, e.value)]);
@@ -1625,8 +1626,8 @@ class _PlayerPageState extends State<PlayerPage> {
                                   child: Semantics(
                                     container: true,
                                     slider: true,
-                                    label: 'Place in the film',
-                                    value: '${_clock(pos)} of ${_clock(len)}',
+                                    label: tr('Place in the film'),
+                                    value: tr('{0} of {1}', [_clock(pos), _clock(len)]),
                                     increasedValue: _clock((pos + 30).clamp(0, len).toDouble()),
                                     decreasedValue: _clock((pos - 30).clamp(0, len).toDouble()),
                                     onIncrease: () => _seekBy(30),
@@ -1717,12 +1718,12 @@ class _PlayerPageState extends State<PlayerPage> {
     Widget b(IconData i, String tip, VoidCallback f) =>
         IconButton(tooltip: tip, onPressed: f, iconSize: 20, icon: Icon(i, color: Colors.white));
     return Row(children: [
-      b(Icons.arrow_back_rounded, 'Back', () => Navigator.of(context).maybePop()),
+      b(Icons.arrow_back_rounded, tr('Back'), () => Navigator.of(context).maybePop()),
       const Spacer(),
       if (widget.item.localFile == null)
-        b(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, 'Watch together', _partyMenu),
-      b(Icons.subtitles_outlined, 'Audio and subtitles', () => _tracks().then((_) => _keys.requestFocus())),
-      b(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _fullscreen ? 'Leave full screen' : 'Full screen', _toggleFullscreen),
+        b(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, tr('Watch together'), _partyMenu),
+      b(Icons.subtitles_outlined, tr('Audio and subtitles'), () => _tracks().then((_) => _keys.requestFocus())),
+      b(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _fullscreen ? tr('Leave full screen') : tr('Full screen'), _toggleFullscreen),
     ]);
   }
 
@@ -1770,7 +1771,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final item = widget.item;
     final chapter = _chapterAt(pos);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(['Paused', ?chapter].join(' · ').toUpperCase(),
+      Text([tr('Paused'), ?chapter].join(' · ').toUpperCase(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: Color(0xFFC9A35A))),
@@ -1837,7 +1838,7 @@ class _PlayerPageState extends State<PlayerPage> {
           final c = _chapters[i];
           final on = _row == 1 && _chap == i;
           final t = c.title;
-          final name = t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? 'Chapter ${i + 1}' : '${i + 1} · $t';
+          final name = t == null || RegExp(r'^(chapter )?\d+$', caseSensitive: false).hasMatch(t.trim()) ? tr('Chapter {0}', [i + 1]) : '${i + 1} · $t';
           return _clickable(
             hover: () => setState(() {
               _row = 1;
@@ -2018,7 +2019,7 @@ class _PlayerPageState extends State<PlayerPage> {
       s.cancel();
     }
     _trouble.tell('player: ${widget.item.kind == MediaKind.movie ? 'film' : 'episode'}',
-        '${widget.item.title}${widget.item.subtitle == null ? '' : ' · ${widget.item.subtitle}'}${_height == null ? '' : _copy ? ' · sound from the server' : ' · converted to ${_height}p'}');
+        '${widget.item.title}${widget.item.subtitle == null ? '' : ' · ${widget.item.subtitle}'}${_height == null ? '' : _copy ? tr(' · sound from the server') : tr(' · converted to {0}p', [_height])}');
     screensaverHold.value = false;
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -2036,13 +2037,13 @@ class _PlayerPageState extends State<PlayerPage> {
   List<({String id, String label, bool on, VoidCallback pick})> _audioChoices() {
     final t = _player.state.tracks;
     final current = _player.state.track;
-    String chan(int? c) => switch (c) { 8 => '7.1', 6 => '5.1', 2 => 'Stereo', 1 => 'Mono', null => '', _ => '$c ch' };
+    String chan(int? c) => switch (c) { 8 => '7.1', 6 => '5.1', 2 => tr('Stereo'), 1 => tr('Mono'), null => '', _ => '$c ch' };
     return _height == null
         ? [
             for (final a in t.audio.where((a) => a.id != 'auto' && a.id != 'no'))
               (
                 id: 'a${a.id}',
-                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.id}', chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
+                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? tr('Track {0}', [a.id]), chan(a.channelscount), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
                 on: current.audio.id == a.id,
                 pick: () {
                   _player.setAudioTrack(a);
@@ -2055,7 +2056,7 @@ class _PlayerPageState extends State<PlayerPage> {
             for (final a in _audio)
               (
                 id: 'c${a.index}',
-                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? 'Track ${a.index + 1}', chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
+                label: '${flagFor(language: a.language, title: a.title)} ${[a.title ?? a.language ?? tr('Track {0}', [a.index + 1]), chan(a.channels?.toInt()), a.codec ?? ''].where((s) => s.isNotEmpty).join(' · ')}'.trim(),
                 on: _audioIndex == a.index,
                 pick: () {
                   _audioIndex = a.index;
@@ -2074,7 +2075,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return [
       (
         id: '',
-        label: 'Off',
+        label: tr('Off'),
         on: current.subtitle.id == 'no',
         pick: () {
           _remember('sub', 'off');
@@ -2085,7 +2086,7 @@ class _PlayerPageState extends State<PlayerPage> {
       for (final s in embedded)
         (
           id: 'e${s.id}',
-          label: '${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? 'Subtitle ${s.id}'}'.trim(),
+          label: '${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? tr('Subtitle {0}', [s.id])}'.trim(),
           on: current.subtitle.id == s.id || _pgsFor == s.id,
           pick: () {
             _sideSub = null;
@@ -2098,7 +2099,7 @@ class _PlayerPageState extends State<PlayerPage> {
       for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
         (
           id: 's${s.url}',
-          label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? ' (forced)' : ''}${s.embedded ? '' : ' · file'}'.trim(),
+          label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${s.embedded ? '' : tr(' · file')}'.trim(),
           on: current.subtitle.id == s.url,
           pick: () {
             if (s.language != null) _remember('sub', s.language!);
@@ -2131,24 +2132,24 @@ class _PlayerPageState extends State<PlayerPage> {
             );
         return SafeArea(
           child: ListView(shrinkWrap: true, padding: side ? const EdgeInsets.fromLTRB(8, 24, 8, 24) : null, children: [
-            head('AUDIO'),
+            head(tr('AUDIO')),
             for (final c in _audioChoices()) row(c.label, c.on, c.pick),
             ListTile(
               focusColor: const Color(0x33FFFFFF),
               shape: side ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
               contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-              title: const Text('Night mode'),
-              subtitle: const Text('Quieter bangs, clearer voices', style: TextStyle(color: Pal.quiet)),
+              title: Text(tr('Night mode')),
+              subtitle: Text(tr('Quieter bangs, clearer voices'), style: TextStyle(color: Pal.quiet)),
               trailing: ExcludeFocus(child: IgnorePointer(child: Switch(value: _session.nightMode, onChanged: (_) {}))),
               onTap: () {
                 _setNight(!_session.nightMode);
                 Navigator.of(context).pop();
               },
             ),
-            head('SUBTITLES'),
+            head(tr('SUBTITLES')),
             for (final c in _subChoices()) row(c.label, c.on, c.pick),
-            head('SLEEP TIMER'),
-            for (final (label, mins) in [('Off', 0), ('In 15 minutes', 15), ('In 30 minutes', 30), ('In 45 minutes', 45), ('In an hour', 60), ('At the end of this one', -1)])
+            head(tr('SLEEP TIMER')),
+            for (final (label, mins) in [(tr('Off'), 0), (tr('In 15 minutes'), 15), (tr('In 30 minutes'), 30), (tr('In 45 minutes'), 45), (tr('In an hour'), 60), (tr('At the end of this one'), -1)])
               row(label, mins == 0 ? _sleepAt == null && !_sleepAtEnd : mins == -1 ? _sleepAtEnd : false, () => _setSleep(mins)),
             const SizedBox(height: 12),
           ]),
@@ -2167,7 +2168,7 @@ class _PlayerPageState extends State<PlayerPage> {
     await showGeneralDialog<void>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Close',
+      barrierLabel: tr('Close'),
       barrierColor: const Color(0x66000000),
       transitionDuration: const Duration(milliseconds: 260),
       pageBuilder: (context, _, _) => Align(
@@ -2191,26 +2192,26 @@ class _PlayerPageState extends State<PlayerPage> {
     final converted = _height != null;
     final buttons = <Widget>[
       if (_desktop) ...[
-        IconButton(tooltip: 'Back 10 seconds', onPressed: () => _seekBy(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
-        IconButton(tooltip: 'Forward 30 seconds', onPressed: () => _seekBy(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
+        IconButton(tooltip: tr('Back 10 seconds'), onPressed: () => _seekBy(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
+        IconButton(tooltip: tr('Forward 30 seconds'), onPressed: () => _seekBy(30), icon: const Icon(Icons.forward_30_rounded, color: Colors.white)),
       ],
-      IconButton(tooltip: 'Audio and subtitles', onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
+      IconButton(tooltip: tr('Audio and subtitles'), onPressed: _tracks, icon: const Icon(Icons.subtitles_rounded, color: Colors.white)),
       if (_next != null)
-        IconButton(tooltip: 'Next episode', onPressed: _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white)),
+        IconButton(tooltip: tr('Next episode'), onPressed: _playNext, icon: const Icon(Icons.skip_next_rounded, color: Colors.white)),
       if (Device.isPhone)
         IconButton(
-          tooltip: _fill ? 'Show the whole picture' : 'Fill the screen',
+          tooltip: _fill ? tr('Show the whole picture') : tr('Fill the screen'),
           onPressed: () => _setFill(!_fill),
           icon: Icon(_fill ? Icons.fit_screen_rounded : Icons.fullscreen_rounded, color: Colors.white),
         ),
       if (widget.item.localFile == null)
         IconButton(
-          tooltip: 'Watch together',
+          tooltip: tr('Watch together'),
           onPressed: _partyMenu,
           icon: Icon(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, color: Colors.white),
         ),
       if (Device.canPip)
-        IconButton(tooltip: 'Small window', onPressed: Device.pipNow, icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white)),
+        IconButton(tooltip: tr('Small window'), onPressed: Device.pipNow, icon: const Icon(Icons.picture_in_picture_alt_rounded, color: Colors.white)),
     ];
     final top = <Widget>[
       const BackButton(color: Colors.white),
@@ -2238,7 +2239,7 @@ class _PlayerPageState extends State<PlayerPage> {
             Positioned.fill(child: _tvVideo),
             if (_desktop)
               Positioned.fill(
-                child: Semantics(container: true, button: true, label: 'Play or pause', child: GestureDetector(
+                child: Semantics(container: true, button: true, label: tr('Play or pause'), child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
                     _player.playOrPause();
@@ -2361,7 +2362,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(40)),
                 child: Text(
-                  _copy ? 'Original picture, sound from the server' : converted ? 'Converting for this device · ${_height}p' : 'Playing original',
+                  _copy ? tr('Original picture, sound from the server') : converted ? tr('Converting for this device · {0}p', [_height]) : tr('Playing original'),
                   style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
                 ),
               ),
@@ -2445,7 +2446,7 @@ class _SkipIntro extends StatelessWidget {
             foregroundColor: Colors.black,
           ),
           icon: const Icon(Icons.fast_forward_rounded),
-          label: Text('Skip ${recap ? 'recap' : 'intro'}${tv ? '  ·  OK' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+          label: Text(tr('Skip {0}{1}', [tr(recap ? 'recap' : 'intro'), tv ? '  ·  OK' : '']), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
         ),
       );
 }
@@ -2470,14 +2471,14 @@ class _NextCard extends StatelessWidget {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: const Color(0xE6141418), borderRadius: BorderRadius.circular(22)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(seconds == null ? 'NEXT EPISODE' : 'NEXT EPISODE IN $seconds', style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+            Text(seconds == null ? tr('NEXT EPISODE') : tr('NEXT EPISODE IN {0}', [seconds]), style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Text('S${next.season} · E${next.episode}  ${next.title ?? ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 14),
             Row(children: [
-              FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? 'OK  Play now' : 'Play now')),
+              FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? tr('OK  Play now') : tr('Play now'))),
               const SizedBox(width: 10),
-              OutlinedButton(onPressed: onCancel, child: Text(tv ? '▲  ${seconds == null ? 'Close' : 'Cancel'}' : (seconds == null ? 'Close' : 'Cancel'))),
+              OutlinedButton(onPressed: onCancel, child: Text(tv ? '▲  ${seconds == null ? tr('Close') : tr('Cancel')}' : (seconds == null ? tr('Close') : tr('Cancel')))),
             ]),
           ]),
         ),
@@ -2509,23 +2510,23 @@ class _FilmEndCard extends StatelessWidget {
           decoration: BoxDecoration(color: const Color(0xE6141418), borderRadius: BorderRadius.circular(22)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             Row(children: [
-              const Expanded(child: Text('DID YOU LIKE IT?', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600))),
+              Expanded(child: Text(tr('DID YOU LIKE IT?'), style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600))),
               Thumbs(kind: kind, id: id, small: true),
             ]),
             if (next != null) ...[
               const SizedBox(height: 8),
-              Text(series ? 'NEXT IN THE SERIES' : 'MORE LIKE THIS', style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+              Text(series ? tr('NEXT IN THE SERIES') : tr('MORE LIKE THIS'), style: const TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
               Text('${next!.title}${next!.year != null ? ' (${next!.year})' : ''}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               const SizedBox(height: 14),
               Row(children: [
-                FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? 'OK  Play it' : 'Play it')),
+                FilledButton(autofocus: !tv, onPressed: onPlay, child: Text(tv ? tr('OK  Play it') : tr('Play it'))),
                 const SizedBox(width: 10),
-                OutlinedButton(onPressed: onClose, child: Text(tv ? '▲  Close' : 'Close')),
+                OutlinedButton(onPressed: onClose, child: Text(tv ? tr('▲  Close') : tr('Close'))),
               ]),
             ] else ...[
               const SizedBox(height: 10),
-              OutlinedButton(onPressed: onClose, child: Text(tv ? '▲  Close' : 'Close')),
+              OutlinedButton(onPressed: onClose, child: Text(tv ? tr('▲  Close') : tr('Close'))),
             ],
           ]),
         ),
@@ -2542,9 +2543,9 @@ class _InfoPanel extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(color: const Color(0xE0101014), borderRadius: BorderRadius.circular(16)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          const Text('Playback info', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+          Text(tr('Playback info'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
           const SizedBox(height: 10),
-          if (rows.isEmpty) const Text('Looking…', style: TextStyle(color: Pal.quiet)),
+          if (rows.isEmpty) Text(tr('Looking…'), style: TextStyle(color: Pal.quiet)),
           for (final (k, v) in rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),

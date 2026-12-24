@@ -10,6 +10,7 @@ import 'package:media_kit/media_kit.dart';
 import '../device.dart';
 import '../problems.dart';
 import '../session.dart';
+import '../words.dart';
 
 /// The eye in the stone: tap the orb in the top bar and an eye of fire opens
 /// behind the smoke in every stone on screen, while the server's orb sound
@@ -196,7 +197,7 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
       child: Semantics(
         container: true,
         button: true,
-        label: 'The palantír, open the Eye',
+        label: tr('The palantír, open the Eye'),
         child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Eye.open(context), child: stone),
       ),
     );

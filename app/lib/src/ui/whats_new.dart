@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../device.dart';
 import 'theme.dart';
+import '../words.dart';
 
 /// After an update: a sheet with what's new since the version this device
 /// had before. A fresh install shows nothing (it's all new). The list is
@@ -27,7 +28,7 @@ Future<void> showWhatsNewOnce(BuildContext context) async {
   final seen = prefs.getInt('seen_change') ?? (prefs.getString('user') != null || prefs.getString('token') != null ? 2 : null);
   await prefs.setInt('seen_change', newest);
   if (seen == null || seen >= newest || !context.mounted) return;
-  final fresh = [for (final c in all) if (((c as Map)['id'] as int) > seen) c];
+  final fresh = [for (final c in all) if (((c as Map<String, dynamic>)['id'] as int) > seen) newsWords(c)];
   await showDialog<void>(
     context: context,
     builder: (ctx) => Dialog(
@@ -38,7 +39,7 @@ Future<void> showWhatsNewOnce(BuildContext context) async {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 26, 28, 18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text("What's new", style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+            Text(tr("What's new"), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
             const SizedBox(height: 14),
             Flexible(
               child: SingleChildScrollView(
@@ -64,7 +65,7 @@ Future<void> showWhatsNewOnce(BuildContext context) async {
               child: FilledButton(
                 autofocus: Device.isTv,
                 onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Lovely'),
+                child: Text(tr('Lovely')),
               ),
             ),
           ]),

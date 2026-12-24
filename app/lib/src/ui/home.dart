@@ -27,6 +27,7 @@ import 'stone.dart';
 import 'theme.dart';
 import 'tv.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -64,7 +65,7 @@ class _HomePageState extends State<HomePage> {
           textInputAction: TextInputAction.search,
           // A pill, like the A–Z / New / Year buttons beside it.
           decoration: InputDecoration(
-            hintText: 'Search',
+            hintText: tr('Search'),
             isDense: true,
             filled: true,
             fillColor: Pal.glass,
@@ -77,7 +78,7 @@ class _HomePageState extends State<HomePage> {
             suffixIcon: _query.isEmpty || Device.isTv
                 ? null
                 : IconButton(
-                    tooltip: 'Clear',
+                    tooltip: tr('Clear'),
                     icon: const Icon(Icons.close_rounded, color: Pal.quiet),
                     onPressed: () => setState(() {
                       _search.clear();
@@ -135,6 +136,12 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     Mine.instance.addListener(_mineChanged);
+    language.addListener(_languageChanged);
+  }
+
+  /// The server's own words (the shelves, notifications) in it too.
+  void _languageChanged() {
+    if (mounted) unawaited(_load());
   }
 
   void _mineChanged() {
@@ -352,10 +359,10 @@ class _HomePageState extends State<HomePage> {
           selectedForegroundColor: Colors.black,
           side: BorderSide.none,
         )),
-        segments: const [
+        segments: [
           ButtonSegment(value: 'title', label: Text('A–Z')),
-          ButtonSegment(value: 'added', label: Text('New')),
-          ButtonSegment(value: 'year', label: Text('Year')),
+          ButtonSegment(value: 'added', label: Text(tr('New'))),
+          ButtonSegment(value: 'year', label: Text(tr('Year'))),
         ],
         selected: {value},
         onSelectionChanged: (v) => onChanged(v.first),
@@ -459,7 +466,7 @@ class _HomePageState extends State<HomePage> {
         ),
       if (home.continueWatching.isNotEmpty)
         _Row(
-          title: 'Continue watching',
+          title: tr('Continue watching'),
           pad: pad,
           height: resumeW * 9 / 16 + 12,
           children: [
@@ -470,10 +477,10 @@ class _HomePageState extends State<HomePage> {
                   title: f.title,
                   onTap: () => _play(f),
                   actions: [
-                    (Icons.play_arrow_rounded, 'Resume', () => _play(f)),
-                    (Icons.info_outline_rounded, 'About the film', () => _open(f)),
-                    (Icons.check_circle_outline_rounded, 'Mark watched', () => _finish(f, true)),
-                    (Icons.remove_circle_outline_rounded, 'Remove from Continue watching', () => _finish(f, false)),
+                    (Icons.play_arrow_rounded, tr('Resume'), () => _play(f)),
+                    (Icons.info_outline_rounded, tr('About the film'), () => _open(f)),
+                    (Icons.check_circle_outline_rounded, tr('Mark watched'), () => _finish(f, true)),
+                    (Icons.remove_circle_outline_rounded, tr('Remove from Continue watching'), () => _finish(f, false)),
                   ],
                   child: ResumeCard(
                     film: f,
@@ -487,7 +494,7 @@ class _HomePageState extends State<HomePage> {
         ),
       if (_myList().isNotEmpty)
         _Row(
-          title: 'My list',
+          title: tr('My list'),
           pad: pad,
           height: posterRow,
           children: [
@@ -505,7 +512,7 @@ class _HomePageState extends State<HomePage> {
       if (Downloads.supported) SliverToBoxAdapter(child: DownloadsRow(pad: pad)),
       if (home.nextUp.isNotEmpty)
         _Row(
-          title: 'Next up',
+          title: tr('Next up'),
           pad: pad,
           height: 300 * 9 / 16 + 12,
           children: [
@@ -514,7 +521,7 @@ class _HomePageState extends State<HomePage> {
         ),
       if (home.recentlyAdded.isNotEmpty)
         _Row(
-          title: 'Recently added films',
+          title: tr('Recently added films'),
           pad: pad,
           height: posterRow,
           children: [
@@ -523,7 +530,7 @@ class _HomePageState extends State<HomePage> {
         ),
       if (home.newShows.isNotEmpty)
         _Row(
-          title: 'New shows',
+          title: tr('New shows'),
           pad: pad,
           height: posterRow,
           children: [
@@ -532,7 +539,7 @@ class _HomePageState extends State<HomePage> {
         ),
       if (home.collections.isNotEmpty)
         _Row(
-          title: 'Collections',
+          title: tr('Collections'),
           pad: pad,
           height: posterRow,
           children: [
@@ -557,14 +564,14 @@ class _HomePageState extends State<HomePage> {
     final every = _all ?? const <Film>[];
     final all = every.where((f) => _matches(f.title)).toList();
     return [
-      ..._headingWithSearch('Films', all.length, pad, _sortButtons(_sort, (v) {
+      ..._headingWithSearch(tr('Films'), all.length, pad, _sortButtons(_sort, (v) {
           setState(() => _sort = v);
           _load();
         })),
       if (every.isEmpty)
-        _empty('No films yet. The server scans your Movies folder on start and every hour.', pad, action: 'Request a film')
+        _empty(tr('No films yet. The server scans your Movies folder on start and every hour.'), pad, action: tr('Request a film'))
       else if (all.isEmpty)
-        _empty('No film matches “${_query.trim()}”. It may be one to request.', pad, action: 'Look in Discover')
+        _empty(tr('No film matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
         _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, hero: 'all${all[i].id}', onTap: () => _open(all[i], hero: 'all${all[i].id}'))),
     ];
@@ -574,14 +581,14 @@ class _HomePageState extends State<HomePage> {
     final every = _shows ?? const <ShowInfo>[];
     final all = every.where((s) => _matches(s.title)).toList();
     return [
-      ..._headingWithSearch('Shows', all.length, pad, _sortButtons(_showSort, (v) {
+      ..._headingWithSearch(tr('Shows'), all.length, pad, _sortButtons(_showSort, (v) {
           setState(() => _showSort = v);
           _load();
         })),
       if (every.isEmpty)
-        _empty('No shows yet. The server scans your TV folder on start and every hour.', pad, action: 'Request a show')
+        _empty(tr('No shows yet. The server scans your TV folder on start and every hour.'), pad, action: tr('Request a show'))
       else if (all.isEmpty)
-        _empty('No show matches “${_query.trim()}”. It may be one to request.', pad, action: 'Look in Discover')
+        _empty(tr('No show matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
         _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, onTap: () => _openShow(all[i]))),
     ];
@@ -590,6 +597,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     Mine.instance.removeListener(_mineChanged);
+    language.removeListener(_languageChanged);
     _retry?.cancel();
     _scroll.dispose();
     _search.dispose();
@@ -672,7 +680,7 @@ class _HomePageState extends State<HomePage> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text(_error!, style: const TextStyle(color: Pal.quiet, fontSize: 16)),
                 const SizedBox(height: 16),
-                OutlinedButton(onPressed: _load, child: const Text('Try again')),
+                OutlinedButton(onPressed: _load, child: Text(tr('Try again'))),
                 // Away from home: what's on the phone still plays.
                 DownloadsRow(pad: pad),
               ]),
@@ -826,7 +834,7 @@ class _SearchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: 'Search',
+        message: tr('Search'),
         child: Material(
           color: Pal.glassHigh,
           shape: const CircleBorder(),
@@ -846,7 +854,7 @@ class _AccountButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-        message: 'Your account',
+        message: tr('Your account'),
         child: Material(
           color: Pal.glassHigh,
           shape: const CircleBorder(),
@@ -876,15 +884,15 @@ class _Greeting extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final h = DateTime.now().hour;
-    final part = h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    final part = h < 5 ? tr('Good night') : h < 12 ? tr('Good morning') : h < 18 ? tr('Good afternoon') : tr('Good evening');
     final toFinish = home.continueWatching.length;
     final line = [
       home.showCount > 0
-          ? '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} and ${home.showCount} ${home.showCount == 1 ? 'show' : 'shows'} in the stone'
-          : '${home.filmCount} ${home.filmCount == 1 ? 'film' : 'films'} in the stone',
-      if (toFinish > 0) '$toFinish to finish',
-      if (home.nextUp.isNotEmpty) '${home.nextUp.length} ${home.nextUp.length == 1 ? 'episode' : 'episodes'} up next',
-      if (home.recentlyAdded.isNotEmpty) 'newest: ${home.recentlyAdded.first.title}',
+          ? tr('{0} {1} and {2} {3} in the stone', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films'), home.showCount, tr(home.showCount == 1 ? 'show' : 'shows')])
+          : tr('{0} {1} in the stone', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films')]),
+      if (toFinish > 0) tr('{0} to finish', [toFinish]),
+      if (home.nextUp.isNotEmpty) tr('{0} {1} up next', [home.nextUp.length, tr(home.nextUp.length == 1 ? 'episode' : 'episodes')]),
+      if (home.recentlyAdded.isNotEmpty) tr('newest: {0}', [home.recentlyAdded.first.title]),
     ].join('  ·  ');
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 18, pad, 18),
@@ -1047,7 +1055,7 @@ class _SpotlightState extends State<_Spotlight> {
                     key: ValueKey(film.id),
                     constraints: const BoxConstraints(maxWidth: 560),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(resume ? 'CONTINUE WATCHING' : 'TONIGHT IN THE STONE',
+                      Text(resume ? tr('CONTINUE WATCHING') : tr('TONIGHT IN THE STONE'),
                           style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 10),
                       if (film.logoUrl != null)
@@ -1067,7 +1075,7 @@ class _SpotlightState extends State<_Spotlight> {
                           if (film.certification != null && film.certification!.isNotEmpty) film.certification!,
                           if (film.runtimeMin != null) '${film.runtimeMin! ~/ 60} h ${film.runtimeMin! % 60} min',
                           if (film.rating != null && film.rating! > 0) '★ ${film.rating!.toStringAsFixed(1)}',
-                          if (film.genres != null) ...film.genres!.split(', ').take(phone ? 1 : 2),
+                          if (film.genres != null) ...film.genres!.split(', ').map(genreName).take(phone ? 1 : 2),
                         ])
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
@@ -1081,9 +1089,9 @@ class _SpotlightState extends State<_Spotlight> {
                       ],
                       const SizedBox(height: 22),
                       Row(children: [
-                        FilledButton.icon(onPressed: () => widget.onPlay(film), icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(resume ? 'Resume' : 'Play')),
+                        FilledButton.icon(onPressed: () => widget.onPlay(film), icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(resume ? tr('Resume') : tr('Play'))),
                         const SizedBox(width: 12),
-                        OutlinedButton(onPressed: () => widget.onMore(film), child: const Text('More')),
+                        OutlinedButton(onPressed: () => widget.onMore(film), child: Text(tr('More'))),
                       ]),
                     ]),
                   ),
@@ -1097,7 +1105,7 @@ class _SpotlightState extends State<_Spotlight> {
                   bottom: phone ? 12 : 70,
                   child: Row(children: [
                     for (var j = 0; j < widget.films.length; j++)
-                      Semantics(container: true, button: true, selected: j == _i, label: 'Picture ${j + 1} of ${widget.films.length}', child: GestureDetector(
+                      Semantics(container: true, button: true, selected: j == _i, label: tr('Picture {0} of {1}', [j + 1, widget.films.length]), child: GestureDetector(
                         onTap: () => _go(j),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 400),
@@ -1150,7 +1158,7 @@ class _Sections extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final labels = ['Home', 'Films', 'Shows', 'Live TV', 'Discover'];
+    final labels = [tr('Home'), tr('Films'), tr('Shows'), tr('Live TV'), tr('Discover')];
     final narrow = MediaQuery.sizeOf(context).width < 600;
     // One row that scrolls sideways on a phone, instead of wrapping.
     return SingleChildScrollView(
@@ -1280,14 +1288,14 @@ class _ArrivedBanner extends StatelessWidget {
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('YOUR REQUEST IS HERE', style: TextStyle(color: Pal.quiet, fontSize: 11.5, letterSpacing: 1.6, fontWeight: FontWeight.w600)),
+                      Text(tr('YOUR REQUEST IS HERE'), style: TextStyle(color: Pal.quiet, fontSize: 11.5, letterSpacing: 1.6, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 4),
                       Text(request.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
                     ]),
                   ),
-                  FilledButton(onPressed: onOpen, child: Text(request.isShow ? 'Watch' : 'Play')),
+                  FilledButton(onPressed: onOpen, child: Text(request.isShow ? tr('Watch') : tr('Play'))),
                   const SizedBox(width: 6),
-                  IconButton(tooltip: 'Dismiss', onPressed: onDismiss, icon: const Icon(Icons.close_rounded, color: Pal.quiet)),
+                  IconButton(tooltip: tr('Dismiss'), onPressed: onDismiss, icon: const Icon(Icons.close_rounded, color: Pal.quiet)),
                 ]),
               ),
             ),
@@ -1312,11 +1320,11 @@ class _OfflineNote extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.cloud_off_rounded, size: 18, color: Pal.quiet),
           const SizedBox(width: 10),
-          const Expanded(
-            child: Text("Can't reach your server right now. This is what was here last time; downloads still play.",
+          Expanded(
+            child: Text(tr("Can't reach your server right now. This is what was here last time; downloads still play."),
                 style: TextStyle(color: Pal.quiet, fontSize: 13)),
           ),
-          TextButton(onPressed: onRetry, child: const Text('Try again')),
+          TextButton(onPressed: onRetry, child: Text(tr('Try again'))),
         ]),
       ),
     );
@@ -1324,12 +1332,12 @@ class _OfflineNote extends StatelessWidget {
 }
 
 
-const _sectionIcons = [
-  (Icons.home_rounded, 'Home'),
-  (Icons.movie_rounded, 'Films'),
-  (Icons.tv_rounded, 'Shows'),
-  (Icons.live_tv_rounded, 'Live TV'),
-  (Icons.explore_rounded, 'Discover'),
+List<(IconData, String)> get _sectionIcons => [
+  (Icons.home_rounded, tr('Home')),
+  (Icons.movie_rounded, tr('Films')),
+  (Icons.tv_rounded, tr('Shows')),
+  (Icons.live_tv_rounded, tr('Live TV')),
+  (Icons.explore_rounded, tr('Discover')),
 ];
 
 /// Wide windows: a slim menu down the left, the stone on top and search,
@@ -1357,7 +1365,7 @@ class _Rail extends StatelessWidget {
             for (final (i, (icon, label)) in _sectionIcons.indexed)
               if (!hidden.contains(i)) _RailItem(icon: icon, label: label, on: i == selected, onTap: () => onSelect(i)),
             const Spacer(),
-            IconButton(tooltip: 'Search', onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
+            IconButton(tooltip: tr('Search'), onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
             const CastButton(),
             const SizedBox(height: 8),
             _AccountButton(name: name),

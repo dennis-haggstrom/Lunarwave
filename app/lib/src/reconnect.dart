@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'problems.dart';
+import 'words.dart';
 
 /// Starts a stream again when the connection was lost: at once, then with
 /// longer and longer pauses. The players show [note] over the picture.
@@ -32,7 +33,7 @@ class Reconnect {
       note.value = gone;
       return;
     }
-    note.value = 'Reconnecting…';
+    note.value = tr('Reconnecting…');
     final wait = _waits[_tries.clamp(0, _waits.length - 1)];
     _tries++;
     _next = Timer(Duration(seconds: wait), () => open());

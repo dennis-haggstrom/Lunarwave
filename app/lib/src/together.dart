@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'words.dart';
 
 /// A watch party as the server sees it.
 class PartyState {
@@ -66,7 +67,7 @@ class Party {
       final res = await req.close().timeout(const Duration(seconds: 10));
       final text = await res.transform(utf8.decoder).join();
       if (res.statusCode == 404) throw const PartyGone();
-      if (res.statusCode >= 300) throw Exception(text.isEmpty ? 'The server answered ${res.statusCode}' : text);
+      if (res.statusCode >= 300) throw Exception(text.isEmpty ? tr('The server answered {0}', [res.statusCode]) : text);
       return jsonDecode(text) as Map<String, dynamic>;
     } finally {
       c.close();
@@ -151,5 +152,5 @@ class Party {
 class PartyGone implements Exception {
   const PartyGone();
   @override
-  String toString() => 'That watch party has ended.';
+  String toString() => tr('That watch party has ended.');
 }

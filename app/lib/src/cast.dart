@@ -18,6 +18,7 @@ import 'session.dart';
 import 'ui/player.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
+import 'words.dart';
 
 /// Google Cast: the film plays on a Chromecast or a Google TV with
 /// Google's own player (the Default Media Receiver). The server converts it
@@ -65,8 +66,8 @@ class Cast {
   }
 
   static String get deviceName => _desktop
-      ? (_Desk.name ?? 'the TV')
-      : (GoogleCastSessionManager.instance.currentSession?.device?.friendlyName ?? 'the TV');
+      ? (_Desk.name ?? tr('the TV'))
+      : (GoogleCastSessionManager.instance.currentSession?.device?.friendlyName ?? tr('the TV'));
 
   static Future<void> stopCasting() async {
     if (_desktop) return _Desk.disconnect(stopApp: true);
@@ -227,7 +228,7 @@ class _Desk {
       await _launched!.future.timeout(const Duration(seconds: 20));
     } catch (_) {
       await disconnect();
-      throw Exception('${t.name} did not answer');
+      throw Exception(tr('{0} did not answer', [t.name]));
     }
     _poll = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_transport != null) _send(_media, _transport!, {'type': 'GET_STATUS', 'requestId': _req++});
@@ -271,7 +272,7 @@ class _Desk {
     String? subLang,
   }) async {
     final t = _transport;
-    if (t == null) throw Exception('Not connected to a TV');
+    if (t == null) throw Exception(tr('Not connected to a TV'));
     _mediaSession = null;
     _send(_media, t, {
       'type': 'LOAD',
@@ -297,7 +298,7 @@ class _Desk {
               'type': 'TEXT',
               'trackContentId': subUrl,
               'trackContentType': 'text/vtt',
-              'subtype': 'SUBTITLES',
+              'subtype': tr('SUBTITLES'),
               'name': ?subName,
               'language': ?subLang,
             }
@@ -400,12 +401,12 @@ class CastButton extends StatelessWidget {
         final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, color: on ? Pal.ember : Colors.white);
         return filled
             ? IconButton.filledTonal(
-                tooltip: 'Cast',
+                tooltip: tr('Cast'),
                 onPressed: () => showCastPicker(context),
                 style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                 icon: icon,
               )
-            : IconButton(tooltip: 'Cast', onPressed: () => showCastPicker(context), icon: icon);
+            : IconButton(tooltip: tr('Cast'), onPressed: () => showCastPicker(context), icon: icon);
       },
     );
   }
@@ -456,9 +457,9 @@ Future<void> showCastPicker(BuildContext context) async {
           final devices = snap.data ?? const <CastTarget>[];
           final current = _currentId;
           return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text('Cast to', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+              child: Text(tr('Cast to'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
             ),
             if (devices.isEmpty)
               Padding(
@@ -469,8 +470,8 @@ Future<void> showCastPicker(BuildContext context) async {
                   Expanded(
                     child: Text(
                       searching
-                          ? 'Looking for Chromecasts and Google TVs on this network…'
-                          : 'No Chromecast or Google TV found on this network.',
+                          ? tr('Looking for Chromecasts and Google TVs on this network…')
+                          : tr('No Chromecast or Google TV found on this network.'),
                       style: const TextStyle(color: Colors.white70),
                     ),
                   ),
@@ -490,16 +491,16 @@ Future<void> showCastPicker(BuildContext context) async {
                   final messenger = ScaffoldMessenger.of(context);
                   try {
                     await _connect(d);
-                    messenger.showSnackBar(SnackBar(content: Text('Connected to ${d.name}. Press Play on a film or episode.')));
+                    messenger.showSnackBar(SnackBar(content: Text(tr('Connected to {0}. Press Play on a film or episode.', [d.name]))));
                   } catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text('Couldn’t connect to ${d.name}. Check that it is on and on the same Wi-Fi, then try again.')));
+                    messenger.showSnackBar(SnackBar(content: Text(tr('Couldn’t connect to {0}. Check that it is on and on the same Wi-Fi, then try again.', [d.name]))));
                   }
                 },
               ),
             if (Cast.connected)
               ListTile(
                 leading: const Icon(Icons.stop_circle_outlined, color: Colors.white70),
-                title: const Text('Stop casting'),
+                title: Text(tr('Stop casting')),
                 onTap: () {
                   Navigator.of(sheet).pop();
                   Cast.stopCasting();
@@ -570,7 +571,7 @@ class CastPlayerState extends State<PlayerPage> {
       _saver = Timer.periodic(const Duration(seconds: 10), (_) => _save());
       if (mounted) setState(() => _ready = true);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Couldn’t start casting. ${plain(e)}');
+      if (mounted) setState(() => _error = tr('Couldn’t start casting. {0}', [plain(e)]));
     }
   }
 
@@ -598,7 +599,7 @@ class CastPlayerState extends State<PlayerPage> {
       subtitle: item.subtitle,
       image: image == null ? null : sized(image, 480),
       subUrl: sub == null ? null : '${sub.url}&shift=${start.toStringAsFixed(2)}',
-      subName: sub == null ? null : _langName(sub.language) + (sub.forced ? ' (Forced)' : ''),
+      subName: sub == null ? null : _langName(sub.language) + (sub.forced ? tr(' (Forced)') : ''),
       subLang: sub == null ? null : (isLanguage('en', language: sub.language) ? 'en' : isLanguage('sv', language: sub.language) ? 'sv' : null),
     );
   }
@@ -615,7 +616,7 @@ class CastPlayerState extends State<PlayerPage> {
     for (final l in subtitleLanguages) {
       if (code != null && isLanguage(l.code, language: code)) return l.name;
     }
-    return code?.toUpperCase() ?? 'Subtitle';
+    return code?.toUpperCase() ?? tr('Subtitle');
   }
 
   void _status(CastPlay s) {
@@ -677,7 +678,7 @@ class CastPlayerState extends State<PlayerPage> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: Icon(_sub == null ? Icons.check_rounded : null, color: Pal.ember),
-            title: const Text('Off'),
+            title: Text(tr('Off')),
             onTap: () {
               Navigator.of(sheet).pop();
               _useSub(null);
@@ -686,7 +687,7 @@ class CastPlayerState extends State<PlayerPage> {
           for (final s in _subs)
             ListTile(
               leading: Icon(_sub?.url == s.url ? Icons.check_rounded : null, color: Pal.ember),
-              title: Text('${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? ' (Forced)' : ''}'.trim()),
+              title: Text('${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (Forced)') : ''}'.trim()),
               onTap: () {
                 Navigator.of(sheet).pop();
                 _useSub(s);
@@ -742,7 +743,7 @@ class CastPlayerState extends State<PlayerPage> {
             child: Column(children: [
               Row(children: [
                 IconButton.filledTonal(
-                  tooltip: 'Back (keeps playing on the TV)',
+                  tooltip: tr('Back (keeps playing on the TV)'),
                   onPressed: () => Navigator.of(context).pop(),
                   style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Colors.white),
@@ -767,7 +768,7 @@ class CastPlayerState extends State<PlayerPage> {
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const Icon(Icons.cast_connected_rounded, size: 18, color: Pal.ember),
                 const SizedBox(width: 8),
-                Flexible(child: Text('Playing on ${Cast.deviceName}', style: const TextStyle(color: Pal.ember))),
+                Flexible(child: Text(tr('Playing on {0}', [Cast.deviceName]), style: const TextStyle(color: Pal.ember))),
               ]),
               if (_error != null)
                 Padding(
@@ -796,12 +797,12 @@ class CastPlayerState extends State<PlayerPage> {
               const SizedBox(height: 16),
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                 IconButton(
-                  tooltip: 'Subtitles',
+                  tooltip: tr('Subtitles'),
                   onPressed: _ready ? _pickSubtitles : null,
                   icon: Icon(Icons.subtitles_rounded, color: _sub == null ? Colors.white54 : Colors.white),
                 ),
                 IconButton(
-                  tooltip: _session.nightMode ? 'Night mode is on: quieter bangs, clearer voices' : 'Night mode: quieter bangs, clearer voices',
+                  tooltip: _session.nightMode ? tr('Night mode is on: quieter bangs, clearer voices') : tr('Night mode: quieter bangs, clearer voices'),
                   onPressed: _ready
                       ? () {
                           _session.nightMode = !_session.nightMode;
@@ -812,7 +813,7 @@ class CastPlayerState extends State<PlayerPage> {
                   icon: Icon(Icons.nightlight_round, color: _session.nightMode ? Colors.white : Colors.white54),
                 ),
                 IconButton(
-                  tooltip: 'Back 10 seconds',
+                  tooltip: tr('Back 10 seconds'),
                   iconSize: 34,
                   onPressed: _ready ? () => _seekTo(_position - 10) : null,
                   icon: const Icon(Icons.replay_10_rounded),
@@ -824,20 +825,20 @@ class CastPlayerState extends State<PlayerPage> {
                       ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Pal.ember))
                       : IconButton.filled(
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
-                          tooltip: playing ? 'Pause' : 'Play',
+                          tooltip: playing ? tr('Pause') : tr('Play'),
                           iconSize: 40,
                           onPressed: () => playing ? Cast.pause() : Cast.play(),
                           icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
                 ),
                 IconButton(
-                  tooltip: 'Forward 30 seconds',
+                  tooltip: tr('Forward 30 seconds'),
                   iconSize: 34,
                   onPressed: _ready ? () => _seekTo(_position + 30) : null,
                   icon: const Icon(Icons.forward_30_rounded),
                 ),
                 IconButton(
-                  tooltip: 'Stop',
+                  tooltip: tr('Stop'),
                   onPressed: () async {
                     await _save();
                     await Cast.stop();

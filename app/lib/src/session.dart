@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
 import 'later.dart';
+import 'words.dart';
 import 'mine.dart' show ServerError, callServer;
 import 'rust/api/palantiri.dart' as api;
 
@@ -85,15 +86,20 @@ class Session extends ChangeNotifier {
     if (s.token != null && s.serverUrl.isNotEmpty && saved != null) {
       // Open at once with who signed in last time; ask the server quietly.
       s._user = saved;
+      s._speakAs(saved.id);
       unawaited(s.recheck());
     } else if (s.token != null && s.serverUrl.isNotEmpty) {
+      s._speakAs(null);
       try {
         s.user = await api.whoami(baseUrl: s.serverUrl, token: s.token!);
+        unawaited(s._learnLanguage());
       } catch (_) {
         // Offline or signed out on the server: keep the token if it was only
         // a network problem, the next call will tell.
         if (s.user == null) s.token = null;
       }
+    } else {
+      s._speakAs(null);
     }
     return s;
   }
@@ -110,6 +116,7 @@ class Session extends ChangeNotifier {
       if (token != t) return; // someone else took over meanwhile
       user = u;
       notifyListeners();
+      unawaited(_learnLanguage());
       if (look) return;
       unawaited(Later.send(this));
       unawaited(_tellName(t));
@@ -154,6 +161,45 @@ class Session extends ChangeNotifier {
     _prefs.setStringList('devices_named', all.sublist(max(0, all.length - 30)));
   }
 
+  // ---- the language each person reads ----
+
+  /// The words for this person, as this device knows them: their language
+  /// from last time, or the device's own. null: nobody is signed in.
+  void _speakAs(int? id) =>
+      language.value = _prefs.getString(id == null ? 'lang' : 'lang.$id') ?? deviceLanguage;
+
+  void _keepLanguage(int id, String l) {
+    _prefs.setString('lang.$id', l);
+    _prefs.setString('lang', l); // for the sign-in page
+    language.value = l;
+  }
+
+  /// The language follows the person: what they chose on any device counts
+  /// here too. Someone who hasn't chosen yet gets what this device speaks.
+  Future<void> _learnLanguage() async {
+    final t = token, id = _user?.id, look = looking;
+    if (t == null || id == null) return;
+    try {
+      final me = await callServer(this, 'GET', '/api/me', token: t) as Map<String, dynamic>;
+      if (!me.containsKey('lang')) return; // an older server
+      var l = me['lang'] as String?;
+      if (l == null && !look) {
+        final r = await callServer(this, 'PUT', '/api/me/language', body: {'lang': _prefs.getString('lang.$id') ?? deviceLanguage, 'first': true}, token: t);
+        l = (r as Map<String, dynamic>)['lang'] as String?;
+      }
+      if (token != t || !appLanguages.containsKey(l)) return;
+      look ? language.value = l! : _keepLanguage(id, l!);
+    } catch (_) {} // away from the server: as it was last time
+  }
+
+  /// For this person, on all their devices.
+  Future<void> setLanguage(String l) async {
+    if (looking) throw Exception(onlyLooking);
+    final id = user!.id;
+    await callServer(this, 'PUT', '/api/me/language', body: {'lang': l});
+    _keepLanguage(id, l);
+  }
+
   // ---- "See it as …" (a Keeper previews someone's profile) ----
 
   /// The Keeper's own sign-in while they look; null when nobody does.
@@ -171,6 +217,7 @@ class Session extends ChangeNotifier {
     _own = (token: token!, user: _user!, kid: r['kid'] == true);
     token = r['token'] as String;
     _user = _fromServer(m);
+    unawaited(_learnLanguage());
     _lookEnds = Timer(Duration(seconds: (r['seconds'] as int) - 20), stopLooking);
     notifyListeners();
   }
@@ -183,6 +230,7 @@ class Session extends ChangeNotifier {
     _own = null;
     token = own.token;
     _user = own.user;
+    _speakAs(own.user.id);
     api.clearSaved(); // what the preview kept
     notifyListeners();
     try {
@@ -257,8 +305,8 @@ class Session extends ChangeNotifier {
   Future<void> signIn(String url, String name, String password, {required bool firstRun, String? code}) async {
     final base = normalise(url);
     final unreachable = encrypted(url.trim()) != url.trim()
-        ? 'Can’t reach that server over https. Unencrypted http only works at home.'
-        : 'Can’t reach that server. Check the address and your connection, then try again.';
+        ? tr('Can’t reach that server over https. Unencrypted http only works at home.')
+        : tr('Can’t reach that server. Check the address and your connection, then try again.');
     final String t;
     final api.UserInfo u;
     if (firstRun) {
@@ -286,6 +334,8 @@ class Session extends ChangeNotifier {
     serverUrl = base;
     token = t;
     user = u;
+    _speakAs(u.id);
+    unawaited(_learnLanguage());
     await _prefs.setString('server', base);
     await _prefs.setString('token', t);
     _nameTold(t);
@@ -304,6 +354,8 @@ class Session extends ChangeNotifier {
     serverUrl = base;
     token = res.token;
     user = res.user;
+    _speakAs(res.user.id);
+    unawaited(_learnLanguage());
     await _prefs.setString('server', base);
     await _prefs.setString('token', res.token);
     _nameTold(res.token);
@@ -613,13 +665,13 @@ class Session extends ChangeNotifier {
       ...profiles.where((x) => x['keeper'] == true).map((x) => x['token'] as String?),
       if (user?.isAdmin == true) token,
     ].nonNulls;
-    if (keepers.isEmpty) throw Exception('Ask the Keeper to sign in on this device first.');
+    if (keepers.isEmpty) throw Exception(tr('Ask the Keeper to sign in on this device first.'));
     final api.SignedIn r;
     try {
       r = await api.switchPerson(baseUrl: serverUrl, token: keepers.first, userId: p['id'] as int, device: _device);
     } catch (e) {
       if (e.toString().contains('PIN')) {
-        throw Exception('Another Keeper has to open their own profile first, or ${p['name']} signs in with a password.');
+        throw Exception(tr('Another Keeper has to open their own profile first, or {0} signs in with a password.', [p['name']]));
       }
       rethrow;
     }
@@ -647,6 +699,8 @@ class Session extends ChangeNotifier {
     _saveProfiles(list);
     token = t;
     user = u;
+    _speakAs(u.id);
+    unawaited(_learnLanguage());
     await _prefs.setString('token', t);
     if (before != null && before != t) unawaited(lockSignIn(before));
     notifyListeners();
@@ -671,7 +725,7 @@ class Session extends ChangeNotifier {
       ? Future.error(Exception(onlyLooking))
       : api.setWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
 
-  static const onlyLooking = 'This is only a preview, nothing is changed or saved.';
+  static String get onlyLooking => tr('This is only a preview, nothing is changed or saved.');
 }
 
 class SessionScope extends InheritedWidget {

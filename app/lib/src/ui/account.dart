@@ -19,6 +19,7 @@ import 'year_page.dart';
 import '../mine.dart';
 import 'theme.dart';
 import '../device.dart';
+import '../words.dart';
 
 /// Your account: sign in a TV, change your password, and (for the Keeper)
 /// the people who use this server.
@@ -54,7 +55,7 @@ class AccountPage extends StatelessWidget {
               Row(children: [
                 IconButton(
                   autofocus: true,
-                  tooltip: 'Back',
+                  tooltip: tr('Back'),
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
@@ -72,7 +73,7 @@ class AccountPage extends StatelessWidget {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(u?.name ?? '', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
                     const SizedBox(height: 4),
-                    Text(keeper ? 'Keeper of this server' : 'Family', style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                    Text(keeper ? tr('Keeper of this server') : tr('Family'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
                   ]),
                 ),
               ]),
@@ -80,43 +81,53 @@ class AccountPage extends StatelessWidget {
               if (keeper && !Device.isTv)
                 _Tile(
                   icon: Icons.dns_rounded,
-                  title: 'Your server',
-                  text: 'See how it is doing, update it, and look after conversions, subtitles and disk space.',
+                  title: tr('Your server'),
+                  text: tr('See how it is doing, update it, and look after conversions, subtitles and disk space.'),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerPage())),
                 ),
               _Tile(
                 icon: Icons.tv_rounded,
-                title: 'Sign in a TV',
-                text: 'Type the code the TV shows, and it signs in as you.',
+                title: tr('Sign in a TV'),
+                text: tr('Type the code the TV shows, and it signs in as you.'),
                 onTap: () => showDialog<void>(context: context, builder: (_) => const _ApproveCodeDialog()),
               ),
               _Tile(
                 icon: Icons.key_rounded,
-                title: 'Change your password',
-                text: 'Your other devices are signed out afterwards.',
+                title: tr('Change your password'),
+                text: tr('Your other devices are signed out afterwards.'),
                 onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
               ),
               if (keeper)
                 _Tile(
                   icon: Icons.verified_user_rounded,
-                  title: 'Two-step sign-in',
-                  text: 'A new sign-in also needs a code from your phone.',
+                  title: tr('Two-step sign-in'),
+                  text: tr('A new sign-in also needs a code from your phone.'),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TwoStepPage())),
                 ),
               _Tile(
                 icon: Icons.devices_rounded,
-                title: 'Signed-in devices',
-                text: 'See where you are signed in, and sign out what you no longer use.',
+                title: tr('Signed-in devices'),
+                text: tr('See where you are signed in, and sign out what you no longer use.'),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DevicesPage())),
               ),
               _Tile(
-                icon: Icons.subtitles_rounded,
-                title: 'Subtitles',
-                text: (u?.subLang ?? '').isEmpty
-                    ? 'Off unless you turn them on in the player.'
-                    : '${subLangName(u?.subLang)} subtitles start on whenever there are some.',
+                icon: Icons.translate_rounded,
+                title: tr('Language: {0}', [appLanguages[language.value]]),
+                text: tr('For you, on all your devices.'),
                 onTap: () async {
-                  final l = await pickSubLang(context, u?.subLang, 'Your subtitles');
+                  final l = await _pickOne(context, tr('Language'), {for (final e in appLanguages.entries) e.key: (e.value, '')}, language.value);
+                  if (l == null || !context.mounted) return;
+                  await orSay(context, () => s.setLanguage(l));
+                },
+              ),
+              _Tile(
+                icon: Icons.subtitles_rounded,
+                title: tr('Subtitles'),
+                text: (u?.subLang ?? '').isEmpty
+                    ? tr('Off unless you turn them on in the player.')
+                    : tr('{0} subtitles start on whenever there are some.', [subLangName(u?.subLang)]),
+                onTap: () async {
+                  final l = await pickSubLang(context, u?.subLang, tr('Your subtitles'));
                   if (l == null || !context.mounted) return;
                   try {
                     await s.setMySubLang(l);
@@ -127,8 +138,8 @@ class AccountPage extends StatelessWidget {
               ),
               _Tile(
                 icon: Icons.face_rounded,
-                title: 'Your picture',
-                text: 'Shown on Who’s watching and here.',
+                title: tr('Your picture'),
+                text: tr('Shown on Who’s watching and here.'),
                 onTap: () async {
                   final v = await pickAvatar(context, u?.name ?? '', Mine.instance.avatar);
                   if (v == null || !context.mounted) return;
@@ -141,48 +152,48 @@ class AccountPage extends StatelessWidget {
               ),
               _Tile(
                 icon: Icons.pin_rounded,
-                title: 'PIN',
-                text: 'Asked before anyone switches to you on a shared device, like the TV.',
+                title: tr('PIN'),
+                text: tr('Asked before anyone switches to you on a shared device, like the TV.'),
                 onTap: () => showDialog<void>(context: context, builder: (_) => const _SetPinDialog()),
               ),
               _Tile(
                 icon: Icons.auto_graph_rounded,
-                title: 'Your ${DateTime.now().year} in Palantíri',
-                text: 'Hours watched, your top films and shows, and more.',
+                title: tr('Your {0} in Palantíri', [DateTime.now().year]),
+                text: tr('Hours watched, your top films and shows, and more.'),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const YearPage())),
               ),
               if (!Device.isTv)
                 _Tile(
                   icon: Icons.settings_remote_rounded,
-                  title: 'Use as a remote',
-                  text: 'Pause, jump and change subtitles on a TV or computer that is playing.',
+                  title: tr('Use as a remote'),
+                  text: tr('Pause, jump and change subtitles on a TV or computer that is playing.'),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RemotePage())),
                 ),
               const _PlaybackTiles(),
               if (keeper)
                 _Tile(
                   icon: Icons.group_rounded,
-                  title: 'People',
-                  text: 'Add your family, reset a password, choose who is Keeper.',
+                  title: tr('People'),
+                  text: tr('Add your family, reset a password, choose who is Keeper.'),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PeoplePage())),
                 ),
               _Tile(
                 icon: Icons.bug_report_rounded,
-                title: 'Debugging',
-                text: 'Something wrong? Describe it, add pictures, and see when it is fixed.',
+                title: tr('Debugging'),
+                text: tr('Something wrong? Describe it, add pictures, and see when it is fixed.'),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DebuggingPage())),
               ),
               if (updatesSupported)
                 _Tile(
                   icon: Icons.system_update_rounded,
-                  title: 'Update the app',
-                  text: 'This is version $appBuild. Newer versions come from your server.',
+                  title: tr('Update the app'),
+                  text: tr('This is version {0}. Newer versions come from your server.', [appBuild]),
                   onTap: () => checkNow(context, s),
                 ),
               _Tile(
                 icon: s.looking ? Icons.visibility_off_rounded : Icons.logout_rounded,
-                title: s.looking ? 'Stop the preview' : 'Sign out',
-                text: s.looking ? 'Back to your own profile.' : 'Of this device only.',
+                title: s.looking ? tr('Stop the preview') : tr('Sign out'),
+                text: s.looking ? tr('Back to your own profile.') : tr('Of this device only.'),
                 onTap: () async {
                   Navigator.of(context).popUntil((r) => r.isFirst);
                   await s.signOut();
@@ -239,17 +250,17 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Join a watch party'),
+        title: Text(tr('Join a watch party')),
         content: TvField(
           controller: c,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'The 4-digit code'),
+          decoration: InputDecoration(labelText: tr('The 4-digit code')),
           onSubmitted: (v) => Navigator.pop(ctx, v),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Join')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(tr('Join'))),
         ],
       ),
     );
@@ -262,52 +273,27 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlayerPage(item: item, resume: false, startAt: st.pos)));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is PartyGone ? 'No watch party has that code.' : 'Couldn’t join. ${plain(e)}')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is PartyGone ? tr('No watch party has that code.') : tr('Couldn’t join. {0}', [plain(e)]))));
     }
   }
 
-  static const _qualities = {
-    'auto': ('Automatic', 'The film as it is when this device can play it, otherwise converted to suit it.'),
-    'original': ('Original', 'Always the film as it is (some devices stutter).'),
-    '1080': ('1080p', 'Converted to 1080p (Full HD).'),
-    '720': ('720p', 'Converted to 720p: smoother on slow devices and Wi-Fi.'),
-    '480': ('480p', 'Converted to 480p: for poor connections away from home.'),
+  static Map<String, (String, String)> get _qualities => {
+    'auto': (tr('Automatic'), tr('The film as it is when this device can play it, otherwise converted to suit it.')),
+    'original': (tr('Original'), tr('Always the film as it is (some devices stutter).')),
+    '1080': ('1080p', tr('Converted to 1080p (Full HD).')),
+    '720': ('720p', tr('Converted to 720p: smoother on slow devices and Wi-Fi.')),
+    '480': ('480p', tr('Converted to 480p: for poor connections away from home.')),
   };
-  static const _langs = {
-    'auto': ('The film\'s own', 'Plays the language the film was made in.'),
-    'en': ('English', 'English audio whenever the file has it.'),
-    'sv': ('Swedish', 'Swedish audio whenever the file has it (mostly children\'s films).'),
+  static Map<String, (String, String)> get _langs => {
+    'auto': (tr('The film\'s own'), tr('Plays the language the film was made in.')),
+    'en': (tr('English'), tr('English audio whenever the file has it.')),
+    'sv': (tr('Swedish'), tr('Swedish audio whenever the file has it (mostly children\'s films).')),
   };
-  static const _sounds = {
-    'auto': ('Automatic', 'Surround when this device has surround speakers, else stereo.'),
-    'surround': ('Surround', 'The 5.1 or 7.1 track whenever there is one.'),
-    'stereo': ('Stereo', 'The stereo track (best for headphones and TV speakers).'),
+  static Map<String, (String, String)> get _sounds => {
+    'auto': (tr('Automatic'), tr('Surround when this device has surround speakers, else stereo.')),
+    'surround': (tr('Surround'), tr('The 5.1 or 7.1 track whenever there is one.')),
+    'stereo': (tr('Stereo'), tr('The stereo track (best for headphones and TV speakers).')),
   };
-
-  Future<String?> _pick(String title, Map<String, (String, String)> options, String current) => showDialog<String>(
-        context: context,
-        builder: (ctx) => SimpleDialog(
-          title: Text(title),
-          backgroundColor: const Color(0xF2141418),
-          children: [
-            for (final e in options.entries)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, e.key),
-                child: Row(children: [
-                  Icon(e.key == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
-                      size: 20, color: e.key == current ? Colors.white : Pal.quiet),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(e.value.$1, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(e.value.$2, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
-                    ]),
-                  ),
-                ]),
-              ),
-          ],
-        ),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -317,82 +303,82 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
     return Column(children: [
       _Tile(
         icon: Icons.high_quality_rounded,
-        title: 'Picture on this device: ${q.$1}',
+        title: tr('Picture on this device: {0}', [q.$1]),
         text: q.$2,
         onTap: () async {
-          final v = await _pick('Picture quality', _qualities, s.quality);
+          final v = await _pickOne(context, tr('Picture quality'), _qualities, s.quality);
           if (v != null) setState(() => s.quality = v);
         },
       ),
       _Tile(
         icon: Icons.surround_sound_rounded,
-        title: 'Sound on this device: ${a.$1}',
+        title: tr('Sound on this device: {0}', [a.$1]),
         text: a.$2,
         onTap: () async {
-          final v = await _pick('Sound', _sounds, s.audioChoice);
+          final v = await _pickOne(context, tr('Sound'), _sounds, s.audioChoice);
           if (v != null) setState(() => s.audioChoice = v);
         },
       ),
       _Tile(
         icon: Icons.nightlight_round,
-        title: 'Night mode: ${s.nightMode ? 'on' : 'off'}',
-        text: 'Quieter bangs and clearer voices on this device, for late evenings. Also in the player, under Audio and subtitles.',
+        title: tr('Night mode: {0}', [s.nightMode ? tr('on') : tr('off')]),
+        text: tr('Quieter bangs and clearer voices on this device, for late evenings. Also in the player, under Audio and subtitles.'),
         onTap: () => setState(() => s.nightMode = !s.nightMode),
       ),
       _Tile(
         icon: Icons.translate_rounded,
-        title: 'Your audio language: ${(_langs[s.audioLang] ?? _langs['auto']!).$1}',
+        title: tr('Your audio language: {0}', [(_langs[s.audioLang] ?? _langs['auto']!).$1]),
         text: (_langs[s.audioLang] ?? _langs['auto']!).$2,
         onTap: () async {
-          final v = await _pick('Audio language', _langs, s.audioLang);
+          final v = await _pickOne(context, tr('Audio language'), _langs, s.audioLang);
           if (v != null) setState(() => s.audioLang = v);
         },
       ),
       _Tile(
         icon: Icons.groups_rounded,
-        title: 'Join a watch party',
-        text: 'Type the code someone got from Watch together in their player. You watch the same thing, in step.',
+        title: tr('Join a watch party'),
+        text: tr('Type the code someone got from Watch together in their player. You watch the same thing, in step.'),
         onTap: _joinParty,
       ),
       _Tile(
         icon: Icons.skip_next_rounded,
-        title: 'Next episode: ${s.autoplayNext ? 'plays by itself' : 'waits for you'}',
-        text: s.autoplayNext ? 'Starts 15 seconds into the credits unless you stop it.' : 'The next episode card waits until you press it.',
+        title: tr('Next episode: {0}', [s.autoplayNext ? tr('plays by itself') : tr('waits for you')]),
+        text: s.autoplayNext ? tr('Starts 15 seconds into the credits unless you stop it.') : tr('The next episode card waits until you press it.'),
         onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
       ),
       if (!s.looking) _Tile(
         icon: Icons.people_alt_rounded,
-        title: "Who's watching?",
+        title: tr("Who's watching?"),
         text: s.profiles.length > 1
-            ? 'Switch to another person on this device (${s.profiles.length} here).'
-            : 'Add the people who use this device and switch between them.',
+            ? tr('Switch to another person on this device ({0} here).', [s.profiles.length])
+            : tr('Add the people who use this device and switch between them.'),
         onTap: () => WhoIsWatching.open(context),
       ),
       _Tile(
         icon: Icons.ac_unit_rounded,
-        title: 'Seasonal touches: ${s.seasonal ? 'on' : 'off'}',
-        text: 'Snow in December and other small surprises through the year.',
+        title: tr('Seasonal touches: {0}', [s.seasonal ? tr('on') : tr('off')]),
+        text: tr('Snow in December and other small surprises through the year.'),
         onTap: () => setState(() => s.seasonal = !s.seasonal),
       ),
       if (!Device.isTv)
         _Tile(
           icon: Icons.movie_filter_rounded,
-          title: 'Moving picture on Home: ${s.movingHome ? 'on' : 'off'}',
-          text: 'The big film on Home plays a short silent clip.${Device.isPhone ? ' Uses a few MB per film.' : ''}',
+          title: tr('Moving picture on Home: {0}', [s.movingHome ? tr('on') : tr('off')]),
+          text: tr('The big film on Home plays a short silent clip.{0}', [Device.isPhone ? tr(' Uses a few MB per film.') : '']),
           onTap: () => setState(() => s.movingHome = !s.movingHome),
         ),
       if (Device.isTv)
         _Tile(
           icon: Icons.volume_up_rounded,
-          title: 'Click sound: ${s.clicks ? 'on' : 'off'}',
-          text: 'A soft click when you move around with the remote.',
+          title: tr('Click sound: {0}', [s.clicks ? tr('on') : tr('off')]),
+          text: tr('A soft click when you move around with the remote.'),
           onTap: () => setState(() => s.clicks = !s.clicks),
         )
       else if (Device.isPhone)
         _Tile(
           icon: Icons.vibration_rounded,
-          title: 'Vibration: ${s.haptics ? 'on' : 'off'}',
-          text: 'A light tap when you press posters and buttons.',
+          title: tr('Vibration: {0}', [s.haptics ? tr('on') : tr('off')]),
+          text: tr('A light tap when you press posters and buttons.'),
           onTap: () => setState(() => s.haptics = !s.haptics),
         ),
     ]);
@@ -508,7 +494,7 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
     });
     try {
       final device = await SessionScope.read(context).approveSignInCode(_code.text);
-      if (mounted) setState(() => _done = device == null ? 'The TV is signing in.' : '${device.replaceFirst('Palantíri for ', '')} is signing in.');
+      if (mounted) setState(() => _done = device == null ? tr('The TV is signing in.') : tr('{0} is signing in.', [device.replaceFirst('Palantíri for ', '')]));
     } catch (e) {
       if (mounted) setState(() => _error = plain(e));
     } finally {
@@ -518,15 +504,15 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
 
   @override
   Widget build(BuildContext context) => _DialogShell(
-        title: 'Sign in a TV',
-        text: _done == null ? 'On the TV choose "Sign in with a code", then type the code it shows.' : null,
+        title: tr('Sign in a TV'),
+        text: _done == null ? tr('On the TV choose "Sign in with a code", then type the code it shows.') : null,
         children: _done != null
             ? [
                 const Icon(Icons.check_circle_rounded, size: 52, color: Colors.white),
                 const SizedBox(height: 12),
                 Text(_done!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16)),
                 const SizedBox(height: 18),
-                FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done')),
+                FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Done'))),
               ]
             : [
                 TvField(
@@ -545,9 +531,9 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
                 ],
                 const SizedBox(height: 18),
                 Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+                  TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
                   const SizedBox(width: 8),
-                  FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Checking…' : 'Sign it in')),
+                  FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? tr('Checking…') : tr('Sign it in'))),
                 ]),
               ],
       );
@@ -577,7 +563,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   Future<void> _go() async {
     if (_next.text != _again.text) {
-      setState(() => _error = 'The new passwords are not the same.');
+      setState(() => _error = tr('The new passwords are not the same.'));
       return;
     }
     setState(() {
@@ -588,7 +574,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       await SessionScope.read(context).changeMyPassword(_current.text, _next.text);
       if (!mounted) return;
       Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password changed')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('Password changed'))));
     } catch (e) {
       if (mounted) setState(() => _error = plain(e));
     } finally {
@@ -598,16 +584,16 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
   @override
   Widget build(BuildContext context) => _DialogShell(
-        title: 'Change your password',
+        title: tr('Change your password'),
         children: [
-          TvField(controller: _current, obscureText: true, autofocus: true, decoration: const InputDecoration(labelText: 'Current password')),
+          TvField(controller: _current, obscureText: true, autofocus: true, decoration: InputDecoration(labelText: tr('Current password'))),
           const SizedBox(height: 12),
-          TvField(controller: _next, obscureText: true, decoration: const InputDecoration(labelText: 'New password')),
+          TvField(controller: _next, obscureText: true, decoration: InputDecoration(labelText: tr('New password'))),
           const SizedBox(height: 12),
           TvField(
             controller: _again,
             obscureText: true,
-            decoration: const InputDecoration(labelText: 'New password again'),
+            decoration: InputDecoration(labelText: tr('New password again')),
             onSubmitted: (_) => _go(),
           ),
           if (_error != null) ...[
@@ -616,9 +602,9 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           ],
           const SizedBox(height: 18),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
             const SizedBox(width: 8),
-            FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? 'Saving…' : 'Change')),
+            FilledButton(onPressed: _busy ? null : _go, child: Text(_busy ? tr('Saving…') : tr('Change'))),
           ]),
         ],
       );
@@ -668,7 +654,7 @@ class _PeoplePageState extends State<PeoplePage> {
     if (r == null || !mounted) return;
     final s = SessionScope.read(context);
     await _run(() => s.addPerson(r.name, r.password, r.keeper, films: r.films, shows: r.shows, liveTv: r.liveTv, subLang: r.subLang),
-        '${r.name} can sign in now');
+        tr('{0} can sign in now', [r.name]));
   }
 
   Future<void> _edit(PersonInfo p) async {
@@ -683,47 +669,47 @@ class _PeoplePageState extends State<PeoplePage> {
           const SizedBox(height: 10),
           Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          ListTile(leading: const Icon(Icons.edit_rounded), title: const Text('Rename'), onTap: () => Navigator.pop(ctx, 'name')),
+          ListTile(leading: const Icon(Icons.edit_rounded), title: Text(tr('Rename')), onTap: () => Navigator.pop(ctx, 'name')),
           if (!p.isAdmin)
             ListTile(
               leading: const Icon(Icons.lock_open_rounded),
-              title: const Text('What they can use'),
+              title: Text(tr('What they can use')),
               subtitle: Text(_accessText(p), style: const TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'access'),
             ),
           if (!p.isAdmin)
             ListTile(
               leading: const Icon(Icons.child_care_rounded),
-              title: const Text('Age limit'),
+              title: Text(tr('Age limit')),
               subtitle: Text(_ageText(p.maxAge), style: const TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'age'),
             ),
           if (!p.isAdmin)
             ListTile(
               leading: const Icon(Icons.visibility_rounded),
-              title: Text('See it as ${p.name}'),
-              subtitle: const Text('Exactly what they see. Nothing you do is saved.', style: TextStyle(color: Pal.quiet)),
+              title: Text(tr('See it as {0}', [p.name])),
+              subtitle: Text(tr('Exactly what they see. Nothing you do is saved.'), style: TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'look'),
             ),
           ListTile(
             leading: const Icon(Icons.subtitles_rounded),
-            title: const Text('Subtitles'),
+            title: Text(tr('Subtitles')),
             subtitle: Text(subLangName(p.subLang), style: const TextStyle(color: Pal.quiet)),
             onTap: () => Navigator.pop(ctx, 'subs'),
           ),
           if (!me)
-            ListTile(leading: const Icon(Icons.key_rounded), title: const Text('Set a new password'), onTap: () => Navigator.pop(ctx, 'password')),
+            ListTile(leading: const Icon(Icons.key_rounded), title: Text(tr('Set a new password')), onTap: () => Navigator.pop(ctx, 'password')),
           ListTile(
             leading: Icon(p.isAdmin ? Icons.shield_outlined : Icons.shield_rounded),
-            title: Text(p.isAdmin ? 'No longer Keeper' : 'Make Keeper'),
-            subtitle: Text(p.isAdmin ? 'Can still watch and ask for things' : 'Can add people and set up Live TV',
+            title: Text(p.isAdmin ? tr('No longer Keeper') : tr('Make Keeper')),
+            subtitle: Text(p.isAdmin ? tr('Can still watch and ask for things') : tr('Can add people and set up Live TV'),
                 style: const TextStyle(color: Pal.quiet)),
             onTap: () => Navigator.pop(ctx, 'keeper'),
           ),
           if (!me)
             ListTile(
               leading: const Icon(Icons.person_remove_rounded, color: Pal.ember),
-              title: const Text('Remove', style: TextStyle(color: Pal.ember)),
+              title: Text(tr('Remove'), style: TextStyle(color: Pal.ember)),
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
           const SizedBox(height: 10),
@@ -739,49 +725,49 @@ class _PeoplePageState extends State<PeoplePage> {
           if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
         }
       case 'name':
-        final n = await _ask('Rename ${p.name}', 'Name', p.name);
-        if (n != null && n.trim().isNotEmpty) await _run(() => s.changePerson(p.id, name: n.trim()), 'Renamed to ${n.trim()}');
+        final n = await _ask(tr('Rename {0}', [p.name]), tr('Name'), p.name);
+        if (n != null && n.trim().isNotEmpty) await _run(() => s.changePerson(p.id, name: n.trim()), tr('Renamed to {0}', [n.trim()]));
       case 'password':
-        final pw = await _ask('New password for ${p.name}', 'Password', '', secret: true);
+        final pw = await _ask(tr('New password for {0}', [p.name]), tr('Password'), '', secret: true);
         if (pw != null && pw.isNotEmpty) {
-          await _run(() => s.changePerson(p.id, password: pw), '${p.name} has a new password and was signed out everywhere');
+          await _run(() => s.changePerson(p.id, password: pw), tr('{0} has a new password and was signed out everywhere', [p.name]));
         }
       case 'access':
         final a = await showDialog<(bool, bool, bool)>(context: context, builder: (_) => _AccessDialog(p));
         if (a != null) {
-          await _run(() => s.changePerson(p.id, films: a.$1, shows: a.$2, liveTv: a.$3), 'Saved what ${p.name} can use');
+          await _run(() => s.changePerson(p.id, films: a.$1, shows: a.$2, liveTv: a.$3), tr('Saved what {0} can use', [p.name]));
         }
       case 'subs':
-        final l = await pickSubLang(context, p.subLang, 'Subtitles for ${p.name}');
+        final l = await pickSubLang(context, p.subLang, tr('Subtitles for {0}', [p.name]));
         if (l != null) {
           await _run(() async {
             await s.changePerson(p.id, subLang: l);
             if (me) await s.refreshMe();
-          }, l.isEmpty ? 'Subtitles start off for ${p.name}' : '${subLangName(l)} subtitles for ${p.name}');
+          }, l.isEmpty ? tr('Subtitles start off for {0}', [p.name]) : tr('{0} subtitles for {1}', [subLangName(l), p.name]));
         }
       case 'age':
         final a = await _pickAge(p);
         if (a != null) {
           final limit = a < 0 ? null : a;
-          await _run(() => s.setPersonAge(p.id, limit), limit == null ? '${p.name} sees everything' : '${p.name} sees films and shows up to $limit');
+          await _run(() => s.setPersonAge(p.id, limit), limit == null ? tr('{0} sees everything', [p.name]) : tr('{0} sees films and shows up to {1}', [p.name, limit]));
         }
       case 'keeper':
-        await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? '${p.name} is no longer Keeper' : '${p.name} is Keeper now');
+        await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? tr('{0} is no longer Keeper', [p.name]) : tr('{0} is Keeper now', [p.name]));
       case 'remove':
         final ok = await showDialog<bool>(
           context: context,
           builder: (ctx) => AlertDialog(
             backgroundColor: const Color(0xFF141418),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            title: Text('Remove ${p.name}?'),
-            content: const Text('Their progress, favourites and requests go with them.'),
+            title: Text(tr('Remove {0}?', [p.name])),
+            content: Text(tr('Their progress, favourites and requests go with them.')),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove', style: TextStyle(color: Pal.ember))),
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep'))),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
             ],
           ),
         );
-        if (ok == true) await _run(() => s.removePerson(p.id), '${p.name} was removed');
+        if (ok == true) await _run(() => s.removePerson(p.id), tr('{0} was removed', [p.name]));
     }
   }
 
@@ -793,13 +779,13 @@ class _PeoplePageState extends State<PeoplePage> {
         builder: (ctx) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const SizedBox(height: 10),
-            Text('Age limit for ${p.name}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            const Padding(
+            Text(tr('Age limit for {0}', [p.name]), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            Padding(
               padding: EdgeInsets.fromLTRB(24, 6, 24, 6),
-              child: Text('Films and shows rated above it, or with no rating, are hidden.',
+              child: Text(tr('Films and shows rated above it, or with no rating, are hidden.'),
                   textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
             ),
-            for (final (v, label) in [(-1, 'No limit'), (0, 'For everyone (Btl)'), (7, 'Up to 7'), (11, 'Up to 11'), (15, 'Up to 15')])
+            for (final (v, label) in [(-1, tr('No limit')), (0, tr('For everyone (Btl)')), (7, tr('Up to 7')), (11, tr('Up to 11')), (15, tr('Up to 15'))])
               ListTile(
                 leading: Icon((p.maxAge ?? -1) == v ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded),
                 title: Text(label),
@@ -824,9 +810,9 @@ class _PeoplePageState extends State<PeoplePage> {
         ),
         const SizedBox(height: 18),
         Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
           const SizedBox(width: 8),
-          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: Text(tr('Save'))),
         ]),
       ]),
     );
@@ -844,7 +830,7 @@ class _PeoplePageState extends State<PeoplePage> {
         foregroundColor: Colors.black,
         shape: const StadiumBorder(),
         icon: const Icon(Icons.person_add_rounded),
-        label: const Text('Add someone', style: TextStyle(fontWeight: FontWeight.w600)),
+        label: Text(tr('Add someone'), style: TextStyle(fontWeight: FontWeight.w600)),
       ),
       body: SafeArea(
         child: Center(
@@ -852,12 +838,12 @@ class _PeoplePageState extends State<PeoplePage> {
             constraints: const BoxConstraints(maxWidth: 760),
             child: ListView(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 16, wide ? 32 : 20, 100), children: [
               Row(children: [
-                IconButton(autofocus: true, tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+                IconButton(autofocus: true, tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
               ]),
               const SizedBox(height: 12),
-              const Text('People', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              Text(tr('People'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(height: 4),
-              const Text('Everyone who can sign in to this server.', style: TextStyle(color: Pal.quiet, fontSize: 15)),
+              Text(tr('Everyone who can sign in to this server.'), style: TextStyle(color: Pal.quiet, fontSize: 15)),
               const SizedBox(height: 22),
               if (_error != null) Text(_error!, style: const TextStyle(color: Pal.ember)),
               if (people == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())),
@@ -885,7 +871,7 @@ class _PeoplePageState extends State<PeoplePage> {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(999)),
-                                    child: const Text('Keeper', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                    child: Text(tr('Keeper'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
                                   ),
                                 ],
                               ]),
@@ -893,8 +879,8 @@ class _PeoplePageState extends State<PeoplePage> {
                               Text(
                                 [
                                   if (!p.isAdmin) _accessText(p),
-                                  p.devices == 0 ? 'Not signed in anywhere' : '${p.devices} device${p.devices == 1 ? '' : 's'}',
-                                  if (p.lastWatched != null) 'last watched ${p.lastWatched}${_ago(p.lastWatchedAt)}',
+                                  p.devices == 0 ? tr('Not signed in anywhere') : count(p.devices, 'device'),
+                                  if (p.lastWatched != null) tr('last watched {0}{1}', [p.lastWatched, _ago(p.lastWatchedAt)]),
                                 ].join(' · '),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -916,21 +902,21 @@ class _PeoplePageState extends State<PeoplePage> {
   }
 
   static String _accessText(PersonInfo p) {
-    if (p.isAdmin) return 'Everything';
-    final on = [if (p.canFilms) 'Films', if (p.canShows) 'Shows', if (p.canLivetv) 'Live TV'];
-    if (on.isEmpty) return 'Nothing yet';
+    if (p.isAdmin) return tr('Everything');
+    final on = [if (p.canFilms) tr('Films'), if (p.canShows) tr('Shows'), if (p.canLivetv) tr('Live TV')];
+    if (on.isEmpty) return tr('Nothing yet');
     final age = p.maxAge;
-    return age == null ? on.join(', ') : '${on.join(', ')} · up to ${age == 0 ? 'Btl' : age}';
+    return age == null ? on.join(', ') : tr('{0} · up to {1}', [on.join(', '), age == 0 ? 'Btl' : age]);
   }
 
   static String _ago(String? at) {
     final t = at == null ? null : DateTime.tryParse(at);
     if (t == null) return '';
     final d = DateTime.now().difference(t);
-    if (d.inMinutes < 60) return ', just now';
-    if (d.inHours < 24) return ', ${d.inHours} h ago';
-    if (d.inDays == 1) return ', yesterday';
-    return ', ${d.inDays} days ago';
+    if (d.inMinutes < 60) return tr(', just now');
+    if (d.inHours < 24) return tr(', {0} h ago', [d.inHours]);
+    if (d.inDays == 1) return tr(', yesterday');
+    return tr(', {0} days ago', [d.inDays]);
   }
 }
 
@@ -953,9 +939,9 @@ Future<String?> pickSubLang(BuildContext context, String? current, String title)
       context: context,
       builder: (ctx) => _DialogShell(
         title: title,
-        text: 'Subtitles in this language turn on by themselves whenever a film or episode has them.',
+        text: tr('Subtitles in this language turn on by themselves whenever a film or episode has them.'),
         children: [
-          for (final (code, name) in [('', 'Off'), ('sv', 'Swedish'), ('en', 'English')])
+          for (final (code, name) in [('', tr('Off')), ('sv', tr('Swedish')), ('en', tr('English'))])
             ListTile(
               autofocus: code == (current ?? ''),
               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -978,11 +964,11 @@ class _SubLangRow extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.subtitles_rounded, color: Pal.quiet),
-        title: const Text('Subtitles'),
-        subtitle: Text(value.isEmpty ? 'Off' : '${subLangName(value)}, on by default', style: const TextStyle(color: Pal.quiet)),
+        title: Text(tr('Subtitles')),
+        subtitle: Text(value.isEmpty ? tr('Off') : tr('{0}, on by default', [subLangName(value)]), style: const TextStyle(color: Pal.quiet)),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: () async {
-          final l = await pickSubLang(context, value, 'Subtitles');
+          final l = await pickSubLang(context, value, tr('Subtitles'));
           if (l != null) onChanged(l);
         },
       );
@@ -1007,14 +993,14 @@ class _AccessSwitches extends StatelessWidget {
           title: Text(label),
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Padding(
+      Padding(
         padding: EdgeInsets.only(top: 6, bottom: 2),
-        child: Text('CAN USE', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
+        child: Text(tr('CAN USE'), style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
       ),
-      sw(Icons.movie_rounded, 'Films', films, (v) => onChanged(films: v)),
-      sw(Icons.tv_rounded, 'Shows', shows, (v) => onChanged(shows: v)),
-      sw(Icons.live_tv_rounded, 'Live TV', liveTv, (v) => onChanged(liveTv: v)),
-      if (keeper) const Text('A Keeper can always use everything.', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+      sw(Icons.movie_rounded, tr('Films'), films, (v) => onChanged(films: v)),
+      sw(Icons.tv_rounded, tr('Shows'), shows, (v) => onChanged(shows: v)),
+      sw(Icons.live_tv_rounded, tr('Live TV'), liveTv, (v) => onChanged(liveTv: v)),
+      if (keeper) Text(tr('A Keeper can always use everything.'), style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
     ]);
   }
 }
@@ -1032,7 +1018,7 @@ class _AccessDialogState extends State<_AccessDialog> {
 
   @override
   Widget build(BuildContext context) => _DialogShell(
-        title: 'What ${widget.person.name} can use',
+        title: tr('What {0} can use', [widget.person.name]),
         children: [
           _AccessSwitches(
             films: _films,
@@ -1046,9 +1032,9 @@ class _AccessDialogState extends State<_AccessDialog> {
           ),
           const SizedBox(height: 14),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
             const SizedBox(width: 8),
-            FilledButton(onPressed: () => Navigator.of(context).pop((_films, _shows, _tv)), child: const Text('Save')),
+            FilledButton(onPressed: () => Navigator.of(context).pop((_films, _shows, _tv)), child: Text(tr('Save'))),
           ]),
         ],
       );
@@ -1078,11 +1064,11 @@ class _PersonDialogState extends State<_PersonDialog> {
 
   void _go() {
     if (_name.text.trim().isEmpty) {
-      setState(() => _error = 'A name is needed.');
+      setState(() => _error = tr('A name is needed.'));
       return;
     }
     if (_password.text.length < 10) {
-      setState(() => _error = 'The password needs at least 10 characters. A few words in a row are easy to remember.');
+      setState(() => _error = tr('The password needs at least 10 characters. A few words in a row are easy to remember.'));
       return;
     }
     Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper, films: _films, shows: _shows, liveTv: _tv, subLang: _subLang));
@@ -1090,19 +1076,19 @@ class _PersonDialogState extends State<_PersonDialog> {
 
   @override
   Widget build(BuildContext context) => _DialogShell(
-        title: 'Add someone',
-        text: 'They sign in with this name and password, or with a code on a TV.',
+        title: tr('Add someone'),
+        text: tr('They sign in with this name and password, or with a code on a TV.'),
         children: [
-          TvField(controller: _name, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
+          TvField(controller: _name, autofocus: true, decoration: InputDecoration(labelText: tr('Name'))),
           const SizedBox(height: 12),
-          TvField(controller: _password, obscureText: true, decoration: const InputDecoration(labelText: 'Password'), onSubmitted: (_) => _go()),
+          TvField(controller: _password, obscureText: true, decoration: InputDecoration(labelText: tr('Password')), onSubmitted: (_) => _go()),
           const SizedBox(height: 8),
           SwitchListTile(
             value: _keeper,
             onChanged: (v) => setState(() => _keeper = v),
             contentPadding: EdgeInsets.zero,
-            title: const Text('Keeper'),
-            subtitle: const Text('Can add people and set up Live TV', style: TextStyle(color: Pal.quiet)),
+            title: Text(tr('Keeper')),
+            subtitle: Text(tr('Can add people and set up Live TV'), style: TextStyle(color: Pal.quiet)),
           ),
           _AccessSwitches(
             films: _films,
@@ -1122,18 +1108,18 @@ class _PersonDialogState extends State<_PersonDialog> {
           ],
           const SizedBox(height: 14),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(tr('Cancel'))),
             const SizedBox(width: 8),
-            FilledButton(onPressed: _go, child: const Text('Add')),
+            FilledButton(onPressed: _go, child: Text(tr('Add'))),
           ]),
         ],
       );
 }
 
 String _ageText(int? age) => switch (age) {
-      null => 'No limit',
-      0 => 'Only films and shows for everyone',
-      final a => 'Films and shows up to $a',
+      null => tr('No limit'),
+      0 => tr('Only films and shows for everyone'),
+      final a => tr('Films and shows up to {0}', [a]),
     };
 
 
@@ -1171,11 +1157,11 @@ class _SetPinDialogState extends State<_SetPinDialog> {
 
   Future<void> _save(String? pin) async {
     if (pin != null && !RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
-      setState(() => _error = 'Four digits, please.');
+      setState(() => _error = tr('Four digits, please.'));
       return;
     }
     if (_set == true && _current.text.trim().isEmpty) {
-      setState(() => _error = 'Type your current PIN too.');
+      setState(() => _error = tr('Type your current PIN too.'));
       return;
     }
     try {
@@ -1188,20 +1174,20 @@ class _SetPinDialogState extends State<_SetPinDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        title: const Text('PIN'),
+        title: Text(tr('PIN')),
         content: SizedBox(
           width: 360,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_set == true
-                ? 'You have a PIN. Changing it or taking it away needs the one you have, or your password.'
-                : 'Four digits. Anyone switching to you on a shared device is asked for it.'),
+                ? tr('You have a PIN. Changing it or taking it away needs the one you have, or your password.')
+                : tr('Four digits. Anyone switching to you on a shared device is asked for it.')),
             const SizedBox(height: 14),
             if (_set == true) ...[
               TextField(
                 controller: _current,
                 autofocus: true,
                 obscureText: true,
-                decoration: const InputDecoration(labelText: 'Current PIN (or your password)'),
+                decoration: InputDecoration(labelText: tr('Current PIN (or your password)')),
               ),
               const SizedBox(height: 10),
             ],
@@ -1212,15 +1198,41 @@ class _SetPinDialogState extends State<_SetPinDialog> {
               obscureText: true,
               maxLength: 4,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(labelText: 'New PIN', errorText: _error),
+              decoration: InputDecoration(labelText: tr('New PIN'), errorText: _error),
               onSubmitted: _save,
             ),
           ]),
         ),
         actions: [
-          if (_set == true) TextButton(onPressed: () => _save(null), child: const Text('Take it away')),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => _save(_pin.text), child: const Text('Save')),
+          if (_set == true) TextButton(onPressed: () => _save(null), child: Text(tr('Take it away'))),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => _save(_pin.text), child: Text(tr('Save'))),
         ],
       );
 }
+
+/// One of a few choices, each with a line about it.
+Future<String?> _pickOne(BuildContext context, String title, Map<String, (String, String)> options, String current) => showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(title),
+        backgroundColor: const Color(0xF2141418),
+        children: [
+          for (final e in options.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(ctx, e.key),
+              child: Row(children: [
+                Icon(e.key == current ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
+                    size: 20, color: e.key == current ? Colors.white : Pal.quiet),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(e.value.$1, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    if (e.value.$2.isNotEmpty) Text(e.value.$2, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+                  ]),
+                ),
+              ]),
+            ),
+        ],
+      ),
+    );

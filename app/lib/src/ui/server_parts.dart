@@ -8,6 +8,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 // What the Keeper's server pages share: words for sizes and times, cards,
 // and a page that keeps itself fresh.
@@ -23,13 +24,13 @@ String sizeText(num b) {
     v /= 1024;
     i++;
   }
-  return '${i > 2 ? v.toStringAsFixed(1) : v.round()} ${units[i]}';
+  return '${i > 2 ? decimal(v) : v.round()} ${units[i]}';
 }
 
 String spanText(num secs) {
   final s = secs.round();
   final d = s ~/ 86400, h = s % 86400 ~/ 3600, m = s % 3600 ~/ 60;
-  if (d > 0) return '$d ${d == 1 ? 'day' : 'days'} $h h';
+  if (d > 0) return '${count(d, 'day')} $h h';
   if (h > 0) return '$h h $m min';
   return m > 0 ? '$m min' : '$s s';
 }
@@ -38,22 +39,20 @@ String agoText(String? at, [DateTime? now]) {
   final t = at == null ? null : DateTime.tryParse(at);
   if (t == null) return '';
   final d = (now ?? DateTime.now()).difference(t);
-  if (d.inMinutes < 1) return 'just now';
-  if (d.inHours < 1) return '${d.inMinutes} min ago';
-  if (d.inDays < 1) return '${d.inHours} h ago';
-  return d.inDays == 1 ? 'yesterday' : '${d.inDays} days ago';
+  if (d.inMinutes < 1) return tr('just now');
+  if (d.inHours < 1) return tr('{0} min ago', [d.inMinutes]);
+  if (d.inDays < 1) return tr('{0} h ago', [d.inHours]);
+  return d.inDays == 1 ? 'yesterday' : tr('{0} days ago', [d.inDays]);
 }
 
 String dayText(String at) {
   final t = DateTime.tryParse(at)?.toLocal();
   if (t == null) return '';
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final months = [tr('Jan'), tr('Feb'), tr('Mar'), tr('Apr'), tr('May'), tr('Jun'), tr('Jul'), tr('Aug'), tr('Sep'), tr('Oct'), tr('Nov'), tr('Dec')];
   return '${t.day} ${months[t.month - 1]} ${t.year}';
 }
 
 String fileName(String path) => path.split('/').last;
-
-String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
 
 String why(Object e) => plain(e);
 
@@ -61,7 +60,7 @@ void tell(BuildContext context, String m) => ScaffoldMessenger.of(context)
   ..clearSnackBars()
   ..showSnackBar(SnackBar(content: Text(m)));
 
-Future<bool> confirm(BuildContext context, {required String title, required String text, String? warning, required String yes, String no = 'Cancel'}) async =>
+Future<bool> confirm(BuildContext context, {required String title, required String text, String? warning, required String yes, String? no}) async =>
     await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -77,7 +76,7 @@ Future<bool> confirm(BuildContext context, {required String title, required Stri
           ]),
         ),
         actions: [
-          TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: Text(no)),
+          TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: Text(no ?? tr('Cancel'))),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(yes)),
         ],
       ),
@@ -96,7 +95,7 @@ Future<void> showLog(BuildContext context, String title, String text) => showMod
         builder: (ctx, scroll) => ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(22, 24, 22, 32), children: [
           Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 14),
-          SelectableText(text.trim().isEmpty ? 'No log yet.' : text, style: const TextStyle(color: Pal.quiet, fontSize: 12.5, height: 1.5)),
+          SelectableText(text.trim().isEmpty ? tr('No log yet.') : text, style: const TextStyle(color: Pal.quiet, fontSize: 12.5, height: 1.5)),
         ]),
       ),
     );
@@ -219,7 +218,7 @@ class ServerShell extends StatelessWidget {
                 children: [
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+                    child: IconButton(tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
                   ),
                   const SizedBox(height: 12),
                   Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
@@ -230,7 +229,7 @@ class ServerShell extends StatelessWidget {
                     Glass(child: Row(children: [
                       const Icon(Icons.cloud_off_rounded, color: warm, size: 20),
                       const SizedBox(width: 12),
-                      Expanded(child: Text('$trouble Trying again…', style: const TextStyle(color: warm))),
+                      Expanded(child: Text(tr('{0} Trying again…', [trouble]), style: const TextStyle(color: warm))),
                     ])),
                   if (loading && trouble == null)
                     const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))

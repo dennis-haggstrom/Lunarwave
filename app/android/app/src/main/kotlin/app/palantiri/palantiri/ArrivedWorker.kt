@@ -52,11 +52,12 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
                 val r = list.getJSONObject(i)
                 val id = r.getLong("id").toString()
                 if (id in told) continue
-                val title = r.optString("title", "Your request")
+                val title = r.optString("title", say("Your request", "Ditt önskemål"))
                 val year = if (r.isNull("year")) "" else " (${r.getInt("year")})"
                 val show = r.optString("kind") == "show" || r.optString("kind") == "tv"
-                notify(applicationContext, id.toInt(), "$title$year is here",
-                    if (show) "The show you asked for is ready to watch." else "The film you asked for is ready to watch.")
+                notify(applicationContext, id.toInt(), "$title$year ${say("is here", "är här")}",
+                    if (show) say("The show you asked for is ready to watch.", "Serien du önskade är redo att ses.")
+                    else say("The film you asked for is ready to watch.", "Filmen du önskade är redo att ses."))
                 told.add(id)
             }
             prefs.edit().putString("told", told.takeLast(300).joinToString(",")).apply()
@@ -90,7 +91,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
                 val id = a.getLong("id")
                 if (id > newest) newest = id
                 // The first time only learns where the log is; old alerts stay quiet.
-                if (last >= 0) notify(applicationContext, (id % 100000).toInt() + 500000, "Palantíri server", a.optString("text"), ALERTS)
+                if (last >= 0) notify(applicationContext, (id % 100000).toInt() + 500000, say("Palantíri server", "Palantíri-servern"), a.optString("text"), ALERTS)
             }
             if (last < 0 && list.length() == 0) newest = 0
             if (newest != last) prefs.edit().putLong("alert", newest).apply()
@@ -118,16 +119,18 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
             }
             for ((show, eps) in byShow) {
                 val first = eps.first()
-                val name = first.optString("show_title", "A show you follow")
+                val name = first.optString("show_title", say("A show you follow", "En serie du följer"))
                 val text = if (eps.size == 1) {
                     val t = if (first.isNull("title")) "" else " · ${first.optString("title")}"
-                    "S${first.getInt("season")} E${first.getInt("episode")}$t is ready to watch."
-                } else "${eps.size} new episodes are ready to watch."
-                notify(applicationContext, (show % 100000).toInt() + 700000, "New episode of $name", text, EPISODES)
+                    "S${first.getInt("season")} E${first.getInt("episode")}$t ${say("is ready to watch.", "är redo att ses.")}"
+                } else "${eps.size} ${say("new episodes are ready to watch.", "nya avsnitt är redo att ses.")}"
+                notify(applicationContext, (show % 100000).toInt() + 700000, "${say("New episode of", "Nytt avsnitt av")} $name", text, EPISODES)
             }
             prefs.edit().putLong("episode", body.optLong("last", last)).apply()
         } catch (_: Exception) { }
     }
+
+    private fun say(english: String, swedish: String) = say(applicationContext, english, swedish)
 
     companion object {
         private const val EPISODES = "episodes"
@@ -136,9 +139,13 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
         private const val WORK = "palantiri-arrivals"
         private const val CHANNEL = "arrivals"
 
-        fun start(context: Context, server: String, token: String) {
+        /** In the language of the person the phone asks for ("lang", set by the app). */
+        private fun say(context: Context, english: String, swedish: String) =
+            if (context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lang", "en") == "sv") swedish else english
+
+        fun start(context: Context, server: String, token: String, lang: String) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            prefs.edit().putString("server", server.trimEnd('/')).putString("token", token).apply()
+            prefs.edit().putString("server", server.trimEnd('/')).putString("token", token).putString("lang", lang).apply()
             val work = PeriodicWorkRequestBuilder<ArrivedWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
@@ -162,8 +169,13 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(channel) == null) {
-                val name = when (channel) { ALERTS -> "Server problems (Keepers)"; EPISODES -> "New episodes of shows you follow"; else -> "Requests that arrived" }
+            if (Build.VERSION.SDK_INT >= 26) {
+                // Made again each time: only its name changes, with the language.
+                val name = when (channel) {
+                    ALERTS -> say(context, "Server problems (Keepers)", "Serverproblem (väktare)")
+                    EPISODES -> say(context, "New episodes of shows you follow", "Nya avsnitt av serier du följer")
+                    else -> say(context, "Requests that arrived", "Önskemål som har kommit")
+                }
                 nm.createNotificationChannel(NotificationChannel(channel, name, NotificationManager.IMPORTANCE_DEFAULT))
             }
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)

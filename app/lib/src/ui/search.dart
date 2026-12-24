@@ -12,6 +12,7 @@ import 'stone.dart' show Backdrop;
 import 'theme.dart';
 import 'discover.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// Search everywhere: films, shows, episodes, people and channels, as you
 /// type. Recent searches are kept on this device.
@@ -155,12 +156,12 @@ class _SearchPageState extends State<SearchPage> {
 
   Future<void> _speak() async {
     try {
-      final q = await Device.listen('Say a film, show or actor');
+      final q = await Device.listen(tr('Say a film, show or actor'));
       if (mounted && q != null && q.trim().isNotEmpty) _use(q.trim());
     } catch (_) {
       if (!mounted) return;
       setState(() => _mic = false);
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(content: Text("This device can't listen. Type instead.")));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(tr("This device can't listen. Type instead."))));
     }
   }
 
@@ -196,7 +197,7 @@ class _SearchPageState extends State<SearchPage> {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(pad - 8, 12, pad, 4),
                 child: Row(children: [
-                  IconButton(tooltip: 'Back', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+                  IconButton(tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TvField(
@@ -207,7 +208,7 @@ class _SearchPageState extends State<SearchPage> {
                       textInputAction: TextInputAction.search,
                       style: const TextStyle(fontSize: 20),
                       decoration: InputDecoration(
-                        hintText: 'Films, shows, episodes, actors, channels',
+                        hintText: tr('Films, shows, episodes, actors, channels'),
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _busy
                             ? const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)))
@@ -221,7 +222,7 @@ class _SearchPageState extends State<SearchPage> {
                   if (_mic) ...[
                     const SizedBox(width: 10),
                     IconButton.filledTonal(
-                      tooltip: 'Search by voice',
+                      tooltip: tr('Search by voice'),
                       autofocus: Device.isTv,
                       iconSize: 26,
                       padding: const EdgeInsets.all(13),
@@ -237,9 +238,9 @@ class _SearchPageState extends State<SearchPage> {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(pad, 24, pad, 8),
                   child: Row(children: [
-                    const Text('Recent', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+                    Text(tr('Recent'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
                     const Spacer(),
-                    TextButton(onPressed: _forget, child: const Text('Clear')),
+                    TextButton(onPressed: _forget, child: Text(tr('Clear'))),
                   ]),
                 ),
               ),
@@ -267,7 +268,7 @@ class _SearchPageState extends State<SearchPage> {
                     TextButton.icon(
                       onPressed: () => setState(() => _person = null),
                       icon: const Icon(Icons.close_rounded, size: 18),
-                      label: const Text('All results'),
+                      label: Text(tr('All results')),
                     ),
                   ]),
                 ),
@@ -276,12 +277,12 @@ class _SearchPageState extends State<SearchPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(pad, 40, pad, 0),
-                  child: Text('Nothing in your library matches “$_shownFor”. Discover can find it to request.',
+                  child: Text(tr('Nothing in your library matches “{0}”. Discover can find it to request.', [_shownFor]),
                       style: const TextStyle(color: Pal.quiet, fontSize: 16)),
                 ),
               ),
             if (films.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('Films')),
+              SliverToBoxAdapter(child: heading(tr('Films'))),
               SliverToBoxAdapter(
                 child: row(pw * 1.5 + 50, films.length, (_, i) => PosterCard(
                       film: films[i],
@@ -294,7 +295,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ],
             if (shows.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('Shows')),
+              SliverToBoxAdapter(child: heading(tr('Shows'))),
               SliverToBoxAdapter(
                 child: row(pw * 1.5 + 50, shows.length, (_, i) => ShowCard(
                       show: shows[i],
@@ -307,7 +308,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ],
             if (p == null && f != null && f.episodes.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('Episodes')),
+              SliverToBoxAdapter(child: heading(tr('Episodes'))),
               SliverToBoxAdapter(
                 child: row(300 * 9 / 16 + 12, f.episodes.length, (_, i) => EpisodeCard(
                       episode: f.episodes[i],
@@ -319,7 +320,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ],
             if (p == null && f != null && f.people.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('People')),
+              SliverToBoxAdapter(child: heading(tr('People'))),
               SliverToBoxAdapter(
                 child: row(170, f.people.length, (_, i) {
                   final x = f.people[i];
@@ -331,13 +332,13 @@ class _SearchPageState extends State<SearchPage> {
                       _keep();
                       setState(() => _person = x);
                     },
-                    child: CastCard(person: CastInfo(name: x.name, character: n == 1 ? 'In 1 title' : 'In $n titles', photoUrl: x.photoUrl)),
+                    child: CastCard(person: CastInfo(name: x.name, character: n == 1 ? tr('In 1 title') : tr('In {0} titles', [n]), photoUrl: x.photoUrl)),
                   );
                 }),
               ),
             ],
             if (p == null && _channels.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('Channels')),
+              SliverToBoxAdapter(child: heading(tr('Channels'))),
               SliverList.builder(
                 itemCount: _channels.length,
                 itemBuilder: (context, i) {
@@ -367,7 +368,7 @@ class _SearchPageState extends State<SearchPage> {
               ),
             ],
             if (p == null && f != null && _toRequest.isNotEmpty) ...[
-              SliverToBoxAdapter(child: heading('Not here yet: request it')),
+              SliverToBoxAdapter(child: heading(tr('Not here yet: request it'))),
               SliverToBoxAdapter(
                 child: row(pw * 1.5 + 50, _toRequest.length, (_, i) => FoundCard(
                       item: _toRequest[i],

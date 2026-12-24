@@ -6,6 +6,7 @@ import '../device.dart';
 import '../mine.dart';
 import '../session.dart';
 import 'theme.dart';
+import '../words.dart';
 
 /// Profile pictures: an emblem on its own colours. The name is what the
 /// server keeps (users.avatar).
@@ -74,11 +75,11 @@ Future<Map<int, String>> loadAvatars(Session s) async {
 Future<String?> pickAvatar(BuildContext context, String name, String? current) => showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Your picture'),
+        title: Text(tr('Your picture')),
         content: SizedBox(
           width: 420,
           child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 12, children: [
-            _Pick(label: 'Your first letter', onTap: () => Navigator.pop(context, ''), selected: current == null, child: Avatar(name: name, size: 64)),
+            _Pick(label: tr('Your first letter'), onTap: () => Navigator.pop(context, ''), selected: current == null, child: Avatar(name: name, size: 64)),
             for (final k in avatars.keys)
               _Pick(label: k, onTap: () => Navigator.pop(context, k), selected: current == k, child: Avatar(name: name, avatar: k, size: 64)),
           ]),
@@ -201,9 +202,9 @@ class _PinDialogState extends State<_PinDialog> {
         return KeyEventResult.ignored;
       },
       child: AlertDialog(
-        title: Text('PIN for ${widget.name}'),
+        title: Text(tr('PIN for {0}', [widget.name])),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Semantics(container: true, liveRegion: true, label: '${_pin.length} of 4 digits', child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Semantics(container: true, liveRegion: true, label: tr('{0} of 4 digits', [_pin.length]), child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (var i = 0; i < 4; i++)
               Container(
                 margin: const EdgeInsets.all(7),
@@ -224,11 +225,11 @@ class _PinDialogState extends State<_PinDialog> {
             key('0'),
             Padding(
               padding: const EdgeInsets.all(5),
-              child: SizedBox(width: 64, height: 54, child: IconButton(tooltip: 'Erase', onPressed: _back, icon: const Icon(Icons.backspace_outlined))),
+              child: SizedBox(width: 64, height: 54, child: IconButton(tooltip: tr('Erase'), onPressed: _back, icon: const Icon(Icons.backspace_outlined))),
             ),
           ]),
         ]),
-        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel')))],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../session.dart';
 import 'avatar.dart';
 import '../mine.dart' show ServerError;
 import 'theme.dart';
+import '../words.dart';
 
 /// "Who's watching?": big round faces for everyone on this device. Kids
 /// profiles are bright; the Keeper's device can pick anyone in the family.
@@ -83,10 +84,10 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
         } on IOException {
           // Away from the server: whoever was here last keeps their
           // downloads; nobody else gets in unasked.
-          if (!same) throw Exception('Can’t reach the server to check the PIN. Try again when you are connected.');
+          if (!same) throw Exception(tr('Can’t reach the server to check the PIN. Try again when you are connected.'));
           t = null;
         } on TimeoutException {
-          if (!same) throw Exception('Can’t reach the server to check the PIN. Try again when you are connected.');
+          if (!same) throw Exception(tr('Can’t reach the server to check the PIN. Try again when you are connected.'));
           t = null;
         }
         if (t != null && (!same || t != s.token)) await s.becomeProfile(p, t);
@@ -121,7 +122,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text("Who's watching?", style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
+              Text(tr("Who's watching?"), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
               const SizedBox(height: 36),
               if (people == null)
                 const SizedBox(height: size2, child: Center(child: CircularProgressIndicator()))
@@ -142,7 +143,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
                 ]),
               if (people != null && people.any((p) => p['keeper'] == true && p['pin'] == false) && people.length > 1) ...[
                 const SizedBox(height: 24),
-                const Text('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Account.',
+                Text(tr('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Account.'),
                     textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
               ],
               if (_error != null) ...[
@@ -153,7 +154,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
               Row(mainAxisSize: MainAxisSize.min, children: [
                 Switch(value: s.askWho, onChanged: (v) => setState(() => s.askWho = v)),
                 const SizedBox(width: 10),
-                const Text('Ask when the app starts', style: TextStyle(color: Pal.quiet)),
+                Text(tr('Ask when the app starts'), style: TextStyle(color: Pal.quiet)),
               ]),
             ]),
           ),
@@ -198,7 +199,7 @@ class _FaceState extends State<_Face> {
   Widget build(BuildContext context) {
     final a = avatars[widget.avatar];
     final c = a != null ? [a.$2, a.$3] : widget.colors;
-    return Semantics(container: true, button: true, selected: widget.current, label: [widget.name, if (widget.kid) 'kids'].join(', '), child: FocusableActionDetector(
+    return Semantics(container: true, button: true, selected: widget.current, label: [widget.name, if (widget.kid) tr('kids')].join(', '), child: FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
       onShowFocusHighlight: (v) => setState(() => _on = v),
       onShowHoverHighlight: (v) => setState(() => _on = v),
@@ -238,7 +239,7 @@ class _FaceState extends State<_Face> {
               ),
               const SizedBox(height: 12),
               Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              if (widget.kid) const Text('Kids', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+              if (widget.kid) Text(tr('Kids'), style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
             ]),
           )),
         ),

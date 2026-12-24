@@ -1,3 +1,5 @@
+import 'words.dart';
+
 /// Follows a change of the server's version, from the download until the
 /// server is back, whichever version that is. The words match the web page.
 class UpdateWatch {
@@ -13,8 +15,8 @@ class UpdateWatch {
   final DateTime _began;
   DateTime? _away;
 
-  String title = 'Changing version';
-  String text = 'Starting…';
+  String title = tr('Changing version');
+  String text = tr('Starting…');
   double progress = 0;
   bool done = false;
 
@@ -35,7 +37,7 @@ class UpdateWatch {
   }
 
   /// The sign-in is newer than the database that was put back.
-  void signedOut() => _end('The server is back', 'Sign in again to see which version is running.');
+  void signedOut() => _end(tr('The server is back'), tr('Sign in again to see which version is running.'));
 
   /// The server's newest answer, or null when it gave none.
   void see(Map<String, dynamic>? v, {DateTime? now}) {
@@ -45,8 +47,8 @@ class UpdateWatch {
       _away ??= t;
       _say(
           t.difference(_away!) > const Duration(minutes: 7)
-              ? 'This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.'
-              : 'The server is restarting…',
+              ? tr('This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.')
+              : tr('The server is restarting…'),
           0.92);
       return;
     }
@@ -54,21 +56,21 @@ class UpdateWatch {
     final u = v['update'] as Map;
     final last = v['last'] as Map?;
     final image = v['image'];
-    if (u['error'] != null) return _end('Not updated', 'It stopped: ${u['error']}. Nothing was changed.');
+    if (u['error'] != null) return _end(tr('Not updated'), tr('It stopped: {0}. Nothing was changed.', [u['error']]));
     switch (u['phase']) {
       case 'downloading':
-        return _say('Downloading version ${u['to']}: ${u['percent']}%', (u['percent'] as num) * 0.008);
+        return _say(tr('Downloading version {0}: {1}%', [u['to'], u['percent']]), (u['percent'] as num) * 0.008);
       case 'checking':
-        return _say('Checking version ${u['to']}…', 0.84);
+        return _say(tr('Checking version {0}…', [u['to']]), 0.84);
       case 'restarting':
-        return _say('The server is restarting…', 0.9);
+        return _say(tr('The server is restarting…'), 0.9);
     }
-    if (v['trying'] == true) return _say('Version $image is running. Making sure it stays up…', 0.96);
+    if (v['trying'] == true) return _say(tr('Version {0} is running. Making sure it stays up…', [image]), 0.96);
     if (last != null && last['at'] != _lastAt) {
       return last['ok'] == true
-          ? _end(last['back'] == true ? 'Back on version $image' : 'Updated to version $image', 'Everything is running.')
-          : _end('Still on version $image', 'Version ${last['to']} didn’t work here (${last['message']}), so the server went back by itself. Nothing is lost.');
+          ? _end(last['back'] == true ? tr('Back on version {0}', [image]) : tr('Updated to version {0}', [image]), tr('Everything is running.'))
+          : _end(tr('Still on version {0}', [image]), tr('Version {0} didn’t work here ({1}), so the server went back by itself. Nothing is lost.', [last['to'], last['message']]));
     }
-    if (t.difference(_began) > const Duration(minutes: 1)) _end('Version $image is running', 'Nothing else is going on.');
+    if (t.difference(_began) > const Duration(minutes: 1)) _end(tr('Version {0} is running', [image]), tr('Nothing else is going on.'));
   }
 }

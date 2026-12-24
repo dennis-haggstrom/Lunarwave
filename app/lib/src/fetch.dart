@@ -1,12 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'words.dart';
 
 /// The server answered, but asking again won't help.
 class FetchRefused implements Exception {
   final int status;
   const FetchRefused(this.status);
   @override
-  String toString() => 'The server answered $status.';
+  String toString() => tr('The server answered {0}.', [status]);
 }
 
 /// Fetches a big file to [to]. When the connection drops or goes quiet, it
@@ -65,7 +66,7 @@ Future<File> fetchFile(
         await _remove([part, mark]);
         await mark.writeAsString(modified);
       } else if (res.statusCode >= 500) {
-        throw HttpException('The server answered ${res.statusCode}.');
+        throw HttpException(tr('The server answered {0}.', [res.statusCode]));
       } else {
         throw FetchRefused(res.statusCode);
       }
@@ -83,7 +84,7 @@ Future<File> fetchFile(
       } finally {
         await out.close();
       }
-      if (total > 0 && got < total) throw const HttpException('The connection was cut off.');
+      if (total > 0 && got < total) throw HttpException(tr('The connection was cut off.'));
       return await _done(part, mark, to);
     } on FileSystemException {
       rethrow; // A full disk doesn't get better by asking again.

@@ -10,6 +10,7 @@ import 'livetv.dart' show showLiveTvSettings;
 import 'server_parts.dart';
 import 'server_work.dart';
 import 'theme.dart';
+import '../words.dart';
 
 /// The Keeper's server from the phone: how it is doing, who is watching,
 /// a new version, and the way to everything it works on.
@@ -99,10 +100,10 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     setState(() => _checking = false);
     final latest = v?['latest'] as int?, image = v?['image'] as int?;
     tell(context, latest == null || image == null
-        ? 'Couldn’t check right now.'
+        ? tr('Couldn’t check right now.')
         : latest > image
-            ? 'Version $latest is ready.'
-            : 'You have the newest version.');
+            ? tr('Version {0} is ready.', [latest])
+            : tr('You have the newest version.'));
   }
 
   /// What a restart interrupts right now.
@@ -110,8 +111,8 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final people = [(_o?['watching'] as List?)?.length ?? 0, _streams.length].reduce((a, b) => a > b ? a : b);
     final jobs = (_proc?['live'] as List?)?.length ?? 0;
     final l = [
-      if (people > 0) '${count(people, 'person is', 'people are')} watching and will be interrupted.',
-      if (jobs > 0) '${count(jobs, 'file is', 'files are')} being converted and will start over from the beginning.',
+      if (people > 0) tr('{0} watching and will be interrupted.', [count(people, 'person is', 'people are')]),
+      if (jobs > 0) tr('{0} being converted and will start over from the beginning.', [count(jobs, 'file is', 'files are')]),
     ];
     return l.isEmpty ? null : l.join('\n');
   }
@@ -135,12 +136,12 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final v = _version!;
     final ok = await confirm(
       context,
-      title: 'Update to version ${v['latest']}?',
-      text: 'The new version is downloaded first. Then the server is away for about a minute while it restarts. '
-          'If the new version doesn’t work, version ${v['image']} comes back by itself.',
+      title: tr('Update to version {0}?', [v['latest']]),
+      text: tr('The new version is downloaded first. Then the server is away for about a minute while it restarts. '
+          'If the new version doesn’t work, version {0} comes back by itself.', [v['image']]),
       warning: _interrupts,
-      yes: 'Update',
-      no: 'Not now',
+      yes: tr('Update'),
+      no: tr('Not now'),
     );
     if (ok && mounted) await _change('/api/admin/update');
   }
@@ -151,16 +152,16 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final since = p['since'] as String?;
     final undone = p['old_data'] != true
         ? null
-        : 'Version ${p['build']} can’t read the database as it is now, so the copy from ${since == null ? 'before the update' : dayText(since)} is put back. '
+        : tr('Version {0} can’t read the database as it is now, so the copy from {1} is put back. '
             'Everything since then is undone: what people watched, new requests, new people and changed settings. '
-            'Films and shows are not touched, and today’s database is kept in the backups folder.';
+            'Films and shows are not touched, and today’s database is kept in the backups folder.', [p['build'], since == null ? tr('before the update') : dayText(since)]);
     final ok = await confirm(
       context,
-      title: 'Go back to version ${p['build']}?',
-      text: 'The server is away for about a minute while it restarts.${undone == null ? ' Everything people watched and changed is kept.' : ''}',
+      title: tr('Go back to version {0}?', [p['build']]),
+      text: tr('The server is away for about a minute while it restarts.{0}', [undone == null ? tr(' Everything people watched and changed is kept.') : '']),
       warning: [?undone, ?_interrupts].join('\n\n').trim().isEmpty ? null : [?undone, ?_interrupts].join('\n\n'),
-      yes: 'Go back',
-      no: 'Stay on ${v['image']}',
+      yes: tr('Go back'),
+      no: tr('Stay on {0}', [v['image']]),
     );
     if (ok && mounted) await _change('/api/admin/update/back');
   }
@@ -174,8 +175,8 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final o = _o;
     final following = _watch != null && !_watch!.done;
     return ServerShell(
-      title: 'Your server',
-      text: 'How it is doing, and what it is working on.',
+      title: tr('Your server'),
+      text: tr('How it is doing, and what it is working on.'),
       trouble: following ? null : trouble,
       loading: o == null && _watch == null,
       onRefresh: refresh,
@@ -188,39 +189,39 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           _working(),
           ServerTile(
             icon: Icons.subtitles_rounded,
-            title: 'Subtitles',
-            text: 'What is missing or wrong, and fixing it.',
+            title: tr('Subtitles'),
+            text: tr('What is missing or wrong, and fixing it.'),
             onTap: () => _open(const ServerSubtitlesPage()),
           ),
           ServerTile(
             icon: Icons.cleaning_services_rounded,
-            title: 'Clean up',
-            text: 'Films nobody has watched for a while, biggest first.',
+            title: tr('Clean up'),
+            text: tr('Films nobody has watched for a while, biggest first.'),
             onTap: () => _open(const CleanUpPage()),
           ),
           ServerTile(
             icon: Icons.history_rounded,
-            title: 'Activity',
-            text: 'Everything the server did, problems too.',
+            title: tr('Activity'),
+            text: tr('Everything the server did, problems too.'),
             onTap: () => _open(const ActivityPage()),
           ),
           ServerTile(
             icon: Icons.group_rounded,
-            title: 'People',
-            text: '${count((o['counts'] as Map)['people'] as int, 'person', 'people')} can sign in here.',
+            title: tr('People'),
+            text: tr('{0} can sign in here.', [count((o['counts'] as Map)['people'] as int, 'person', 'people')]),
             onTap: () => _open(const PeoplePage()),
           ),
           ServerTile(
             icon: Icons.live_tv_rounded,
-            title: 'Live TV',
-            text: '${(o['counts'] as Map)['channels']} channels. Your provider and its groups.',
+            title: tr('Live TV'),
+            text: tr('{0} channels. Your provider and its groups.', [(o['counts'] as Map)['channels']]),
             onTap: () => showLiveTvSettings(context),
           ),
           _library(o),
           ?_versionRow(),
-          const Padding(
+          Padding(
             padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Quiet('Flows, libraries and the sound and HDR checks are on the server’s web page.'),
+            child: Quiet(tr('Flows, libraries and the sound and HDR checks are on the server’s web page.')),
           ),
         ],
       ],
@@ -238,7 +239,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           Bar(w.progress, color: w.done ? good : Colors.white),
           if (w.done) ...[
             const SizedBox(height: 10),
-            Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => setState(() => _watch = null), child: const Text('Close'))),
+            Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => setState(() => _watch = null), child: Text(tr('Close')))),
           ],
         ]),
       );
@@ -250,15 +251,15 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final last = v['last'] as Map?;
     final error = (v['update'] as Map)['error'];
     final failed = error != null
-        ? 'The last try stopped: $error. Nothing was changed.'
+        ? tr('The last try stopped: {0}. Nothing was changed.', [error])
         : last != null && last['ok'] != true && last['back'] != true && last['to'] == latest
-            ? 'Version $latest didn’t work here (${last['message']}), so the server went back to version ${last['from']} by itself.'
+            ? tr('Version {0} didn’t work here ({1}), so the server went back to version {2} by itself.', [latest, last['message'], last['from']])
             : null;
-    final news = [for (final c in v['changes'] as List) if ((c['id'] as int) > ((v['current_change'] as int?) ?? 0)) c as Map];
+    final news = [for (final c in v['changes'] as List) if ((c['id'] as int) > ((v['current_change'] as int?) ?? 0)) newsWords((c as Map).cast())];
     return Glass(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        CardTitle('Version $latest is ready'),
-        Quiet('You have $image.${byHand ? ' ${can ? 'This one also changes the parts around the server, so it has to come through Unraid' : 'In Unraid'}: Docker › Palantíri › Force update (not while something converts).' : ''}'),
+        CardTitle(tr('Version {0} is ready', [latest])),
+        Quiet(tr('You have {0}.{1}', [image, byHand ? tr(' {0}: Docker › Palantíri › Force update (not while something converts).', [can ? tr('This one also changes the parts around the server, so it has to come through Unraid') : tr('In Unraid')]) : ''])),
         if (failed != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(failed, style: const TextStyle(color: warm, fontSize: 13.5, height: 1.4))),
         for (final c in news) ...[
           const SizedBox(height: 12),
@@ -267,7 +268,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
         ],
         if (!byHand) ...[
           const SizedBox(height: 16),
-          SizedBox(width: double.infinity, child: FilledButton(onPressed: _sending ? null : _update, child: Text(_sending ? 'Asking the server…' : failed == null ? 'Update' : 'Try again'))),
+          SizedBox(width: double.infinity, child: FilledButton(onPressed: _sending ? null : _update, child: Text(_sending ? tr('Asking the server…') : failed == null ? tr('Update') : tr('Try again')))),
         ],
       ]),
     );
@@ -281,16 +282,16 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final p = v['previous'] as Map?;
     return Glass(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        CardTitle('Version $image'),
+        CardTitle(tr('Version {0}', [image])),
         Quiet(latest == null
-            ? 'Couldn’t check for a newer one.'
+            ? tr('Couldn’t check for a newer one.')
             : latest > image
-                ? 'Version $latest is ready.'
-                : 'The newest one.'),
+                ? tr('Version {0} is ready.', [latest])
+                : tr('The newest one.')),
         const SizedBox(height: 10),
         Wrap(spacing: 8, children: [
-          OutlinedButton(onPressed: _checking ? null : _check, child: Text(_checking ? 'Checking…' : 'Check now')),
-          if (p != null) OutlinedButton(onPressed: _sending ? null : _goBack, child: Text('Go back to ${p['build']}')),
+          OutlinedButton(onPressed: _checking ? null : _check, child: Text(_checking ? tr('Checking…') : tr('Check now'))),
+          if (p != null) OutlinedButton(onPressed: _sending ? null : _goBack, child: Text(tr('Go back to {0}', [p['build']]))),
         ]),
       ]),
     );
@@ -302,7 +303,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final cpu = (sys['cpu_percent'] as num?)?.toDouble();
     final used = sys['mem_used'] as num?, total = sys['mem_total'] as num?;
     final off = [
-      if (o['tmdb'] != true) 'Posters',
+      if (o['tmdb'] != true) tr('Posters'),
       if (o['radarr'] != true) 'Radarr',
       if (o['sonarr'] != true) 'Sonarr',
     ];
@@ -321,24 +322,24 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: failed > 0 ? Pal.ember : good)),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(failed > 0 ? '${count(failed, 'conversion')} failed in the last day' : 'Everything is running',
+            child: Text(failed > 0 ? tr('{0} failed in the last day', [count(failed, 'conversion')]) : tr('Everything is running'),
                 style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
           ),
         ]),
         const SizedBox(height: 6),
-        Quiet('Up ${spanText(o['uptime_secs'] as num)}${_version?['image'] != null ? ' · version ${_version!['image']}' : ''}'),
-        if (off.isNotEmpty) Text('${off.join(', ')} not set up', style: const TextStyle(color: warm, fontSize: 13.5, height: 1.4)),
+        Quiet(tr('Up {0}{1}', [spanText(o['uptime_secs'] as num), _version?['image'] != null ? tr(' · version {0}', [_version!['image']]) : ''])),
+        if (off.isNotEmpty) Text(tr('{0} not set up', [off.join(', ')]), style: const TextStyle(color: warm, fontSize: 13.5, height: 1.4)),
         const SizedBox(height: 18),
         Row(children: [
-          meter('Processor', cpu == null ? null : cpu / 100),
+          meter(tr('Processor'), cpu == null ? null : cpu / 100),
           const SizedBox(width: 22),
-          meter('Memory', used == null || total == null || total == 0 ? null : used / total),
+          meter(tr('Memory'), used == null || total == null || total == 0 ? null : used / total),
         ]),
         for (final d in (o['disks'] as List).cast<Map>()) ...[
           const SizedBox(height: 18),
           Row(children: [
             Expanded(child: Text('${d['name']}', style: const TextStyle(fontSize: 14.5))),
-            Quiet('${sizeText(d['free_bytes'] as num)} free of ${sizeText(d['total_bytes'] as num)}'),
+            Quiet(tr('{0} free of {1}', [sizeText(d['free_bytes'] as num), sizeText(d['total_bytes'] as num)])),
           ]),
           const SizedBox(height: 8),
           Bar((d['total_bytes'] as num) == 0 ? 0 : 1 - (d['free_bytes'] as num) / (d['total_bytes'] as num),
@@ -352,8 +353,8 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     final watching = (o['watching'] as List).cast<Map>();
     return Glass(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const CardTitle('Now playing'),
-        if (watching.isEmpty && _streams.isEmpty) const Quiet('Nobody is watching right now.'),
+        CardTitle(tr('Now playing')),
+        if (watching.isEmpty && _streams.isEmpty) Quiet(tr('Nobody is watching right now.')),
         for (final (i, w) in watching.indexed) ...[
           if (i > 0) const SizedBox(height: 14),
           Text('${w['title']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -364,7 +365,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
         for (final (i, x) in _streams.indexed) ...[
           if (i > 0 || watching.isNotEmpty) const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: Quiet('Converting ${x['file']} for ${x['user']}, ${x['height']}p on ${x['converter']}')),
+            Expanded(child: Quiet(tr('Converting {0} for {1}, {2}p on {3}', [x['file'], x['user'], x['height'], x['converter']]))),
             const SizedBox(width: 12),
             // Below 1.0 it can't keep up with playing.
             Text(x['speed'] == null ? '…' : '${(x['speed'] as num).toStringAsFixed(1)}×',
@@ -382,7 +383,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     return Glass(
       onTap: () => _open(const ConvertingPage()),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const CardTitle('Converting', end: Icon(Icons.chevron_right_rounded, color: Pal.quiet)),
+        CardTitle(tr('Converting'), end: Icon(Icons.chevron_right_rounded, color: Pal.quiet)),
         for (final j in jobs) ...[
           Row(children: [
             Expanded(child: Text(fileName(j['path'] as String), maxLines: 1, overflow: TextOverflow.ellipsis)),
@@ -394,9 +395,9 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           const SizedBox(height: 14),
         ],
         Quiet([
-          if (p['paused'] == true) 'Paused' else if (jobs.isEmpty) 'Nothing is being converted',
-          if (waiting > 0) '$waiting waiting',
-        ].join(' · ').ifEmpty('Nothing else is waiting')),
+          if (p['paused'] == true) tr('Paused') else if (jobs.isEmpty) tr('Nothing is being converted'),
+          if (waiting > 0) tr('{0} waiting', [waiting]),
+        ].join(' · ').ifEmpty(tr('Nothing else is waiting'))),
       ]),
     );
   }
@@ -409,15 +410,15 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
       child: Row(children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Library', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
+            Text(tr('Library'), style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
             const SizedBox(height: 3),
-            Quiet('${count(c['films'] as int, 'film')}, ${count(c['shows'] as int, 'show')}, ${count(c['episodes'] as int, 'episode')}${at == null ? '' : '\nLooked through ${agoText(at)}'}'),
+            Quiet('${count(c['films'] as int, 'film')}, ${count(c['shows'] as int, 'show')}, ${count(c['episodes'] as int, 'episode')}${at == null ? '' : tr('\nLooked through {0}', [agoText(at)])}'),
           ]),
         ),
         const SizedBox(width: 12),
         OutlinedButton(
-          onPressed: scanning ? null : () => order('POST', '/api/library/scan', done: 'Looking for new films and shows.'),
-          child: Text(scanning ? 'Scanning…' : 'Scan'),
+          onPressed: scanning ? null : () => order('POST', '/api/library/scan', done: tr('Looking for new films and shows.')),
+          child: Text(scanning ? tr('Scanning…') : tr('Scan')),
         ),
       ]),
     );
