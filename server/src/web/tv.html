@@ -632,16 +632,18 @@ function parseVtt(text) {
 function play(it) {
   var box = el('<div id="player" class="ui"><video autoplay></video><div class="sub"></div><div class="spin"></div>' +
     '<div class="osd"><div class="ttl">' + esc(it.title) + '</div><div class="line"><span data-t>0:00</span><div class="track"><i></i><b></b></div><span data-d>' + (it.dur ? hms(it.dur) : '') + '</span></div>' +
-    '<div class="hint">OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles · Back stop</div></div></div>');
+    '<div class="hint">OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles and night mode · Back stop</div></div></div>');
   document.body.appendChild(box);
   var v = box.querySelector('video'), subEl = box.querySelector('.sub'), spin = box.querySelector('.spin');
   var base = '/api/' + it.kind + '/' + it.id;
   var off = 0, cues = [], subs = [], subIdx = -1, burn = null, target = null, seekT = null, uiT = null, saved = 0, menu = null, failed = false;
+  // Quieter bangs, clearer voices (made by the server); kept on this TV.
+  var night = localStorage.getItem('night') === '1';
   var now = function () { return target != null ? target : off + (v.currentTime || 0); };
   function load(at) {
     off = Math.max(0, it.dur ? Math.min(at, it.dur - 5) : at);
     spin.classList.remove('hidden');
-    v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + (burn != null ? '&burn=' + burn : '') + '&' + tq();
+    v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + (burn != null ? '&burn=' + burn : '') + (night ? '&night=1' : '') + '&' + tq();
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
   }
   function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { if (!v.paused && !menu) box.classList.remove('ui'); }, 4000); }
@@ -690,6 +692,11 @@ function play(it) {
     opts.forEach(function (o) {
       m.appendChild(act(el('<div class="opt' + (o.i === subIdx ? ' on' : '') + '">' + esc(o.n) + '</div>'), function () { pickSub(o.i); shut(); }));
     });
+    m.appendChild(el('<h3>Sound</h3>'));
+    m.appendChild(act(el('<div class="opt' + (night ? ' on' : '') + '">Night mode: ' + (night ? 'on' : 'off') + '</div>'), function () {
+      night = !night; localStorage.setItem('night', night ? '1' : '0'); load(now()); shut();
+      toast(night ? 'Night mode on: quieter bangs, clearer voices' : 'Night mode off');
+    }));
     var keep = focused;
     function shut() { m.remove(); menu = null; scope = null; focused = keep; ui(); }
     box.appendChild(m); menu = { shut: shut }; scope = m;
@@ -712,7 +719,7 @@ function play(it) {
         var step = held > 20 ? 60 : held > 6 ? 30 : 10;
         jump((k === KEY.left || k === KEY.rew) ? -step : step);
       }
-      else if (k === KEY.up || k === KEY.down) { if (k === KEY.up && subs.length) subMenu(); else ui(); }
+      else if (k === KEY.up || k === KEY.down) { if (k === KEY.up) subMenu(); else ui(); }
       else if (k === KEY.back || k === KEY.esc || k === 8 || k === KEY.stop) close();
       else return false;
       return true;

@@ -145,6 +145,15 @@ class ExoPlatformPlayer extends PlatformPlayer {
     await _call('volume', {'v': volume});
   }
 
+  /// Night mode (NightSound.kt). It stays set in Android's player, so it is
+  /// told whichever way it is each time a film starts.
+  Future<void> night(bool on) async {
+    if (_disposed) return;
+    try {
+      await _ch.invokeMethod('night', {'on': on});
+    } catch (_) {}
+  }
+
   @override
   Future<void> setRate(double rate) async {}
 

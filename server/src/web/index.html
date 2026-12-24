@@ -1045,13 +1045,22 @@ async function playItem(kind, it, startAt) {
     <div class="wbar"><button class="wbtn" data-pp title="Play/pause (Space)">❚❚</button><span data-t>0:00</span>
       <input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek><span data-d>${dur ? hms(dur) : ''}</span>
       <select data-sub title="Subtitles"><option value="">Subtitles off</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || 'Unknown')}${s.forced ? ' (forced)' : ''}${s.sdh ? ' (SDH)' : ''}${s.burn != null ? ' (picture)' : ''}</option>`).join('')}</select>
+      <button class="wbtn" data-night></button>
       <button class="wbtn" data-fs title="Full screen (F)">⛶</button></div>`;
   document.body.appendChild(box); document.body.style.overflow = 'hidden';
   const v = box.querySelector('video'), seek = box.querySelector('[data-seek]');
   let off = startAt, cues = [], track = null, dragging = false, idle, burn = wanted && wanted.burn != null ? wanted.burn : null;
+  // Night mode: the server makes bangs quieter and voices clearer, so
+  // switching it means a new stream from where we are.
+  let night = localStorage.getItem('night') === '1';
+  const nightBtn = box.querySelector('[data-night]');
+  const showNight = () => { nightBtn.textContent = '☾'; nightBtn.style.opacity = night ? 1 : .45; nightBtn.setAttribute('aria-pressed', night);
+    nightBtn.title = night ? 'Night mode is on: quieter bangs, clearer voices' : 'Night mode: quieter bangs, clearer voices'; };
+  showNight();
+  nightBtn.onclick = () => { night = !night; localStorage.setItem('night', night ? '1' : '0'); showNight(); toast(night ? 'Night mode on' : 'Night mode off'); load(now()); };
   const now = () => off + (v.currentTime || 0);
   const load = at => { off = Math.max(0, Math.min(at, dur ? dur - 5 : at)); box.classList.add('loading');
-    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
+    v.src = `${base}/convert?format=mp4&height=${height}&start=${off.toFixed(1)}${burn != null ? '&burn=' + burn : ''}${night ? '&night=1' : ''}&token=${encodeURIComponent(token)}`; v.play().catch(() => {}); placeCues(); };
   const placeCues = () => {
     if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
     for (const c of [...(track.cues || [])]) track.removeCue(c);

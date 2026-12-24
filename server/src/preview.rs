@@ -81,6 +81,7 @@ async fn make(s: &AppState, path: &str, start: f64, out: &std::path::Path) -> an
         start: Some(start),
         audio: None,
         channels: None,
+        night: None,
         format: Some("mp4".into()),
         video: None,
         burn: None,

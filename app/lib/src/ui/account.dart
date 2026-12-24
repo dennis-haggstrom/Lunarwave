@@ -325,6 +325,12 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
         },
       ),
       _Tile(
+        icon: Icons.nightlight_round,
+        title: 'Night mode: ${s.nightMode ? 'on' : 'off'}',
+        text: 'Quieter bangs and clearer voices on this device, for late evenings. Also in the player, under Audio and subtitles.',
+        onTap: () => setState(() => s.nightMode = !s.nightMode),
+      ),
+      _Tile(
         icon: Icons.translate_rounded,
         title: 'Your audio language: ${(_langs[s.audioLang] ?? _langs['auto']!).$1}',
         text: (_langs[s.audioLang] ?? _langs['auto']!).$2,

@@ -1,5 +1,14 @@
 [
   {
+    "id": 27,
+    "date": "2026-12-24",
+    "title": "Night mode",
+    "items": [
+      "Night mode makes bangs quieter and voices clearer, for late evenings. Turn it on in the player under Audio and subtitles, or on the Account page. It stays on for that device until you turn it off.",
+      "It also works in the web player (the moon button), on the Samsung TV (arrow up) and while casting."
+    ]
+  },
+  {
     "id": 26,
     "date": "2026-12-24",
     "title": "Update the server from the web page",
@@ -209,14 +218,6 @@
       "The stone sits level with the tabs on TV.",
       "Channel logos use less memory.",
       "If the app crashes or freezes, it tells the server why, so it can be fixed."
-    ]
-  },
-  {
-    "id": 7,
-    "date": "2026-12-21",
-    "title": "Smoother on the Chromecast",
-    "items": [
-      "On the Chromecast with Google TV the picture now goes straight from the decoder to the screen, without an extra copy of every frame."
     ]
   }
 ]

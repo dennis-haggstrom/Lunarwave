@@ -170,6 +170,10 @@ pub struct ConvertQuery {
     /// draw into the picture, for the web player and the Samsung page,
     /// which can't show PGS themselves.
     pub burn: Option<usize>,
+    /// "1": night mode, quieter bangs and clearer voices (see night_filter).
+    /// The apps do this themselves; it is for players that can't (the web
+    /// player, the Samsung page, Google Cast, the Chromecast 4K).
+    pub night: Option<String>,
     /// Stop after this many seconds (the moving Home picture).
     #[serde(default)]
     pub length: Option<f64>,
@@ -213,6 +217,40 @@ impl Drop for StreamGuard {
     }
 }
 
+/// Night mode: voices up, effects and rumble down, then a compressor that
+/// evens out what is left and a limiter that catches sudden bangs. Every
+/// layout becomes 5.1 first (a stereo track then has nothing in the centre
+/// and its voices stay in the fronts), so one mix fits all films.
+///
+/// The computer app has the same stereo graph (app/lib/src/night_sound.dart)
+/// and Google TV the same steps in Kotlin (NightSound.kt): change all three.
+pub(crate) fn night_filter(surround: bool) -> String {
+    let mix = if surround {
+        "pan=5.1|FL=0.6*FL|FR=0.6*FR|FC=1.25*FC|LFE=0.3*LFE|BL=0.5*BL|BR=0.5*BR"
+    } else {
+        "pan=stereo|FL=FC+0.55*FL+0.2*FR+0.3*BL|FR=FC+0.55*FR+0.2*FL+0.3*BR"
+    };
+    format!(
+        "aformat=sample_fmts=fltp:channel_layouts=5.1,{mix},\
+         highpass=f=60,lowshelf=f=140:g=-6,equalizer=f=2800:t=q:w=0.9:g=3.5,\
+         acompressor=threshold=0.022:ratio=4:attack=8:release=280:knee=6:makeup=2.4:detection=rms:link=maximum,\
+         alimiter=limit=0.35:attack=5:release=120:level=disabled"
+    )
+}
+
+/// The sound of a converted stream: AAC in 5.1 or stereo, with night mode
+/// when asked for.
+fn audio_args(q: &ConvertQuery, surround_rate: &str) -> Vec<String> {
+    let surround = q.channels.unwrap_or(2) >= 6;
+    let mut a: Vec<String> = Vec::new();
+    if q.night.as_deref() == Some("1") {
+        a.extend(["-af".into(), night_filter(surround)]);
+    }
+    let (channels, rate) = if surround { ("6", surround_rate) } else { ("2", "192k") };
+    a.extend(["-c:a", "aac", "-ac", channels, "-b:a", rate].map(String::from));
+    a
+}
+
 /// The ffmpeg command for a converted stream. `tonemap`: the film is HDR
 /// and the stream is SDR H.264, so the colours are mapped down (without it
 /// HDR looks grey and washed out).
@@ -225,11 +263,7 @@ fn copy_cmd(path: &str, q: &ConvertQuery) -> Command {
     }
     cmd.arg("-i").arg(path);
     cmd.args(["-map", "0:v:0", "-map", &format!("0:a:{}?", q.audio.unwrap_or(0)), "-c:v", "copy"]);
-    if q.channels.unwrap_or(2) >= 6 {
-        cmd.args(["-c:a", "aac", "-ac", "6", "-b:a", "448k"]);
-    } else {
-        cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
-    }
+    cmd.args(audio_args(q, "448k"));
     cmd.args(["-progress", "pipe:2", "-stats_period", "2", "-f", "matroska", "-live", "1", "pipe:1"]);
     cmd
 }
@@ -377,11 +411,7 @@ pub(crate) fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, 
     // Audio: AAC, which every TV decodes in hardware (Opus 7.1 in a TS
     // stream played badly or silently on the Chromecast 4K). Stereo unless
     // the device has surround speakers.
-    if q.channels.unwrap_or(2) >= 6 {
-        cmd.args(["-c:a", "aac", "-ac", "6", "-b:a", "384k"]);
-    } else {
-        cmd.args(["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
-    }
+    cmd.args(audio_args(q, "384k"));
     let mp4 = q.format.as_deref() == Some("mp4");
     cmd.args(["-progress", "pipe:2", "-stats_period", "2"]);
     if mp4 {
@@ -1020,6 +1050,94 @@ fn count_green_rows(rgb: &[u8], w: usize, h: usize) -> u32 {
         }
     }
     n
+}
+
+#[cfg(test)]
+mod night_tests {
+    use super::*;
+
+    /// Loudness (dB RMS, all channels) of `from`..`from + secs` of a file.
+    fn level(path: &std::path::Path, from: &str, secs: &str) -> f64 {
+        let out = std::process::Command::new("ffmpeg")
+            .args(["-hide_banner", "-nostats", "-ss", from, "-t", secs, "-i"])
+            .arg(path)
+            .args(["-af", "volumedetect", "-f", "null", "-"])
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stderr).into_owned();
+        let at = text.find("mean_volume: ").expect("no level") + 13;
+        text[at..].split(' ').next().unwrap().parse().unwrap()
+    }
+
+    /// Four seconds of quiet talk (a tone in the centre, or in both sides of
+    /// a stereo track), then four of loud noise.
+    fn film(dir: &std::path::Path, layout: &str) -> PathBuf {
+        let f = dir.join(format!("{layout}.wav"));
+        let talk = "0.05*sin(2*PI*900*t)*lt(t,4)";
+        let bang = "0.7*(random(0)*2-1)*gte(t,4)";
+        let (n, expr) = match layout {
+            "stereo" => (2, vec![format!("{talk}+{bang}"); 2]),
+            _ => {
+                let mut v = vec![bang.to_string(); if layout == "7.1" { 8 } else { 6 }];
+                v[2] = talk.to_string();
+                (v.len(), v)
+            }
+        };
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-y", "-f", "lavfi", "-i"])
+            .arg(format!("aevalsrc='{}':c={layout}:s=48000:d=8", expr.join("|")))
+            .args(["-ac", &n.to_string()])
+            .arg(&f)
+            .status()
+            .unwrap();
+        assert!(ok.success());
+        f
+    }
+
+    #[test]
+    #[ignore = "needs ffmpeg"]
+    fn night_brings_talk_and_bangs_closer() {
+        let dir = std::env::temp_dir().join(format!("palantiri-night-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for layout in ["stereo", "5.1", "5.1(side)", "7.1"] {
+            let src = film(&dir, layout);
+            for channels in [2, 6] {
+                let gap = |night: Option<&str>| {
+                    let q = ConvertQuery {
+                        channels: Some(channels),
+                        night: night.map(String::from),
+                        height: None, start: None, audio: None, format: None, video: None, burn: None, length: None,
+                    };
+                    let out = dir.join("out.mka");
+                    let ok = std::process::Command::new("ffmpeg")
+                        .args(["-loglevel", "error", "-y", "-i"])
+                        .arg(&src)
+                        .args(audio_args(&q, "384k"))
+                        .arg(&out)
+                        .status()
+                        .unwrap();
+                    assert!(ok.success(), "{layout} to {channels}");
+                    let (talk, bang) = (level(&out, "1", "2"), level(&out, "5", "2"));
+                    (talk, bang)
+                };
+                let (day, night) = (gap(None), gap(Some("1")));
+                println!("{layout} to {channels}: {day:?} -> {night:?}");
+                assert!(night.1 < day.1 - 3.0, "bangs aren't quieter: {layout} to {channels}");
+                assert!(night.0 > day.0 - 1.0, "voices got quieter: {layout} to {channels}");
+                assert!((night.1 - night.0) < (day.1 - day.0) - 8.0, "not closer: {layout} to {channels}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn no_filter_unless_asked() {
+        let q = ConvertQuery {
+            channels: None, night: Some("0".into()),
+            height: None, start: None, audio: None, format: None, video: None, burn: None, length: None,
+        };
+        assert_eq!(audio_args(&q, "384k"), ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]);
+    }
 }
 
 #[cfg(test)]

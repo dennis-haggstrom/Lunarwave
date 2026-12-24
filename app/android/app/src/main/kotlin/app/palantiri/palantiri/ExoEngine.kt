@@ -47,6 +47,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
     private var builder: MediaItem.Builder? = null
     private var subs = mutableListOf<MediaItem.SubtitleConfiguration>()
     private var url: String? = null
+    private val night = NightProcessor()
 
     init {
         MethodChannel(messenger, "palantiri/exo").setMethodCallHandler { call, result ->
@@ -74,6 +75,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                         result.success(null)
                     }
                     "volume" -> { player?.volume = ((call.argument<Number>("v") ?: 100).toFloat() / 100f).coerceIn(0f, 1f); result.success(null) }
+                    "night" -> { night.on = call.argument<Boolean>("on") == true; result.success(null) }
                     "audio" -> { select(C.TRACK_TYPE_AUDIO, call.argument<String>("id")); result.success(null) }
                     "text" -> { select(C.TRACK_TYPE_TEXT, call.argument<String>("id")); result.success(null) }
                     "addSub" -> {
@@ -97,7 +99,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
 
     private fun ensure(): ExoPlayer {
         player?.let { return it }
-        val renderers = DefaultRenderersFactory(activity)
+        val renderers = NightRenderers(activity, night)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
         // Starts as soon as half a second is here (instead of a whole one or

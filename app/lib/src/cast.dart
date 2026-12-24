@@ -588,7 +588,7 @@ class CastPlayerState extends State<PlayerPage> {
     _offset = start;
     _pos = Duration.zero;
     _loadedAt = DateTime.now();
-    final url = '${_session.playUrl(item.kind, item.id, height: 1080, start: start, audio: _audioIndex)}&format=mp4';
+    final url = '${_session.playUrl(item.kind, item.id, height: 1080, start: start, audio: _audioIndex)}&format=mp4${_session.nightMode ? '&night=1' : ''}';
     final sub = _sub;
     final image = item.image;
     await Cast.load(
@@ -798,6 +798,17 @@ class CastPlayerState extends State<PlayerPage> {
                   tooltip: 'Subtitles',
                   onPressed: _ready ? _pickSubtitles : null,
                   icon: Icon(Icons.subtitles_rounded, color: _sub == null ? Colors.white54 : Colors.white),
+                ),
+                IconButton(
+                  tooltip: _session.nightMode ? 'Night mode is on: quieter bangs, clearer voices' : 'Night mode: quieter bangs, clearer voices',
+                  onPressed: _ready
+                      ? () {
+                          _session.nightMode = !_session.nightMode;
+                          // The server makes the sound, so the stream starts again here.
+                          _seekTo(_position);
+                        }
+                      : null,
+                  icon: Icon(Icons.nightlight_round, color: _session.nightMode ? Colors.white : Colors.white54),
                 ),
                 IconButton(
                   tooltip: 'Back 10 seconds',
