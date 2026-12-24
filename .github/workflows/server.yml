@@ -86,3 +86,27 @@ jobs:
           tags: ${{ steps.tags.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # Does the image start, and can the update button use it?
+      - name: Try the image
+        if: github.event_name != 'pull_request'
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: |
+          image="${TAGS%%,*}"
+          docker run -d --name try -p 8420:8420 --health-interval 5s "$image"
+          for i in $(seq 60); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' try)" = healthy ] && break
+            sleep 1
+          done
+          docker logs try
+          curl -fsS http://127.0.0.1:8420/api/health
+          test "$(docker inspect -f '{{.State.Health.Status}}' try)" = healthy
+          docker exec try cat /data/versions/state.json
+          # Stops when asked, instead of being killed after 10 seconds.
+          docker stop -t 9 try && test "$(docker inspect -f '{{.State.ExitCode}}' try)" = 0
+          # The last layer holds the server and the apps.
+          mkdir "$RUNNER_TEMP/img" && docker save "$image" | tar -x -C "$RUNNER_TEMP/img"
+          cd "$RUNNER_TEMP/img"
+          last=$(jq -r '.[0].Layers[-1]' manifest.json)
+          tar -tf "$last" | tee names
+          grep -qx 'opt/palantiri/release/palantiri-server' names
