@@ -245,6 +245,17 @@ impl ArrClient {
             .is_some_and(|m| m["hasFile"].as_bool().unwrap_or(false)))
     }
 
+    /// When Radarr got the file it has now, by TMDB id.
+    pub async fn file_dates(&self) -> Result<std::collections::HashMap<i64, String>> {
+        let list = self.get("movie", &[]).await?;
+        Ok(list
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| Some((m["tmdbId"].as_i64()?, m["movieFile"]["dateAdded"].as_str()?.to_owned())))
+            .collect())
+    }
+
     // ---- Sonarr ----
 
     /// Adds a show by its TVDB id (Sonarr's own id) with every season

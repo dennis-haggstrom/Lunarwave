@@ -21,7 +21,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 #[derive(Serialize)]
-struct Removed {
+pub struct Removed {
     /// "radarr" / "sonarr" when they deleted the files, else "recycle bin"
     /// or "deleted".
     files: String,
@@ -32,6 +32,11 @@ async fn remove_movie(
     _: AdminUser,
     AxPath(id): AxPath<i64>,
 ) -> Result<Json<Removed>, ApiError> {
+    Ok(Json(drop_movie(&s, id).await?))
+}
+
+/// Removes a film for good (also from the clean-up page).
+pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
     let row: Option<(String, Option<i64>, String)> =
         sqlx::query_as("SELECT path, tmdb_id, title FROM movies WHERE id = ?")
             .bind(id)
@@ -45,7 +50,7 @@ async fn remove_movie(
         }
     }
     if files.is_empty() {
-        files = away(&s, &film_files(Path::new(&path)).await).await?;
+        files = away(s, &film_files(Path::new(&path)).await).await?;
     }
     sqlx::query("DELETE FROM movies WHERE id = ?").bind(id).execute(&s.db).await?;
     if let Some(t) = tmdb_id {
@@ -55,7 +60,7 @@ async fn remove_movie(
             .await;
     }
     crate::activity::log(&s.db, "library", format!("Removed the film {title} (files: {files}).")).await;
-    Ok(Json(Removed { files }))
+    Ok(Removed { files })
 }
 
 async fn remove_show(
