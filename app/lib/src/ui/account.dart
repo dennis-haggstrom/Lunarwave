@@ -13,6 +13,7 @@ import 'avatar.dart';
 import 'debugging_page.dart';
 import 'remote_page.dart';
 import 'safety.dart';
+import 'server_page.dart';
 import 'year_page.dart';
 import '../mine.dart';
 import 'theme.dart';
@@ -75,6 +76,13 @@ class AccountPage extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 28),
+              if (keeper && !Device.isTv)
+                _Tile(
+                  icon: Icons.dns_rounded,
+                  title: 'Your server',
+                  text: 'See how it is doing, update it, and look after conversions, subtitles and disk space.',
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerPage())),
+                ),
               _Tile(
                 icon: Icons.tv_rounded,
                 title: 'Sign in a TV',
