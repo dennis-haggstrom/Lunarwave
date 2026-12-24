@@ -9,6 +9,7 @@ use axum::http::StatusCode;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
+use sqlx::SqlitePool;
 
 use crate::auth::{self, CurrentUser};
 use crate::error::ApiError;
@@ -27,6 +28,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/me/avatar", put(set_avatar))
         .route("/api/me/pin", get(pin_state).put(set_pin))
         .route("/api/me/pin/check", post(check_pin))
+        .route("/api/me/lock", post(lock))
         .route("/api/me/year", get(year))
 }
 
@@ -257,9 +259,52 @@ async fn pin_state(State(s): State<AppState>, CurrentUser(u, _): CurrentUser) ->
 struct Pin {
     /// Four digits, or null to take the PIN away.
     pin: Option<String>,
+    /// The PIN there is now, or the account's password.
+    current: Option<String>,
 }
 
-async fn set_pin(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Json(p): Json<Pin>) -> Result<StatusCode, ApiError> {
+/// Does this sign-in wait for its person's PIN?
+pub(crate) async fn is_locked(db: &SqlitePool, kept: &str) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query_scalar::<_, bool>("SELECT x.locked AND u.pin_hash IS NOT NULL FROM sessions x JOIN users u ON u.id = x.user_id WHERE x.token = ?")
+        .bind(kept)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or(false))
+}
+
+/// From now on this sign-in needs its person's PIN (if they have one).
+pub(crate) async fn lock_session(db: &SqlitePool, kept: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sessions SET locked = 1 WHERE token = ? AND user_id IN (SELECT id FROM users WHERE pin_hash IS NOT NULL)")
+        .bind(kept)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// The app says someone else takes over this device.
+async fn lock(State(s): State<AppState>, CurrentUser(_, token): CurrentUser) -> Result<StatusCode, ApiError> {
+    lock_session(&s.db, &token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Changing a PIN, or taking it away, needs the one there is (or the
+/// password, for a forgotten PIN).
+async fn set_pin(State(s): State<AppState>, CurrentUser(u, token): CurrentUser, Json(p): Json<Pin>) -> Result<StatusCode, ApiError> {
+    let (old,): (Option<String>,) = sqlx::query_as("SELECT pin_hash FROM users WHERE id = ?").bind(u.id).fetch_one(&s.db).await?;
+    if let Some(old) = old {
+        let now = p.current.as_deref().map(str::trim).filter(|c| !c.is_empty()).ok_or_else(|| {
+            ApiError::BadRequest("type your current PIN too (update the app if it doesn't ask for it)".into())
+        })?;
+        let four = now.len() == 4 && now.bytes().all(|c| c.is_ascii_digit());
+        if !(four && crate::safety::right_pin(&s, &u, now, &old).await?) {
+            crate::safety::own_password(&s, &u, now)
+                .await
+                .map_err(|e| match e {
+                    ApiError::BadRequest(_) => ApiError::BadRequest("your current PIN is wrong".into()),
+                    e => e,
+                })?;
+        }
+    }
     let hash = match p.pin {
         None => None,
         Some(pin) => {
@@ -270,6 +315,7 @@ async fn set_pin(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Json
         }
     };
     sqlx::query("UPDATE users SET pin_hash = ? WHERE id = ?").bind(hash).bind(u.id).execute(&s.db).await?;
+    unlock(&s.db, &token).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -278,16 +324,21 @@ struct PinTry {
     pin: String,
 }
 
-async fn check_pin(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Json(p): Json<PinTry>) -> Result<StatusCode, ApiError> {
+async fn unlock(db: &SqlitePool, kept: &str) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sessions SET locked = 0 WHERE token = ?").bind(kept).execute(db).await?;
+    Ok(())
+}
+
+/// The right PIN unlocks this sign-in.
+async fn check_pin(State(s): State<AppState>, CurrentUser(u, token): CurrentUser, Json(p): Json<PinTry>) -> Result<StatusCode, ApiError> {
     let (h,): (Option<String>,) = sqlx::query_as("SELECT pin_hash FROM users WHERE id = ?").bind(u.id).fetch_one(&s.db).await?;
-    let Some(h) = h else { return Ok(StatusCode::NO_CONTENT) };
-    if auth::check_password(&p.pin, &h).await {
-        Ok(StatusCode::NO_CONTENT)
-    } else {
-        // Slow down guessing four digits.
-        tokio::time::sleep(std::time::Duration::from_millis(900)).await;
-        Err(ApiError::Forbidden)
+    if let Some(h) = h {
+        if !crate::safety::right_pin(&s, &u, &p.pin, &h).await? {
+            return Err(ApiError::BadRequest("that PIN isn't right".into()));
+        }
     }
+    unlock(&s.db, &token).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 // ---------- the year in Palantíri ----------

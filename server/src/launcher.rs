@@ -135,6 +135,11 @@ pub async fn run() -> anyhow::Result<i32> {
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut int = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())?;
 
+    let why_root = crate::rights::step_down(&config).await.err();
+    if let Some(why) = &why_root {
+        tracing::warn!("still running as root: {why}");
+    }
+
     let mut l = Launcher { data: config.data_dir, release, state: State::default() };
     // Without a build number or a writable folder there is nothing to
     // choose between: just run the image's own version.
@@ -162,7 +167,13 @@ pub async fn run() -> anyhow::Result<i32> {
         let mut cmd = tokio::process::Command::new(dir.join(SERVER));
         cmd.env("PALANTIRI_APPS", dir.join("apps"))
             // Its conversions stop with it (see the kill below).
-            .process_group(0);
+            .process_group(0)
+            .env_remove(crate::rights::WHY_ROOT);
+        match &why_root {
+            Some(why) => cmd.env(crate::rights::WHY_ROOT, why),
+            // root's own home is closed to it now.
+            None => cmd.env("HOME", "/tmp"),
+        };
         if managed {
             cmd.env("PALANTIRI_IMAGE", build.to_string()).env("PALANTIRI_LAUNCHER", "1");
         } else {

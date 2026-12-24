@@ -42,5 +42,6 @@ In the container, `palantiri-server launch` (server/src/launcher.rs) starts the 
 
 - The database is copied before a new version starts. If the new version stops, or doesn't answer, the old version and that copy come back by themselves.
 - **Go back** returns to the version before. The copy is only put back if the newer version changed the database's structure; what was there is kept in `<data>/backups/undone-version-<build>.db`.
-- A change to `Dockerfile` or `launcher.rs` can't travel this way. The page then asks for a Force update in Unraid. A Force update always wins over what the button installed.
+- The launcher starts as root and goes on as user 99:100 (`PUID`, `PGID`; server/src/rights.rs). The first time, it hands over what the container made as root. If a media folder belongs to someone else, it stays root and says why under Activity.
+- A change to `Dockerfile`, `launcher.rs` or `rights.rs` can't travel this way. The page then asks for a Force update in Unraid. A Force update always wins over what the button installed.
 - In the `Dockerfile`, the `COPY` of the release must stay the last step that adds files.

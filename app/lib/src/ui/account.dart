@@ -1064,8 +1064,8 @@ class _PersonDialogState extends State<_PersonDialog> {
       setState(() => _error = 'A name is needed.');
       return;
     }
-    if (_password.text.length < 4) {
-      setState(() => _error = 'The password needs at least 4 characters.');
+    if (_password.text.length < 10) {
+      setState(() => _error = 'The password needs at least 10 characters. A few words in a row are easy to remember.');
       return;
     }
     Navigator.of(context).pop(_PersonForm(_name.text.trim(), _password.text, _keeper, films: _films, shows: _shows, liveTv: _tv, subLang: _subLang));
@@ -1129,6 +1129,7 @@ class _SetPinDialog extends StatefulWidget {
 
 class _SetPinDialogState extends State<_SetPinDialog> {
   final _pin = TextEditingController();
+  final _current = TextEditingController();
   bool? _set;
   String? _error;
 
@@ -1147,6 +1148,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
   @override
   void dispose() {
     _pin.dispose();
+    _current.dispose();
     super.dispose();
   }
 
@@ -1155,11 +1157,15 @@ class _SetPinDialogState extends State<_SetPinDialog> {
       setState(() => _error = 'Four digits, please.');
       return;
     }
+    if (_set == true && _current.text.trim().isEmpty) {
+      setState(() => _error = 'Type your current PIN too.');
+      return;
+    }
     try {
-      await callServer(SessionScope.of(context), 'PUT', '/api/me/pin', body: {'pin': pin});
+      await callServer(SessionScope.of(context), 'PUT', '/api/me/pin', body: {'pin': pin, if (_set == true) 'current': _current.text.trim()});
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = e is ServerError ? e.reason : 'Could not reach the server.');
     }
   }
 
@@ -1170,12 +1176,21 @@ class _SetPinDialogState extends State<_SetPinDialog> {
           width: 360,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_set == true
-                ? 'You have a PIN. Type a new one to change it.'
+                ? 'You have a PIN. Changing it or taking it away needs the one you have, or your password.'
                 : 'Four digits. Anyone switching to you on a shared device is asked for it.'),
             const SizedBox(height: 14),
+            if (_set == true) ...[
+              TextField(
+                controller: _current,
+                autofocus: true,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Current PIN (or your password)'),
+              ),
+              const SizedBox(height: 10),
+            ],
             TextField(
               controller: _pin,
-              autofocus: true,
+              autofocus: _set != true,
               keyboardType: TextInputType.number,
               obscureText: true,
               maxLength: 4,

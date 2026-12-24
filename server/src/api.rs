@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/auth/login", post(login))
         .route("/api/auth/logout", post(logout))
         .route("/api/auth/switch", post(switch_person))
+        .route("/api/profiles", get(profiles))
         .route("/api/me", get(me))
         .route("/api/home", get(home))
         .route("/api/movies", get(list_movies))
@@ -120,17 +121,57 @@ pub fn router(state: AppState) -> Router {
 
 // ---------- server and accounts ----------
 
-/// Films, Shows and Live TV each need the person's access to them. The
-/// Keeper's own Live TV settings stay theirs.
+/// The film or episode/show a path is about: `/api/movies/12/stream`,
+/// `/api/thumbs/episode/7/0`. Err: a number written in a way we don't read
+/// the same as the handlers might, so better not answered.
+fn item_of(path: &str) -> Result<Option<(&'static str, i64)>, ()> {
+    let mut p = path.trim_start_matches('/').split('/');
+    if p.next() != Some("api") {
+        return Ok(None);
+    }
+    let kind = match p.next() {
+        Some("movies") => "movie",
+        Some("shows") => "show",
+        Some("episodes") => "episode",
+        Some("thumbs") => match p.next() {
+            Some("movie") => "movie",
+            Some("episode") => "episode",
+            _ => return Err(()),
+        },
+        _ => return Ok(None),
+    };
+    match p.next() {
+        Some(id) if id.contains('%') => Err(()),
+        // Not a number ("/api/episodes/new"): a list, which filters itself.
+        id => Ok(id.and_then(|i| i.parse().ok()).map(|i| (kind, i))),
+    }
+}
+
+/// Is this film, show or episode rated for someone up to `age`? As in the
+/// lists: what has no rating isn't.
+async fn fit_for(s: &AppState, kind: &str, id: i64, age: i64) -> Result<bool, sqlx::Error> {
+    let sql = match kind {
+        "movie" => "SELECT age FROM movies WHERE id = ?",
+        "show" => "SELECT age FROM shows WHERE id = ?",
+        _ => "SELECT s.age FROM episodes e JOIN shows s ON s.id = e.show_id WHERE e.id = ?",
+    };
+    let row: Option<(Option<i64>,)> = sqlx::query_as(sql).bind(id).fetch_optional(&s.db).await?;
+    Ok(row.and_then(|r| r.0).is_some_and(|a| a <= age))
+}
+
+/// Films, Shows and Live TV each need the person's access to them, and a
+/// kids profile gets nothing above its age, also when asked for directly
+/// (streams, subtitles, timeline pictures). The Keeper's own Live TV
+/// settings stay theirs.
 async fn access_guard(
     State(s): State<AppState>,
     req: Request,
     next: axum::middleware::Next,
 ) -> Response {
     let path = req.uri().path();
-    let need: Option<fn(&User) -> bool> = if path.starts_with("/api/movies") {
+    let need: Option<fn(&User) -> bool> = if path.starts_with("/api/movies") || path.starts_with("/api/thumbs/movie") {
         Some(|u| u.can_films)
-    } else if path.starts_with("/api/shows") || path.starts_with("/api/episodes") {
+    } else if path.starts_with("/api/shows") || path.starts_with("/api/episodes") || path.starts_with("/api/thumbs") {
         Some(|u| u.can_shows)
     } else if path.starts_with("/api/livetv/channels")
         || path.starts_with("/api/livetv/guide")
@@ -141,23 +182,29 @@ async fn access_guard(
         None
     };
     if let Some(allowed) = need {
-        let header = req
-            .headers()
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .map(str::to_owned);
-        let query = req.uri().query().and_then(|q| {
-            q.split('&')
-                .find_map(|kv| kv.strip_prefix("token="))
-                .map(str::to_owned)
-        });
-        if let Some(token) = header.or(query) {
-            if let Ok(Some(user)) = auth::user_for_token(&s.db, &token).await {
-                if !allowed(&user) {
-                    return ApiError::BadRequest("you don't have access to that".into())
-                        .into_response();
+        if let Some(token) = auth::token_of(req.headers(), req.uri()) {
+            match auth::user_for_token(&s.db, &token).await {
+                Ok(Some(x)) => {
+                    if !allowed(&x.user) {
+                        return ApiError::BadRequest("you don't have access to that".into())
+                            .into_response();
+                    }
+                    if let Some(age) = x.max_age {
+                        let fits = match item_of(path) {
+                            Ok(None) => Ok(true),
+                            Ok(Some((kind, id))) => fit_for(&s, kind, id, age).await,
+                            Err(()) => Ok(false),
+                        };
+                        match fits {
+                            Ok(true) => {}
+                            Ok(false) => return ApiError::NotFound.into_response(),
+                            Err(e) => return ApiError::Db(e).into_response(),
+                        }
+                    }
                 }
+                // Nobody (or the read-only key): the handler decides.
+                Ok(None) => {}
+                Err(e) => return ApiError::Db(e).into_response(),
             }
         }
     }
@@ -258,7 +305,7 @@ pub(crate) async fn new_session(
 ) -> ApiResult<LoginResponse> {
     let token = auth::new_token();
     sqlx::query("INSERT INTO sessions (token, user_id, device, created_at, last_seen, public_id) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(&token)
+        .bind(auth::stored(&token))
         .bind(user.id)
         .bind(device.map(|d| crate::safety::clean_device(&d)))
         .bind(now())
@@ -275,25 +322,63 @@ struct Switch {
     device: Option<String>,
 }
 
+#[derive(Serialize, sqlx::FromRow)]
+struct Profile {
+    id: i64,
+    name: String,
+    kid: bool,
+    keeper: bool,
+    pin: bool,
+}
+
+/// The faces for "Who's watching?" on a Keeper's device, also while the
+/// Keeper's own sign-in waits for its PIN.
+async fn profiles(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Profile>> {
+    Ok(Json(
+        sqlx::query_as("SELECT id, name, max_age IS NOT NULL AS kid, is_admin AS keeper, pin_hash IS NOT NULL AS pin FROM users ORDER BY name")
+            .fetch_all(&s.db)
+            .await?,
+    ))
+}
+
 /// "Who's watching?" on a shared TV: the Keeper's device may sign in as
-/// anyone in the family without their password.
+/// anyone in the family without their password. Whoever has a PIN still
+/// has to type it (their new sign-in starts locked), and the Keeper's own
+/// sign-in locks behind them.
 async fn switch_person(
     State(s): State<AppState>,
     AdminUser(keeper): AdminUser,
+    CurrentUser(_, token): CurrentUser,
     Json(w): Json<Switch>,
 ) -> ApiResult<LoginResponse> {
     let user = auth::user_by_id(&s.db, w.user_id)
         .await?
         .ok_or(ApiError::NotFound)?;
+    let pin: bool = sqlx::query_scalar("SELECT pin_hash IS NOT NULL FROM users WHERE id = ?").bind(user.id).fetch_one(&s.db).await?;
+    // A locked Keeper is no way to another Keeper without a PIN.
+    if user.is_admin && !pin && user.id != keeper.id && crate::mine::is_locked(&s.db, &token).await? {
+        return Err(ApiError::Locked);
+    }
     crate::activity::log(&s.db, "signin", format!("{} switched to {} on {}.", keeper.name, user.name, w.device.as_deref().unwrap_or("a device"))).await;
-    new_session(&s, user, w.device).await
+    let new = new_session(&s, user, w.device).await?;
+    if pin {
+        crate::mine::lock_session(&s.db, &auth::stored(&new.token)).await?;
+    }
+    if new.user.id != keeper.id {
+        crate::mine::lock_session(&s.db, &token).await?;
+    }
+    Ok(new)
 }
 
+/// For new passwords; the ones people already have keep working.
 pub(crate) fn check_password(p: &str) -> Result<(), ApiError> {
-    if p.chars().count() < 4 {
+    if p.chars().count() < 10 {
         return Err(ApiError::BadRequest(
-            "the password needs at least 4 characters".into(),
+            "the password needs at least 10 characters. A few words in a row are easy to remember".into(),
         ));
+    }
+    if p.chars().all(|c| Some(c) == p.chars().next()) {
+        return Err(ApiError::BadRequest("that password is too easy to guess".into()));
     }
     Ok(())
 }
@@ -302,12 +387,7 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
     if c.name.trim().is_empty() {
         return Err(ApiError::BadRequest("a name is needed".into()));
     }
-    if c.password.len() < 4 {
-        return Err(ApiError::BadRequest(
-            "the password needs at least 4 characters".into(),
-        ));
-    }
-    Ok(())
+    check_password(&c.password)
 }
 
 /// First run only: creates the Keeper (admin) account.

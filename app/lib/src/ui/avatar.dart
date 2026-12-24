@@ -153,12 +153,13 @@ class _PinDialogState extends State<_PinDialog> {
     try {
       await callServer(widget.session, 'POST', '/api/me/pin/check', body: {'pin': _pin}, token: widget.token);
       if (mounted) Navigator.pop(context, true);
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         setState(() {
           _busy = false;
           _pin = '';
-          _error = 'That PIN isn’t right.';
+          // Also "too many tries, wait 15 minutes".
+          _error = e is ServerError ? e.reason : 'Could not reach the server.';
         });
       }
     }
