@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_admin::routes())
         .merge(crate::activity::routes())
         .merge(crate::version::routes())
+        .merge(crate::updates::routes())
         .merge(crate::details::routes())
         .merge(crate::find::routes())
         .merge(crate::removal::routes())

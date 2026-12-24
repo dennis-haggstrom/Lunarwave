@@ -534,7 +534,6 @@ async function overview(main) {
   const c = o.counts;
   const services = [['Posters (TMDB)', o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], ['Live TV', tv && tv.configured]];
   const rep = scan.last_report;
-  const newer = ver && ver.latest && ver.image && ver.latest > ver.image;
   const jobs = proc ? proc.live : [];
   const maxH = stats ? Math.max(0.5, ...stats.days.map(d => d[1])) : 1;
   const weekH = stats ? stats.days.slice(-7).reduce((t, d) => t + d[1], 0) : 0;
@@ -546,9 +545,7 @@ async function overview(main) {
   main.innerHTML = `<div class="page">
     <div class="title"><h1>Overview</h1><span class="muted">${esc(new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
       <div class="actions"><button class="btn small" id="scan">${scan.scanning ? 'Scanning…' : 'Scan library'}</button></div></div>
-    ${newer ? `<div class="panel newver"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Version ${ver.latest} is ready</h3>
-        <span class="muted small">You have ${ver.image}. In Unraid: Docker › Palantíri › Force update (not while something converts).</span></div>
-        ${ver.changes.filter(x => x.id > (ver.current_change || 0)).map(x => `<div style="margin-top:10px"><b>${esc(x.title)}</b><ul class="changes">${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>` : ''}
+    ${updatePanel(ver)}
     <div class="panel band">
       <div><div class="ok"><i class="dot ${o.health.failed_24h ? 'off' : ''}" ${o.health.failed_24h ? 'style="background:#f25c0f"' : ''}></i>${o.health.failed_24h ? o.health.failed_24h + ' failed in the last day' : 'All systems running'}</div>
         <div class="muted small" style="margin-top:6px">Up ${esc(clock(o.uptime_secs))}${ver && ver.image ? ' · build ' + ver.image : ''}<br>${services.filter(x => x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ') || 'Nothing'} connected${services.some(x => !x[1]) ? ` · <span style="color:#ff9e80">${services.filter(x => !x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ')} not set up</span>` : ''}</div></div>
@@ -597,6 +594,8 @@ async function overview(main) {
       <div class="panel"><h3>Health</h3>
         <div class="row"><div class="grow">Database backup<div class="muted small">${o.health.last_backup ? esc(o.health.last_backup.name) + ' · ' + bytes(o.health.last_backup.bytes) + ' · ' + o.health.backups + ' kept' : 'None yet; one is made every night.'}</div></div>
           <button class="btn small" id="bnow">Back up now</button></div>
+        ${ver && ver.image ? `<div class="row"><div class="grow">Version ${ver.image}<div class="muted small">${ver.latest ? ver.latest > ver.image ? ver.latest + ' is ready' : 'The newest one' : 'Couldn\'t check for a newer one'}${ver.previous ? ' · ' + ver.previous.build + ' is kept' : ''}</div></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end"><button class="btn small" id="vcheck">Check now</button>${ver.previous ? '<button class="btn small" id="vback">Go back</button>' : ''}</div></div>` : ''}
         ${services.map(([n, ok]) => `<div class="row"><div class="grow">${n}</div><span class="pill"><i class="dot ${ok ? '' : 'off'}"></i>${ok ? 'Connected' : 'Not set up'}</span></div>`).join('')}
         <div class="row"><div class="grow">Address for the apps</div><span class="muted small">${esc(location.origin)}</span></div>
       </div>
@@ -611,6 +610,11 @@ async function overview(main) {
     </div></div>`;
   main.querySelectorAll('[data-n]').forEach(el => main.classList.contains('quiet') ? el.textContent = (+el.dataset.n).toLocaleString() : countUp(el));
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
+  if ($('#vup')) $('#vup').onclick = () => askUpdate(ver, live.length, jobs.length, o.watching.length);
+  if ($('#vback')) $('#vback').onclick = () => askBack(ver, live.length, jobs.length, o.watching.length);
+  if ($('#vcheck')) $('#vcheck').onclick = async () => { $('#vcheck').textContent = 'Checking…'; const v = await version(true);
+    toast(!v || !v.latest ? 'Couldn\'t check right now' : v.latest > v.image ? 'Version ' + v.latest + ' is ready' : 'You have the newest version'); route(true); };
+  if (ver && ver.update.phase) followUpdate(ver);
   $('#bnow').onclick = async () => { const r = await api('/api/admin/backup', { method: 'POST' }); toast(r ? 'Backed up' : 'Today\'s backup is already there'); route(true); };
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
   // Live updates arrive by themselves (see listen()); this is only a fallback.
@@ -619,16 +623,96 @@ async function overview(main) {
 
 /* ---------- server version (cached for the page's life, the server checks hourly) ---------- */
 let verCache = null;
-async function version() {
-  if (verCache && Date.now() - verCache.t < 10 * 60 * 1000) return verCache.v;
-  const v = await api('/api/admin/version').catch(() => null);
+async function version(fresh) {
+  if (!fresh && verCache && Date.now() - verCache.t < 10 * 60 * 1000) return verCache.v;
+  const v = await api('/api/admin/version' + (fresh ? '?fresh=true' : '')).catch(() => null);
   verCache = { t: Date.now(), v };
   return v;
 }
+function updatePanel(ver) {
+  if (!ver || !ver.latest || !ver.image || ver.latest <= ver.image) return '';
+  const byHand = !ver.can_update || ver.needs_unraid;
+  const failed = ver.update.error ? `The last try stopped: ${ver.update.error}. Nothing was changed.`
+    : ver.last && !ver.last.ok && !ver.last.back && ver.last.to === ver.latest ? `Version ${ver.latest} didn't work here (${ver.last.message}), so the server went back to version ${ver.last.from} by itself.` : '';
+  return `<div class="panel newver"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">Version ${ver.latest} is ready</h3>
+    <span class="muted small">You have ${ver.image}.${byHand ? ` ${ver.can_update ? 'This one also changes the parts around the server, so it has to come through Unraid' : 'In Unraid'}: Docker › Palantíri › Force update (not while something converts).` : ''}</span>
+    ${byHand ? '' : `<button class="btn small primary" id="vup" style="margin-left:auto">${failed ? 'Try again' : 'Update'}</button>`}</div>
+    ${failed ? `<div class="small" style="margin-top:8px;color:#ff9e80">${esc(failed)}</div>` : ''}
+    ${ver.changes.filter(x => x.id > (ver.current_change || 0)).map(x => `<div style="margin-top:10px"><b>${esc(x.title)}</b><ul class="changes">${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>`;
+}
+// What a restart interrupts right now.
+function interrupts(streams, jobs, watching) {
+  const l = [];
+  if (watching || streams) l.push(`${Math.max(watching, streams)} ${Math.max(watching, streams) === 1 ? 'person is' : 'people are'} watching and will be interrupted.`);
+  if (jobs) l.push(`${jobs} ${jobs === 1 ? 'file is' : 'files are'} being converted and will start over from the beginning.`);
+  return l.length ? `<p style="color:#ff9e80">${l.join('<br>')}</p>` : '';
+}
+function askUpdate(ver, streams, jobs, watching) {
+  dialog(`<h2>Update to version ${ver.latest}?</h2>
+    <p class="muted">The new version is downloaded first. Then the server is away for about a minute while it restarts. If the new version doesn't work, version ${ver.image} comes back by itself.</p>
+    ${interrupts(streams, jobs, watching)}
+    <div class="btns"><button class="btn" value="cancel">Not now</button><button class="btn primary" value="ok">Update</button></div>`,
+    async () => { await api('/api/admin/update', { method: 'POST' }); setTimeout(() => followUpdate(ver)); });
+}
+function askBack(ver, streams, jobs, watching) {
+  const p = ver.previous;
+  dialog(`<h2>Go back to version ${p.build}?</h2>
+    <p class="muted">The server is away for about a minute while it restarts.</p>
+    ${p.old_data ? `<p>Version ${p.build} can't read the database as it is now, so the copy from ${esc(new Date(p.since).toLocaleString())} is put back. Everything since then is undone: what people watched, new requests, new people and changed settings. Films and shows are not touched, and today's database is kept in the backups folder.</p>`
+      : '<p class="muted">Everything people watched and changed is kept.</p>'}
+    ${interrupts(streams, jobs, watching)}
+    <div class="btns"><button class="btn" value="cancel">Stay on ${ver.image}</button><button class="btn danger" value="ok">Go back</button></div>`,
+    async () => { await api('/api/admin/update/back', { method: 'POST' }); setTimeout(() => followUpdate(ver)); });
+}
+// Stays open from the download until the server is back, whichever version that is.
+let following = false;
+async function followUpdate(ver) {
+  if (following) return;
+  following = true;
+  const d = $('#dlg'), f = $('#dlg-form');
+  const stay = e => e.preventDefault();
+  d.classList.remove('wide'); d.addEventListener('cancel', stay); f.onsubmit = stay;
+  f.innerHTML = `<h2 id="uh">Changing version</h2><p class="muted" id="ut" role="status">Starting…</p><div class="bar"><i id="ub" style="width:0"></i></div>`;
+  if (!d.open) d.showModal();
+  const say = (t, w) => { $('#ut').textContent = t; $('#ub').style.width = w + '%'; };
+  const end = (h, t) => { $('#uh').textContent = h; say(t, 100);
+    f.insertAdjacentHTML('beforeend', '<div class="btns"><button class="btn primary" value="ok">Close</button></div>');
+    // The page itself may be a new one too.
+    f.onsubmit = e => { e.preventDefault(); location.reload(); }; };
+  const began = Date.now(), lastAt = ver.last && ver.last.at;
+  let away = 0;
+  for (;;) {
+    await new Promise(r => setTimeout(r, 1500));
+    let v = null;
+    try { const r = await fetch('/api/admin/version', { headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(8000) });
+      // The older database doesn't know a sign-in made after it.
+      if (r.status === 401) { end('The server is back', 'Sign in again to see which version is running.'); break; }
+      if (r.ok) v = await r.json(); } catch { }
+    if (!v) {
+      away = away || Date.now();
+      say(Date.now() - away > 7 * 60000 ? 'This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.' : 'The server is restarting…', 92);
+      continue;
+    }
+    away = 0;
+    const u = v.update;
+    if (u.error) { end('Not updated', `It stopped: ${u.error}. Nothing was changed.`); break; }
+    if (u.phase === 'downloading') { say(`Downloading version ${u.to}: ${u.percent}%`, u.percent * .8); continue; }
+    if (u.phase === 'checking') { say(`Checking version ${u.to}…`, 84); continue; }
+    if (u.phase === 'restarting') { say('The server is restarting…', 90); continue; }
+    if (v.trying) { say(`Version ${v.image} is running. Making sure it stays up…`, 96); continue; }
+    if (v.last && v.last.at !== lastAt) {
+      if (v.last.ok) end(v.last.back ? 'Back on version ' + v.image : 'Updated to version ' + v.image, 'Everything is running.');
+      else end('Still on version ' + v.image, `Version ${v.last.to} didn't work here (${v.last.message}), so the server went back by itself. Nothing is lost.`);
+      break;
+    }
+    if (Date.now() - began > 60000) { end('Version ' + v.image + ' is running', 'Nothing else is going on.'); break; }
+  }
+  verCache = null; following = false; d.removeEventListener('cancel', stay);
+}
 
 /* ---------- activity ---------- */
-const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health'], ['app', 'App problems']];
-const ACT_ICON = { signin: '⎆', request: '＋', arrived: '★', convert: '⟳', subtitles: '¶', backup: '⛁', scan: '⌕', health: '♥' };
+const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['update', 'Updates'], ['scan', 'Scans'], ['health', 'Health'], ['app', 'App problems']];
+const ACT_ICON = { signin: '⎆', request: '＋', arrived: '★', convert: '⟳', subtitles: '¶', backup: '⛁', update: '↑', scan: '⌕', health: '♥' };
 const actRow = e => `<div class="row act ${e.level === 'alert' ? 'alert' : ''}"><span class="acticon" aria-hidden="true">${e.level === 'alert' ? '!' : ACT_ICON[e.kind] || '•'}</span>
   <div class="grow">${(([first, ...rest]) => esc(first) + (rest.length ? `<details><summary class="muted small">Details</summary><pre class="log">${esc(rest.join('\n'))}</pre></details>` : ''))(String(e.text).split('\n'))}</div><span class="muted small" title="${esc(new Date(e.at).toLocaleString())}" style="white-space:nowrap">${esc(ago(e.at))}</span></div>`;
 let actKind = '', actQ = '';

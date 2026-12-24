@@ -17,6 +17,7 @@ pub mod find;
 pub mod error;
 pub mod extras;
 pub mod iptv;
+pub mod launcher;
 pub mod markers;
 pub mod media;
 pub mod names;
@@ -40,6 +41,7 @@ pub mod keyframes;
 pub mod recap;
 pub mod picture_check;
 pub mod tmdb;
+pub mod updates;
 pub mod version;
 
 use std::sync::Arc;
@@ -73,6 +75,13 @@ pub fn now() -> String {
         .unwrap_or_default()
 }
 
+static MIGRATIONS: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// The database changes this version knows (their numbers).
+pub fn schema() -> Vec<i64> {
+    MIGRATIONS.iter().map(|m| m.version).collect()
+}
+
 impl AppState {
     pub async fn new(config: Config) -> anyhow::Result<Self> {
         tokio::fs::create_dir_all(&config.data_dir).await?;
@@ -88,7 +97,7 @@ impl AppState {
             .max_connections(8)
             .connect_with(opts)
             .await?;
-        sqlx::migrate!("./migrations").run(&db).await?;
+        MIGRATIONS.run(&db).await?;
         let tmdb = config
             .tmdb_key
             .clone()

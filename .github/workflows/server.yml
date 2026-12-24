@@ -72,12 +72,14 @@ jobs:
         run: |
           echo "changes=$(jq -c '.[0:8]' app/assets/changes.json | base64 -w0)" >> "$GITHUB_OUTPUT"
           echo "repo=${GITHUB_REPOSITORY_OWNER,,}/palantiri-server" >> "$GITHUB_OUTPUT"
+          echo "base=$(cat Dockerfile server/src/launcher.rs | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: .
           build-args: |
             PALANTIRI_IMAGE=${{ github.run_number }}
             PALANTIRI_IMAGE_REPO=${{ steps.meta.outputs.repo }}
+            PALANTIRI_BASE=${{ steps.meta.outputs.base }}
           labels: |
             palantiri.changes=${{ steps.meta.outputs.changes }}
           push: ${{ github.event_name != 'pull_request' }}
