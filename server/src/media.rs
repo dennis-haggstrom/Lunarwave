@@ -1095,6 +1095,7 @@ mod night_tests {
     }
 
     #[test]
+    #[ignore = "needs ffmpeg"]
     fn night_brings_talk_and_bangs_closer() {
         let dir = std::env::temp_dir().join(format!("palantiri-night-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

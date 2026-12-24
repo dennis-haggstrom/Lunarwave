@@ -265,6 +265,11 @@ class _PlayerPageState extends State<PlayerPage> {
     var odd = false;
     Future<void>? lists;
     if (!local) {
+      // Night mode on a phone: the picture as it is, the sound from the server.
+      if (_height == null && _session.nightMode && NightSound.byServer) {
+        _height = 2160;
+        _copy = _copyForNight = true;
+      }
       // Who's signed in only matters for later choices: not worth waiting for.
       unawaited(_session.refreshMe());
       final rest = Future.wait<void>([
@@ -287,7 +292,7 @@ class _PlayerPageState extends State<PlayerPage> {
       } else {
         await rest;
         // Android's own player is told where to start (see below).
-        if (_exo && _height == null) await keys.timeout(const Duration(milliseconds: 800), onTimeout: () {});
+        if ((_exo && _height == null) || _copy) await keys.timeout(const Duration(milliseconds: 800), onTimeout: () {});
       }
       if (_big) unawaited(_loadDetails());
       // The next episode only matters near the end: not worth waiting for.
@@ -339,7 +344,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     if (!mounted) return;
     // Before the first sound (the spare player may have been used without).
-    if (_session.nightMode || _exo) await NightSound.apply(_player, _nightHere);
+    if (_exo || (_session.nightMode && !NightSound.byServer)) await NightSound.apply(_player, _session.nightMode);
     if (!mounted) return;
     final ready = _ready;
     _ready = null;
@@ -580,13 +585,34 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  /// Night mode is on and this player does it (not the server).
-  bool get _nightHere => _session.nightMode && !(_height != null && NightSound.byServer);
+  /// The picture as it is with the sound made by the server, only because
+  /// night mode is on: turning that off goes back to the file itself.
+  bool _copyForNight = false;
+  /// How long the file is, from when it played as it is.
+  double? _fileLength;
 
   Future<void> _setNight(bool on) async {
+    final local = widget.item.localFile != null;
+    if (NightSound.byServer && local) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Night mode doesn't work on downloaded films on this device")));
+      return;
+    }
     _session.nightMode = on;
-    if (_height != null && NightSound.byServer) {
-      await _open(_position);
+    if (NightSound.byServer) {
+      final at = _position;
+      if (on && _height == null) {
+        await _soundFromServer(_player.state.track.audio);
+      } else if (!on && _copyForNight) {
+        // Back to the file itself; it picks its tracks again.
+        _copyForNight = _copy = false;
+        _height = null;
+        _sideSub = null;
+        _audioPicked = _subsPicked = false;
+        await _open(at);
+        await _subDelay();
+      } else {
+        await _open(at);
+      }
     } else if (!await NightSound.apply(_player, on)) {
       _session.nightMode = false;
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("This device can't do night mode")));
@@ -600,14 +626,21 @@ class _PlayerPageState extends State<PlayerPage> {
   /// the same picture comes from the server with the sound as AAC.
   Future<void> _nightDolby(AudioTrack track) async {
     if (!_exo || _height != null || widget.item.localFile != null || !NightSound.untouched(track.codec)) return;
+    await _soundFromServer(track);
+  }
+
+  /// From the file itself to the same picture with the sound from the
+  /// server, at the same place with the same tracks.
+  Future<void> _soundFromServer(AudioTrack track) async {
     final at = _position;
     final own = _player.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
     final i = own.indexWhere((a) => a.id == track.id);
     if (i >= 0) _audioIndex = i;
+    _fileLength = _duration;
     // The subtitles in use come from the server too from here on.
     final sub = _player.state.track.subtitle;
     _height = 2160;
-    _copy = true;
+    _copy = _copyForNight = true;
     if (sub.id != 'no') {
       final lang = subtitleLanguages.where((l) => isLanguage(l.code, language: sub.language, title: sub.title)).firstOrNull;
       final same = _sideSubs.where((s) => lang != null && isLanguage(lang.code, language: s.language)).toList()
@@ -726,8 +759,12 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_exo && !exact && start > 0) start = keyPictureBefore(_keyPics, start) ?? start;
       await _player.open(Media(item.localFile ?? _session.playUrl(item.kind, item.id), start: Duration(milliseconds: (start * 1000).round())));
     } else {
+      // A copied picture can only start at a key picture: ask for just after
+      // one, so picture, sound and subtitles agree on where they are.
+      final key = _copy && start > 0 ? keyPictureBefore(_keyPics, start) : null;
+      if (key != null) start = key;
       _offset = start;
-      var url = _session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex);
+      var url = _session.playUrl(item.kind, item.id, height: _height, start: key == null || key == 0 ? start : key + 0.1, audio: _audioIndex);
       if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
       if (_copy) url += '&video=copy';
       if (_session.nightMode && NightSound.byServer) url += '&night=1';
@@ -878,7 +915,7 @@ class _PlayerPageState extends State<PlayerPage> {
   double? get _duration {
     final d = _player.state.duration.inMilliseconds / 1000;
     // A converted stream grows as it plays, so its length means nothing.
-    if (_height != null) return widget.item.lengthSecs;
+    if (_height != null) return widget.item.lengthSecs ?? _fileLength;
     return d > 0 ? d + _offset : widget.item.lengthSecs;
   }
 
@@ -2209,7 +2246,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(40)),
                 child: Text(
-                  converted ? 'Converting for this device · ${_height}p' : 'Playing original',
+                  _copy ? 'Original picture, sound from the server' : converted ? 'Converting for this device · ${_height}p' : 'Playing original',
                   style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w500),
                 ),
               ),

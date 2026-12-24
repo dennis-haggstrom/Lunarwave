@@ -110,7 +110,6 @@ class MainActivity : FlutterActivity() {
 
     private var channel: MethodChannel? = null
     private var exo: ExoEngine? = null
-    private val nightEffect by lazy { NightEffect(this) }
 
     /**
      * Google TV (not the Chromecast 4K, which gets converted streams): the
@@ -192,7 +191,6 @@ class MainActivity : FlutterActivity() {
                         .putExtra("lengthMs", (call.argument<Number>("lengthMs") ?: 0).toLong())
                     startActivity(i)
                 }
-                "night" -> result.success(nightEffect.set(call.argument<Boolean>("on") == true))
                 "cacheDir" -> result.success(cacheDir.absolutePath)
                 "install" -> result.success(install(call.argument<String>("path")!!))
                 else -> result.notImplemented()

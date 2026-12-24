@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'device.dart';
@@ -10,9 +9,9 @@ import 'exo_player.dart';
 /// Night mode: quieter bangs and clearer voices, for late evenings.
 ///
 /// Each player does it its own way: mpv on computers with the graph below,
-/// Android's own player with NightSound.kt, mpv on phones with Android's
-/// compressor (NightAudio.kt). Players that can't do it themselves (Cast,
-/// the web, the Chromecast 4K) ask the server for it with `&night=1`.
+/// Android's own player with NightSound.kt. Players that can't do it
+/// themselves (phones, Cast, the web, the Chromecast 4K) ask the server for
+/// it with `&night=1`.
 class NightSound {
   /// Voices up, effects and rumble down, then a compressor and a limiter.
   /// The same as the server's night_filter (media.rs): change both.
@@ -22,40 +21,30 @@ class NightSound {
       'acompressor=threshold=0.022:ratio=4:attack=8:release=280:knee=6:makeup=2.4:detection=rms:link=maximum,'
       'alimiter=limit=0.35:attack=5:release=120:level=disabled';
 
-  static const _device = MethodChannel('palantiri/device');
-
   /// Turns it on or off in [player], also while something plays. False when
-  /// this device can't.
+  /// that player can't do it itself.
   static Future<bool> apply(Player player, bool on) async {
     final p = player.platform;
     if (p is ExoPlatformPlayer) {
       await p.night(on);
       return true;
     }
-    if (p is! NativePlayer) return !on;
+    // media_kit's libmpv for Android has no compressor. (Android's own
+    // audio effect works after the volume, so it did less the lower the
+    // phone's volume was.)
+    if (p is! NativePlayer || Platform.isAndroid) return !on;
     try {
-      if (!Platform.isAndroid) {
-        await p.setProperty('af', on ? 'lavfi=[$graph]' : '');
-        return !on || (await p.getProperty('af')).contains('acompressor');
-      }
-      // Android's compressor works on an audio session; mpv has to play
-      // through the output that can be told which one.
-      final session = await _device.invokeMethod<int>('night', {'on': on});
-      if (!on) return true;
-      if (session == null) return false;
-      if (await p.getProperty('audiotrack-session-id') != '$session') {
-        await p.setProperty('audiotrack-session-id', '$session');
-        await p.setProperty('ao', 'audiotrack');
-      }
-      return true;
+      await p.setProperty('af', on ? 'lavfi=[$graph]' : '');
+      return !on || (await p.getProperty('af')).contains('acompressor');
     } catch (_) {
       return !on;
     }
   }
 
-  /// The converted stream has it made by the server (the Chromecast 4K is
-  /// too slow to do more than play).
-  static bool get byServer => Device.lite;
+  /// On phones and the Chromecast 4K the server makes it: the picture as it
+  /// is (or converted, when it is anyway) with night mode in the sound.
+  static bool get byServer =>
+      const bool.fromEnvironment('PALANTIRI_FORCE_PHONE') || (Platform.isAndroid && !Device.useExo);
 
   /// Dolby sound goes to the TV untouched, so night mode can't reach it
   /// there: the server turns it into AAC first.
