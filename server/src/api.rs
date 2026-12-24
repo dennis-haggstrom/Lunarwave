@@ -60,6 +60,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::thumbs::routes())
         .merge(crate::together::routes())
         .merge(crate::mine::routes())
+        .merge(crate::bugs::routes())
         .merge(crate::remote::routes())
         .merge(crate::preview::routes())
         .merge(crate::recap::routes())

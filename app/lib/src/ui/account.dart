@@ -10,6 +10,7 @@ import 'player.dart';
 import '../updates.dart';
 import 'profiles.dart';
 import 'avatar.dart';
+import 'debugging_page.dart';
 import 'remote_page.dart';
 import 'year_page.dart';
 import '../mine.dart';
@@ -142,6 +143,12 @@ class AccountPage extends StatelessWidget {
                   text: 'Add your family, reset a password, choose who is Keeper.',
                   onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PeoplePage())),
                 ),
+              _Tile(
+                icon: Icons.bug_report_rounded,
+                title: 'Debugging',
+                text: 'Something wrong? Describe it, add pictures, and see when it is fixed.',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DebuggingPage())),
+              ),
               if (updatesSupported)
                 _Tile(
                   icon: Icons.system_update_rounded,
