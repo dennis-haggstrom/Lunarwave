@@ -3,12 +3,21 @@ use tracing_subscriber::EnvFilter;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    // Which database changes this version knows; also shows that it can
+    // run here at all, before an update switches to it.
+    if std::env::args().nth(1).as_deref() == Some("--schema") {
+        println!("{}", serde_json::to_string(&palantiri_server::schema())?);
+        return Ok(());
+    }
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| "info,sqlx=warn".into()),
         )
         .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
+    if std::env::args().nth(1).as_deref() == Some("launch") {
+        std::process::exit(palantiri_server::launcher::run().await?);
+    }
     let config = Config::from_env();
     // `palantiri-server two-step-off <name>`, typed in the container's
     // console: the way back in when phone and recovery codes are both gone.
@@ -58,6 +67,8 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(palantiri_server::thumbs::run_forever(state.clone()));
     palantiri_server::subfix::after_restart(&state).await;
 
+    tokio::spawn(palantiri_server::updates::after_start(state.clone()));
+
     // Radarr/Sonarr webhooks: scan right after an import.
     tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));
 
@@ -95,6 +106,10 @@ async fn main() -> anyhow::Result<()> {
     )
         .with_graceful_shutdown(shutdown())
         .await?;
+    // Another version takes over: the launcher looks for this code.
+    if palantiri_server::updates::swapping() {
+        std::process::exit(palantiri_server::updates::SWAP);
+    }
     Ok(())
 }
 
@@ -107,6 +122,7 @@ async fn shutdown() {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {}
             _ = term.recv() => {}
+            _ = palantiri_server::updates::wait_for_swap() => {}
         }
     }
     #[cfg(not(unix))]

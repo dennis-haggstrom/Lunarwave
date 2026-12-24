@@ -1,5 +1,15 @@
 [
   {
+    "id": 26,
+    "date": "2026-12-24",
+    "title": "Update the server from the web page",
+    "items": [
+      "The Overview has an Update button when a new version is ready, so Force update in Unraid is rarely needed.",
+      "If a new version doesn't start, the old one comes back by itself, with its database.",
+      "Go back, under Health on the Overview, returns to the version before."
+    ]
+  },
+  {
     "id": 25,
     "date": "2026-12-24",
     "title": "Safer sign-in",
@@ -207,18 +217,6 @@
     "title": "Smoother on the Chromecast",
     "items": [
       "On the Chromecast with Google TV the picture now goes straight from the decoder to the screen, without an extra copy of every frame."
-    ]
-  },
-  {
-    "id": 6,
-    "date": "2026-12-21",
-    "title": "A better web page",
-    "items": [
-      "Watch films and shows right in the browser (new Watch page), with subtitles and resume.",
-      "Long lists get a filter box and A–Z sorting; table headings sort when clicked.",
-      "Removing something can be undone for a few seconds.",
-      "Keyboard shortcuts: press ? to see them (g then p for People, / to search).",
-      "Works properly on a phone."
     ]
   }
 ]

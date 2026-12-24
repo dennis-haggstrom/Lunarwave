@@ -1,5 +1,6 @@
 //! The apps travel inside the server image (CI puts the newest builds in
-//! /opt/palantiri/apps), so a signed-in app can see there is a newer
+//! /opt/palantiri/release/apps, and the launcher says which version's
+//! apps to use), so a signed-in app can see there is a newer
 //! version and fetch it from its own server.
 
 use std::path::PathBuf;
@@ -25,7 +26,7 @@ fn dir() -> PathBuf {
     std::env::var("PALANTIRI_APPS")
         .ok()
         .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "/opt/palantiri/apps".into())
+        .unwrap_or_else(|| "/opt/palantiri/release/apps".into())
         .into()
 }
 

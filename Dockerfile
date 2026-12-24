@@ -8,6 +8,12 @@ COPY core core
 COPY app/assets/changes.json app/assets/changes.json
 RUN cargo build --release -p palantiri-server
 
+# What an update from the web page replaces: the server and the apps for
+# phones, TVs and Windows (filled in by CI).
+FROM scratch AS release
+COPY --from=build /src/target/release/palantiri-server /palantiri-server
+COPY apps /apps
+
 FROM ubuntu:24.04
 # Jellyfin's ffmpeg build: brings its own current Intel media driver and
 # oneVPL runtime, so Quick Sync (av1_qsv) works on Arc cards, plus better
@@ -28,15 +34,20 @@ RUN apt-get update \
  && ffmpeg -hide_banner -encoders | grep -q libopus \
  && apt-get purge -y gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=build /src/target/release/palantiri-server /usr/local/bin/palantiri-server
-# The apps for phones, TVs and Windows (filled in by CI), offered to the apps
-# as updates.
-COPY apps /opt/palantiri/apps
+# So `palantiri-server two-step-off <name>` works in the container's console.
+RUN ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/palantiri-server
+# Must stay the last thing that adds files: the update button fetches only
+# the image's last layer (server/src/version.rs).
+COPY --from=release / /opt/palantiri/release/
 # This image's build number and name, for "a new version is ready".
 ARG PALANTIRI_IMAGE=""
 ARG PALANTIRI_IMAGE_REPO=""
+# A fingerprint of everything around the server (this file and the launcher).
+# When it changes, the web page asks for a Force update in Unraid instead.
+ARG PALANTIRI_BASE=""
 ENV PALANTIRI_IMAGE=$PALANTIRI_IMAGE \
     PALANTIRI_IMAGE_REPO=$PALANTIRI_IMAGE_REPO \
+    PALANTIRI_BASE=$PALANTIRI_BASE \
     PALANTIRI_DATA=/data \
     PALANTIRI_MOVIES=/media/movies \
     PALANTIRI_LISTEN=0.0.0.0:8420 \
@@ -48,6 +59,7 @@ EXPOSE 8420
 LABEL net.unraid.docker.webui="http://[IP]:[PORT:8420]/" \
       net.unraid.docker.icon="http://192.168.68.57:8420/icon.png" \
       org.opencontainers.image.title="Palantíri server" \
-      palantiri.image="$PALANTIRI_IMAGE"
-HEALTHCHECK --interval=60s --timeout=5s CMD ["/bin/sh", "-c", "exec 3<>/dev/tcp/127.0.0.1/8420 || exit 1"]
-ENTRYPOINT ["/usr/bin/tini", "--", "palantiri-server"]
+      palantiri.image="$PALANTIRI_IMAGE" \
+      palantiri.base="$PALANTIRI_BASE"
+HEALTHCHECK --interval=60s --timeout=5s CMD ["curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8420/api/health"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/opt/palantiri/release/palantiri-server", "launch"]
