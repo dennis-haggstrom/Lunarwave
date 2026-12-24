@@ -1,5 +1,15 @@
 [
   {
+    "id": 31,
+    "date": "2026-12-24",
+    "title": "Your server on the phone",
+    "items": [
+      "Keepers find Your server under Account: how it is doing, who is watching and what it is converting.",
+      "Update the server or go back a version from the phone.",
+      "Pause and sort conversions, fix subtitles, clean up films and read the activity log."
+    ]
+  },
+  {
     "id": 30,
     "date": "2026-12-24",
     "title": "App updates",
@@ -209,18 +219,6 @@
       "Click or tap the orb at the top on phones, Windows or Linux: the Eye wakes in the stone, wreathed in fire, while the sound plays.",
       "Blu-ray picture subtitles (like English on 1917) now show on Windows, phones and Google TV.",
       "Sharper pictures on big screens, title art without black boxes, and the TV film page scrolls back up properly."
-    ]
-  },
-  {
-    "id": 11,
-    "date": "2026-12-22",
-    "title": "Cast from your computer, fuller picture on phones",
-    "items": [
-      "Windows and Linux have a Cast button: pick a Chromecast or Google TV and press Play.",
-      "On phones the picture fills the screen. Pinch, or the button in the player, to see the whole picture again.",
-      "Discover has more rows (Coming soon, Popular, Top rated…) that keep loading as you scroll.",
-      "Films in HDR are turned into normal colours for screens without HDR.",
-      "Picture subtitles (Blu-ray and DVD) now show when picked. Title art no longer jumps in."
     ]
   }
 ]
