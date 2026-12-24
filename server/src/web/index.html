@@ -456,12 +456,6 @@ const countUp = el => { const to = +el.dataset.n; const t0 = performance.now(); 
 
 /* ---------- sign in ---------- */
 let setupNeeded = false;
-const browserName = () => {
-  const u = navigator.userAgent;
-  const b = /Edg/.test(u) ? 'Edge' : /OPR/.test(u) ? 'Opera' : /Firefox/.test(u) ? 'Firefox' : /Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'Web browser';
-  const o = /Android/.test(u) ? 'Android' : /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Windows/.test(u) ? 'Windows' : /Mac OS/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '';
-  return b + (o ? ' on ' + o : '');
-};
 // Two-step sign-in: after the right password the form asks for the code.
 let wantCode = false;
 function askCode(on) {
