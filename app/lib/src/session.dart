@@ -450,6 +450,14 @@ class Session extends ChangeNotifier {
   /// friendlier.
   bool get isKid => profiles.any((p) => p['id'] == user?.id && p['kid'] == true);
 
+  /// Someone else takes over this device: this sign-in then waits for its
+  /// person's PIN on the server too (nothing happens without a PIN).
+  Future<void> lockSignIn(String t) async {
+    try {
+      await callServer(this, 'POST', '/api/me/lock', token: t);
+    } catch (_) {} // away from the server, or an older one
+  }
+
   /// Everyone this device can switch to: the family (a Keeper's device
   /// sees all), plus whoever used it before.
   Future<List<Map<String, dynamic>>> whoCanWatch() async {
@@ -461,9 +469,9 @@ class Session extends ChangeNotifier {
     final keeper = known.where((p) => p['keeper'] == true).firstOrNull ?? (user?.isAdmin == true ? {'token': token} : null);
     if (keeper != null) {
       try {
-        final people = await api.people(baseUrl: serverUrl, token: keeper['token'] as String);
-        for (final x in people) {
-          out[x.id] = {...?out[x.id], 'id': x.id, 'name': x.name, 'kid': x.maxAge != null, 'keeper': x.isAdmin};
+        final people = await callServer(this, 'GET', '/api/profiles', token: keeper['token'] as String) as List;
+        for (final x in people.cast<Map<String, dynamic>>()) {
+          out[x['id'] as int] = {...?out[x['id']], ...x};
         }
       } catch (_) {}
     }
@@ -472,33 +480,58 @@ class Session extends ChangeNotifier {
     return list;
   }
 
-  /// Become [p]: with the sign-in kept on this device, else the Keeper's
-  /// device asks the server for one.
-  Future<void> becomeProfile(Map<String, dynamic> p) async {
-    var t = p['token'] as String?;
-    api.UserInfo? u;
-    if (t != null) {
+  /// A sign-in for [p] on this device: the one kept here if it still works,
+  /// else the Keeper's device asks the server for one. It may still wait for
+  /// its person's PIN ([pinNeeded]).
+  Future<String> signInFor(Map<String, dynamic> p) async {
+    final kept = p['token'] as String? ?? (p['id'] == user?.id ? token : null);
+    if (kept != null) {
       try {
-        u = await api.whoami(baseUrl: serverUrl, token: t);
-      } catch (_) {
-        t = null;
+        await callServer(this, 'GET', '/api/me/pin', token: kept);
+        return kept;
+      } on ServerError catch (e) {
+        if (e.status != 401) rethrow;
       }
     }
-    if (t == null) {
-      final keeper = profiles.where((x) => x['keeper'] == true && x['token'] != null).firstOrNull?['token'] as String? ??
-          (user?.isAdmin == true ? token : null);
-      if (keeper == null) throw Exception('Ask the Keeper to sign in on this device first.');
-      final r = await api.switchPerson(
-          baseUrl: serverUrl, token: keeper, userId: p['id'] as int, device: _device);
-      t = r.token;
-      u = r.user;
+    final keepers = [
+      ...profiles.where((x) => x['keeper'] == true).map((x) => x['token'] as String?),
+      if (user?.isAdmin == true) token,
+    ].nonNulls;
+    if (keepers.isEmpty) throw Exception('Ask the Keeper to sign in on this device first.');
+    final api.SignedIn r;
+    try {
+      r = await api.switchPerson(baseUrl: serverUrl, token: keepers.first, userId: p['id'] as int, device: _device);
+    } catch (e) {
+      if (e.toString().contains('PIN')) {
+        throw Exception('Another Keeper has to open their own profile first, or ${p['name']} signs in with a password.');
+      }
+      rethrow;
     }
-    final list = profiles..removeWhere((x) => x['id'] == u!.id);
-    list.add({...p, 'id': u!.id, 'name': u.name, 'token': t, 'keeper': u.isAdmin});
+    // Kept at once, so asking for the PIN again doesn't make another one.
+    final list = profiles..removeWhere((x) => x['id'] == r.user.id);
+    list.add({...p, 'id': r.user.id, 'name': r.user.name, 'token': r.token, 'keeper': r.user.isAdmin});
+    _saveProfiles(list);
+    return r.token;
+  }
+
+  /// Does this person have a PIN?
+  Future<bool> pinNeeded(String t) async {
+    final r = await callServer(this, 'GET', '/api/me/pin', token: t);
+    return r is Map && r['set'] == true;
+  }
+
+  /// Become the person [t] belongs to (their PIN has been typed). Whoever
+  /// was here locks behind them.
+  Future<void> becomeProfile(Map<String, dynamic> p, String t) async {
+    final u = await api.whoami(baseUrl: serverUrl, token: t);
+    final before = token;
+    final list = profiles..removeWhere((x) => x['id'] == u.id);
+    list.add({...p, 'id': u.id, 'name': u.name, 'token': t, 'keeper': u.isAdmin});
     _saveProfiles(list);
     token = t;
     user = u;
     await _prefs.setString('token', t);
+    if (before != null && before != t) unawaited(lockSignIn(before));
     notifyListeners();
   }
 

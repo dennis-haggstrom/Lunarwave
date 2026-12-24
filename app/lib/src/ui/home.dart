@@ -216,6 +216,14 @@ class _HomePageState extends State<HomePage> {
       });
     } catch (e) {
       if (!mounted) return;
+      // This sign-in waits for its PIN (the app was closed at "Who's
+      // watching?"): ask again.
+      if (e.toString().contains('enter your PIN')) {
+        _askedWho = true;
+        await WhoIsWatching.open(context, start: true);
+        if (mounted) unawaited(_load());
+        return;
+      }
       setState(() {
         if (_home != null) {
           _offline = true;
@@ -242,10 +250,13 @@ class _HomePageState extends State<HomePage> {
     if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) {
-      // "Who's watching?" once per start, when this device has several people.
-      if (!_askedWho && s.askWho && s.profiles.length > 1) {
+      // "Who's watching?" once per start, when it's switched on. (Also when
+      // only one person has a sign-in here: a Keeper's can become anyone.)
+      if (!_askedWho && s.askWho) {
         _askedWho = true;
         await WhoIsWatching.open(context, start: true);
+        // Everything it asked for meanwhile was refused.
+        if (mounted) unawaited(_load());
         return;
       }
       _askedWho = true;

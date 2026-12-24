@@ -1178,7 +1178,7 @@ async function people(main) {
       <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
       <label class="field"><span>Name</span><input type="text" name="name" required></label>
-      <label class="field"><span>Password</span><input type="password" name="password" required minlength="4"></label>
+      <label class="field"><span>Password</span><input type="password" name="password" required minlength="10"></label>
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper<div class="muted small">Can add people and set up Live TV</div></div><input type="checkbox" class="toggle" name="keeper"></label>
       ${accessRows(null, false)}
       ${ageRow(null)}
@@ -1193,7 +1193,7 @@ async function people(main) {
     const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
     dialog(`<h2>${esc(p.name)}</h2>
       <label class="field"><span>Name</span><input type="text" name="name" value="${esc(p.name)}" required></label>
-      ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="4"></label>'}
+      ${self ? '' : '<label class="field"><span>New password (leave empty to keep it)</span><input type="password" name="password" minlength="10"></label>'}
       <label class="row" style="border:0;padding:6px 2px"><div class="grow">Keeper</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
       ${accessRows(p, p.is_admin)}
       ${p.is_admin ? '' : ageRow(p.max_age)}
@@ -1864,7 +1864,7 @@ async function account(main) {
         <div class="err" id="tv-err"></div><button class="btn primary wide">Sign it in</button></form>
       <form class="panel" id="pwf"><h3>Change your password</h3>
         <label class="field"><input type="password" name="current" placeholder="Current password" autocomplete="current-password" required></label>
-        <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="4"></label>
+        <label class="field"><input type="password" name="next" placeholder="New password" autocomplete="new-password" required minlength="10"></label>
         <label class="field"><input type="password" name="again" placeholder="New password again" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">Change password</button></form>
       <div class="panel"><h3>Two-step sign-in</h3><p class="muted small" style="margin-top:-6px">Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.</p><div id="two" class="muted small">Looking…</div></div>

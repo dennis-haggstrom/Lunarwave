@@ -4,7 +4,9 @@ use argon2::password_hash::{
 };
 use axum::extract::{FromRef, FromRequestParts};
 use axum::http::request::Parts;
+use axum::http::{HeaderMap, Uri};
 use rand::RngCore;
+use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 
 use crate::AppState;
@@ -65,17 +67,97 @@ pub async fn user_by_id(db: &SqlitePool, id: i64) -> Result<Option<User>, sqlx::
         .await
 }
 
-pub async fn user_for_token(db: &SqlitePool, token: &str) -> Result<Option<User>, sqlx::Error> {
-    sqlx::query_as::<_, User>(&format!(
-        "SELECT {USER_COLS} FROM users WHERE id = (SELECT user_id FROM sessions WHERE token = ?)"
+/// A sign-in nobody used for this long stops working.
+pub const UNUSED_DAYS: i64 = 90;
+
+/// How a sign-in is kept in the database: only its hash, so a copy of the
+/// database (a backup) signs nobody in.
+pub fn stored(token: &str) -> String {
+    format!("h:{}", hex::encode(Sha256::digest(token.as_bytes())))
+}
+
+/// Sign-ins from before [stored] become hashes. The devices keep the token
+/// they have, so they stay signed in.
+pub async fn scramble_sign_ins(db: &SqlitePool) -> Result<(), sqlx::Error> {
+    let old: Vec<(String,)> = sqlx::query_as("SELECT token FROM sessions WHERE token NOT LIKE 'h:%'").fetch_all(db).await?;
+    if old.is_empty() {
+        return Ok(());
+    }
+    let mut tx = db.begin().await?;
+    for (t,) in &old {
+        sqlx::query("UPDATE sessions SET token = ? WHERE token = ?").bind(stored(t)).bind(t).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    // Also out of the file's unused parts.
+    for q in ["VACUUM", "PRAGMA wal_checkpoint(TRUNCATE)"] {
+        if let Err(e) = sqlx::query(q).execute(db).await {
+            tracing::warn!("tidying the database: {e}");
+        }
+    }
+    tracing::info!("{} sign-ins are now kept scrambled", old.len());
+    Ok(())
+}
+
+fn unused_since() -> String {
+    (time::OffsetDateTime::now_utc() - time::Duration::days(UNUSED_DAYS))
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default()
+}
+
+/// Forgets sign-ins that have run out. Returns how many.
+pub async fn drop_unused(db: &SqlitePool) -> Result<u64, sqlx::Error> {
+    Ok(sqlx::query("DELETE FROM sessions WHERE COALESCE(last_seen, created_at) < ?")
+        .bind(unused_since())
+        .execute(db)
+        .await?
+        .rows_affected())
+}
+
+/// Who a token belongs to, and what their sign-in may do right now.
+#[derive(sqlx::FromRow)]
+pub struct SignedIn {
+    #[sqlx(flatten)]
+    pub user: User,
+    /// Someone else took over this device: their PIN is needed first.
+    pub locked: bool,
+    /// Kids profile: nothing rated above this age (or not rated).
+    pub max_age: Option<i64>,
+}
+
+pub async fn user_for_token(db: &SqlitePool, token: &str) -> Result<Option<SignedIn>, sqlx::Error> {
+    sqlx::query_as::<_, SignedIn>(&format!(
+        "SELECT {USER_COLS}, max_age, (x.locked AND pin_hash IS NOT NULL) AS locked FROM users \
+         JOIN (SELECT user_id, locked FROM sessions WHERE token = ? AND COALESCE(last_seen, created_at) >= ?) x ON x.user_id = users.id"
     ))
-    .bind(token)
+    .bind(stored(token))
+    .bind(unused_since())
     .fetch_optional(db)
     .await
 }
 
-/// The signed-in user. The token comes from `Authorization: Bearer …`,
-/// or from `?token=…` so video players can open stream links directly.
+/// The token a request carries: `Authorization: Bearer …`, or `?token=…` so
+/// video players can open stream links directly.
+pub fn token_of(headers: &HeaderMap, uri: &Uri) -> Option<String> {
+    headers
+        .get(axum::http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .filter(|t| !t.is_empty())
+        .or_else(|| uri.query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token="))))
+        .map(str::to_owned)
+}
+
+/// What a sign-in waiting for its PIN can still do: be unlocked, be signed
+/// out, and let someone without a PIN take over ("Who's watching?").
+fn works_locked(path: &str) -> bool {
+    matches!(
+        path,
+        "/api/me/pin" | "/api/me/pin/check" | "/api/me/lock" | "/api/auth/logout" | "/api/auth/switch" | "/api/profiles" | "/api/avatars"
+    )
+}
+
+/// The signed-in user, and their sign-in as the database keeps it
+/// ([stored]).
 pub struct CurrentUser(pub User, pub String);
 
 impl<S> FromRequestParts<S> for CurrentUser
@@ -87,18 +169,7 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let state = AppState::from_ref(state);
-        let header = parts
-            .headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .map(str::to_owned);
-        let query = parts.uri.query().and_then(|q| {
-            q.split('&')
-                .find_map(|kv| kv.strip_prefix("token="))
-                .map(str::to_owned)
-        });
-        let token = header.or(query).ok_or(ApiError::Unauthorized)?;
+        let token = token_of(&parts.headers, &parts.uri).ok_or(ApiError::Unauthorized)?;
         // A read-only key (PALANTIRI_READONLY_TOKEN, at least 24 characters):
         // sees what the Keeper sees, but can only look (GET), never change.
         if let Ok(ro) = std::env::var("PALANTIRI_READONLY_TOKEN") {
@@ -113,13 +184,15 @@ where
                 .fetch_optional(&state.db)
                 .await?
                 .ok_or(ApiError::Unauthorized)?;
-                return Ok(CurrentUser(user, token));
+                return Ok(CurrentUser(user, stored(&token)));
             }
         }
         match user_for_token(&state.db, &token).await? {
-            Some(user) => {
-                crate::safety::seen(&state.db, &token, crate::safety::address(parts));
-                Ok(CurrentUser(user, token))
+            Some(x) if x.locked && !works_locked(parts.uri.path()) => Err(ApiError::Locked),
+            Some(x) => {
+                let kept = stored(&token);
+                crate::safety::seen(&state.db, &kept, crate::safety::address(parts));
+                Ok(CurrentUser(x.user, kept))
             }
             None => Err(ApiError::Unauthorized),
         }

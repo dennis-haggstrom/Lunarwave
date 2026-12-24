@@ -39,6 +39,7 @@ pub mod thumbs;
 pub mod together;
 pub mod mine;
 pub mod remote;
+pub mod rights;
 pub mod preview;
 pub mod keyframes;
 pub mod recap;
@@ -101,6 +102,7 @@ impl AppState {
             .connect_with(opts)
             .await?;
         MIGRATIONS.run(&db).await?;
+        auth::scramble_sign_ins(&db).await?;
         let tmdb = config
             .tmdb_key
             .clone()

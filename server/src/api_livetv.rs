@@ -4,7 +4,7 @@
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderValue, StatusCode, header};
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
@@ -696,9 +696,6 @@ async fn favourite(
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Plays a channel. MPEG-TS streams are relayed through the server, so
-/// the apps never see the provider login. HLS playlists (.m3u8) refer to
-/// their own segments, so those are handed over with a redirect.
 #[derive(Deserialize)]
 struct StreamQuery {
     /// "mp4": for TV web pages (the Samsung app), whose <video> plays MP4
@@ -706,6 +703,9 @@ struct StreamQuery {
     format: Option<String>,
 }
 
+/// Plays a channel through the server, so the apps never see the provider
+/// login: MPEG-TS streams are passed on as they are, and HLS playlists
+/// (.m3u8) are read here and sent as one MPEG-TS stream.
 async fn stream(
     State(s): State<AppState>,
     CurrentUser(..): CurrentUser,
@@ -719,34 +719,62 @@ async fn stream(
             .await?
             .ok_or(ApiError::NotFound)?;
     if q.format.as_deref() == Some("mp4") {
-        return remux_mp4(id, &url);
+        return remux(id, &url, Container::Mp4).await;
     }
     if url.contains(".m3u8") {
-        return Ok(Redirect::temporary(&url).into_response());
+        return remux(id, &url, Container::Ts).await;
     }
     relay(id, &url).await
 }
 
-/// The channel as fragmented MP4: the picture as it comes (channels are
-/// H.264), the sound as AAC (some send MP2 or AC-3, which a TV page can't
-/// play). ffmpeg stops when the TV hangs up.
-fn remux_mp4(id: i64, url: &str) -> Result<Response, ApiError> {
+#[derive(Clone, Copy, PartialEq)]
+enum Container {
+    /// Fragmented MP4 for TV web pages: the picture as it comes (channels
+    /// are H.264), the sound as AAC (some send MP2 or AC-3, which a TV page
+    /// can't play).
+    Mp4,
+    /// MPEG-TS, picture and sound as they come.
+    Ts,
+}
+
+/// The channel through ffmpeg, without converting the picture. ffmpeg stops
+/// when the app hangs up. Only an address on the web is opened, also when a
+/// playlist points elsewhere.
+async fn remux(id: i64, url: &str, to: Container) -> Result<Response, ApiError> {
+    use futures_util::StreamExt;
     use std::process::Stdio;
+    if !(url.starts_with("http://") || url.starts_with("https://")) {
+        return Err(ApiError::BadRequest("this channel's address can't be played".into()));
+    }
     let mut cmd = tokio::process::Command::new("ffmpeg");
-    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts", "-i", url])
-        .args(["-map", "0:v:0?", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k"])
-        .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"])
-        .stdout(Stdio::piped())
+    cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-fflags", "+genpts"])
+        .args(["-protocol_whitelist", "http,https,tcp,tls,crypto,data", "-user_agent", &iptv::user_agent(), "-i", url]);
+    match to {
+        Container::Mp4 => cmd
+            .args(["-map", "0:v:0?", "-map", "0:a:0?", "-c:v", "copy", "-c:a", "aac", "-ac", "2", "-b:a", "192k"])
+            .args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]),
+        // Nothing mapped: a playlist with several qualities gives its best.
+        Container::Ts => cmd.args(["-sn", "-dn", "-c", "copy", "-f", "mpegts", "pipe:1"]),
+    };
+    cmd.stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
     let mut child = cmd.spawn().map_err(|e| ApiError::Other(anyhow::anyhow!("channel {id}: could not start ffmpeg: {e}")))?;
     let out = child.stdout.take().ok_or_else(|| ApiError::Other(anyhow::anyhow!("no ffmpeg output")))?;
-    let body = futures_util::stream::unfold((tokio_util::io::ReaderStream::new(out), child), |(mut r, c)| async move {
-        use futures_util::StreamExt;
+    let mut out = tokio_util::io::ReaderStream::new(out);
+    // A channel that doesn't answer is an error, not an empty film.
+    let first = match tokio::time::timeout(std::time::Duration::from_secs(25), out.next()).await {
+        Ok(Some(Ok(first))) => first,
+        _ => return Err(ApiError::BadRequest("the provider doesn't answer for this channel".into())),
+    };
+    let rest = futures_util::stream::unfold((out, child), |(mut r, c)| async move {
         r.next().await.map(|chunk| (chunk, (r, c)))
     });
+    let body = futures_util::stream::once(async move { Ok(first) }).chain(rest);
     let mut resp = Response::new(Body::from_stream(body));
-    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("video/mp4"));
+    let kind = if to == Container::Mp4 { "video/mp4" } else { "video/mp2t" };
+    resp.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+    resp.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(resp)
 }
 
@@ -756,7 +784,7 @@ async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
         .get(url)
         .send()
         .await
-        .map_err(|e| ApiError::Other(anyhow::anyhow!("channel: {e}")))?;
+        .map_err(|e| ApiError::Other(anyhow::anyhow!("channel: {}", e.without_url())))?;
     let status = res.status();
     if !status.is_success() {
         tracing::warn!("channel {id}: provider answered {status}");
@@ -770,7 +798,11 @@ async fn relay(id: i64, url: &str) -> Result<Response, ApiError> {
         .cloned()
         .unwrap_or(HeaderValue::from_static("video/mp2t"));
     if ct.to_str().is_ok_and(|c| c.contains("mpegurl")) {
-        return Ok(Redirect::temporary(res.url().as_str()).into_response());
+        // A playlist after all. Hang up first: some providers allow only
+        // one connection.
+        let url = res.url().to_string();
+        drop(res);
+        return remux(id, &url, Container::Ts).await;
     }
     // Always a video type, so the stream is never held back to be
     // compressed (some providers say text/plain or nothing useful).

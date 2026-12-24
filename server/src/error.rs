@@ -15,6 +15,9 @@ pub enum ApiError {
     /// The password was right; two-step sign-in wants a code as well.
     #[error("{0}")]
     NeedCode(String),
+    /// This sign-in waits for its person's PIN (a shared device).
+    #[error("enter your PIN first")]
+    Locked,
     #[error("too many tries, wait {0} and try again")]
     TooMany(String),
     #[error("database error")]
@@ -31,6 +34,7 @@ impl IntoResponse for ApiError {
             ApiError::NotFound => StatusCode::NOT_FOUND,
             ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
             ApiError::NeedCode(_) => StatusCode::BAD_REQUEST,
+            ApiError::Locked => StatusCode::LOCKED,
             ApiError::TooMany(_) => StatusCode::TOO_MANY_REQUESTS,
             ApiError::Db(e) => {
                 tracing::error!("database: {e}");

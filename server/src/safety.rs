@@ -132,6 +132,24 @@ static PASSWORDS: LazyLock<Brake> = LazyLock::new(|| Brake::new(20, 10));
 /// Recovery codes are long enough not to need it, so they always work.
 static CODES: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
 
+/// Wrong PINs, per person. (Signing in with the password always works.)
+static PINS: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
+
+/// Checks someone's PIN, with a brake: four digits are quickly guessed.
+pub(crate) async fn right_pin(s: &AppState, u: &User, pin: &str, hash: &str) -> Result<bool, ApiError> {
+    let key = u.id.to_string();
+    PINS.take(&key).map_err(|d| ApiError::TooMany(minutes(d)))?;
+    if auth::check_password(pin, hash).await {
+        PINS.give_back(&key);
+        return Ok(true);
+    }
+    if PINS.full(&key) {
+        activity::alert(&s.db, "signin", format!("Six wrong PINs for {}. The PIN can be tried again in 15 minutes.", u.name)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    Ok(false)
+}
+
 fn place(from: Option<IpAddr>) -> String {
     from.map(|a| a.to_string()).unwrap_or_else(|| "unknown".into())
 }
@@ -312,7 +330,7 @@ async fn status(State(s): State<AppState>, CurrentUser(u, _): CurrentUser) -> Ap
 
 /// Your own password again, before anything here changes: a borrowed or
 /// stolen signed-in device isn't enough.
-async fn own_password(s: &AppState, u: &User, password: &str) -> Result<(), ApiError> {
+pub(crate) async fn own_password(s: &AppState, u: &User, password: &str) -> Result<(), ApiError> {
     let key = format!("password {}", u.id);
     CODES.take(&key).map_err(|d| ApiError::TooMany(minutes(d)))?;
     let hash: String = sqlx::query_scalar("SELECT password_hash FROM users WHERE id = ?").bind(u.id).fetch_one(&s.db).await?;
@@ -784,12 +802,12 @@ mod tests {
         assert_eq!(t.login("Dennis", "ring", None).await.0, 200);
 
         t.turn_on(&tok).await;
-        t.call("POST", "/api/users", &tok, json!({"name": "Arwen", "password": "evenstar", "is_admin": true})).await;
-        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "took", "is_admin": false})).await;
-        let kid = t.login("Pippin", "took", None).await.1["token"].as_str().unwrap().to_string();
+        t.call("POST", "/api/users", &tok, json!({"name": "Arwen", "password": "evenstar undomiel", "is_admin": true})).await;
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took", "is_admin": false})).await;
+        let kid = t.login("Pippin", "fool of a took", None).await.1["token"].as_str().unwrap().to_string();
         assert_eq!(t.call("DELETE", "/api/users/1/two-step", &kid, Value::Null).await.0, 403);
         assert_eq!(t.call("DELETE", "/api/users/1/two-step", &tok, Value::Null).await.0, 400);
-        let other = t.login("Arwen", "evenstar", None).await.1["token"].as_str().unwrap().to_string();
+        let other = t.login("Arwen", "evenstar undomiel", None).await.1["token"].as_str().unwrap().to_string();
         assert_eq!(t.call("DELETE", "/api/users/1/two-step", &other, Value::Null).await.0, 204);
         assert_eq!(t.login("Dennis", "ring", None).await.0, 200);
     }
@@ -799,8 +817,8 @@ mod tests {
         let t = T::new().await;
         let tok = t.login("Dennis", "ring", None).await.1["token"].as_str().unwrap().to_string();
         let second = t.login("Dennis", "ring", None).await.1["token"].as_str().unwrap().to_string();
-        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "took", "is_admin": false})).await;
-        let kid = t.login("Pippin", "took", None).await.1["token"].as_str().unwrap().to_string();
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took", "is_admin": false})).await;
+        let kid = t.login("Pippin", "fool of a took", None).await.1["token"].as_str().unwrap().to_string();
         t.call("PUT", "/api/devices/this", &tok, json!({"name": "Pixel\n 11 Pro"})).await;
 
         let (_, mine) = t.call("GET", "/api/devices", &tok, Value::Null).await;
@@ -827,5 +845,137 @@ mod tests {
         t.login("Dennis", "ring", None).await;
         assert_eq!(t.call("POST", "/api/devices/sign-out-others", &tok, Value::Null).await.1["count"], 1);
         assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 200);
+    }
+
+    async fn token(t: &T, name: &str, pw: &str) -> String {
+        t.login(name, pw, None).await.1["token"].as_str().unwrap().to_string()
+    }
+
+    #[tokio::test]
+    async fn kids_get_nothing_above_their_age() {
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took"})).await;
+        assert_eq!(t.call("PUT", "/api/users/2/age", &tok, json!({"max_age": 7})).await.0, 204);
+        let kid = token(&t, "Pippin", "fool of a took").await;
+        let file = t.s.config.data_dir.join("film.mkv");
+        std::fs::write(&file, "not really a film").unwrap();
+        let f = file.to_string_lossy().to_string();
+        for (id, age) in [(1, Some(15)), (2, Some(7)), (3, None)] {
+            sqlx::query("INSERT INTO movies (id, path, title, added_at, size_bytes, age) VALUES (?, ? || ?, 'Film', '2026', 1, ?)")
+                .bind(id).bind(&f).bind(id).bind(age).execute(&t.s.db).await.unwrap();
+            sqlx::query("INSERT INTO shows (id, path, title, added_at, age) VALUES (?, ? || ?, 'Show', '2026', ?)")
+                .bind(id).bind(&f).bind(id).bind(age).execute(&t.s.db).await.unwrap();
+            sqlx::query("INSERT INTO episodes (id, show_id, path, season, episode, added_at, size_bytes) VALUES (?, ?, ? || ?, 1, 1, '2026', 1)")
+                .bind(id).bind(id).bind(&f).bind(id).execute(&t.s.db).await.unwrap();
+            std::fs::write(format!("{f}{id}"), "not really a film").unwrap();
+        }
+        for id in [1, 3] {
+            for p in ["movies/ID", "movies/ID/stream", "movies/ID/convert", "movies/ID/subtitles", "movies/ID/audio", "movies/ID/video",
+                "movies/ID/keyframes", "movies/ID/preview", "movies/ID/chapters", "movies/ID/more", "shows/ID", "shows/ID/more",
+                "episodes/ID", "episodes/ID/stream", "episodes/ID/subtitles", "episodes/ID/recap", "thumbs/movie/ID", "thumbs/movie/ID/0", "thumbs/episode/ID"] {
+                let p = format!("/api/{}", p.replace("ID", &id.to_string()));
+                assert_eq!(t.call("GET", &p, &kid, Value::Null).await.0, 404, "{p}");
+                // Written another way, or with the sign-in in the address.
+                let odd = p.replace(&format!("/{id}"), &format!("/%3{id}"));
+                assert_eq!(t.call("GET", &odd, &kid, Value::Null).await.0, 404, "{odd}");
+                assert_eq!(t.call("GET", &format!("{p}?token={kid}"), "", Value::Null).await.0, 404, "{p}?token");
+            }
+        }
+        for p in ["movies/2/stream", "episodes/2/stream", "thumbs/movie/2", "episodes/new", "movies"] {
+            assert_eq!(t.call("GET", &format!("/api/{p}"), &kid, Value::Null).await.0, 200, "{p}");
+        }
+        // Grown-ups are not affected.
+        assert_eq!(t.call("GET", "/api/movies/1/stream", &tok, Value::Null).await.0, 200);
+    }
+
+    #[tokio::test]
+    async fn pin_locks_a_shared_device() {
+        let _turn = TURN.lock().await;
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        t.call("POST", "/api/users", &tok, json!({"name": "Pippin", "password": "fool of a took"})).await;
+        t.call("POST", "/api/users", &tok, json!({"name": "Arwen", "password": "evenstar undomiel", "is_admin": true})).await;
+
+        // Without a PIN there is nothing to lock with.
+        assert_eq!(t.call("POST", "/api/me/lock", &tok, Value::Null).await.0, 204);
+        assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 200);
+
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "2580"})).await.0, 204);
+        // Changing it or taking it away needs the old one, or the password.
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": null})).await.0, 400);
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "1111", "current": "1234"})).await.0, 400);
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "1379", "current": "2580"})).await.0, 204);
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "2580", "current": "ring"})).await.0, 204);
+
+        // Someone else takes over the TV: the Keeper's sign-in locks behind them.
+        let (st, r) = t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 2})).await;
+        assert_eq!(st, 200);
+        let kid = r["token"].as_str().unwrap();
+        assert_eq!(t.call("GET", "/api/me", kid, Value::Null).await.0, 200);
+        for p in ["/api/me", "/api/people", "/api/home", "/api/devices", "/api/movies/1/stream", "/api/livetv/settings"] {
+            assert_eq!(t.call("GET", p, &tok, Value::Null).await.0, 423, "{p}");
+        }
+        assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": null})).await.0, 400);
+        // The faces still show, and people without a PIN can be picked, but
+        // not another Keeper.
+        assert_eq!(t.call("GET", "/api/profiles", &tok, Value::Null).await.1.as_array().unwrap().len(), 3);
+        assert_eq!(t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 2})).await.0, 200);
+        assert_eq!(t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 3})).await.0, 423);
+        // Nor a fresh sign-in as the Keeper: that one waits for the PIN too.
+        let (_, r) = t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 1})).await;
+        assert_eq!(t.call("GET", "/api/me", r["token"].as_str().unwrap(), Value::Null).await.0, 423);
+
+        assert_eq!(t.call("POST", "/api/me/pin/check", &tok, json!({"pin": "0000"})).await.0, 400);
+        assert_eq!(t.call("POST", "/api/me/pin/check", &tok, json!({"pin": "2580"})).await.0, 204);
+        assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 200);
+
+        // Guessing stops after six.
+        t.call("POST", "/api/me/lock", &tok, Value::Null).await;
+        let mut last = 0;
+        for _ in 0..7 {
+            last = t.call("POST", "/api/me/pin/check", &tok, json!({"pin": "0000"})).await.0;
+        }
+        assert_eq!(last, 429);
+        assert_eq!(t.call("POST", "/api/me/pin/check", &tok, json!({"pin": "2580"})).await.0, 429);
+        // The password still signs in.
+        let new = token(&t, "Dennis", "ring").await;
+        assert_eq!(t.call("GET", "/api/me", &new, Value::Null).await.0, 200);
+        PINS.tries.lock().unwrap().clear();
+        CODES.tries.lock().unwrap().clear();
+    }
+
+    #[tokio::test]
+    async fn sign_ins_are_hashed_and_run_out() {
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        let kept = auth::stored(&tok);
+        let n = async |sql: &str| -> i64 { sqlx::query_scalar(sql).fetch_one(&t.s.db).await.unwrap() };
+        assert_eq!(n(&format!("SELECT COUNT(*) FROM sessions WHERE token = '{kept}'")).await, 1);
+        // What the database holds signs nobody in.
+        assert_eq!(t.call("GET", "/api/me", &kept, Value::Null).await.0, 401);
+
+        // From before: kept as it was. The device stays signed in.
+        let old = auth::new_token();
+        sqlx::query("INSERT INTO sessions (token, user_id, device, created_at) VALUES (?, 1, 'TV', ?)").bind(&old).bind(now()).execute(&t.s.db).await.unwrap();
+        auth::scramble_sign_ins(&t.s.db).await.unwrap();
+        auth::scramble_sign_ins(&t.s.db).await.unwrap();
+        assert_eq!(t.call("GET", "/api/me", &old, Value::Null).await.0, 200);
+        assert_eq!(n("SELECT COUNT(*) FROM sessions WHERE token NOT LIKE 'h:%'").await, 0);
+
+        // Unused for longer than allowed. (Let "last seen" be written first.)
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        sqlx::query("UPDATE sessions SET last_seen = '2026-01-01T00:00:00Z' WHERE token = ?").bind(auth::stored(&old)).execute(&t.s.db).await.unwrap();
+        assert_eq!(t.call("GET", "/api/me", &old, Value::Null).await.0, 401);
+        assert_eq!(auth::drop_unused(&t.s.db).await.unwrap(), 1);
+        assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 200);
+
+        // Signing out and changing the password find the right rows.
+        let other = token(&t, "Dennis", "ring").await;
+        assert_eq!(t.call("PUT", "/api/me/password", &tok, json!({"current": "ring", "new": "short"})).await.0, 400);
+        assert_eq!(t.call("PATCH", "/api/users/1", &tok, json!({"password": "one ring to rule"})).await.0, 200);
+        assert_eq!(t.call("GET", "/api/me", &other, Value::Null).await.0, 401);
+        assert_eq!(t.call("POST", "/api/auth/logout", &tok, Value::Null).await.0, 204);
+        assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 401);
     }
 }

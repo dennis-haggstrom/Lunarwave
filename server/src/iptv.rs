@@ -74,10 +74,13 @@ pub async fn source(db: &SqlitePool) -> Result<Option<Source>, sqlx::Error> {
     .await
 }
 
+pub fn user_agent() -> String {
+    std::env::var("IPTV_USER_AGENT").unwrap_or_else(|_| "Palantiri/0.1".into())
+}
+
 pub fn http() -> reqwest::Client {
-    let ua = std::env::var("IPTV_USER_AGENT").unwrap_or_else(|_| "Palantiri/0.1".into());
     reqwest::Client::builder()
-        .user_agent(ua)
+        .user_agent(user_agent())
         .connect_timeout(std::time::Duration::from_secs(15))
         .build()
         .expect("http client")

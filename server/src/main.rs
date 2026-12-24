@@ -69,6 +69,24 @@ async fn main() -> anyhow::Result<()> {
 
     tokio::spawn(palantiri_server::updates::after_start(state.clone()));
 
+    // Sign-ins nobody uses run out.
+    let bg = state.clone();
+    tokio::spawn(async move {
+        loop {
+            match palantiri_server::auth::drop_unused(&bg.db).await {
+                Ok(0) => {}
+                Ok(n) => palantiri_server::activity::log(&bg.db, "signin", format!("{n} sign-in{} not used for {} days ran out.", if n == 1 { "" } else { "s" }, palantiri_server::auth::UNUSED_DAYS)).await,
+                Err(e) => tracing::warn!("old sign-ins: {e}"),
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(12 * 3600)).await;
+        }
+    });
+    if let Ok(why) = std::env::var(palantiri_server::rights::WHY_ROOT) {
+        if why != "PUID is 0" {
+            palantiri_server::activity::log(&state.db, "health", format!("The server still runs with full rights (root): {why}.")).await;
+        }
+    }
+
     // Radarr/Sonarr webhooks: scan right after an import.
     tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));
 

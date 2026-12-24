@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:io' show IOException;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../session.dart';
 import 'avatar.dart';
-import '../mine.dart';
+import '../mine.dart' show ServerError;
 import 'theme.dart';
 
 /// "Who's watching?": big round faces for everyone on this device. Kids
@@ -38,7 +41,10 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
     super.didChangeDependencies();
     if (_people == null) {
       final s = SessionScope.of(context);
-      s.whoCanWatch().then((p) {
+      // At the start nobody has been picked yet, so whoever was here last
+      // needs their PIN again, on the server too.
+      final t = s.token;
+      (widget.start && t != null ? s.lockSignIn(t) : Future<void>.value()).then((_) => s.whoCanWatch()).then((p) {
         if (mounted) setState(() => _people = p);
       });
       loadAvatars(s).then((a) {
@@ -59,26 +65,31 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
     try {
       // Someone with a PIN (usually the Keeper): ask it first.
       final same = p['id'] == s.user?.id;
-      final t = p['token'] as String? ?? (same ? s.token : null);
-      if ((!same || widget.start) && t != null) {
-        dynamic pin;
+      if (!same || widget.start) {
+        String? t;
         try {
-          pin = await callServer(s, 'GET', '/api/me/pin', token: t);
-        } catch (_) {
+          t = await s.signInFor(p);
+          if (await s.pinNeeded(t)) {
+            if (!mounted) return;
+            final ok = await askPin(context, s, p['name'] as String, t);
+            if (!ok) {
+              if (mounted) setState(() => _busy = null);
+              return;
+            }
+          }
+        } on ServerError catch (e) {
+          throw Exception(e.reason);
+        } on IOException {
           // Away from the server: whoever was here last keeps their
           // downloads; nobody else gets in unasked.
           if (!same) throw Exception("Can't reach the server to check the PIN.");
+          t = null;
+        } on TimeoutException {
+          if (!same) throw Exception("Can't reach the server to check the PIN.");
+          t = null;
         }
-        if (pin is Map && pin['set'] == true) {
-          if (!mounted) return;
-          final ok = await askPin(context, s, p['name'] as String, t);
-          if (!ok) {
-            if (mounted) setState(() => _busy = null);
-            return;
-          }
-        }
+        if (t != null && (!same || t != s.token)) await s.becomeProfile(p, t);
       }
-      if (p['id'] != s.user?.id) await s.becomeProfile(p);
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
     } catch (e) {
       if (mounted) {
@@ -128,6 +139,11 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
                       onTap: () => _pick(p),
                     ),
                 ]),
+              if (people != null && people.any((p) => p['keeper'] == true && p['pin'] == false) && people.length > 1) ...[
+                const SizedBox(height: 24),
+                const Text('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Account.',
+                    textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 24),
                 Text(_error!, style: const TextStyle(color: Pal.ember)),
