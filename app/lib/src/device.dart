@@ -23,6 +23,19 @@ class Device {
   /// Known once [get] has run (main does that at start).
   static bool get isTv => _cached?.tv ?? false;
 
+  /// What the signed-in devices list calls this device.
+  static String get name {
+    final m = _cached?.model ?? '';
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.windows => 'Windows PC',
+      TargetPlatform.linux => 'Linux computer',
+      TargetPlatform.macOS => 'Mac',
+      TargetPlatform.iOS => 'iPhone or iPad',
+      // "Google Pixel 11 Pro", not "samsung samsung SM-…".
+      _ => m.isEmpty || m == 'android' ? (isTv ? 'Android TV' : 'Android') : m[0].toUpperCase() + m.substring(1),
+    };
+  }
+
   /// The lite build for slow TV sticks (Chromecast 4K): a still stone, no
   /// big blurs, fewer animations. Built with --dart-define=PALANTIRI_LITE=true.
   static const lite = bool.fromEnvironment('PALANTIRI_LITE');

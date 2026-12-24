@@ -12,6 +12,11 @@ pub enum ApiError {
     NotFound,
     #[error("{0}")]
     BadRequest(String),
+    /// The password was right; two-step sign-in wants a code as well.
+    #[error("{0}")]
+    NeedCode(String),
+    #[error("too many tries, wait {0} and try again")]
+    TooMany(String),
     #[error("database error")]
     Db(#[from] sqlx::Error),
     #[error("server error")]
@@ -25,6 +30,8 @@ impl IntoResponse for ApiError {
             ApiError::Forbidden => StatusCode::FORBIDDEN,
             ApiError::NotFound => StatusCode::NOT_FOUND,
             ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            ApiError::NeedCode(_) => StatusCode::BAD_REQUEST,
+            ApiError::TooMany(_) => StatusCode::TOO_MANY_REQUESTS,
             ApiError::Db(e) => {
                 tracing::error!("database: {e}");
                 StatusCode::INTERNAL_SERVER_ERROR
@@ -34,10 +41,11 @@ impl IntoResponse for ApiError {
                 StatusCode::INTERNAL_SERVER_ERROR
             }
         };
-        (
-            status,
-            Json(serde_json::json!({ "error": self.to_string() })),
-        )
+        let mut body = serde_json::json!({ "error": self.to_string() });
+        if matches!(self, ApiError::NeedCode(_)) {
+            body["two_step"] = true.into();
+        }
+        (status, Json(body))
             .into_response()
     }
 }

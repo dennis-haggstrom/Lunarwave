@@ -24,6 +24,7 @@ pub mod processing;
 pub mod removal;
 pub mod tizen;
 pub mod eye;
+pub mod safety;
 pub mod scanner;
 pub mod shows;
 pub mod sized;

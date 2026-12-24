@@ -7,11 +7,32 @@ import 'package:material_ui/material_ui.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
 
-/// A JSON call to the server with this person's sign-in.
-Future<dynamic> callServer(Session s, String method, String path, {Object? body, String? token, Duration timeout = const Duration(seconds: 10)}) async {
+/// The server said no, with its reason in plain words.
+class ServerError extends HttpException {
+  final int status;
+  final String reason;
+  /// The password was right; two-step sign-in wants a code too.
+  final bool twoStep;
+  ServerError._(super.message, this.status, this.reason, this.twoStep);
+
+  factory ServerError(int status, String text) {
+    try {
+      final m = jsonDecode(text) as Map<String, dynamic>;
+      final r = m['error'] as String;
+      return ServerError._(text, status, r[0].toUpperCase() + r.substring(1), m['two_step'] == true);
+    } catch (_) {
+      return ServerError._(text.isEmpty ? 'The server answered $status' : text, status, 'The server answered $status', false);
+    }
+  }
+}
+
+/// A JSON call to the server with this person's sign-in. [server] is for
+/// before anyone is signed in.
+Future<dynamic> callServer(Session s, String method, String path,
+    {Object? body, String? token, String? server, Duration timeout = const Duration(seconds: 10)}) async {
   final c = HttpClient()..connectionTimeout = const Duration(seconds: 6);
   try {
-    final req = await c.openUrl(method, Uri.parse('${serverBase(baseUrl: s.serverUrl)}$path'));
+    final req = await c.openUrl(method, Uri.parse('${serverBase(baseUrl: server ?? s.serverUrl)}$path'));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${token ?? s.token}');
     if (body != null) {
       req.headers.contentType = ContentType.json;
@@ -19,7 +40,11 @@ Future<dynamic> callServer(Session s, String method, String path, {Object? body,
     }
     final res = await req.close().timeout(timeout);
     final text = await res.transform(utf8.decoder).join();
-    if (res.statusCode >= 300) throw HttpException(text.isEmpty ? 'The server answered ${res.statusCode}' : text, uri: null);
+    if (res.statusCode >= 300) {
+      // Signed out from another device's list? Then back to sign-in.
+      if (res.statusCode == 401 && token == null && server == null) unawaited(s.recheck());
+      throw ServerError(res.statusCode, text);
+    }
     return text.isEmpty ? null : jsonDecode(text);
   } finally {
     c.close();

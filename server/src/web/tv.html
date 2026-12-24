@@ -238,17 +238,25 @@ function showSignIn() {
   app.innerHTML = '<div class="signin"><div class="orb"></div><h1>Palantíri</h1>' +
     '<input class="f" id="nm" placeholder="Name" autocomplete="username">' +
     '<input class="f" id="pw" type="password" placeholder="Password" autocomplete="current-password">' +
+    '<input class="f" id="cd" placeholder="Code from your phone" autocomplete="off" style="display:none">' +
     '<div class="btn main" id="go">Sign in</div><div class="msg" id="msg"></div></div>';
   var go = act($('#go'), function () {
-    var name = $('#nm').value.trim(), pw = $('#pw').value;
+    var name = $('#nm').value.trim(), pw = $('#pw').value, code = $('#cd').value.trim();
     if (!name) { focus($('#nm')); return; }
     $('#msg').textContent = 'Signing in…';
-    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, password: pw, device: 'Samsung TV' }) })
-      .then(function (r) { if (!r.ok) throw new Error(); return r.json(); })
+    fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, password: pw, device: 'Samsung TV', code: code || null }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw j; return j; }); })
       .then(function (r) { token = r.token; localStorage.setItem('pal.tv.token', token); start(); })
-      .catch(function () { $('#msg').textContent = "That name and password didn't work."; });
+      .catch(function (e) {
+        // Two-step sign-in: the password was right, now the code.
+        if (e && e.two_step) {
+          $('#cd').style.display = '';
+          $('#msg').textContent = code ? e.error.charAt(0).toUpperCase() + e.error.slice(1) + '.' : 'Type the code from the authenticator app on your phone, or a recovery code.';
+          $('#cd').value = ''; focus($('#cd')); return;
+        }
+        $('#msg').textContent = e && /too many/.test(e.error) ? 'Too many tries. Wait a few minutes.' : "That name and password didn't work."; });
   });
-  ['#nm', '#pw'].forEach(function (s) { $(s).onclick2 = function () { $(s).focus(); }; $(s).addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); if (s === '#nm') focus($('#pw')); else go.onclick2(); } }); });
+  ['#nm', '#pw', '#cd'].forEach(function (s) { $(s).onclick2 = function () { $(s).focus(); }; $(s).addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); if (s === '#nm') focus($('#pw')); else go.onclick2(); } }); });
   focus($('#nm'));
 }
 
