@@ -1,5 +1,18 @@
 [
   {
+    "id": 32,
+    "date": "2026-12-24",
+    "title": "Clearer and easier to use",
+    "items": [
+      "Clear messages when something goes wrong, with what to do about it.",
+      "Screen readers (TalkBack, Narrator) now say what buttons and cards are.",
+      "Your devices have real names, like \"Dennis's Pixel\", and you can rename them under Signed-in devices.",
+      "Keepers: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
+      "Fixed: Enter in a box on the web page now saves instead of cancelling.",
+      "Fixed: the webhook address for Radarr and Sonarr is https when you open the page through https."
+    ]
+  },
+  {
     "id": 31,
     "date": "2026-12-24",
     "title": "Your server on the phone",
@@ -209,16 +222,6 @@
       "Bigger Continue watching cards.",
       "Film and show pages open on the big picture with the title over it.",
       "On TV: the picture fills the screen, the facts are chips, and the menu has icons."
-    ]
-  },
-  {
-    "id": 12,
-    "date": "2026-12-22",
-    "title": "The Eye in the stone",
-    "items": [
-      "Click or tap the orb at the top on phones, Windows or Linux: the Eye wakes in the stone, wreathed in fire, while the sound plays.",
-      "Blu-ray picture subtitles (like English on 1917) now show on Windows, phones and Google TV.",
-      "Sharper pictures on big screens, title art without black boxes, and the TV film page scrolls back up properly."
     ]
   }
 ]
