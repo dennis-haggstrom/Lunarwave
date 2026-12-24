@@ -74,6 +74,7 @@ Future<Map<int, String>> loadAvatars(Session s) async {
 Future<String?> pickAvatar(BuildContext context, String name, String? current) => showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: const Text('Your picture'),
         content: SizedBox(
           width: 420,
@@ -201,6 +202,7 @@ class _PinDialogState extends State<_PinDialog> {
         return KeyEventResult.ignored;
       },
       child: AlertDialog(
+        scrollable: true,
         title: Text('PIN for ${widget.name}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           Semantics(container: true, liveRegion: true, label: '${_pin.length} of 4 digits', child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -212,7 +214,9 @@ class _PinDialogState extends State<_PinDialog> {
                 decoration: BoxDecoration(shape: BoxShape.circle, color: i < _pin.length ? Colors.white : const Color(0x33FFFFFF)),
               ),
           ])),
-          SizedBox(height: 22, child: Semantics(liveRegion: true, child: Text(_error ?? '', style: const TextStyle(color: Pal.ember)))),
+          ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 22, maxWidth: 260),
+              child: Semantics(liveRegion: true, child: Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Pal.ember)))),
           for (final row in const [
             ['1', '2', '3'],
             ['4', '5', '6'],

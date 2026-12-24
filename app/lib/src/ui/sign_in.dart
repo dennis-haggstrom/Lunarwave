@@ -71,7 +71,13 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       });
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _checkCode());
     } catch (e) {
-      if (mounted) setState(() => _error = _why(e));
+      if (!mounted || !_codeMode) return;
+      setState(() => _error = _why(e));
+      // The TV may have started before its network or the server.
+      _poll?.cancel();
+      _poll = Timer(const Duration(seconds: 10), () {
+        if (mounted && _codeMode) _startCode();
+      });
     }
   }
 
@@ -91,7 +97,9 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
     try {
       final done = await SessionScope.read(context).pollSignInCode(_server.text, c.secret);
       if (done) _poll?.cancel();
-    } catch (_) {
+    } catch (e) {
+      // Someone may just be typing the code: a short break changes nothing.
+      if (plain(e) == unreachable) return;
       // Ran out or the server restarted: get a fresh code.
       if (mounted && _codeMode) _startCode();
     }

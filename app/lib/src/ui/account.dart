@@ -676,10 +676,12 @@ class _PeoplePageState extends State<PeoplePage> {
     final me = s.user?.id == p.id;
     final pick = await showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: const Color(0xFF141418),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: 10),
           Text(p.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
@@ -727,7 +729,7 @@ class _PeoplePageState extends State<PeoplePage> {
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
           const SizedBox(height: 10),
-        ]),
+        ])),
       ),
     );
     if (pick == null || !mounted) return;
@@ -788,10 +790,12 @@ class _PeoplePageState extends State<PeoplePage> {
   /// -1 = no limit.
   Future<int?> _pickAge(PersonInfo p) => showModalBottomSheet<int>(
         context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
         backgroundColor: const Color(0xFF141418),
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: (ctx) => SafeArea(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
+          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             const SizedBox(height: 10),
             Text('Age limit for ${p.name}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const Padding(
@@ -806,7 +810,7 @@ class _PeoplePageState extends State<PeoplePage> {
                 onTap: () => Navigator.pop(ctx, v),
               ),
             const SizedBox(height: 10),
-          ]),
+          ])),
         ),
       );
 
@@ -815,7 +819,7 @@ class _PeoplePageState extends State<PeoplePage> {
     return showDialog<String>(
       context: context,
       builder: (ctx) => _DialogShell(title: title, children: [
-        TextField(
+        TvField(
           controller: c,
           autofocus: true,
           obscureText: secret,
@@ -1197,7 +1201,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
                 : 'Four digits. Anyone switching to you on a shared device is asked for it.'),
             const SizedBox(height: 14),
             if (_set == true) ...[
-              TextField(
+              TvField(
                 controller: _current,
                 autofocus: true,
                 obscureText: true,
@@ -1205,13 +1209,12 @@ class _SetPinDialogState extends State<_SetPinDialog> {
               ),
               const SizedBox(height: 10),
             ],
-            TextField(
+            TvField(
               controller: _pin,
               autofocus: _set != true,
               keyboardType: TextInputType.number,
               obscureText: true,
-              maxLength: 4,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
               decoration: InputDecoration(labelText: 'New PIN', errorText: _error),
               onSubmitted: _save,
             ),

@@ -301,8 +301,8 @@ class _ShowPageState extends State<ShowPage> {
                                 ),
                               OutlinedButton.icon(
                                 onPressed: () async {
-                                  await SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount);
-                                  _load();
+                                  await orSay(context, () => SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount));
+                                  if (mounted) _load();
                                 },
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
                                 label: Text(show.watchedCount == show.episodeCount ? 'All watched' : 'Mark all watched'),

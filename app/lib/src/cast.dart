@@ -218,7 +218,9 @@ class _Desk {
     name = t.name;
     id = t.id;
     _buf.clear();
-    sock.listen(_bytes, onDone: _closed, onError: (_) => _closed(), cancelOnError: true);
+    // Only this connection's end counts: an older one may close later.
+    void gone() => identical(_sock, sock) ? _closed() : null;
+    sock.listen((b) => identical(_sock, sock) ? _bytes(b) : null, onDone: gone, onError: (_) => gone(), cancelOnError: true);
     _send(_conn, 'receiver-0', {'type': 'CONNECT'});
     _launched = Completer();
     _send(_recv, 'receiver-0', {'type': 'LAUNCH', 'appId': _app, 'requestId': _req++});
@@ -240,12 +242,14 @@ class _Desk {
     _poll?.cancel();
     final s = _sock;
     if (s != null) {
+      // The TV may be off: don't wait for it for ever.
       try {
         if (stopApp) _send(_recv, 'receiver-0', {'type': 'STOP', 'requestId': _req++});
         if (_transport != null) _send(_conn, _transport!, {'type': 'CLOSE'});
-        await s.flush();
-        await s.close();
+        await s.flush().timeout(const Duration(seconds: 2));
+        await s.close().timeout(const Duration(seconds: 2));
       } catch (_) {}
+      s.destroy();
     }
     _sock = null;
     _transport = null;
@@ -254,8 +258,10 @@ class _Desk {
   }
 
   static void _closed() {
+    _sock?.destroy();
     _sock = null;
     _transport = null;
+    _mediaSession = null;
     _beatTimer?.cancel();
     _poll?.cancel();
     Cast.changed.value++;
@@ -561,6 +567,8 @@ class CastPlayerState extends State<PlayerPage> {
       _audioIndex = usable.isEmpty ? (audio.isEmpty ? null : 0) : usable.first;
       _sub = _pickSub();
       _listen.add(Cast.position.listen((p) {
+        // At the end the TV says 0 before it says it is done.
+        if (p == Duration.zero && _pos.inSeconds > 5) return;
         if (mounted && _dragging == null) setState(() => _pos = p);
       }));
       _listen.add(Cast.state.listen(_status));
@@ -826,7 +834,12 @@ class CastPlayerState extends State<PlayerPage> {
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
                           tooltip: playing ? 'Pause' : 'Play',
                           iconSize: 40,
-                          onPressed: () => playing ? Cast.pause() : Cast.play(),
+                          // Stopped on the TV (or it gave up): the stream has to be opened again.
+                          onPressed: () => playing
+                              ? Cast.pause()
+                              : _state == CastPlay.idle || _state == CastPlay.finished
+                                  ? _seekTo(_position)
+                                  : Cast.play(),
                           icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
                 ),

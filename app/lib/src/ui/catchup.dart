@@ -9,8 +9,10 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../video_config.dart';
 import 'player_controls.dart';
 import 'theme.dart';
+import 'tv.dart' show screensaverHold;
 
 int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -135,7 +137,7 @@ class CatchUpPlayerPage extends StatefulWidget {
 
 class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
   late final Player _player = Player();
-  late final VideoController _video = VideoController(_player);
+  late final VideoController _video = VideoController(_player, configuration: videoConfig());
   late Session _session;
   bool _started = false;
 
@@ -156,6 +158,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     _started = true;
     _session = SessionScope.of(context);
     if (Platform.isAndroid || Platform.isIOS) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
     // mpv reports small stream errors too; only say so if nothing plays.
     _subs.add(_player.stream.error.listen((e) {
       Timer(const Duration(seconds: 6), () {
@@ -194,6 +197,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
+    screensaverHold.value = false;
     if (Platform.isAndroid || Platform.isIOS) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _player.dispose();
     super.dispose();

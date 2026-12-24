@@ -307,7 +307,7 @@ class _HomePageState extends State<HomePage> {
   /// Off Continue watching: watched, or just forgotten (back to the start).
   Future<void> _finish(Film f, bool watched) async {
     setState(() => _home = _without(_home!, f.id));
-    // Not watched = position back to 0, so it leaves the row too.
+    // Either way the position goes back to 0, so it leaves the row.
     await orSay(context, () => SessionScope.of(context).setWatched(f.id, watched));
     if (mounted) _refresh();
   }
@@ -473,7 +473,7 @@ class _HomePageState extends State<HomePage> {
                     (Icons.play_arrow_rounded, 'Resume', () => _play(f)),
                     (Icons.info_outline_rounded, 'About the film', () => _open(f)),
                     (Icons.check_circle_outline_rounded, 'Mark watched', () => _finish(f, true)),
-                    (Icons.remove_circle_outline_rounded, 'Remove from Continue watching', () => _finish(f, false)),
+                    (Icons.remove_circle_outline_rounded, 'Remove from Continue watching', () => _finish(f, f.watched)),
                   ],
                   child: ResumeCard(
                     film: f,
@@ -1350,7 +1350,9 @@ class _Rail extends StatelessWidget {
         ),
         child: SafeArea(
           right: false,
-          child: Column(children: [
+          // A phone on its side is lower than all of it: then it scrolls.
+          child: LayoutBuilder(builder: (_, box) => SingleChildScrollView(child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight), child: IntrinsicHeight(child: Column(children: [
             const SizedBox(height: 18),
             const PalantirStone(size: 38, float: false, ground: false, tapEye: true),
             const SizedBox(height: 26),
@@ -1362,7 +1364,7 @@ class _Rail extends StatelessWidget {
             const SizedBox(height: 8),
             _AccountButton(name: name),
             const SizedBox(height: 18),
-          ]),
+          ]))))),
         ),
       );
 }

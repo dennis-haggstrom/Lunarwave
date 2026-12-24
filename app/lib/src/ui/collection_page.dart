@@ -92,7 +92,7 @@ class _CollectionPageState extends State<CollectionPage> {
                     [
                       '${c.films.length} films',
                       if (watched > 0) watched == c.films.length ? 'all watched' : '$watched watched',
-                      if (c.films.first.year != null && c.films.last.year != null && c.films.first.year != c.films.last.year)
+                      if (c.films.isNotEmpty && c.films.first.year != null && c.films.last.year != null && c.films.first.year != c.films.last.year)
                         '${c.films.first.year}–${c.films.last.year}',
                     ].join('   ·   '),
                     style: const TextStyle(color: Pal.quiet, fontSize: 15),

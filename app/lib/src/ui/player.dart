@@ -371,6 +371,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     if (!mounted) return;
     if (local == false) _joinParty();
+    _keepSleep();
 
     void onTracks(Tracks t) {
       // Original file: mpv sees all tracks, choose ours once.
@@ -574,6 +575,16 @@ class _PlayerPageState extends State<PlayerPage> {
   /// next episode" from "someone else is on another one").
   (MediaKind, int)? _before;
 
+  /// Following the party: also after leaving one and starting another.
+  final List<StreamSubscription> _partySubs = [];
+
+  /// Listens to the party again in a moment (what the player does now is
+  /// the party's doing).
+  void _followSoon() {
+    _followDone?.cancel();
+    _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+  }
+
   void _joinParty() {
     final p = Party.active.value;
     _before = Party.playing;
@@ -582,8 +593,12 @@ class _PlayerPageState extends State<PlayerPage> {
     // Nothing is sent until the party's state has been applied here (a
     // player that is still starting would pull everyone back to 0).
     _following = true;
-    _subs.add(p.follow().listen(_onParty));
-    _subs.add(_player.stream.playing.listen((playing) {
+    for (final s in _partySubs) {
+      s.cancel();
+    }
+    _partySubs.clear();
+    _partySubs.add(p.follow().listen(_onParty));
+    _partySubs.add(_player.stream.playing.listen((playing) {
       if (!_following && _seekTarget == null) Party.active.value?.tell(_position, playing);
     }));
   }
@@ -604,23 +619,25 @@ class _PlayerPageState extends State<PlayerPage> {
         Party.active.value?.tell(_position, true, kind: item.kind, id: item.id);
       } else if (st.by != Party.client) {
         await _switchTo(st);
+        if (!mounted) return;
       }
-      _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+      _followSoon();
       return;
     }
     if (st.by == Party.client) {
-      _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+      _followSoon();
       return;
     }
     _following = true;
     _followDone?.cancel();
     if ((st.pos - _position).abs() > 2.5) await _seekTo(st.pos);
+    if (!mounted) return;
     if (st.playing) {
       await _player.play();
     } else {
       await _player.pause();
     }
-    _followDone = Timer(const Duration(milliseconds: 1500), () => _following = false);
+    if (mounted) _followSoon();
   }
 
   /// Someone in the party started another film or episode: go there too.
@@ -630,6 +647,7 @@ class _PlayerPageState extends State<PlayerPage> {
           ? Playable.episode((await _session.episode(st.id)).episode)
           : Playable.film(await _session.film(st.id));
       if (!mounted) return;
+      _sleepOn = _sleepAt;
       Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
         builder: (_) => PlayerPage(item: next, resume: false, startAt: st.pos),
       ));
@@ -894,7 +912,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (n != null && n > 0) {
         _pgsFor = t.id;
         final kind = widget.item.kind == MediaKind.episode ? 'episodes' : 'movies';
-        final url = '${_session.serverUrl}/api/$kind/${widget.item.id}/picture-sub/${n - 1}'
+        final url = '${serverBase(baseUrl: _session.serverUrl)}/api/$kind/${widget.item.id}/picture-sub/${n - 1}'
             '?token=${Uri.encodeQueryComponent(_session.linkKey)}';
         final keep = t.id;
         await _player.setSubtitleTrack(SubtitleTrack.uri(url, title: _dvdCopy, language: t.language));
@@ -984,6 +1002,28 @@ class _PlayerPageState extends State<PlayerPage> {
     return 'Stops in $m min';
   }
 
+  /// The sleep timer goes along to the next episode or film.
+  static DateTime? _sleepOn;
+
+  void _keepSleep() {
+    final at = _sleepOn;
+    _sleepOn = null;
+    if (at == null || !mounted) return;
+    final left = at.difference(DateTime.now());
+    setState(() => _sleepAt = at);
+    _sleepIn(left.isNegative ? const Duration(seconds: 1) : left);
+  }
+
+  void _sleepIn(Duration left) {
+    _sleepTimer?.cancel();
+    _sleepTimer = Timer(left, () {
+      if (!mounted) return;
+      _player.pause();
+      _save();
+      setState(() => _sleepAt = null);
+    });
+  }
+
   /// 0 = off, -1 = at the end, else minutes from now.
   void _setSleep(int mins) {
     _sleepTimer?.cancel();
@@ -991,14 +1031,7 @@ class _PlayerPageState extends State<PlayerPage> {
       _sleepAtEnd = mins == -1;
       _sleepAt = mins > 0 ? DateTime.now().add(Duration(minutes: mins)) : null;
     });
-    if (mins > 0) {
-      _sleepTimer = Timer(Duration(minutes: mins), () {
-        if (!mounted) return;
-        _player.pause();
-        _save();
-        setState(() => _sleepAt = null);
-      });
-    }
+    if (mins > 0) _sleepIn(Duration(minutes: mins));
   }
 
   void _remember(String what, String v) {
@@ -1103,6 +1136,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void _playNextFilm() {
     final f = _nextFilm;
     if (f == null) return;
+    _sleepOn = _sleepAt;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       pageBuilder: (_, _, _) => PlayerPage(item: Playable.film(f), resume: true),
       transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
@@ -1987,6 +2021,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final next = _next;
     if (next == null) return;
     _countdownTimer?.cancel();
+    _sleepOn = _sleepAt;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       pageBuilder: (_, _, _) => PlayerPage(item: Playable.episode(next), resume: true),
       transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
@@ -2014,7 +2049,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _saver?.cancel();
     _countdownTimer?.cancel();
     _followDone?.cancel();
-    for (final s in _subs) {
+    for (final s in [..._subs, ..._partySubs]) {
       s.cancel();
     }
     _trouble.tell('player: ${widget.item.kind == MediaKind.movie ? 'film' : 'episode'}',
@@ -2026,7 +2061,10 @@ class _PlayerPageState extends State<PlayerPage> {
     Device.pipReady(false);
     Device.pipClosed.removeListener(_pipClosed);
     _trick?.dispose();
-    _save().whenComplete(_player.dispose);
+    // It has read where we are; the sound mustn't go on until the server
+    // has answered.
+    _save();
+    _player.dispose();
     _stall.dispose();
     _reconnect.dispose();
     super.dispose();

@@ -40,7 +40,7 @@ Future<dynamic> callServer(Session s, String method, String path,
       req.write(jsonEncode(body));
     }
     final res = await req.close().timeout(timeout);
-    final text = await res.transform(utf8.decoder).join();
+    final text = await res.transform(utf8.decoder).join().timeout(timeout + const Duration(seconds: 20));
     if (res.statusCode >= 300) {
       // Signed out from another device's list? Then back to sign-in.
       if (res.statusCode == 401 && token == null && server == null) unawaited(s.recheck());

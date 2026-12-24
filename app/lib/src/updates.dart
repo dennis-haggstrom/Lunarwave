@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'plain.dart';
 import 'device.dart';
 import 'fetch.dart';
+import 'mine.dart' show ServerError;
+import 'rust/api/palantiri.dart' show serverBase;
 import 'session.dart';
 import 'signed.dart';
 import 'ui/theme.dart';
@@ -63,25 +65,35 @@ bool get updatesSupported => _kind() != null && appBuild > 0;
 
 HttpClient _client() => HttpClient()..connectionTimeout = const Duration(seconds: 10);
 
-/// A newer app on the server for this device, or null.
+/// A newer app on the server for this device, or null (also when the
+/// server can't be asked: this runs by itself).
 Future<AppUpdate?> checkForUpdate(Session s) async {
+  try {
+    return await _askForUpdate(s);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<AppUpdate?> _askForUpdate(Session s) async {
   final kind = _kind();
   if (kind == null || appBuild == 0 || s.token == null) return null;
   final c = _client();
   try {
-    final req = await c.getUrl(Uri.parse('${s.serverUrl}/api/app/latest'));
+    final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: s.serverUrl)}/api/app/latest'));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${s.token}');
-    final res = await req.close();
-    if (res.statusCode != 200) return null;
-    final body = jsonDecode(await res.transform(utf8.decoder).join()) as Map<String, dynamic>;
+    final res = await req.close().timeout(const Duration(seconds: 20));
+    final text = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 20));
+    // 404: the server carries no apps.
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200) throw ServerError(res.statusCode, text);
+    final body = jsonDecode(text) as Map<String, dynamic>;
     final build = (body['build'] as num?)?.toInt() ?? 0;
     if (build <= appBuild) return null;
     for (final f in (body['files'] as List? ?? const [])) {
       final m = f as Map<String, dynamic>;
       if (m['kind'] == kind) return AppUpdate(build, m['name'] as String, (m['size'] as num?)?.toInt() ?? 0, m['signature'] as String?);
     }
-    return null;
-  } catch (_) {
     return null;
   } finally {
     c.close(force: true);
@@ -98,7 +110,7 @@ Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(doub
     if (n != '$name.part' && n != '$name.from') await f.delete(recursive: true);
   }
   return fetchFile(
-    Uri.parse('${s.serverUrl}/api/app/download/${Uri.encodeComponent(u.name)}'),
+    Uri.parse('${serverBase(baseUrl: s.serverUrl)}/api/app/download/${Uri.encodeComponent(u.name)}'),
     File('${dir.path}${Platform.pathSeparator}$name'),
     headers: {HttpHeaders.authorizationHeader: 'Bearer ${s.token}'},
     size: u.size,
@@ -230,7 +242,13 @@ Future<void> offerUpdateOnce(BuildContext context, Session s) async {
 
 /// From the account page: look now and say what was found.
 Future<void> checkNow(BuildContext context, Session s) async {
-  final u = await checkForUpdate(s);
+  AppUpdate? u;
+  try {
+    u = await _askForUpdate(s);
+  } catch (e) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
+    return;
+  }
   if (!context.mounted) return;
   if (u == null) {
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You have the newest version.')));
