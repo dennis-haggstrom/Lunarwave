@@ -1,5 +1,13 @@
 [
   {
+    "id": 30,
+    "date": "2026-12-24",
+    "title": "App updates",
+    "items": [
+      "App updates carry on after a lost connection instead of starting over."
+    ]
+  },
+  {
     "id": 29,
     "date": "2026-12-24",
     "title": "Steadier and faster",
@@ -213,15 +221,6 @@
       "Discover has more rows (Coming soon, Popular, Top rated…) that keep loading as you scroll.",
       "Films in HDR are turned into normal colours for screens without HDR.",
       "Picture subtitles (Blu-ray and DVD) now show when picked. Title art no longer jumps in."
-    ]
-  },
-  {
-    "id": 10,
-    "date": "2026-12-21",
-    "title": "Real HDR on Google TV",
-    "items": [
-      "HDR films on Google TV now play with Android's own player, so the TV switches into HDR10 and the picture is no longer green or blocky.",
-      "Subtitles follow your language; the subtitle button changes them. Back closes the player and your place is saved."
     ]
   }
 ]
