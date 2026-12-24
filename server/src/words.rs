@@ -22,6 +22,21 @@ pub fn routes() -> Router<AppState> {
     Router::new().route("/api/me/language", put(set_language))
 }
 
+/// The web page and the Samsung page, with the Swedish words their tr() uses.
+pub static INDEX: LazyLock<String> = LazyLock::new(|| with_words(include_str!("web/index.html")));
+pub static TV: LazyLock<String> = LazyLock::new(|| with_words(include_str!("web/tv.html")));
+
+fn page_words() -> impl Iterator<Item = (String, Value)> {
+    let line = |s: &str| s.replace("\\n", "\n");
+    include_str!("web/swedish.txt").lines().filter_map(move |l| l.split_once('⇒').map(|(en, sv)| (line(en), line(sv).into())))
+}
+
+fn with_words(html: &str) -> String {
+    // Inside a script a "<" could be read as the end of it.
+    let words = Value::Object(page_words().collect()).to_string().replace('<', "\\u003c");
+    html.replacen("/*SWEDISH*/{}", &words, 1)
+}
+
 /// Answers with texts of the server's own, and where in them those are.
 /// "*" is every entry of a list.
 const TEXTS: &[(&str, &[&str])] = &[
@@ -193,6 +208,34 @@ async fn set_language(State(s): State<AppState>, CurrentUser(u, _): CurrentUser,
 
 #[cfg(test)]
 mod tests {
+    /// Every text the web pages put through tr() or count() has its Swedish,
+    /// with the same values in it.
+    #[test]
+    fn the_web_pages_have_all_their_words() {
+        let words: std::collections::HashMap<String, serde_json::Value> = super::page_words().collect();
+        let hole = regex::Regex::new(r"\{(\d)l?\}").unwrap();
+        for (en, sv) in &words {
+            let sv = sv.as_str().unwrap();
+            let holes = |s: &str| hole.captures_iter(s).map(|c| c[1].to_string()).collect::<std::collections::BTreeSet<_>>();
+            assert_eq!(holes(en), holes(sv), "{en}");
+        }
+        let said = regex::Regex::new(r"\btr\('((?:\\.|[^'\\])*)'").unwrap();
+        let counted = regex::Regex::new(r"\bcount\((?:[^,()]|\([^()]*(?:\([^()]*\))?[^()]*\))+, '([^']*)'(?:, '([^']*)')?\)").unwrap();
+        for html in [include_str!("web/index.html"), include_str!("web/tv.html")] {
+            let mut keys: Vec<String> = said.captures_iter(html).map(|c| c[1].replace("\\n", "\n").replace("\\'", "'")).collect();
+            for c in counted.captures_iter(html) {
+                keys.push(c[1].to_string());
+                keys.push(c.get(2).map_or_else(|| format!("{}s", &c[1]), |m| m.as_str().to_string()));
+            }
+            assert!(keys.len() > 50);
+            for k in keys {
+                assert!(words.contains_key(&k), "no Swedish in web/swedish.txt for: {k}");
+            }
+            let page = super::with_words(html);
+            assert!(!page.contains("/*SWEDISH*/") && page.matches("</script>").count() == html.matches("</script>").count());
+        }
+    }
+
     use super::*;
 
     #[test]

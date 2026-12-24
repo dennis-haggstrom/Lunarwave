@@ -804,6 +804,7 @@ const swedish = <String, String>{
   'Health': 'Hälsa',
   'App problems': 'Appfel',
   'Bug reports': 'Felrapporter',
+  'Server data': 'Serverns data',
   'Backups': 'Säkerhetskopior',
   'Everything the server did, newest first.': 'Allt servern har gjort, nyast först.',
   'Loading…': 'Hämtar…',

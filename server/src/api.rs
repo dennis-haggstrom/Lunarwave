@@ -244,7 +244,7 @@ fn png(bytes: &'static [u8]) -> Response {
 /// What you see when you open the server's address in a browser: the
 /// web page (sign in, Keeper overview, people, requests, live TV).
 async fn status_page() -> Response {
-    crate::protect::page(include_str!("web/index.html"))
+    crate::protect::page(&crate::words::INDEX)
 }
 
 async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {

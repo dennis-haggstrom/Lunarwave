@@ -338,7 +338,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
         for (final d in (o['disks'] as List).cast<Map>()) ...[
           const SizedBox(height: 18),
           Row(children: [
-            Expanded(child: Text('${d['name']}', style: const TextStyle(fontSize: 14.5))),
+            Expanded(child: Text(tr(d['name'] as String), style: const TextStyle(fontSize: 14.5))),
             Quiet(tr('{0} free of {1}', [sizeText(d['free_bytes'] as num), sizeText(d['total_bytes'] as num)])),
           ]),
           const SizedBox(height: 8),
