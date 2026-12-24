@@ -7,7 +7,7 @@
 use axum::{
     extract::Query,
     http::{header, HeaderMap},
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
     routing::get,
     Router,
 };
@@ -23,7 +23,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn tv_page() -> Response {
-    ([(header::CACHE_CONTROL, "no-cache")], Html(include_str!("web/tv.html"))).into_response()
+    crate::protect::page(include_str!("web/tv.html"))
 }
 
 /// The installed TV app checks the address with this before it opens it

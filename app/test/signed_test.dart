@@ -35,12 +35,12 @@ void main() {
   });
 
   test('plain http only at home', () {
-    for (final u in ['http://192.168.68.57:8420', 'http://tower:8420', 'http://10.0.0.2', 'http://100.70.1.2:8420', 'http://nas.local', 'http://[fd00::1]:8420', 'http://box.tail1.ts.net']) {
+    for (final u in ['http://192.168.1.10:8420', 'http://tower:8420', 'http://10.0.0.2', 'http://100.70.1.2:8420', 'http://nas.local', 'http://[fd00::1]:8420', 'http://box.tail1.ts.net']) {
       expect(Session.encrypted(u), u);
     }
     expect(Session.encrypted('http://81.2.3.4:8420'), 'https://81.2.3.4:8420');
     expect(Session.normalise('http://media.example.com'), 'https://media.example.com');
     expect(Session.normalise('81.2.3.4'), 'https://81.2.3.4');
-    expect(Session.normalise('192.168.68.57'), 'http://192.168.68.57:8420');
+    expect(Session.normalise('192.168.1.10'), 'http://192.168.1.10:8420');
   });
 }

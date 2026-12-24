@@ -432,11 +432,11 @@ async fn year(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Query(q
             let e = actors.entry(p.name).or_insert((0, None));
             e.0 += 1;
             if e.1.is_none() {
-                e.1 = p.photo.map(|x| format!("/images/{x}"));
+                e.1 = p.photo.map(|x| crate::sized::url(&x));
             }
         }
         if top_films.len() < 5 {
-            top_films.push(Top { kind: "movie".into(), id: *id, title, poster_url: poster.map(|p| format!("/images/{p}")), hours: secs / 3600.0 });
+            top_films.push(Top { kind: "movie".into(), id: *id, title, poster_url: poster.map(|p| crate::sized::url(&p)), hours: secs / 3600.0 });
         }
     }
     // Shows: all their episodes together.
@@ -457,7 +457,7 @@ async fn year(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Query(q
             for x in g.unwrap_or_default().split(',').map(str::trim).filter(|x| !x.is_empty()) {
                 *genres.entry(x.to_string()).or_default() += secs;
             }
-            top_shows.push(Top { kind: "show".into(), id, title, poster_url: poster.map(|p| format!("/images/{p}")), hours: secs / 3600.0 });
+            top_shows.push(Top { kind: "show".into(), id, title, poster_url: poster.map(|p| crate::sized::url(&p)), hours: secs / 3600.0 });
         }
     }
     let actor = actors

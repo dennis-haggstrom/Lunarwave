@@ -736,10 +736,10 @@ mod tests {
             address(&p).unwrap().to_string()
         };
         assert_eq!(get("172.17.0.1", Some("6.6.6.6, 81.2.3.4")), "81.2.3.4");
-        assert_eq!(get("192.168.68.20", None), "192.168.68.20");
+        assert_eq!(get("192.168.1.20", None), "192.168.1.20");
         // Straight from the internet: what it claims doesn't count.
-        assert_eq!(get("81.2.3.4", Some("192.168.68.20")), "81.2.3.4");
-        assert_eq!(get("::ffff:192.168.68.20", None), "192.168.68.20");
+        assert_eq!(get("81.2.3.4", Some("192.168.1.20")), "81.2.3.4");
+        assert_eq!(get("::ffff:192.168.1.20", None), "192.168.1.20");
     }
 
     #[test]
@@ -1179,5 +1179,70 @@ mod tests {
         }
         assert!(may_request(-7).is_err());
         assert!(may_request(-8).is_ok());
+    }
+
+    /// Status and headers of an answer.
+    async fn head(t: &T, method: &str, path: &str) -> (u16, axum::http::HeaderMap) {
+        let r = Request::builder().method(method).uri(path).header("origin", "https://elsewhere.example").header("x-forwarded-proto", "https");
+        let r = t.app.clone().oneshot(r.body(Body::empty()).unwrap()).await.unwrap();
+        (r.status().as_u16(), r.headers().clone())
+    }
+
+    #[tokio::test]
+    async fn strangers_see_no_pictures_or_version() {
+        let t = T::new().await;
+        let tok = token(&t, "Dennis", "ring").await;
+        let (_, h) = t.call("GET", "/api/health", "", Value::Null).await;
+        assert_eq!(h, json!({"name": "Palantíri", "version": "", "setup_needed": false}));
+        let (_, h) = t.call("GET", "/api/health", &tok, Value::Null).await;
+        assert!(h["film_count"] == 0 && h["converter"].is_string() && h["version"] != "", "{h}");
+
+        let dir = t.s.config.images_dir();
+        std::fs::write(dir.join("w342-a b.jpg"), "picture").unwrap();
+        let good = crate::sized::url("w342-a%20b.jpg").replace(&crate::sized::seal("w342-a%20b.jpg"), &crate::sized::seal("w342-a b.jpg"));
+        assert_eq!(head(&t, "GET", &good).await.0, 200);
+        let other = crate::sized::url("w342-other.jpg").replace("other.jpg", "a%20b.jpg");
+        for bad in ["/images/w342-a%20b.jpg", "/images/w342-a%20b.jpg?w=32", "/images/", "/images", &other, "/images/s/x/%", "/images/s//w342-a%20b.jpg", "/images/s/x/%E9%2%C3"] {
+            assert_eq!(head(&t, "GET", bad).await.0, 404, "{bad}");
+        }
+        assert_eq!(head(&t, "GET", "/api/tmdb/image/w342/a.jpg").await.0, 404);
+        assert_eq!(head(&t, "GET", "/api/tmdb/image/abc/w342/a.jpg").await.0, 404);
+    }
+
+    #[tokio::test]
+    async fn other_websites_are_kept_out() {
+        let t = T::new().await;
+        for p in ["/", "/tv", "/api/health", "/api/me", "/api/people"] {
+            let (_, h) = head(&t, "GET", p).await;
+            assert!(h.get("access-control-allow-origin").is_none(), "{p}");
+            assert_eq!(h["x-content-type-options"], "nosniff");
+            assert_eq!(h["referrer-policy"], "no-referrer");
+            assert!(h.contains_key("strict-transport-security"));
+            assert_eq!(h.contains_key("content-security-policy"), !p.starts_with("/api"), "{p}");
+        }
+        let (_, h) = head(&t, "OPTIONS", "/api/people").await;
+        assert!(h.get("access-control-allow-origin").is_none());
+        // Google Cast reads films and subtitles from its own page.
+        let (st, h) = head(&t, "OPTIONS", "/api/movies/1/subtitles/0").await;
+        assert_eq!((st, &h["access-control-allow-origin"]), (204, &axum::http::HeaderValue::from_static("*")));
+        assert_eq!(head(&t, "GET", "/api/movies/1/convert").await.1["access-control-allow-origin"], "*");
+        // The Samsung app checks the address from its own page.
+        assert_eq!(head(&t, "GET", "/tv/ping").await.1["access-control-allow-origin"], "*");
+    }
+
+    /// A wrong password takes as long for a name that doesn't exist.
+    #[tokio::test]
+    async fn names_are_not_given_away() {
+        let t = T::new().await;
+        let mut took = [Duration::ZERO; 2];
+        for _ in 0..3 {
+            for (i, name) in ["Dennis", "Nobody"].into_iter().enumerate() {
+                let at = Instant::now();
+                assert_eq!(t.login(name, "wrong", None).await.0, 400);
+                took[i] += at.elapsed();
+            }
+        }
+        let (a, b) = (took[0].as_secs_f64(), took[1].as_secs_f64());
+        assert!(a.min(b) > a.max(b) * 0.4, "{a} {b}");
     }
 }

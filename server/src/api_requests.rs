@@ -27,12 +27,15 @@ pub fn routes() -> Router<AppState> {
         .route("/api/requests/{id}", delete(remove))
         .route("/api/requests/{id}/retry", post(retry))
         .route("/api/requests/{id}/seen", post(seen))
-        .route("/api/tmdb/image/{size}/{file}", get(image))
+        .route("/api/tmdb/image/{seal}/{size}/{file}", get(image))
 }
 
 fn image_url(path: &Option<String>, size: &str) -> Option<String> {
     path.as_deref()
-        .map(|p| format!("/api/tmdb/image/{size}/{}", p.trim_start_matches('/')))
+        .map(|p| {
+            let name = format!("{size}/{}", p.trim_start_matches('/'));
+            format!("/api/tmdb/image/{}/{name}", crate::sized::seal(&name))
+        })
 }
 
 #[derive(Serialize)]
@@ -549,8 +552,12 @@ fn valid_image(size: &str, file: &str) -> bool {
 /// ever talk to Palantíri.
 async fn image(
     State(s): State<AppState>,
-    Path((size, file)): Path<(String, String)>,
+    Path((seal, size, file)): Path<(String, String, String)>,
 ) -> Result<Response, ApiError> {
+    // Only addresses this server handed out (see sized.rs).
+    if !crate::auth::same(seal.as_bytes(), crate::sized::seal(&format!("{size}/{file}")).as_bytes()) {
+        return Err(ApiError::NotFound);
+    }
     if !valid_image(&size, &file) {
         return Err(ApiError::NotFound);
     }

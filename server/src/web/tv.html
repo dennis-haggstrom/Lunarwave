@@ -107,6 +107,8 @@ input.f.focus { box-shadow: 0 0 0 .22rem #f25c0f; }
 // ---- basics ----
 var token = localStorage.getItem('pal.tv.token') || '';
 var me = null;
+// Title art fades in once it is here. (The page allows no code inside tags.)
+document.addEventListener('load', function (e) { if (e.target.tagName === 'IMG' && e.target.classList.contains('logo')) e.target.classList.add('on'); }, true);
 var $ = function (s, el) { return (el || document).querySelector(s); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 var img = function (u, w) { return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'w=' + w : ''; };
@@ -317,7 +319,7 @@ function showDetail(m, show) {
   clearTimeout(detailT);
   detailT = setTimeout(function () {
     var d = $('#detail'); if (!d) return;
-    d.innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="" onload="this.classList.add(\'on\')">' : '<h1>' + esc(m.title) + '</h1>') +
+    d.innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
       '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div>';
     setBg(m.backdrop_url);
   }, 120);
@@ -567,7 +569,7 @@ function followBtn(id) {
 function page(m, show) {
   var app = $('#app');
   app.innerHTML = '<div class="page"><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div></div>';
-  $('#detail').innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="" onload="this.classList.add(\'on\')">' : '<h1>' + esc(m.title) + '</h1>') +
+  $('#detail').innerHTML = (m.logo_url ? '<img class="logo" src="' + esc(img(m.logo_url, 960)) + '" alt="">' : '<h1>' + esc(m.title) + '</h1>') +
     '<div class="facts">' + facts(m, show) + '</div><div class="story">' + esc(m.overview || '') + '</div><div class="btns" id="btns"></div>';
   setBg(m.backdrop_url);
   var back = tab;

@@ -1285,8 +1285,8 @@ mod base_tests {
             "https://media.xn--palantri-h2a.se"
         );
         assert_eq!(
-            super::clean_base("http://192.168.68.57:8420"),
-            "http://192.168.68.57:8420"
+            super::clean_base("http://192.168.1.10:8420"),
+            "http://192.168.1.10:8420"
         );
     }
 

@@ -149,7 +149,7 @@ async fn user_for_stored(db: &SqlitePool, kept: String) -> Result<Option<SignedI
 pub const LINK_HOURS: i64 = 24;
 
 /// Films, channels, subtitles and pictures: what players open by address.
-fn plays(path: &str) -> bool {
+pub fn plays(path: &str) -> bool {
     let p: Vec<&str> = path.trim_matches('/').split('/').collect();
     match p.as_slice() {
         ["api", "movies" | "episodes", _, "stream" | "convert" | "preview" | "recap"] => true,

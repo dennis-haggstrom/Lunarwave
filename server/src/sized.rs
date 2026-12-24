@@ -1,8 +1,13 @@
 //! Pictures in the size a screen needs. `/images/<name>?w=360` gives the
 //! picture at most 360 pixels wide as WebP (JPEG if this ffmpeg has no WebP
 //! encoder), made once with ffmpeg and kept in `images/sized/`. Without `w`
-//! the original is served as before. `w=32` is the tiny copy the apps blur
+//! the original is served. `w=32` is the tiny copy the apps blur
 //! while the real one loads.
+//!
+//! The address holds a seal (`/images/s/<seal>/<name>`) that only this server
+//! can make, so strangers can't look through the library's posters by
+//! guessing names. It sits in the path because the apps add `?w=` themselves,
+//! and never changes for a picture, so devices can keep it.
 
 use std::path::{Component, Path, PathBuf};
 use std::sync::OnceLock;
@@ -15,6 +20,28 @@ use tokio::process::Command;
 use tokio::sync::Semaphore;
 
 use crate::AppState;
+
+static SECRET: OnceLock<Vec<u8>> = OnceLock::new();
+
+/// Called once at start with the server's own secret (auth::link_secret).
+pub fn set_secret(secret: &[u8]) {
+    let _ = SECRET.set(secret.to_vec());
+}
+
+/// The seal of a picture's name.
+pub fn seal(name: &str) -> String {
+    use hmac::Mac;
+    let key = SECRET.get().map(Vec::as_slice).unwrap_or_default();
+    let mut m = hmac::Hmac::<sha2::Sha256>::new_from_slice(key).expect("any length works");
+    m.update(b"picture:");
+    m.update(name.as_bytes());
+    hex::encode(&m.finalize().into_bytes()[..12])
+}
+
+/// The address the apps get for a picture in the images folder.
+pub fn url(name: &str) -> String {
+    format!("/images/s/{}/{name}", seal(name))
+}
 
 /// The sizes made. A wish is rounded up to the next one, so a handful of
 /// copies cover every screen.
@@ -41,12 +68,23 @@ fn safe_name(name: &str) -> Option<PathBuf> {
     Some(p.to_path_buf())
 }
 
-pub async fn sized_images(State(state): State<AppState>, req: Request, next: Next) -> Response {
+pub async fn sized_images(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let path = req.uri().path();
-    let (Some(name), Some(w)) = (path.strip_prefix("/images/"), wanted_width(req.uri().query())) else {
+    if !path.starts_with("/images") {
         return next.run(req).await;
+    }
+    let sealed = path.strip_prefix("/images/s/").and_then(|r| r.split_once('/'));
+    let Some((name, plain)) = sealed.and_then(|(s, n)| {
+        let name = percent_decode(n);
+        crate::auth::same(s.as_bytes(), seal(&name).as_bytes()).then(|| (name, format!("/images/{n}")))
+    }) else {
+        return crate::error::ApiError::NotFound.into_response();
     };
-    let name = percent_decode(name);
+    let width = wanted_width(req.uri().query());
+    // Without the seal, for the plain file.
+    let Ok(uri) = plain.parse() else { return crate::error::ApiError::NotFound.into_response() };
+    *req.uri_mut() = uri;
+    let Some(w) = width else { return next.run(req).await };
     let Some(rel) = safe_name(&name) else {
         return next.run(req).await;
     };
@@ -93,8 +131,10 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
+            // As bytes: a letter like "é" may come right after the %.
+            let hex = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+            if let (Some(a), Some(b)) = (hex(b[i + 1]), hex(b[i + 2])) {
+                out.push(a * 16 + b);
                 i += 3;
                 continue;
             }
@@ -253,5 +293,8 @@ mod tests {
         assert_eq!(wanted_width(Some("a=1&w=32")), Some(32));
         assert_eq!(wanted_width(None), None);
         assert_eq!(percent_decode("a%20b.jpg"), "a b.jpg");
+        assert_eq!(percent_decode("a%2é.jpg"), "a%2é.jpg");
+        assert_eq!(percent_decode("a%é"), "a%é");
+        assert_eq!(percent_decode("%+1%"), "%+1%");
     }
 }

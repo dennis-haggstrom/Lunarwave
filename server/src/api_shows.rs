@@ -112,15 +112,15 @@ pub const EPISODE_SELECT: &str = "SELECT e.id, e.show_id, s.title AS show_title,
     AND (u.max_age IS NULL OR (s.age IS NOT NULL AND s.age <= u.max_age))";
 
 pub(crate) fn show_urls(mut s: Show) -> Show {
-    s.logo_url = s.logo.as_ref().map(|p| format!("/images/{p}"));
-    s.poster_url = s.poster.as_ref().map(|p| format!("/images/{p}"));
-    s.backdrop_url = s.backdrop.as_ref().map(|p| format!("/images/{p}"));
+    s.logo_url = s.logo.as_ref().map(|p| crate::sized::url(&p));
+    s.poster_url = s.poster.as_ref().map(|p| crate::sized::url(&p));
+    s.backdrop_url = s.backdrop.as_ref().map(|p| crate::sized::url(&p));
     s
 }
 
 pub fn episode_urls(mut e: Episode) -> Episode {
-    e.still_url = e.still.as_ref().map(|p| format!("/images/{p}"));
-    e.backdrop_url = e.show_backdrop.as_ref().map(|p| format!("/images/{p}"));
+    e.still_url = e.still.as_ref().map(|p| crate::sized::url(&p));
+    e.backdrop_url = e.show_backdrop.as_ref().map(|p| crate::sized::url(&p));
     e
 }
 

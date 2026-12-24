@@ -425,6 +425,8 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let token = localStorage.getItem('palantiri-token');
 let me = null;
+// Title art fades in once it is here. (The page allows no code inside tags.)
+document.addEventListener('load', e => { if (e.target.classList && e.target.classList.contains('wlogo')) e.target.classList.add('on'); }, true);
 // Addresses (video, pictures, live updates) carry this key instead of the
 // sign-in: it only opens them, and only for a day.
 let linkKey = null, linkTimer = null;
@@ -992,7 +994,7 @@ function card(x, kind) {
     <b class="ellipsis">${esc(x.title)}</b><span class="muted small">${x.year ?? ''}</span></button>`;
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#141418),url('${esc(img(x.backdrop_url, 960))}')` : ''}">
-  ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo" onload="this.classList.add('on')">` : `<h2>${esc(x.title)}</h2>`}</div>`;
+  ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo">` : `<h2>${esc(x.title)}</h2>`}</div>`;
 function filmInfo(f) {
   const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, f.genres].filter(Boolean).join(' · ');
   const resume = f.position_secs > 60;

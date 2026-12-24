@@ -41,7 +41,7 @@ pub async fn hook_key(s: &AppState) -> Result<String, sqlx::Error> {
 
 #[derive(Serialize)]
 struct HookInfo {
-    /// Path to put after the server address, e.g. http://192.168.68.57:8420.
+    /// Path to put after the server address, e.g. http://192.168.1.10:8420.
     path: String,
     last: Option<String>,
 }

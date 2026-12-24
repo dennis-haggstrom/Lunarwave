@@ -43,6 +43,7 @@ pub mod limits;
 pub mod remote;
 pub mod rights;
 pub mod preview;
+pub mod protect;
 pub mod keyframes;
 pub mod recap;
 pub mod picture_check;
@@ -114,6 +115,7 @@ impl AppState {
         let radarr = config.radarr.clone().map(arr::ArrClient::new);
         let sonarr = config.sonarr.clone().map(arr::ArrClient::new);
         let link_secret = Arc::new(auth::link_secret(&config.data_dir).await?);
+        sized::set_secret(&link_secret);
         let state = Self {
             db,
             link_secret,

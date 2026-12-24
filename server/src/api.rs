@@ -8,7 +8,6 @@ use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use tower_http::compression::predicate::{NotForContentType, Predicate, SizeAbove};
 use tower_http::compression::CompressionLayer;
-use tower_http::cors::CorsLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
@@ -95,7 +94,7 @@ pub fn router(state: AppState) -> Router {
             state.clone(),
             crate::sized::sized_images,
         ))
-        .layer(CorsLayer::permissive())
+        .layer(axum::middleware::from_fn(crate::protect::protect))
         // Lists, pages and subtitles go out compressed (a 1,500-film list is
         // ~580 kB as it is, ~60 kB in gzip). Never video, sound, pictures,
         // app files or live event streams: those are big, already packed,
@@ -232,11 +231,7 @@ fn png(bytes: &'static [u8]) -> Response {
 /// What you see when you open the server's address in a browser: the
 /// web page (sign in, Keeper overview, people, requests, live TV).
 async fn status_page() -> Response {
-    (
-        [(axum::http::header::CACHE_CONTROL, "no-cache")],
-        axum::response::Html(include_str!("web/index.html")),
-    )
-        .into_response()
+    crate::protect::page(include_str!("web/index.html"))
 }
 
 async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
@@ -262,8 +257,15 @@ async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
 #[derive(Serialize)]
 struct Health {
     name: &'static str,
+    /// Empty for strangers, who also don't get the rest.
     version: &'static str,
     setup_needed: bool,
+    #[serde(flatten)]
+    inside: Option<Inside>,
+}
+
+#[derive(Serialize)]
+struct Inside {
     film_count: i64,
     can_request_movies: bool,
     can_request_shows: bool,
@@ -271,21 +273,26 @@ struct Health {
     converter: &'static str,
 }
 
-async fn health(State(s): State<AppState>) -> ApiResult<Health> {
+async fn health(State(s): State<AppState>, who: Result<CurrentUser, ApiError>) -> ApiResult<Health> {
     let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
         .fetch_one(&s.db)
         .await?;
-    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
-        .fetch_one(&s.db)
-        .await?;
+    // The apps ask this before anyone has signed in, and the container's
+    // health check without ever signing in.
+    let inside = match who {
+        Ok(_) => Some(Inside {
+            film_count: sqlx::query_scalar("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?,
+            can_request_movies: s.radarr.is_some(),
+            can_request_shows: s.sonarr.is_some(),
+            converter: crate::media::hardware(&s.config).label(),
+        }),
+        Err(_) => None,
+    };
     Ok(Json(Health {
         name: "Palantíri",
-        version: env!("CARGO_PKG_VERSION"),
+        version: if inside.is_some() { env!("CARGO_PKG_VERSION") } else { "" },
         setup_needed: count == 0,
-        film_count,
-        can_request_movies: s.radarr.is_some(),
-        can_request_shows: s.sonarr.is_some(),
-        converter: crate::media::hardware(&s.config).label(),
+        inside,
     }))
 }
 
@@ -634,9 +641,9 @@ pub(crate) const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview,
     WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
 
 pub(crate) fn finish(mut m: Movie) -> Movie {
-    m.logo_url = m.logo.as_ref().map(|p| format!("/images/{p}"));
-    m.poster_url = m.poster.as_ref().map(|p| format!("/images/{p}"));
-    m.backdrop_url = m.backdrop.as_ref().map(|p| format!("/images/{p}"));
+    m.logo_url = m.logo.as_ref().map(|p| crate::sized::url(&p));
+    m.poster_url = m.poster.as_ref().map(|p| crate::sized::url(&p));
+    m.backdrop_url = m.backdrop.as_ref().map(|p| crate::sized::url(&p));
     m
 }
 
@@ -737,8 +744,8 @@ async fn collections_for(
     }
     let mut list = q.bind(user.id).fetch_all(&s.db).await?;
     for c in &mut list {
-        c.poster_url = c.poster.as_ref().map(|p| format!("/images/{p}"));
-        c.backdrop_url = c.backdrop.as_ref().map(|p| format!("/images/{p}"));
+        c.poster_url = c.poster.as_ref().map(|p| crate::sized::url(&p));
+        c.backdrop_url = c.backdrop.as_ref().map(|p| crate::sized::url(&p));
     }
     Ok(list)
 }
