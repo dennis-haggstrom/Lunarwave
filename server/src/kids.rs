@@ -92,21 +92,26 @@ fn words(t: &str) -> Vec<String> {
 /// Channels carry no age rating, only a name and the provider's group. So a
 /// child gets the children's channels, a teenager all but the adult ones.
 pub fn channel_fits(group: Option<&str>, name: &str, max: i64) -> bool {
-    const ADULT: [&str; 14] = [
-        "xxx", "adult", "adults", "porn", "porno", "erotic", "erotik", "erotica", "playboy", "hustler", "brazzers", "vuxen", "redlight", "18",
+    const ADULT: [&str; 13] = [
+        "xxx", "adult", "adults", "porn", "porno", "erotic", "erotik", "erotica", "playboy", "hustler", "brazzers", "vuxen", "redlight",
     ];
     // Whole words, in Swedish, English and what most groups are called.
-    const CHILDREN: [&str; 38] = [
+    const CHILDREN: [&str; 37] = [
         "kids", "kid", "kidz", "barn", "børn", "barne", "barnkanalen", "barnkanal", "children", "childrens", "kinder", "junior", "jr", "toons",
-        "cartoon", "cartoons", "cartoonito", "boomerang", "disney", "nick", "nickelodeon", "nicktoons", "nickjr", "babytv", "baby", "cbeebies",
+        "cartoon", "cartoons", "cartoonito", "boomerang", "nick", "nickelodeon", "nicktoons", "nickjr", "babytv", "baby", "cbeebies",
         "cbbc", "kika", "duck", "ducktv", "minimax", "jimjam", "pbskids", "gulli", "tiji", "lastenohjelmat", "lapset", "ramasjang",
     ];
     let (g, n) = (words(group.unwrap_or_default()), words(name));
     let any = |list: &[&str]| g.iter().chain(&n).any(|w| list.contains(&w.as_str()));
-    if any(&ADULT) {
+    // "18+" is for adults, "PPV 18" only a number; Disney Channel is for
+    // children, Disney+ mostly shows sport.
+    let plus = |w: &str, yes: bool| {
+        [&g, &n].iter().any(|l| l.iter().enumerate().any(|(i, x)| x == w && l.get(i + 1).is_some_and(|y| y == "plus") == yes))
+    };
+    if any(&ADULT) || plus("18", true) {
         return false;
     }
-    max >= TEEN || any(&CHILDREN)
+    max >= TEEN || any(&CHILDREN) || plus("disney", false)
 }
 
 /// May this person open this channel?
@@ -128,11 +133,15 @@ mod tests {
             ("UK KIDS", "CBeebies"),
             ("Sweden", "SE| Nick Jr."),
             ("Sverige", "Cartoon Network"),
+            ("SE | General", "SE: Disney Jr."),
+            ("SE | 24/7", "SE: Netflix Barn 1"),
         ] {
             assert!(channel_fits(Some(g), n, 7), "{g} {n}");
         }
         for (g, n) in [
             ("SE | Film", "C More Hits"),
+            ("SE | Disney+ LALIGA", "SE: Disney + Spanish Laliga PPV 01"),
+            ("SE | Disney+", "SE: Disney+ PPV 02"),
             ("Sverige", "TV4"),
             ("Sverige", "Barnaby Channel"),
             ("XXX", "Kids of Sin"),
@@ -142,6 +151,7 @@ mod tests {
         }
         assert!(channel_fits(Some("Sverige"), "TV4", 15));
         assert!(!channel_fits(Some("VIP | XXX"), "Hustler HD", 18));
+        assert!(channel_fits(Some("SE | DAZN"), "SE: DAZN PPV 18", 16));
         assert!(!channel_fits(Some("18+"), "Late", 16));
     }
 }
