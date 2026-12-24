@@ -23,35 +23,24 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     /**
-     * Why the app last stopped, if it was a crash, a freeze (ANR) or the
-     * system running out of memory: reason, Android's description and the
-     * start of the trace. Each one is told only once.
+     * Why the app stopped since the last time this was told: the newest
+     * crash, freeze (ANR) or other stop that someone noticed, with Android's
+     * description and the start of the trace. "exitTold" marks it as told.
      */
     private fun lastExit(): Map<String, String>? {
         if (Build.VERSION.SDK_INT < 30) return null
         return try {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-            val info = am.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull() ?: return null
-            val prefs = getSharedPreferences("palantiri_exits", Context.MODE_PRIVATE)
-            if (prefs.getLong("told", 0L) == info.timestamp) return null
-            prefs.edit().putLong("told", info.timestamp).apply()
-            val reason = when (info.reason) {
-                android.app.ApplicationExitInfo.REASON_CRASH -> "crash"
-                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "native crash"
-                android.app.ApplicationExitInfo.REASON_ANR -> "froze (ANR)"
-                android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
-                android.app.ApplicationExitInfo.REASON_SIGNALED -> "killed (signal ${info.status})"
-                android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "too much CPU or memory"
-                // Closing normally or swiping the app away isn't a problem.
-                android.app.ApplicationExitInfo.REASON_EXIT_SELF -> if (info.status == 0) return null else "closed itself (status ${info.status})"
-                android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "failed to start"
-                android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "a service it needs died"
-                android.app.ApplicationExitInfo.REASON_OTHER -> "stopped by the system (other)"
-                android.app.ApplicationExitInfo.REASON_UNKNOWN -> "stopped (unknown reason)"
-                android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> return null
-                android.app.ApplicationExitInfo.REASON_PACKAGE_UPDATED -> return null
-                else -> "stopped (reason ${info.reason})"
+            val told = exits().getLong("told", 0L)
+            val new = am.getHistoricalProcessExitReasons(packageName, 0, 16).filter { it.timestamp > told }
+            // Not only the very last one: a crash is often followed by an
+            // ordinary stop.
+            val info = new.firstOrNull { problem(it) != null }
+            if (info == null) {
+                new.firstOrNull()?.let { told(it.timestamp) }
+                return null
             }
+            val reason = problem(info)!!
             var trace = ""
             try {
                 info.traceInputStream?.use { st ->
@@ -68,10 +57,43 @@ class MainActivity : FlutterActivity() {
                 "pss_mb" to (info.pss / 1024).toString(),
                 "rss_mb" to (info.rss / 1024).toString(),
                 "at" to info.timestamp.toString(),
+                "told" to new.first().timestamp.toString(),
                 "trace" to trace,
                 "device" to "${Build.MANUFACTURER} ${Build.MODEL} (${Build.DEVICE})",
             )
         } catch (_: Exception) { null }
+    }
+
+    private fun exits() = getSharedPreferences("palantiri_exits", Context.MODE_PRIVATE)
+    private fun told(at: Long) = exits().edit().putLong("told", at).apply()
+
+    /**
+     * What to call this stop, or null when it is nothing: closing the app,
+     * swiping it away, or Android clearing out an app nobody is using.
+     */
+    @android.annotation.TargetApi(30)
+    private fun problem(i: android.app.ApplicationExitInfo): String? {
+        when (i.reason) {
+            android.app.ApplicationExitInfo.REASON_CRASH -> return "crash"
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> return "native crash"
+            android.app.ApplicationExitInfo.REASON_ANR -> return "froze (ANR)"
+            android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> return "failed to start"
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> return "too much CPU or memory"
+            android.app.ApplicationExitInfo.REASON_USER_REQUESTED,
+            android.app.ApplicationExitInfo.REASON_USER_STOPPED,
+            android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE,
+            // Newer names: frozen, changed and updated.
+            14, 15, 16 -> return null
+        }
+        val used = i.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+        val swiped = Regex("remove task|swipe|recent", RegexOption.IGNORE_CASE).containsMatchIn(i.description ?: "")
+        if (!used || swiped) return null
+        return when (i.reason) {
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "out of memory"
+            android.app.ApplicationExitInfo.REASON_EXIT_SELF -> if (i.status == 0) null else "stopped while in use (status ${i.status})"
+            android.app.ApplicationExitInfo.REASON_SIGNALED -> "stopped while in use (signal ${i.status})"
+            else -> "stopped while in use (reason ${i.reason})"
+        }
     }
 
     /** Voice search: Android's own "speak now" screen, which needs no microphone permission from us. */
@@ -140,6 +162,7 @@ class MainActivity : FlutterActivity() {
                 "pipReady" -> { setPipReady(call.argument<Boolean>("ready") == true); result.success(null) }
                 "pipNow" -> result.success(enterPip())
                 "lastExit" -> result.success(lastExit())
+                "exitTold" -> { call.argument<String>("at")?.toLongOrNull()?.let { told(it) }; result.success(null) }
                 "watchRequests" -> {
                     ArrivedWorker.start(this, call.argument<String>("server")!!, call.argument<String>("token")!!)
                     result.success(null)

@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
 import '../night_sound.dart';
+import '../reconnect.dart';
 import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -864,7 +865,6 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   late int _index = widget.index;
   bool _info = true;
   bool _buffering = true;
-  String? _error;
   Timer? _hide;
   Timer? _zap;
   final _subs = <StreamSubscription<dynamic>>[];
@@ -966,31 +966,57 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       if (mounted) setState(() => _buffering = b);
     }));
     // mpv reports harmless errors too (a missing hardware decoder, say),
-    // so only show one when the picture hasn't started a few seconds on.
+    // so only act when the picture hasn't started a few seconds on.
     _subs.add(_player.stream.error.listen((e) {
-      final key = _index;
+      _trouble.add(e);
+      final asked = _asked;
       Future<void>.delayed(const Duration(seconds: 4), () {
-        if (mounted && key == _index && _player.state.position == Duration.zero) {
-          setState(() => _error = 'This channel didn\u2019t start. Try another one.');
-        }
+        if (mounted && asked == _asked && !_stall.played && _player.state.position == Duration.zero) _lost('did not start');
       });
     }));
-    _subs.add(_player.stream.position.listen((p) {
-      if (p > Duration.zero && mounted && _error != null) setState(() => _error = null);
+    // A channel has no end: the provider or the network let go.
+    _subs.add(_player.stream.completed.listen((done) {
+      if (done) _lost('the stream stopped');
     }));
-    _subs.add(_player.stream.playing.listen((p) {
-      if (p && mounted && _error != null) setState(() => _error = null);
+    _subs.add(_player.stream.position.listen((_) {
+      if (!_stall.played) return;
+      _worked = true;
+      _reconnect.fine();
     }));
     _open();
   }
 
+  // ---- a lost connection ----
+  late final _reconnect = Reconnect(open: _again, gone: "This channel can't be reached. Try another one, or come back later.");
+  late final _stall = StallWatch(_player, onStall: () => _lost('stood still'), patience: (played) => Duration(seconds: played ? 12 : 25));
+  final _trouble = PlayerTrouble();
+  /// Counts every opening, so a late error isn't blamed on the next channel.
+  int _asked = 0;
+  /// This channel has shown a picture since it was picked.
+  bool _worked = false;
+
+  void _lost(String why) {
+    if (!mounted || (_zap?.isActive ?? false)) return;
+    _trouble.add('${_channel.name}: $why');
+    _reconnect.lost();
+    // Not a word about reconnecting to something that never was there.
+    if (!_worked && _reconnect.note.value == 'Reconnecting…') {
+      _reconnect.note.value = _reconnect.tries < 3 ? null : 'This channel didn\u2019t start. Still trying\u2026';
+    }
+  }
+
+  void _again() {
+    if (!mounted) return;
+    _asked++;
+    _stall.reset();
+    setState(() => _buffering = true);
+    _player.open(Media(SessionScope.read(context).channelUrl(_channel.id)));
+  }
+
   void _open() {
-    final url = SessionScope.read(context).channelUrl(_channel.id);
-    setState(() {
-      _error = null;
-      _buffering = true;
-    });
-    _player.open(Media(url));
+    _worked = false;
+    _reconnect.fine();
+    _again();
     _showInfo();
   }
 
@@ -1008,6 +1034,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     final n = widget.channels.length;
     setState(() => _index = (_index + by) % n < 0 ? (_index + by) % n + n : (_index + by) % n);
     _showInfo();
+    _reconnect.fine();
     _zap?.cancel();
     _zap = Timer(const Duration(milliseconds: 450), _open);
   }
@@ -1021,6 +1048,9 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
+    _stall.dispose();
+    _reconnect.dispose();
+    _trouble.tell('player: live TV', _channel.name);
     _player.dispose();
     super.dispose();
   }
@@ -1111,16 +1141,10 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       style: TextStyle(fontSize: _digitNote == null ? 44 : 18, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
                 ),
               ),
-            if (_buffering && _error == null)
+            if (_buffering)
               const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
-            if (_error != null)
-              Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                  decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(18)),
-                  child: Text(_error!, style: const TextStyle(fontSize: 15)),
-                ),
-              ),
+            // Under the turning circle.
+            Positioned.fill(child: Padding(padding: const EdgeInsets.only(top: 130), child: ReconnectNote(_reconnect))),
             Positioned(
               top: 0,
               left: 0,

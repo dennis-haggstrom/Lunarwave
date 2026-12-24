@@ -15,6 +15,7 @@ import 'src/rust/frb_generated.dart';
 import 'src/session.dart';
 import 'src/updates.dart';
 import 'src/ui/home.dart';
+import 'src/ui/player.dart' show WarmPlayer;
 import 'src/ui/sign_in.dart';
 import 'src/ui/stone.dart';
 import 'src/ui/theme.dart';
@@ -68,6 +69,7 @@ Future<void> main(List<String> args) async {
     checked = DateTime.now();
     unawaited(session.recheck());
   });
+  if (Platform.isAndroid && !Device.isTv) _spareThePhone();
   runApp(PalantiriApp(session: session));
   // Finds Chromecasts and Google TVs in the background (phones, tablets).
   unawaited(Cast.init());
@@ -385,6 +387,20 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
     }
     s = Scrollable.maybeOf(s.context);
   }
+}
+
+/// Phones ran out of memory: pictures get a limit there too, and what
+/// isn't needed is let go when the app is put away or Android asks for it.
+void _spareThePhone() {
+  final cache = PaintingBinding.instance.imageCache;
+  cache.maximumSizeBytes = 64 << 20;
+  cache.maximumSize = 500;
+  AppLifecycleListener(onHide: () {
+    // A film in the small window goes on, with its page.
+    if (Device.pip.value) return;
+    cache.clear();
+    WarmPlayer.drop();
+  });
 }
 
 /// TVs: a held arrow repeats ~30 times a second, and every step moves focus,

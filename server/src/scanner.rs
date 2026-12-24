@@ -1,7 +1,7 @@
 //! Finds films in the movie folders and fetches their details from TMDB.
 //! Media folders are only ever read, never changed.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 use serde::Serialize;
@@ -102,7 +102,22 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         .await?;
 
         let on_disk: HashSet<String> = files.iter().map(|f| f.0.clone()).collect();
+        // What the database says already; a film that is the same is not
+        // written again (nearly all of them, every hour).
+        let before: HashMap<String, (Option<i64>, bool)> =
+            sqlx::query_as::<_, (String, Option<i64>, bool)>("SELECT path, size_bytes, missing FROM movies")
+                .fetch_all(&state.db)
+                .await?
+                .into_iter()
+                .map(|(p, size, gone)| (p, (size, gone)))
+                .collect();
         for (path, size, parsed) in files {
+            if before.get(&path) == Some(&(Some(size as i64), false)) {
+                report.found += 1;
+                seen.insert(path);
+                continue;
+            }
+            crate::processing::library_changed();
             report.found += 1;
             seen.insert(path.clone());
             let mut existing: Option<(i64,)> =

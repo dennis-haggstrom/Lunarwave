@@ -434,11 +434,38 @@ function chCard(c, list) {
   return act(x, function () { playLive(list, list.indexOf(c)); });
 }
 function clock(t) { var d = new Date(t * 1000); return (d.getHours() < 10 ? '0' : '') + d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(); }
+// Starts a stream again when the connection was lost: at once, then with
+// longer and longer pauses. again() opens it, patience(played) is how many
+// seconds the picture may stand still, gone(played) gives up.
+function steady(v, again, patience, gone) {
+  var waits = [1, 2, 4, 8, 15, 30], tries = 0, t = null, last = 0, still = 0, moved = false, played = false, dead = false, idle = false;
+  function lost() {
+    if (t || dead) return;
+    if (tries >= (played ? 20 : 4)) { dead = true; gone(played); return; }
+    t = setTimeout(function () { t = null; still = 0; last = 0; moved = false; again(); }, waits[Math.min(tries, 5)] * 1000);
+    tries++;
+  }
+  var watch = setInterval(function () {
+    var c = v.currentTime || 0;
+    if (!v.error) idle = v.paused;
+    if (t || dead || v.paused || !v.getAttribute('src')) { still = 0; return; }
+    if (c !== last) { if (last > 0 && c > last) { moved = played = true; tries = 0; } last = c; still = 0; return; }
+    if (++still >= patience(moved)) { still = 0; lost(); }
+  }, 1000);
+  return {
+    lost: lost,
+    // Paused by the person (the browser pauses by itself on some errors).
+    idle: function () { return idle; },
+    // Something else was opened: count from the start.
+    fresh: function (other) { clearTimeout(t); t = null; still = 0; last = 0; moved = false; tries = 0; dead = false; if (other) played = false; },
+    stop: function () { clearTimeout(t); clearInterval(watch); dead = true; }
+  };
+}
 function playLive(list, i) {
   var box = el('<div id="player" class="ui"><video autoplay></video><div class="spin"></div>' +
     '<div class="osd"><div class="ttl"></div><div class="quiet" data-now></div><div class="hint">▲ ▼ change channel · OK show info · Back stop</div></div></div>');
   document.body.appendChild(box);
-  var v = box.querySelector('video'), spin = box.querySelector('.spin'), uiT = null, zapT = null, failed = 0, closed = false;
+  var v = box.querySelector('video'), spin = box.querySelector('.spin'), uiT = null, zapT = null, closed = false;
   function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { box.classList.remove('ui'); }, 5000); }
   function show() {
     var c = list[i];
@@ -452,12 +479,15 @@ function playLive(list, i) {
     v.src = '/api/livetv/channels/' + list[i].id + '/stream?format=mp4&' + tq();
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
   }
+  // A channel has no end: when the stream stops, the connection did.
+  var link = steady(v, tune, function (played) { return played ? 15 : 30; }, function () { spin.classList.add('hidden'); toast("This channel won't play right now"); });
   function zap(d) {
+    link.fresh(true);
     i = (i + d + list.length) % list.length; show();
     // Held or pressed fast: only the channel it stops on is tuned.
     clearTimeout(zapT); zapT = setTimeout(tune, 600);
   }
-  function close() { closed = true; clearTimeout(zapT); clearTimeout(uiT); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null; if (focused) focus(focused, true); }
+  function close() { closed = true; link.stop(); clearTimeout(zapT); clearTimeout(uiT); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null; if (focused) focus(focused, true); }
   player = {
     key: function (k) {
       if (k === KEY.up || k === KEY.chup) zap(-1);
@@ -468,13 +498,11 @@ function playLive(list, i) {
       return true;
     }
   };
-  v.addEventListener('playing', function () { spin.classList.add('hidden'); failed = 0; });
+  v.addEventListener('playing', function () { spin.classList.add('hidden'); });
   v.addEventListener('waiting', function () { spin.classList.remove('hidden'); });
-  v.addEventListener('error', function () {
-    if (closed || !v.getAttribute('src')) return;
-    if (++failed > 2) { spin.classList.add('hidden'); toast("This channel won't play right now"); return; }
-    setTimeout(tune, 1500);
-  });
+  var lost = function () { if (closed || !v.getAttribute('src')) return; spin.classList.remove('hidden'); link.lost(); };
+  v.addEventListener('error', lost);
+  v.addEventListener('ended', lost);
   show(); tune();
 }
 
@@ -649,7 +677,7 @@ function play(it) {
   document.body.appendChild(box);
   var v = box.querySelector('video'), subEl = box.querySelector('.sub'), spin = box.querySelector('.spin');
   var base = '/api/' + it.kind + '/' + it.id;
-  var off = 0, cues = [], subs = [], subIdx = -1, burn = null, target = null, seekT = null, uiT = null, saved = 0, menu = null, failed = false;
+  var off = 0, cues = [], subs = [], subIdx = -1, burn = null, target = null, seekT = null, uiT = null, saved = 0, menu = null, cutAt = -99, cuts = 0, asleep = false;
   // Quieter bangs, clearer voices (made by the server); kept on this TV.
   var night = localStorage.getItem('night') === '1';
   var now = function () { return target != null ? target : off + (v.currentTime || 0); };
@@ -659,6 +687,10 @@ function play(it) {
     v.src = base + '/convert?format=mp4&height=1080&start=' + off.toFixed(1) + (burn != null ? '&burn=' + burn : '') + (night ? '&night=1' : '') + '&' + tq();
     var pr = v.play(); if (pr && pr.catch) pr.catch(function () {});
   }
+  // A new conversion may take a while to start; asking again starts it over.
+  var link = steady(v, function () { load(now()); }, function (played) { return played ? 25 : 60; }, function (played) {
+    spin.classList.add('hidden'); toast(played ? "The server can't be reached" : "The TV couldn't play this");
+  });
   function ui() { box.classList.add('ui'); clearTimeout(uiT); uiT = setTimeout(function () { if (!v.paused && !menu) box.classList.remove('ui'); }, 4000); }
   function draw() {
     var t = now();
@@ -689,14 +721,14 @@ function play(it) {
   var timer = setInterval(function () { save(false); }, 15000);
   var tick = setInterval(draw, 250);
   function close() {
-    save(true); clearInterval(timer); clearInterval(tick);
+    save(true); link.stop(); clearInterval(timer); clearInterval(tick);
     v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null;
     if (tab === 'home') home();
   }
   function jump(d) {
     target = Math.max(0, Math.min(it.dur || 1e9, now() + d));
     clearTimeout(seekT); ui(); draw();
-    seekT = setTimeout(function () { var t = target; target = null; load(t); }, 700);
+    seekT = setTimeout(function () { var t = target; target = null; link.fresh(); load(t); }, 700);
   }
   function toggle() { if (v.paused) { var pr = v.play(); if (pr && pr.catch) pr.catch(function () {}); } else v.pause(); ui(); }
   function subMenu() {
@@ -742,14 +774,21 @@ function play(it) {
   v.addEventListener('waiting', function () { spin.classList.remove('hidden'); });
   v.addEventListener('pause', ui);
   v.addEventListener('ended', function () {
-    if (it.dur && now() > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); close(); }
+    var at = now();
+    if (it.dur && at > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); close(); return; }
+    // Far from the end: the connection was lost, unless it keeps stopping
+    // at the same spot (the film is shorter than its official length).
+    cuts = Math.abs(at - cutAt) < 20 ? cuts + 1 : 1; cutAt = at;
+    if (it.dur && at < it.dur * 0.9 && cuts < 3) { spin.classList.remove('hidden'); link.lost(); }
+    else spin.classList.add('hidden');
   });
   v.addEventListener('error', function () {
-    spin.classList.add('hidden');
-    if (!v.getAttribute('src') || failed) return;
-    failed = true; toast("The TV couldn't play this. Trying again…");
-    setTimeout(function () { failed = false; load(now()); }, 1500);
+    if (!v.getAttribute('src')) return;
+    // Let go while paused: it goes on from there when played again.
+    if (link.idle()) { asleep = true; return; }
+    spin.classList.remove('hidden'); link.lost();
   });
+  v.addEventListener('play', function () { if (asleep) { asleep = false; load(now()); } });
   if (!it.dur) box.querySelector('.track').style.visibility = 'hidden';
   load(it.pos || 0);
   api(base + '/subtitles?pictures=true').then(function (list) {

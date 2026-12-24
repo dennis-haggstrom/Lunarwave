@@ -1,5 +1,17 @@
 [
   {
+    "id": 29,
+    "date": "2026-12-24",
+    "title": "Steadier and faster",
+    "items": [
+      "Films and Live TV start again by themselves after a lost connection, where you were.",
+      "What you watch offline is remembered and sent when the server can be reached again.",
+      "The app uses less memory on phones.",
+      "Film lists, Live TV and Discover open faster.",
+      "The Keeper's phone no longer gets an alert when someone just swipes the app away."
+    ]
+  },
+  {
     "id": 28,
     "date": "2026-12-24",
     "title": "Security",
@@ -210,17 +222,6 @@
     "items": [
       "HDR films on Google TV now play with Android's own player, so the TV switches into HDR10 and the picture is no longer green or blocky.",
       "Subtitles follow your language; the subtitle button changes them. Back closes the player and your place is saved."
-    ]
-  },
-  {
-    "id": 9,
-    "date": "2026-12-21",
-    "title": "Cast to your TV",
-    "items": [
-      "Phones have a Cast button (top bar, film and show pages): pick a Chromecast or Google TV on your Wi-Fi.",
-      "While connected, Play sends the film or episode to the TV, with your subtitles.",
-      "The phone becomes the remote: pause, skip back 10 s or forward 30 s, drag to any point, change subtitles, stop.",
-      "Progress is saved as it plays, so you can carry on anywhere."
     ]
   }
 ]

@@ -86,6 +86,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::subfix::routes())
         .merge(crate::processing::api::routes())
         .nest_service("/images", images)
+        .layer(axum::middleware::from_fn(crate::unchanged::unchanged))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             access_guard,
@@ -169,10 +170,11 @@ async fn fit_for(s: &AppState, kind: &str, id: i64, age: i64) -> Result<bool, sq
 /// settings stay theirs.
 async fn access_guard(
     State(s): State<AppState>,
-    req: Request,
+    mut req: Request,
     next: axum::middleware::Next,
 ) -> Response {
     let path = req.uri().path();
+    let mut known = None;
     let need: Option<fn(&User) -> bool> = if path.starts_with("/api/movies") || path.starts_with("/api/thumbs/movie") {
         Some(|u| u.can_films)
     } else if path.starts_with("/api/shows") || path.starts_with("/api/episodes") || path.starts_with("/api/thumbs") {
@@ -206,12 +208,17 @@ async fn access_guard(
                             Err(e) => return ApiError::Db(e).into_response(),
                         }
                     }
+                    known = Some(auth::Known(token, x));
                 }
                 // Nobody (or the read-only key): the handler decides.
                 Ok(None) => {}
                 Err(e) => return ApiError::Db(e).into_response(),
             }
         }
+    }
+    // The handler needn't look the sign-in up a second time.
+    if let Some(k) = known {
+        req.extensions_mut().insert(k);
     }
     next.run(req).await
 }
@@ -1061,6 +1068,15 @@ async fn movie_picture_sub(
 struct ProgressUpdate {
     position_secs: f64,
     duration_secs: Option<f64>,
+    /// How long ago this was, for something watched while the server
+    /// couldn't be reached. Never overrules what was saved since.
+    ago_secs: Option<i64>,
+}
+
+/// When that was, as [now] writes it (never in the future).
+pub fn time_ago(secs: i64) -> String {
+    let at = time::OffsetDateTime::now_utc() - time::Duration::seconds(secs.clamp(0, 366 * 24 * 3600));
+    at.format(&time::format_description::well_known::Rfc3339).unwrap_or_default()
 }
 
 async fn save_progress(
@@ -1069,10 +1085,12 @@ async fn save_progress(
     Path(id): Path<i64>,
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
-    crate::media::mark_play();
     find_movie(&s, &user, id).await?;
-    let secs = crate::api_admin::note_playing(&user, "movie", id, p.position_secs, p.duration_secs);
-    crate::activity::add_watch(&s.db, user.id, "movie", id, secs).await;
+    if p.ago_secs.is_none() {
+        crate::media::mark_play();
+        let secs = crate::api_admin::note_playing(&user, "movie", id, p.position_secs, p.duration_secs);
+        crate::activity::add_watch(&s.db, user.id, "movie", id, secs).await;
+    }
     // Past 90% counts as watched, and the film leaves Continue watching.
     let watched = p
         .duration_secs
@@ -1081,14 +1099,16 @@ async fn save_progress(
         "INSERT INTO progress (user_id, movie_id, position_secs, duration_secs, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, movie_id) DO UPDATE SET \
          position_secs = excluded.position_secs, duration_secs = COALESCE(excluded.duration_secs, duration_secs), \
-         watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at",
+         watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at \
+         WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
     )
     .bind(user.id)
     .bind(id)
     .bind(if watched { 0.0 } else { p.position_secs.max(0.0) })
     .bind(p.duration_secs)
     .bind(watched)
-    .bind(now())
+    .bind(p.ago_secs.map_or_else(now, time_ago))
+    .bind(p.ago_secs.is_none())
     .execute(&s.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -1097,6 +1117,8 @@ async fn save_progress(
 #[derive(Deserialize)]
 struct WatchedUpdate {
     watched: bool,
+    /// As for [ProgressUpdate].
+    ago_secs: Option<i64>,
 }
 
 async fn set_watched(
@@ -1108,12 +1130,14 @@ async fn set_watched(
     find_movie(&s, &user, id).await?;
     sqlx::query(
         "INSERT INTO progress (user_id, movie_id, position_secs, watched, updated_at) VALUES (?, ?, 0, ?, ?) \
-         ON CONFLICT(user_id, movie_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at",
+         ON CONFLICT(user_id, movie_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at \
+         WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
     )
     .bind(user.id)
     .bind(id)
     .bind(w.watched)
-    .bind(now())
+    .bind(w.ago_secs.map_or_else(now, time_ago))
+    .bind(w.ago_secs.is_none())
     .execute(&s.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)

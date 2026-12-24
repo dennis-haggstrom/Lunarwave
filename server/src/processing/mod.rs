@@ -12,7 +12,7 @@ pub mod probe;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
@@ -192,8 +192,29 @@ fn stamp_of(meta: &std::fs::Metadata) -> String {
 
 /// Looks through the enabled libraries and queues new or changed videos.
 pub async fn find_work(s: &AppState) -> anyhow::Result<usize> {
+    look_in(s, |_| true).await
+}
+
+/// Folders of the film and show library. New files there are announced by
+/// Radarr, Sonarr and the library scan, so they needn't be searched as
+/// often as a downloads folder.
+fn in_library(c: &crate::Config, path: &str) -> bool {
+    c.movie_dirs.iter().chain(&c.show_dirs).any(|r| Path::new(path).starts_with(r))
+}
+
+/// Something new came into the film or show library.
+pub fn library_changed() {
+    LOOK_SOON.store(true, Ordering::Relaxed);
+}
+
+static LOOK_SOON: AtomicBool = AtomicBool::new(true);
+
+async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Result<usize> {
     let mut added = 0;
     for lib in libraries(&s.db).await? {
+        if !wanted(&lib) {
+            continue;
+        }
         if !lib.enabled || lib.flow_id.is_none() {
             continue;
         }
@@ -229,6 +250,10 @@ pub async fn find_work(s: &AppState) -> anyhow::Result<usize> {
                         .ok()
                         .and_then(|m| m.elapsed().ok())
                         .is_some_and(|age| age >= settle);
+                    if !still {
+                        // Just written: looked at again in five minutes.
+                        library_changed();
+                    }
                     still.then(|| (e.path().to_string_lossy().to_string(), stamp_of(&meta)))
                 })
                 .collect::<Vec<_>>()
@@ -318,9 +343,17 @@ pub async fn run_forever(s: AppState) {
     }
     let finder = s.clone();
     tokio::spawn(async move {
+        // Downloads every five minutes; the film and show folders when
+        // something changed there, and once an hour to be sure.
+        let mut full = std::time::Instant::now();
         loop {
-            if let Err(e) = find_work(&finder).await {
+            let everything = LOOK_SOON.swap(false, Ordering::Relaxed) || full.elapsed().as_secs() >= 3600;
+            if everything {
+                full = std::time::Instant::now();
+            }
+            if let Err(e) = look_in(&finder, |l| everything || !in_library(&finder.config, &l.path)).await {
                 tracing::warn!("processing: looking for work failed: {e:#}");
+                library_changed();
             }
             tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
         }

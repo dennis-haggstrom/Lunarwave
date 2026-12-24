@@ -2,7 +2,16 @@
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::Path;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+/// How long a list from TMDB counts as new, and how long it is still used
+/// when TMDB doesn't answer.
+const LIST_FRESH: Duration = Duration::from_secs(3600);
+const LIST_KEPT: Duration = Duration::from_secs(24 * 3600);
+static LISTS: LazyLock<Mutex<HashMap<String, (Instant, Vec<Found>)>>> = LazyLock::new(Default::default);
 
 #[derive(Clone)]
 pub struct Tmdb {
@@ -291,6 +300,42 @@ impl Found {
 
 impl Tmdb {
     async fn list(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+        kind: Option<&'static str>,
+    ) -> Result<Vec<Found>> {
+        // Discover asks for the same few lists on every visit, by everyone.
+        let key = format!("{} {path} {query:?}", self.api);
+        let had = LISTS.lock().unwrap().get(&key).cloned();
+        if let Some((at, found)) = &had {
+            if at.elapsed() < LIST_FRESH {
+                return Ok(found.clone());
+            }
+        }
+        match self.ask_list(path, query, kind).await {
+            Ok(found) => {
+                let mut all = LISTS.lock().unwrap();
+                if all.len() >= 500 {
+                    all.retain(|_, (at, _)| at.elapsed() < LIST_FRESH);
+                }
+                if all.len() < 500 {
+                    all.insert(key, (Instant::now(), found.clone()));
+                }
+                Ok(found)
+            }
+            // TMDB is down: what it said earlier today is better than nothing.
+            Err(e) => match had {
+                Some((at, found)) if at.elapsed() < LIST_KEPT => {
+                    tracing::warn!("TMDB: {e:#}; showing the list from before");
+                    Ok(found)
+                }
+                _ => Err(e),
+            },
+        }
+    }
+
+    async fn ask_list(
         &self,
         path: &str,
         query: &[(&str, &str)],

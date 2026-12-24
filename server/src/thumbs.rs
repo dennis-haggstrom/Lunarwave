@@ -6,7 +6,7 @@
 //! two-hour film takes well under a minute. Made in the background, one
 //! file at a time; a film someone is watching goes first.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
@@ -209,19 +209,34 @@ async fn next(s: &AppState) -> anyhow::Result<Option<(String, i64, String)>> {
             return Ok(Some((kind, id, path)));
         }
     }
-    let all: Vec<(String, i64, String)> = sqlx::query_as(
-        "SELECT 'movie', id, path FROM movies WHERE missing = 0 \
-         UNION ALL SELECT 'episode', id, path FROM episodes WHERE missing = 0 \
+    // Sizes from the last library scan: no need to wake the disks for files
+    // that haven't changed.
+    let all: Vec<(String, i64, String, i64)> = sqlx::query_as(
+        "SELECT 'movie', id, path, COALESCE(size_bytes, 0) FROM movies WHERE missing = 0 \
+         UNION ALL SELECT 'episode', id, path, COALESCE(size_bytes, 0) FROM episodes WHERE missing = 0 \
          ORDER BY 2 DESC",
     )
     .fetch_all(&s.db)
     .await?;
     let failed = FAILED.lock().unwrap().clone();
-    Ok(all.into_iter().find(|(kind, id, path)| {
-        !failed.contains(&(kind.clone(), *id))
-            && read_meta(&dir_for(s, kind, *id)).is_none_or(|m| !fresh(&m, path))
-    }))
+    for (kind, id, path, size) in all {
+        let key = (kind, id);
+        if failed.contains(&key) || DONE.lock().unwrap().get(&key) == Some(&size) {
+            continue;
+        }
+        match read_meta(&dir_for(s, &key.0, id)) {
+            Some(m) if m.source_size == size as u64 || fresh(&m, &path) => {
+                DONE.lock().unwrap().insert(key, size);
+            }
+            _ => return Ok(Some((key.0, id, path))),
+        }
+    }
+    Ok(None)
 }
+
+/// Files with their pictures in place, and the size the library scan had
+/// for them at the time. Looked at again when that changes.
+static DONE: LazyLock<Mutex<HashMap<(String, i64), i64>>> = LazyLock::new(Default::default);
 
 /// Files ffmpeg couldn't read; not tried again until the server restarts.
 static FAILED: LazyLock<Mutex<Vec<(String, i64)>>> = LazyLock::new(Default::default);

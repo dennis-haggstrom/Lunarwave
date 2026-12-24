@@ -374,6 +374,8 @@ async fn sub_file(
 struct ProgressUpdate {
     position_secs: f64,
     duration_secs: Option<f64>,
+    /// For something watched while the server couldn't be reached, as for films.
+    ago_secs: Option<i64>,
 }
 
 async fn save_progress(
@@ -382,10 +384,12 @@ async fn save_progress(
     Path(id): Path<i64>,
     Json(p): Json<ProgressUpdate>,
 ) -> Result<StatusCode, ApiError> {
-    crate::media::mark_play();
     find(&s, &user, id).await?;
-    let secs = crate::api_admin::note_playing(&user, "episode", id, p.position_secs, p.duration_secs);
-    crate::activity::add_watch(&s.db, user.id, "episode", id, secs).await;
+    if p.ago_secs.is_none() {
+        crate::media::mark_play();
+        let secs = crate::api_admin::note_playing(&user, "episode", id, p.position_secs, p.duration_secs);
+        crate::activity::add_watch(&s.db, user.id, "episode", id, secs).await;
+    }
     // Episodes end with credits: past 92% counts as watched.
     let watched = p
         .duration_secs
@@ -394,14 +398,16 @@ async fn save_progress(
         "INSERT INTO episode_progress (user_id, episode_id, position_secs, duration_secs, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, episode_id) DO UPDATE SET \
          position_secs = excluded.position_secs, duration_secs = COALESCE(excluded.duration_secs, duration_secs), \
-         watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at",
+         watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at \
+         WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
     )
     .bind(user.id)
     .bind(id)
     .bind(if watched { 0.0 } else { p.position_secs.max(0.0) })
     .bind(p.duration_secs)
     .bind(watched)
-    .bind(now())
+    .bind(p.ago_secs.map_or_else(now, crate::api::time_ago))
+    .bind(p.ago_secs.is_none())
     .execute(&s.db)
     .await?;
     Ok(StatusCode::NO_CONTENT)
@@ -410,6 +416,8 @@ async fn save_progress(
 #[derive(Deserialize)]
 struct WatchedUpdate {
     watched: bool,
+    /// As for [ProgressUpdate].
+    ago_secs: Option<i64>,
 }
 
 async fn set_watched(
@@ -419,7 +427,7 @@ async fn set_watched(
     Json(w): Json<WatchedUpdate>,
 ) -> Result<StatusCode, ApiError> {
     find(&s, &user, id).await?;
-    mark(&s, &user, &[id], w.watched).await?;
+    mark(&s, &user, &[id], w.watched, w.ago_secs).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -439,22 +447,26 @@ async fn set_show_watched(
         &user,
         &ids.into_iter().map(|x| x.0).collect::<Vec<_>>(),
         w.watched,
+        w.ago_secs,
     )
     .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn mark(s: &AppState, user: &User, ids: &[i64], watched: bool) -> Result<(), ApiError> {
+async fn mark(s: &AppState, user: &User, ids: &[i64], watched: bool, ago_secs: Option<i64>) -> Result<(), ApiError> {
+    let at = ago_secs.map_or_else(now, crate::api::time_ago);
     let mut tx = s.db.begin().await?;
     for id in ids {
         sqlx::query(
             "INSERT INTO episode_progress (user_id, episode_id, position_secs, watched, updated_at) VALUES (?, ?, 0, ?, ?) \
-             ON CONFLICT(user_id, episode_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at",
+             ON CONFLICT(user_id, episode_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at \
+             WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
         )
         .bind(user.id)
         .bind(id)
         .bind(watched)
-        .bind(now())
+        .bind(&at)
+        .bind(ago_secs.is_none())
         .execute(&mut *tx)
         .await?;
     }

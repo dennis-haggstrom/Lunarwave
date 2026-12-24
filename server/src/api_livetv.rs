@@ -364,14 +364,17 @@ async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
     Ok(list)
 }
 
-/// This person's channels: only the countries they picked (favourites
-/// always), sorted by country.
-async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
-    let chosen = chosen_countries(s, user).await?;
+/// Every channel this person may see, whatever countries they picked.
+async fn allowed_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
     let mut list = all_channels(s, user).await?;
     if let Some(max) = crate::kids::limit(s, user).await? {
         list.retain(|c| crate::kids::channel_fits(c.group_name.as_deref(), &c.name, max));
     }
+    Ok(list)
+}
+
+/// Only the countries they picked (favourites always), sorted by country.
+fn picked(mut list: Vec<Channel>, chosen: &[String]) -> Vec<Channel> {
     if !chosen.is_empty() {
         list.retain(|c| {
             c.favourite
@@ -380,37 +383,63 @@ async fn channel_rows(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
                     .any(|k| Some(k.as_str()) == c.country.as_deref())
         });
     }
-    list.sort_by_key(sort_key);
-    Ok(list)
+    list.sort_by_cached_key(sort_key);
+    list
 }
 
-async fn country_counts(
-    s: &AppState,
-    user: i64,
-    chosen: &[String],
-) -> Result<Vec<Country>, sqlx::Error> {
-    let mut counts: std::collections::HashMap<String, i64> = std::collections::HashMap::new();
-    let max = crate::kids::limit(s, user).await?;
-    for c in all_channels(s, user).await? {
-        if max.is_some_and(|m| !crate::kids::channel_fits(c.group_name.as_deref(), &c.name, m)) {
-            continue;
-        }
-        *counts
-            .entry(c.country.unwrap_or_else(|| crate::countries::OTHER.into()))
-            .or_insert(0) += 1;
+fn country_counts(list: &[Channel], chosen: &[String]) -> Vec<Country> {
+    let mut counts: std::collections::HashMap<&str, i64> = std::collections::HashMap::new();
+    for c in list {
+        *counts.entry(c.country.as_deref().unwrap_or(crate::countries::OTHER)).or_insert(0) += 1;
     }
     let mut out: Vec<Country> = counts
         .into_iter()
         .map(|(code, count)| Country {
-            name: crate::countries::name(&code),
-            flag: crate::countries::flag(&code),
-            shown: chosen.is_empty() || chosen.contains(&code),
-            code,
+            name: crate::countries::name(code),
+            flag: crate::countries::flag(code),
+            shown: chosen.is_empty() || chosen.iter().any(|c| c == code),
+            code: code.to_string(),
             count,
         })
         .collect();
-    out.sort_by_key(|c| (c.code == crate::countries::OTHER, c.name.clone()));
-    Ok(out)
+    out.sort_by_cached_key(|c| (c.code == crate::countries::OTHER, c.name.clone()));
+    out
+}
+
+/// What is on for these channels between two times, by guide id; only the
+/// first [each] of every channel. Goes by channel, so the size of the rest
+/// of the guide doesn't matter.
+async fn programmes_of(
+    s: &AppState,
+    list: &[Channel],
+    from: i64,
+    to: i64,
+    each: i64,
+) -> Result<std::collections::HashMap<String, Vec<Prog>>, sqlx::Error> {
+    let ids: std::collections::BTreeSet<&str> = list.iter().filter_map(|c| c.epg_id.as_deref()).collect();
+    // No programme lasts more than three days, so older ones needn't be read.
+    let progs: Vec<Prog> = sqlx::query_as(
+        "SELECT p.epg_id, p.start, p.stop, p.title, p.subtitle, p.descr, p.category FROM json_each(?) j \
+         JOIN programmes p ON p.rowid IN (SELECT x.rowid FROM programmes x WHERE x.epg_id = j.value \
+           AND x.start > ? AND x.start < ? AND x.stop > ? ORDER BY x.start LIMIT ?) ORDER BY p.epg_id, p.start",
+    )
+    .bind(serde_json::to_string(&ids).unwrap_or_default())
+    .bind(from - 3 * 24 * 3600)
+    .bind(to)
+    .bind(from)
+    .bind(each)
+    .fetch_all(&s.db)
+    .await?;
+    let mut by: std::collections::HashMap<String, Vec<Prog>> = std::collections::HashMap::new();
+    for p in progs {
+        match by.get_mut(&p.epg_id) {
+            Some(v) => v.push(p),
+            None => {
+                by.insert(p.epg_id.clone(), vec![p]);
+            }
+        }
+    }
+    Ok(by)
 }
 
 #[derive(Serialize)]
@@ -588,32 +617,21 @@ async fn channels(
     CurrentUser(me, _): CurrentUser,
 ) -> ApiResult<ChannelList> {
     let configured = iptv::source(&s.db).await?.is_some();
-    let mut list = channel_rows(&s, me.id).await?;
     let chosen = chosen_countries(&s, me.id).await?;
-    let countries = country_counts(&s, me.id, &chosen).await?;
+    let all = allowed_channels(&s, me.id).await?;
+    let countries = country_counts(&all, &chosen);
+    let mut list = picked(all, &chosen);
     let t = unix_now();
-    // Now and next for every channel in one query: programmes that end
-    // after now, the first two per channel.
-    let progs: Vec<Prog> = sqlx::query_as(
-        "SELECT epg_id, start, stop, title, subtitle, descr, category FROM programmes WHERE stop > ? AND start < ? ORDER BY epg_id, start",
-    )
-    .bind(t)
-    .bind(t + 12 * 3600)
-    .fetch_all(&s.db)
-    .await?;
-    let mut by: std::collections::HashMap<&str, Vec<&Prog>> = std::collections::HashMap::new();
-    for p in &progs {
-        by.entry(p.epg_id.as_str()).or_default().push(p);
-    }
+    let by = programmes_of(&s, &list, t, t + 12 * 3600, 2).await?;
     for c in &mut list {
         if let Some(ps) = c.epg_id.as_deref().and_then(|e| by.get(e)) {
             let mut it = ps.iter();
             if let Some(first) = it.next() {
                 if first.start <= t {
-                    c.now = Some((*first).clone());
-                    c.next = it.next().map(|p| (*p).clone());
+                    c.now = Some(first.clone());
+                    c.next = it.next().cloned();
                 } else {
-                    c.next = Some((*first).clone());
+                    c.next = Some(first.clone());
                 }
             }
         }
@@ -664,18 +682,9 @@ async fn guide(
     let t = unix_now();
     let from = q.from.unwrap_or(t - t.rem_euclid(1800));
     let to = from + q.hours.unwrap_or(6).clamp(1, 48) * 3600;
-    let list = channel_rows(&s, me.id).await?;
-    let progs: Vec<Prog> = sqlx::query_as(
-        "SELECT epg_id, start, stop, title, subtitle, descr, category FROM programmes WHERE stop > ? AND start < ? ORDER BY epg_id, start",
-    )
-    .bind(from)
-    .bind(to)
-    .fetch_all(&s.db)
-    .await?;
-    let mut by: std::collections::HashMap<String, Vec<Prog>> = std::collections::HashMap::new();
-    for p in progs {
-        by.entry(p.epg_id.clone()).or_default().push(p);
-    }
+    let chosen = chosen_countries(&s, me.id).await?;
+    let list = picked(allowed_channels(&s, me.id).await?, &chosen);
+    let by = programmes_of(&s, &list, from, to, 1000).await?;
     let rows = list
         .into_iter()
         .map(|c| GuideRow {

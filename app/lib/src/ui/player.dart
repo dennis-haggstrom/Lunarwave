@@ -15,10 +15,12 @@ import '../film_facts.dart';
 import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
+import '../later.dart';
 import '../rust/api/palantiri.dart';
 import '../key_pictures.dart';
 import '../mine.dart';
 import '../night_sound.dart';
+import '../reconnect.dart';
 import '../remote.dart';
 import '../session.dart';
 import '../together.dart';
@@ -307,7 +309,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     int? pick() => _pickAudio(_audio.map((a) => (a.channels ?? 2, a.title, a.language)).toList());
     _audioIndex = pick();
-    final start = widget.startAt ?? (widget.resume ? item.positionSecs : 0.0);
+    final start = widget.startAt ?? (widget.resume ? await Later.position(_session, item.kind, item.id) ?? item.positionSecs : 0.0);
     // Google TV: HDR films go to Android's own player, which hands HDR10
     // to the TV (mpv draws into an SDR texture, and its 10-bit HDR copy
     // path showed green, blocky pictures on the Streamer).
@@ -346,10 +348,12 @@ class _PlayerPageState extends State<PlayerPage> {
     // Before the first sound (the spare player may have been used without).
     if (_exo || (_session.nightMode && !NightSound.byServer)) await NightSound.apply(_player, _session.nightMode);
     if (!mounted) return;
+    _subs.add(_player.stream.error.listen(_playerError));
     final ready = _ready;
     _ready = null;
     if (!local && _height == null && widget.startAt == null && ready != null && ready.fits(item, start)) {
       // Already open and paused right there.
+      _goOn = start;
       await _player.play();
     } else {
       final np = _player.platform;
@@ -412,9 +416,12 @@ class _PlayerPageState extends State<PlayerPage> {
         _scrollStrip(jump: true);
       }
     }));
-    _subs.add(_player.stream.position.listen((_) => _markers()));
+    _subs.add(_player.stream.position.listen((_) {
+      if (_reconnect.busy && _stall.played) _reconnect.fine();
+      _markers();
+    }));
     _subs.add(_player.stream.completed.listen((done) {
-      if (done) _ended();
+      if (done) _completed();
     }));
     _saver = Timer.periodic(const Duration(seconds: 10), (_) => _save());
     Future.delayed(const Duration(seconds: 5), () {
@@ -430,6 +437,87 @@ class _PlayerPageState extends State<PlayerPage> {
       _remote = RemoteLink(session: _session, state: _remoteState, onCommand: _remoteCommand)..start();
       _subs.add(_player.stream.playing.listen((_) => _remote?.now()));
     }
+  }
+
+  // ---- a lost connection ----
+  late final _reconnect = Reconnect(open: _openAgain, gone: "The server can't be reached. Go back and start it again later.");
+  late final _stall = StallWatch(
+    _player,
+    onStall: () => _lost('stood still'),
+    // A conversion may take a while to start: asking again starts it over.
+    patience: (played) => Duration(seconds: !played ? 60 : _height == null ? 25 : 45),
+  );
+  final _trouble = PlayerTrouble();
+  /// Where to go on: the last known place, or where it was asked to start.
+  double _goOn = 0;
+  /// Where the stream stopped too early, and how often in a row there.
+  double _cutAt = -1;
+  int _cuts = 0;
+  bool _pausedThen = false;
+
+  void _lost(String why) {
+    if (!mounted || widget.item.localFile != null) return;
+    if (_stall.played) _goOn = _position;
+    _trouble.add('$why at ${_goOn.round()} s of ${_duration?.round() ?? '?'}');
+    screensaverHold.value = true;
+    _reconnect.lost();
+  }
+
+  Future<bool> _serverAnswers() async {
+    try {
+      await callServer(_session, 'GET', '/api/me', timeout: const Duration(seconds: 5));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _openAgain() async {
+    if (!mounted) return;
+    // The server is there and it still won't play: it isn't the connection.
+    if (_reconnect.tries > 5 && !_stall.played && await _serverAnswers()) {
+      if (!mounted) return;
+      _trouble.add('would not play');
+      _reconnect.stop("This won't play right now. The Keeper can see why under App problems.");
+      return;
+    }
+    if (!mounted) return;
+    // The file's own tracks are chosen again, as at the start.
+    if (_height == null) _audioPicked = _subsPicked = false;
+    final paused = _pausedThen;
+    _pausedThen = false;
+    await _open(_goOn);
+    if (paused) await _player.pause();
+  }
+
+  /// The player says the film is over. When that is far from its end the
+  /// connection was lost, unless it keeps stopping at the same spot.
+  Future<void> _completed() async {
+    final at = _stall.played ? _position : _goOn;
+    if (widget.item.localFile != null || !cutOff(at, _duration, exact: _height == null)) return _ended();
+    _cuts = (at - _cutAt).abs() < 20 ? _cuts + 1 : 1;
+    _cutAt = at;
+    if (_cuts > (_height == null ? 3 : 1) && await _serverAnswers()) {
+      _reconnect.fine();
+      if (mounted) _ended();
+      return;
+    }
+    _lost('the stream stopped');
+  }
+
+  void _playerError(String e) {
+    if (!mounted) return;
+    _trouble.add(e);
+    if (_exo) {
+      // Android's player only reports what it can't get past itself.
+      if (!_reconnect.busy) _pausedThen = _stall.played && !_player.state.playing;
+      _lost('error');
+      return;
+    }
+    // mpv also reports what it gets past: only when nothing opened.
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted && !_stall.played && _player.state.duration == Duration.zero) _lost('did not open');
+    });
   }
 
   RemoteLink? _remote;
@@ -749,8 +837,14 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _open(double start, {bool exact = false}) async {
     final item = widget.item;
     final mpv = _player.platform;
+    _goOn = start;
+    _stall.reset();
     if (mpv is NativePlayer) {
       try {
+        // A short break in the connection: mpv picks up where it was, with
+        // what it has in memory playing on meanwhile. (Not for a converted
+        // stream, which can't be picked up half-way.)
+        await mpv.setProperty('stream-lavf-o', _height == null && item.localFile == null ? 'reconnect=1,reconnect_on_network_error=1,reconnect_delay_max=4' : '');
         await mpv.setProperty('hr-seek', _height == null && !exact ? 'no' : 'yes');
       } catch (_) {}
     }
@@ -774,7 +868,7 @@ class _PlayerPageState extends State<PlayerPage> {
         // doesn't restart the conversion.
         try {
           await np.setProperty('force-seekable', 'yes');
-          if (!_desktop) await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : '160MiB');
+          if (!_desktop) await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : Device.isPhone ? '64MiB' : '160MiB');
         } catch (_) {}
       }
       await _player.open(Media(url));
@@ -1285,7 +1379,7 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
-  bool get _pauseScreen => _big && _hasPlayed && !_player.state.playing && _seekTarget == null;
+  bool get _pauseScreen => _big && _hasPlayed && !_player.state.playing && _seekTarget == null && !_reconnect.busy;
 
   List<(IconData, String)> get _buttons => [
         (Icons.play_arrow_rounded, 'Resume'),
@@ -1763,7 +1857,8 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _save() async {
-    final pos = _position;
+    // While it reconnects the player itself is at 0.
+    final pos = _reconnect.busy && !_stall.played ? _goOn : _position;
     if (pos < 5) return;
     if (widget.item.localFile != null) {
       Downloads.instance.setPosition(widget.item.kind == MediaKind.movie ? 'movie' : 'episode', widget.item.id, pos);
@@ -1908,6 +2003,8 @@ class _PlayerPageState extends State<PlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
+    _trouble.tell('player: ${widget.item.kind == MediaKind.movie ? 'film' : 'episode'}',
+        '${widget.item.title}${widget.item.subtitle == null ? '' : ' · ${widget.item.subtitle}'}${_height == null ? '' : _copy ? ' · sound from the server' : ' · converted to ${_height}p'}');
     screensaverHold.value = false;
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1916,6 +2013,8 @@ class _PlayerPageState extends State<PlayerPage> {
     Device.pipClosed.removeListener(_pipClosed);
     _trick?.dispose();
     _save().whenComplete(_player.dispose);
+    _stall.dispose();
+    _reconnect.dispose();
     super.dispose();
   }
 
@@ -2135,6 +2234,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             Positioned.fill(child: _scaled(_tvControls())),
+            Positioned.fill(child: ReconnectNote(_reconnect)),
             if (_info) Positioned(top: 32, right: 40, child: _InfoPanel(rows: _infoRows)),
             if (_inIntro && !_nextShown && _seekTarget == null)
               // Pressed with OK; it never takes the focus itself.
@@ -2234,6 +2334,7 @@ class _PlayerPageState extends State<PlayerPage> {
             safe: _desktop ? EdgeInsets.zero : MediaQuery.paddingOf(context) + const EdgeInsets.fromLTRB(8, 0, 8, 6),
           ),
         ),
+        Positioned.fill(child: ReconnectNote(_reconnect)),
         // Which way it plays, shown for a few seconds.
         Positioned(
           top: 18,
@@ -2539,6 +2640,15 @@ class WarmPlayer {
       s.$1.stop();
     }
     _loaded = null;
+  }
+
+  /// The app went to the background: a player nobody is using is memory
+  /// that Android would rather have back.
+  static void drop() {
+    unload();
+    final s = _spare;
+    _spare = null;
+    s?.$1.dispose();
   }
 
   static (Player, VideoController?, LoadedFilm?) take() {

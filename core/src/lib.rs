@@ -19,6 +19,11 @@ impl From<reqwest::Error> for CoreError {
     }
 }
 
+/// An answer that isn't what this version expects.
+fn unreadable(e: serde_json::Error) -> CoreError {
+    CoreError::Network(format!("the server's answer can't be read: {e}"))
+}
+
 pub type Result<T> = std::result::Result<T, CoreError>;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -519,6 +524,15 @@ pub struct Client {
     http: reqwest::Client,
 }
 
+/// Long lists as the server last sent them: whose, their fingerprint, and
+/// the list itself.
+type List = (String, String, std::sync::Arc<[u8]>);
+static LISTS: std::sync::Mutex<std::collections::VecDeque<List>> = std::sync::Mutex::new(std::collections::VecDeque::new());
+
+fn is_list(path: &str) -> bool {
+    ["/api/movies", "/api/shows", "/api/collections", "/api/livetv/channels", "/api/discover"].contains(&path.split('?').next().unwrap_or(path))
+}
+
 #[derive(Deserialize)]
 struct ErrorBody {
     error: String,
@@ -704,7 +718,14 @@ impl Client {
     }
 
     async fn get<T: for<'de> Deserialize<'de>>(&self, path: &str) -> Result<T> {
-        let ask = self.req(reqwest::Method::GET, path).send();
+        // A long list this app already has is only sent when it changed.
+        let list = self.token.as_ref().filter(|_| is_list(path)).map(|t| format!("{} {t} {path}", self.base));
+        let had = list.as_ref().and_then(|k| LISTS.lock().unwrap().iter().find(|l| &l.0 == k).cloned());
+        let mut ask = self.req(reqwest::Method::GET, path);
+        if let Some(l) = &had {
+            ask = ask.header(reqwest::header::IF_NONE_MATCH, &l.1);
+        }
+        let ask = ask.send();
         let res = if self.token.is_some() {
             // Together, so it takes no longer. With a key that still works,
             // nobody waits for the next one.
@@ -720,7 +741,26 @@ impl Client {
         } else {
             ask.await?
         };
-        Ok(Self::check(res).await?.json().await?)
+        if let (reqwest::StatusCode::NOT_MODIFIED, Some(l)) = (res.status(), &had) {
+            return serde_json::from_slice(&l.2).map_err(unreadable);
+        }
+        let res = Self::check(res).await?;
+        let tag = res.headers().get(reqwest::header::ETAG).and_then(|v| v.to_str().ok()).map(str::to_owned);
+        let (Some(key), Some(tag)) = (list, tag) else {
+            return Ok(res.json().await?);
+        };
+        let bytes = res.bytes().await?.to_vec();
+        let out = serde_json::from_slice(&bytes).map_err(unreadable)?;
+        let mut lists = LISTS.lock().unwrap();
+        lists.retain(|l| l.0 != key);
+        if bytes.len() < 2 << 20 {
+            lists.push_back((key, tag, bytes.into()));
+        }
+        // The few last used; a phone has better use for its memory.
+        while lists.len() > 6 {
+            lists.pop_front();
+        }
+        Ok(out)
     }
 
     pub async fn info(&self) -> Result<ServerInfo> {
@@ -1353,5 +1393,41 @@ mod base_tests {
         c.shows("title").await.unwrap();
         assert!(c.stream_url(1).ends_with("token=SIGNIN"));
         assert_eq!(asked.lock().unwrap().iter().filter(|p| *p == "/api/me/links").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_list_that_is_the_same_is_not_sent_again() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let sent = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = sent.clone();
+        std::thread::spawn(move || {
+            for s in l.incoming() {
+                let mut s = s.unwrap();
+                let mut b = [0u8; 4096];
+                let n = s.read(&mut b).unwrap_or(0);
+                let ask = String::from_utf8_lossy(&b[..n]).to_lowercase();
+                let (st, body) = if !ask.starts_with("get /api/shows") {
+                    (404, "{}")
+                } else if ask.contains("if-none-match: w/\"one\"") {
+                    (304, "")
+                } else {
+                    (200, "[]")
+                };
+                if ask.starts_with("get /api/shows") {
+                    log.lock().unwrap().push(st);
+                }
+                let len = if st == 304 { String::new() } else { format!("content-length: {}\r\n", body.len()) };
+                let _ = write!(s, "HTTP/1.1 {st} X\r\netag: W/\"one\"\r\n{len}connection: close\r\n\r\n{body}");
+            }
+        });
+        let c = super::Client::new(&base).with_token("A");
+        for _ in 0..3 {
+            assert!(c.shows("title").await.unwrap().is_empty());
+        }
+        // Someone else on this device starts from nothing.
+        super::Client::new(&base).with_token("B").shows("title").await.unwrap();
+        assert_eq!(*sent.lock().unwrap(), [200, 304, 304, 200]);
     }
 }

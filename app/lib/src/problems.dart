@@ -35,14 +35,23 @@ class Problems {
       final m = await _channel.invokeMapMethod<String, String>('lastExit');
       if (m == null) return;
       final when = DateTime.fromMillisecondsSinceEpoch(int.tryParse(m['at'] ?? '') ?? 0);
-      await _report(m['reason'] ?? 'stopped', m['device'],
+      final told = await _report(m['reason'] ?? 'stopped', m['device'],
           '${m['description'] ?? ''}\nat $when · memory ${m['pss_mb']} MB (rss ${m['rss_mb']} MB)\n${m['trace'] ?? ''}'.trim());
+      // Not told while the server couldn't be reached: next time, then.
+      if (told) await _channel.invokeMethod('exitTold', {'at': m['told']});
     } catch (_) {}
   }
 
   /// Something that went wrong that isn't a crash (e.g. a sound that
   /// wouldn't play), shown to the Keeper like the rest.
-  static void note(String reason, String details) => _send(reason, details);
+  static void note(String reason, String details) {
+    // Counted apart, so they never take the place of a real error.
+    if (_noted >= 8) return;
+    _noted++;
+    _report(reason, null, details);
+  }
+
+  static int _noted = 0;
 
   /// At most 5 errors a run, so a loop of errors can't flood the server.
   static void _send(String reason, String details) {
@@ -51,9 +60,9 @@ class Problems {
     _report(reason, null, details);
   }
 
-  static Future<void> _report(String reason, String? device, String details) async {
+  static Future<bool> _report(String reason, String? device, String details) async {
     final s = _s;
-    if (s == null || s.token == null) return;
+    if (s == null || s.token == null) return false;
     try {
       final d = await Device.get();
       await api.reportProblem(
@@ -64,6 +73,9 @@ class Problems {
         build: appBuild == 0 ? null : appBuild,
         details: details,
       );
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

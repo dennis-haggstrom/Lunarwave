@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
+import 'later.dart';
 import 'mine.dart' show ServerError, callServer;
 import 'rust/api/palantiri.dart' as api;
 
@@ -107,6 +108,7 @@ class Session extends ChangeNotifier {
       if (token != t) return; // someone else took over meanwhile
       user = u;
       notifyListeners();
+      unawaited(Later.send(this));
       unawaited(_tellName(t));
     } catch (e) {
       if (token == t && e.toString().contains('sign in first')) {
@@ -419,10 +421,29 @@ class Session extends ChangeNotifier {
       api.subtitles(baseUrl: serverUrl, token: token!, kind: kind, id: id);
   Future<List<api.AudioInfo>> audioStreams(api.MediaKind kind, int id) =>
       api.audioStreams(baseUrl: serverUrl, token: token!, kind: kind, id: id);
-  Future<void> saveProgressFor(api.MediaKind kind, int id, double position, double? duration) => api.saveProgressFor(
-      baseUrl: serverUrl, token: token!, kind: kind, id: id, positionSecs: position, durationSecs: duration);
-  Future<void> setWatchedFor(api.MediaKind kind, int id, bool watched) =>
-      api.setWatchedFor(baseUrl: serverUrl, token: token!, kind: kind, id: id, watched: watched);
+  /// Saves how far this person got; kept on the device until the server can
+  /// be reached if it can't be now.
+  Future<void> saveProgressFor(api.MediaKind kind, int id, double position, double? duration) async {
+    try {
+      await api.saveProgressFor(
+          baseUrl: serverUrl, token: token!, kind: kind, id: id, positionSecs: position, durationSecs: duration);
+    } catch (_) {
+      await Later.keep(this, kind, id, position: position, duration: duration);
+      rethrow;
+    }
+    await Later.drop(this, kind, id);
+    unawaited(Later.send(this));
+  }
+
+  Future<void> setWatchedFor(api.MediaKind kind, int id, bool watched) async {
+    try {
+      await api.setWatchedFor(baseUrl: serverUrl, token: token!, kind: kind, id: id, watched: watched);
+    } catch (_) {
+      await Later.keep(this, kind, id, watched: watched);
+      rethrow;
+    }
+    await Later.drop(this, kind, id);
+  }
 
   // ---- this device's playback choices ----
   /// auto, original, 1080, 720 or 480.
