@@ -332,6 +332,10 @@ class Session extends ChangeNotifier {
   /// auto, surround or stereo.
   String get audioChoice => _prefs.getString('audio') ?? 'auto';
   set audioChoice(String v) => _prefs.setString('audio', v);
+  /// Night mode: quieter bangs, clearer voices. Kept on this device until
+  /// it is turned off.
+  bool get nightMode => _prefs.getBool('night') ?? false;
+  set nightMode(bool v) => _prefs.setBool('night', v);
   /// The audio language each person likes: auto (the film's own), en or sv.
   String get audioLang => _prefs.getString('audiolang.${_user?.id}') ?? 'auto';
   set audioLang(String v) => _prefs.setString('audiolang.${_user?.id}', v);

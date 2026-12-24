@@ -18,6 +18,7 @@ import '../languages.dart';
 import '../rust/api/palantiri.dart';
 import '../key_pictures.dart';
 import '../mine.dart';
+import '../night_sound.dart';
 import '../remote.dart';
 import '../session.dart';
 import '../together.dart';
@@ -315,7 +316,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
       if (hdr && !_device!.hdr) {
         _height = 1080;
-      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp') {
+      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp' || (_session.nightMode && NightSound.untouched(codec))) {
         _height = 2160;
         _copy = true;
       }
@@ -336,6 +337,9 @@ class _PlayerPageState extends State<PlayerPage> {
       await _playHdr(start);
       return;
     }
+    if (!mounted) return;
+    // Before the first sound (the spare player may have been used without).
+    if (_session.nightMode || _exo) await NightSound.apply(_player, _nightHere);
     if (!mounted) return;
     final ready = _ready;
     _ready = null;
@@ -576,6 +580,43 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  /// Night mode is on and this player does it (not the server).
+  bool get _nightHere => _session.nightMode && !(_height != null && NightSound.byServer);
+
+  Future<void> _setNight(bool on) async {
+    _session.nightMode = on;
+    if (_height != null && NightSound.byServer) {
+      await _open(_position);
+    } else if (!await NightSound.apply(_player, on)) {
+      _session.nightMode = false;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("This device can't do night mode")));
+    } else if (on) {
+      await _nightDolby(_player.state.track.audio);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Google TV hands Dolby sound to the TV untouched: with night mode on,
+  /// the same picture comes from the server with the sound as AAC.
+  Future<void> _nightDolby(AudioTrack track) async {
+    if (!_exo || _height != null || widget.item.localFile != null || !NightSound.untouched(track.codec)) return;
+    final at = _position;
+    final own = _player.state.tracks.audio.where((a) => a.id != 'auto' && a.id != 'no').toList();
+    final i = own.indexWhere((a) => a.id == track.id);
+    if (i >= 0) _audioIndex = i;
+    // The subtitles in use come from the server too from here on.
+    final sub = _player.state.track.subtitle;
+    _height = 2160;
+    _copy = true;
+    if (sub.id != 'no') {
+      final lang = subtitleLanguages.where((l) => isLanguage(l.code, language: sub.language, title: sub.title)).firstOrNull;
+      final same = _sideSubs.where((s) => lang != null && isLanguage(lang.code, language: s.language)).toList()
+        ..sort((a, b) => (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
+      _sideSub = same.firstOrNull;
+    }
+    await _open(at);
+  }
+
   Future<({bool hdr, bool odd})> _videoInfo() async =>
       await FilmFacts.picture(_session, widget.item.kind, widget.item.id, timeout: Duration(seconds: _tv ? 25 : 8)) ?? (hdr: false, odd: false);
 
@@ -618,6 +659,7 @@ class _PlayerPageState extends State<PlayerPage> {
         // DTS or TrueHD: this player can't play it, so the server sends
         // the same picture (4K HDR as it is) with the sound as AAC.
         'copyUrl': ?copy,
+        'night': _session.nightMode,
         'lengthMs': ((item.lengthSecs ?? 0) * 1000).round(),
       });
       if (r != null) {
@@ -688,6 +730,7 @@ class _PlayerPageState extends State<PlayerPage> {
       var url = _session.playUrl(item.kind, item.id, height: _height, start: start, audio: _audioIndex);
       if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
       if (_copy) url += '&video=copy';
+      if (_session.nightMode && NightSound.byServer) url += '&night=1';
       final np = _player.platform;
       if (np is NativePlayer) {
         // Keep what was already played in memory, so jumping back a little
@@ -1327,6 +1370,7 @@ class _PlayerPageState extends State<PlayerPage> {
       rows.add(('Buffered', cache == null ? '?' : '${cache.toStringAsFixed(1)} s'));
       rows.add(('Sound', '${await p('audio-codec-name')} · ${await p('audio-params/channel-count')} ch'));
     }
+    if (_session.nightMode) rows.add(('Night mode', 'on'));
     if (_height == null) {
       rows.add(('Server', 'playing the original file'));
     } else {
@@ -1853,6 +1897,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 pick: () {
                   _player.setAudioTrack(a);
                   _remember('audio', (a.channelscount ?? 2) > 2 ? 'surround' : 'stereo');
+                  if (_session.nightMode) _nightDolby(a);
                 },
               ),
           ]
@@ -1938,6 +1983,18 @@ class _PlayerPageState extends State<PlayerPage> {
           child: ListView(shrinkWrap: true, padding: side ? const EdgeInsets.fromLTRB(8, 24, 8, 24) : null, children: [
             head('AUDIO'),
             for (final c in _audioChoices()) row(c.label, c.on, c.pick),
+            ListTile(
+              focusColor: const Color(0x33FFFFFF),
+              shape: side ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: const Text('Night mode'),
+              subtitle: const Text('Quieter bangs, clearer voices', style: TextStyle(color: Pal.quiet)),
+              trailing: ExcludeFocus(child: IgnorePointer(child: Switch(value: _session.nightMode, onChanged: (_) {}))),
+              onTap: () {
+                _setNight(!_session.nightMode);
+                Navigator.of(context).pop();
+              },
+            ),
             head('SUBTITLES'),
             for (final c in _subChoices()) row(c.label, c.on, c.pick),
             head('SLEEP TIMER'),
@@ -2403,6 +2460,7 @@ class WarmPlayer {
       // These come as a converted stream there (see _start).
       if (ask != _ask || (facts.hdr && !device.hdr)) return;
       if (audio.isEmpty || audio.any((a) => const {'dts', 'truehd', 'mlp'}.contains((a.codec ?? '').toLowerCase()))) return;
+      if (session.nightMode && audio.any((a) => NightSound.untouched(a.codec))) return;
       final p = (_spare ??= _make()).$1.platform;
       final at = item.positionSecs > 0 ? keyPictureBefore(keys, item.positionSecs) ?? item.positionSecs : 0.0;
       if (p is ExoPlatformPlayer) await p.prepare(url, Duration(milliseconds: (at * 1000).round()));

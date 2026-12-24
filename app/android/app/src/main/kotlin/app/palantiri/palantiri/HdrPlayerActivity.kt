@@ -109,7 +109,9 @@ class HdrPlayerActivity : Activity() {
         view.setShowPreviousButton(false)
         setContentView(view)
 
-        val renderers = DefaultRenderersFactory(this)
+        val night = NightProcessor()
+        night.on = intent.getBooleanExtra("night", false)
+        val renderers = NightRenderers(this, night)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
         val p = ExoPlayer.Builder(this, renderers)

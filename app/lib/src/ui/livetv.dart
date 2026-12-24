@@ -8,6 +8,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../night_sound.dart';
 import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -960,6 +961,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   @override
   void initState() {
     super.initState();
+    if (SessionScope.read(context).nightMode) NightSound.apply(_player, true);
     _subs.add(_player.stream.buffering.listen((b) {
       if (mounted) setState(() => _buffering = b);
     }));
