@@ -1,5 +1,24 @@
 [
   {
+    "id": 24,
+    "date": "2026-12-24",
+    "title": "Clean up and My list everywhere",
+    "items": [
+      "Clean up, a new page for Keepers on the web: big films nobody has watched in a long time. Pick the ones to remove, or press Keep and they are never suggested again.",
+      "My list and Follow are on the web page and the Samsung TV too.",
+      "A better copy of an episode you already have no longer counts as a new episode."
+    ]
+  },
+  {
+    "id": 23,
+    "date": "2026-12-24",
+    "title": "Report a problem",
+    "items": [
+      "New: Debugging, on your account page and in the web page's menu. Describe what went wrong and add pictures.",
+      "The same place shows your reports and tells you when they are fixed. Press Still broken if they aren't."
+    ]
+  },
+  {
     "id": 22,
     "date": "2026-12-24",
     "title": "Ready before you press Play",
@@ -204,33 +223,6 @@
       "Live TV: OK opens a mini guide, and number keys jump to a channel.",
       "\"Who's watching?\" profiles on shared devices, with a brighter look for kids.",
       "Snow in December (turn off under Account), vibration on phones, optional click sound on TV."
-    ]
-  },
-  {
-    "id": 4,
-    "date": "2026-12-21",
-    "title": "The server keeps you posted",
-    "items": [
-      "Activity log on the web: sign-ins, requests, arrivals, conversions, subtitle fixes, backups and scans.",
-      "Alerts on the Keeper's phone when a disk is nearly full, a backup fails, Radarr or Sonarr stops answering, or conversions keep failing.",
-      "Web pages update live, with moving progress bars.",
-      "New dashboard with what's playing, jobs, new arrivals, requests and watch stats.",
-      "\"Do next\" moves a waiting conversion to the front of the queue.",
-      "The web tells you when a newer server version is ready, and what's in it.",
-      "This \"What's new\" sheet after each app update."
-    ]
-  },
-  {
-    "id": 3,
-    "date": "2026-12-21",
-    "title": "A faster app",
-    "items": [
-      "Opens at once on what Home looked like last time, then freshens it.",
-      "Works away from the server: the last Home and your downloads.",
-      "Smaller pictures made for your screen, with a soft preview while they load.",
-      "Films and shows get ready while you rest on their poster.",
-      "The player starts sooner and remembers your subtitle and sound choice per film or show.",
-      "Picture quality, sound and next-episode settings on Account."
     ]
   }
 ]
