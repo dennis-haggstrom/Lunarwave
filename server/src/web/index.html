@@ -709,7 +709,7 @@ function cleanRemove(films, months) {
       watchCache = null;
       route(true);
       toast(`${done} film${done === 1 ? '' : 's'} removed${freed ? `, ${bytes(freed)} freed` : ''}${binned ? `, ${bytes(binned)} in the recycle bin until you empty it` : ''}`);
-      if (left.length) throw new Error('Left alone: ' + left.join('; '));
+      if (left.length) throw new Error('Not finished: ' + left.join('; '));
     });
 }
 

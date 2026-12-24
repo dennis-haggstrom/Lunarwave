@@ -180,15 +180,19 @@ struct Remove {
 /// One film from the list. Checked again first: someone may have watched it
 /// or put it on My list while the page was open.
 async fn remove(State(s): State<AppState>, _: AdminUser, Json(b): Json<Remove>) -> Result<Json<crate::removal::Removed>, ApiError> {
-    let cutoff = cutoff(&s, months(b.months)).await?;
-    let ok = films(&s)
+    crate::removal::finish(async move { remove_now(&s, b).await }).await.map(Json)
+}
+
+async fn remove_now(s: &AppState, b: Remove) -> Result<crate::removal::Removed, ApiError> {
+    let cutoff = cutoff(s, months(b.months)).await?;
+    let ok = films(s)
         .await?
         .iter()
         .any(|(r, since)| r.id == b.id && r.added_at == b.added_at && !r.kept && !r.on_list && fits(r, since, &cutoff));
     if !ok {
         return Err(ApiError::BadRequest("this film is no longer suggested, so it was left alone".into()));
     }
-    Ok(Json(crate::removal::drop_movie(&s, b.id).await?))
+    crate::removal::drop_movie(s, b.id).await
 }
 
 async fn keep(State(s): State<AppState>, _: AdminUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
