@@ -1,5 +1,13 @@
 [
   {
+    "id": 33,
+    "date": "2026-12-24",
+    "title": "Your own downloads",
+    "items": [
+      "Downloads belong to a person: everyone who uses the phone sees only their own. Older downloads stay with the grown-ups."
+    ]
+  },
+  {
     "id": 32,
     "date": "2026-12-24",
     "title": "Clearer and easier to use",
@@ -210,18 +218,6 @@
       "Each person can pick English or Swedish sound (Account).",
       "Casting a show plays on to the next episode.",
       "Tabs remember where you were; bigger posters on big screens."
-    ]
-  },
-  {
-    "id": 13,
-    "date": "2026-12-22",
-    "title": "A new look",
-    "items": [
-      "Home opens on a full-screen picture of a film with its title art, facts and Play.",
-      "Windows, Linux and tablets get a slim menu down the left; phones get the menu along the bottom.",
-      "Bigger Continue watching cards.",
-      "Film and show pages open on the big picture with the title over it.",
-      "On TV: the picture fills the screen, the facts are chips, and the menu has icons."
     ]
   }
 ]
