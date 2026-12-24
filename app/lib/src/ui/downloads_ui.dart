@@ -7,6 +7,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'player.dart';
 import 'theme.dart';
+import '../words.dart';
 
 Future<void> playDownload(BuildContext context, Download d) => Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlayerPage(
@@ -21,11 +22,11 @@ Future<bool> _confirmRemove(BuildContext context, Download d) async =>
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF141418),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text(d.done ? 'Remove from this phone?' : 'Stop the download?'),
-        content: Text(d.done ? '${d.title} will only play from the server again.' : 'What has been downloaded of ${d.title} is removed.'),
+        title: Text(d.done ? tr('Remove from this phone?') : tr('Stop the download?')),
+        content: Text(d.done ? tr('{0} will only play from the server again.', [d.title]) : tr('What has been downloaded of {0} is removed.', [d.title])),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove', style: TextStyle(color: Pal.ember))),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep'))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
         ],
       ),
     ) ==
@@ -42,10 +43,10 @@ Future<bool> _confirmSize(BuildContext context, String title, int size) async {
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF141418),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: const Text('Not enough room'),
+        title: Text(tr('Not enough room')),
         content: Text([
-          '$title is ${gigabytes(size)}, and the phone has ${gigabytes(free)} free.',
-          if (others > 0) 'Other people’s downloads on this phone take ${gigabytes(others)}.',
+          tr('{0} is {1}, and the phone has {2} free.', [title, gigabytes(size), gigabytes(free)]),
+          if (others > 0) tr('Other people’s downloads on this phone take {0}.', [gigabytes(others)]),
         ].join(' ')),
         actions: [
           // Only of people who no longer use the phone, and not for children.
@@ -55,9 +56,9 @@ Future<bool> _confirmSize(BuildContext context, String title, int size) async {
                 Navigator.pop(ctx);
                 store.removeLeft();
               },
-              child: Text('Remove those of people signed out here (${gigabytes(left)})', style: const TextStyle(color: Pal.ember)),
+              child: Text(tr('Remove those of people signed out here ({0})', [gigabytes(left)]), style: const TextStyle(color: Pal.ember)),
             ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
         ],
       ),
     );
@@ -88,10 +89,10 @@ class FilmDownloadButton extends StatelessWidget {
             },
             icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded),
             label: Text(d?.failed == true
-                ? 'Download failed, try again'
+                ? tr('Download failed, try again')
                 : film.sizeBytes > 0
-                    ? 'Download (${gigabytes(film.sizeBytes)})'
-                    : 'Download'),
+                    ? tr('Download ({0})', [gigabytes(film.sizeBytes)])
+                    : tr('Download')),
           );
         }
         if (d.done) {
@@ -100,7 +101,7 @@ class FilmDownloadButton extends StatelessWidget {
               if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
             },
             icon: const Icon(Icons.download_done_rounded),
-            label: const Text('On this phone'),
+            label: Text(tr('On this phone')),
           );
         }
         final p = d.progress;
@@ -113,7 +114,7 @@ class FilmDownloadButton extends StatelessWidget {
             height: 18,
             child: CircularProgressIndicator(value: p, strokeWidth: 2.4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
           ),
-          label: Text(p == null ? 'Waiting to download' : 'Downloading ${(p * 100).round()}%'),
+          label: Text(p == null ? tr('Waiting to download') : tr('Downloading {0}%', [(p * 100).round()])),
         );
       },
     );
@@ -135,7 +136,7 @@ class EpisodeDownloadIcon extends StatelessWidget {
         final d = store.of('episode', episode.id);
         if (d == null || d.failed) {
           return IconButton(
-            tooltip: 'Download',
+            tooltip: tr('Download'),
             onPressed: () async {
               if (d != null) await orSay(context, () => store.remove(d));
               if (context.mounted) await orSay(context, () => store.episode(SessionScope.read(context), episode));
@@ -144,7 +145,7 @@ class EpisodeDownloadIcon extends StatelessWidget {
           );
         }
         return IconButton(
-          tooltip: d.done ? 'On this phone' : 'Downloading',
+          tooltip: d.done ? tr('On this phone') : tr('Downloading'),
           onPressed: () async {
             if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
           },
@@ -177,7 +178,7 @@ class DownloadsRow extends StatelessWidget {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: EdgeInsets.fromLTRB(pad, 22, pad, 12),
-            child: const Text('On this phone', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            child: Text(tr('On this phone'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
           ),
           SizedBox(
             height: 150,
@@ -189,7 +190,7 @@ class DownloadsRow extends StatelessWidget {
               itemBuilder: (context, i) {
                 final d = list[i];
                 final img = d.backdropUrl ?? d.posterUrl;
-                return Semantics(container: true, button: d.done, onLongPressHint: 'remove it', child: GestureDetector(
+                return Semantics(container: true, button: d.done, onLongPressHint: tr('remove it'), child: GestureDetector(
                   onTap: d.done ? () => playDownload(context, d) : null,
                   onLongPress: () async {
                     if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
@@ -219,7 +220,7 @@ class DownloadsRow extends StatelessWidget {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                             Text(
-                              d.done ? (d.subtitle ?? 'Ready') : 'Downloading ${((d.progress ?? 0) * 100).round()}%',
+                              d.done ? (d.subtitle ?? tr('Ready')) : tr('Downloading {0}%', [((d.progress ?? 0) * 100).round()]),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
@@ -277,8 +278,8 @@ class SeasonDownloadButton extends StatelessWidget {
                 },
           icon: Icon(missing.isEmpty && busy == 0 ? Icons.download_done_rounded : Icons.download_rounded),
           label: Text(missing.isEmpty
-              ? (busy > 0 ? 'Downloading $busy…' : '$label on this phone')
-              : 'Download $label'),
+              ? (busy > 0 ? tr('Downloading {0}…', [busy]) : tr('{0} on this phone', [label]))
+              : tr('Download {0}', [label])),
         );
       },
     );

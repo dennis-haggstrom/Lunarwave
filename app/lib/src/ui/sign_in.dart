@@ -11,6 +11,7 @@ import '../rust/api/palantiri.dart' show SignInCodeView;
 import '../session.dart';
 import 'stone.dart';
 import 'theme.dart';
+import '../words.dart';
 
 class SignInPage extends StatefulWidget {
   const SignInPage({super.key});
@@ -53,7 +54,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   Future<void> _startCode() async {
     final session = SessionScope.read(context);
     if (_server.text.trim().isEmpty) {
-      setState(() => _error = 'Fill in the server first.');
+      setState(() => _error = tr('Fill in the server first.'));
       return;
     }
     _poll?.cancel();
@@ -84,7 +85,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   /// Here the address may be wrong too.
   static String _why(Object e) {
     final m = plain(e);
-    return m == unreachable ? 'Can’t reach that server. Check the address and your connection, then try again.' : m;
+    return m == unreachable ? tr('Can’t reach that server. Check the address and your connection, then try again.') : m;
   }
 
   Future<void> _checkCode() async {
@@ -136,11 +137,11 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   Future<void> _submit() async {
     final session = SessionScope.of(context);
     if (_server.text.trim().isEmpty || _name.text.trim().isEmpty || _password.text.isEmpty) {
-      setState(() => _error = 'Fill in the server, your name and your password.');
+      setState(() => _error = tr('Fill in the server, your name and your password.'));
       return;
     }
     if (_needCode && _twoStep.text.trim().isEmpty) {
-      setState(() => _error = 'Type the code first.');
+      setState(() => _error = tr('Type the code first.'));
       return;
     }
     setState(() {
@@ -190,10 +191,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Text('Sign in with a code', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        Text(tr('Sign in with a code'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         const SizedBox(height: 6),
-        const Text(
-          'On your phone or computer, open Palantíri, tap your name and choose "Sign in a TV". Then type this code.',
+        Text(
+          tr('On your phone or computer, open Palantíri, tap your name and choose "Sign in a TV". Then type this code.'),
           style: TextStyle(color: Pal.quiet, fontSize: 14, height: 1.4),
         ),
         const SizedBox(height: 26),
@@ -215,13 +216,13 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                 ),
         ),
         const SizedBox(height: 14),
-        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.8, color: Pal.quiet)),
           SizedBox(width: 10),
-          Text('Waiting for the code…', style: TextStyle(color: Pal.quiet, fontSize: 13.5)),
+          Text(tr('Waiting for the code…'), style: TextStyle(color: Pal.quiet, fontSize: 13.5)),
         ]),
         const SizedBox(height: 22),
-        OutlinedButton(autofocus: true, onPressed: _stopCode, child: const Text('Use name and password')),
+        OutlinedButton(autofocus: true, onPressed: _stopCode, child: Text(tr('Use name and password'))),
       ],
     );
   }
@@ -231,10 +232,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('One more step', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          Text(tr('One more step'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(height: 6),
-          const Text(
-            'Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.',
+          Text(
+            tr('Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.'),
             style: TextStyle(color: Pal.quiet, fontSize: 14, height: 1.4),
           ),
           const SizedBox(height: 22),
@@ -256,7 +257,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
               child: Text(_error!, style: const TextStyle(color: Color(0xFFFF9E80), fontSize: 14)),
             ),
           const SizedBox(height: 22),
-          FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? 'Checking…' : 'Sign in')),
+          FilledButton(onPressed: _busy ? null : _submit, child: Text(_busy ? tr('Checking…') : tr('Sign in'))),
           const SizedBox(height: 10),
           OutlinedButton(
             onPressed: _busy
@@ -265,7 +266,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                       _needCode = false;
                       _error = null;
                     }),
-            child: const Text('Back'),
+            child: Text(tr('Back')),
           ),
         ],
       );
@@ -283,7 +284,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
         const SizedBox(height: 28),
         Wordmark(size: wide ? 40 : 30),
         const SizedBox(height: 10),
-        const Text('Films, shows and live TV', style: TextStyle(color: Pal.quiet, fontSize: 15, letterSpacing: 0.4)),
+        Text(tr('Films, shows and live TV'), style: TextStyle(color: Pal.quiet, fontSize: 15, letterSpacing: 0.4)),
       ],
     ));
 
@@ -302,14 +303,14 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
               mainAxisSize: MainAxisSize.min,
               children: [
                 _rise(0.25, Text(
-                  _firstRun ? 'Create the Keeper account' : 'Look into the stone',
+                  _firstRun ? tr('Create the Keeper account') : tr('Look into the stone'),
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                 )),
                 const SizedBox(height: 6),
                 _rise(0.3, Text(
                   _firstRun
-                      ? 'This server is new. The first account looks after it.'
-                      : 'Sign in to your Palantíri server.',
+                      ? tr('This server is new. The first account looks after it.')
+                      : tr('Sign in to your Palantíri server.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 14),
                 )),
                 const SizedBox(height: 26),
@@ -323,7 +324,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                     controller: _server,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Server', hintText: '192.168.1.10 or palantiri.example.com', prefixIcon: Icon(Icons.dns_rounded, color: Pal.quiet)),
+                    decoration: InputDecoration(labelText: tr('Server'), hintText: tr('192.168.1.10 or palantiri.example.com'), prefixIcon: Icon(Icons.dns_rounded, color: Pal.quiet)),
                   ),
                 )),
                 const SizedBox(height: 14),
@@ -331,7 +332,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   controller: _name,
                   autofillHints: const [AutofillHints.username],
                   textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(labelText: 'Name', prefixIcon: Icon(Icons.person_rounded, color: Pal.quiet)),
+                  decoration: InputDecoration(labelText: tr('Name'), prefixIcon: Icon(Icons.person_rounded, color: Pal.quiet)),
                 )),
                 const SizedBox(height: 14),
                 _rise(0.45, TvField(
@@ -339,7 +340,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   obscureText: true,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _submit(),
-                  decoration: const InputDecoration(labelText: 'Password', prefixIcon: Icon(Icons.lock_rounded, color: Pal.quiet)),
+                  decoration: InputDecoration(labelText: tr('Password'), prefixIcon: Icon(Icons.lock_rounded, color: Pal.quiet)),
                 )),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 250),
@@ -356,7 +357,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                     duration: const Duration(milliseconds: 200),
                     child: _busy
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.black))
-                        : Text(_firstRun ? 'Create and sign in' : 'Sign in'),
+                        : Text(_firstRun ? tr('Create and sign in') : tr('Sign in')),
                   ),
                 )),
                 if (!_firstRun) ...[
@@ -364,7 +365,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   _rise(0.55, OutlinedButton.icon(
                     onPressed: _busy ? null : _startCode,
                     icon: const Icon(Icons.tv_rounded, size: 20),
-                    label: const Text('Sign in with a code'),
+                    label: Text(tr('Sign in with a code')),
                   )),
                 ],
               ],

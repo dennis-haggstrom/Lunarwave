@@ -9,6 +9,7 @@ import '../device.dart';
 import '../rust/api/palantiri.dart';
 import 'stone.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 String? _backdropOf(Object? item) => switch (item) {
       Film f => f.backdropUrl ?? f.posterUrl,
@@ -157,7 +158,7 @@ class TvDetails extends StatelessWidget {
                     if (f.certification != null) RegExp(r'^\d+$').hasMatch(f.certification!) ? '${f.certification}+' : f.certification!,
                     if (f.runtimeMin != null) _runtime(f.runtimeMin!),
                     if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
-                    if (f.genres != null) f.genres!.split(', ').take(3).join(', '),
+                    if (f.genres != null) f.genres!.split(', ').take(3).map(genreName).join(', '),
                   ],
                   f.overview,
                   'f${f.id}',
@@ -166,9 +167,9 @@ class TvDetails extends StatelessWidget {
                   s.title,
                   [
                     if (s.year != null) '${s.year}',
-                    s.seasonCount == 1 ? '1 season' : '${s.seasonCount} seasons',
+                    s.seasonCount == 1 ? tr('1 season') : tr('{0} seasons', [s.seasonCount]),
                     if (s.rating != null && s.rating! > 0) '★ ${s.rating!.toStringAsFixed(1)}',
-                    if (s.genres != null) s.genres!.split(', ').take(3).join(', '),
+                    if (s.genres != null) s.genres!.split(', ').take(3).map(genreName).join(', '),
                   ],
                   s.overview,
                   's${s.id}',
@@ -176,8 +177,8 @@ class TvDetails extends StatelessWidget {
               CollectionInfo c => (
                   c.name,
                   [
-                    '${c.filmCount} films',
-                    if (c.watchedCount > 0) c.watchedCount >= c.filmCount ? 'all watched' : '${c.watchedCount} watched',
+                    tr('{0} films', [c.filmCount]),
+                    if (c.watchedCount > 0) c.watchedCount >= c.filmCount ? tr('all watched') : tr('{0} watched', [c.watchedCount]),
                   ],
                   null,
                   'c${c.id}',

@@ -156,7 +156,7 @@ class HdrPlayerActivity : Activity() {
             // Nothing here can start it again: back to the page, with the
             // place kept, instead of a black screen.
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                android.widget.Toast.makeText(this@HdrPlayerActivity, "This film stopped playing. Try again.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this@HdrPlayerActivity, ArrivedWorker.say(this@HdrPlayerActivity, "This film stopped playing. Try again.", "Filmen slutade spela. Försök igen."), android.widget.Toast.LENGTH_LONG).show()
                 finish()
             }
 

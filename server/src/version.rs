@@ -25,6 +25,9 @@ pub struct Change {
     pub date: String,
     pub title: String,
     pub items: Vec<String>,
+    /// The same in Swedish: { title, items }.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sv: Option<serde_json::Value>,
 }
 
 pub fn changes() -> Vec<Change> {

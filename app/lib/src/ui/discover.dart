@@ -7,6 +7,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// Search, trending and requests: what Seerr did, inside the app.
 /// Built as slivers so it sits in the home page's scroll view.
@@ -121,9 +122,9 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Discover', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            Text(tr('Discover'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
             const SizedBox(height: 4),
-            const Text('Find any film or show. If it isn\u2019t here yet, ask for it and it will be fetched.',
+            Text(tr('Find any film or show. If it isn\u2019t here yet, ask for it and it will be fetched.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14.5)),
             const SizedBox(height: 16),
             ConstrainedBox(
@@ -134,11 +135,11 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                 textInputAction: TextInputAction.search,
                 style: const TextStyle(fontSize: 16),
                 decoration: InputDecoration(
-                  hintText: 'Search for a film or show',
+                  hintText: tr('Search for a film or show'),
                   prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
                   suffixIcon: searching
                       ? IconButton(
-                          tooltip: 'Clear',
+                          tooltip: tr('Clear'),
                           icon: const Icon(Icons.close_rounded, color: Pal.quiet),
                           onPressed: () {
                             _query.clear();
@@ -170,7 +171,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: pad, vertical: 30),
-              child: Text(_searchError ?? 'Nothing found.', style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+              child: Text(_searchError ?? tr('Nothing found.'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
             ),
           )
         else
@@ -197,7 +198,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
       else ...[
         if (_requests.isNotEmpty)
           _HRow(
-            title: 'Requests',
+            title: tr('Requests'),
             pad: pad,
             height: rowHeight,
             children: [
@@ -206,14 +207,14 @@ class _DiscoverSectionState extends State<DiscoverSection> {
           ),
         // Each row keeps loading (20 at a time) as it is scrolled.
         for (final (name, title, first) in [
-          ('trending', 'Trending this week', d.trending),
-          ('upcoming', 'Coming soon', const <FoundItem>[]),
-          ('popular_movies', 'Popular films', d.popularMovies),
-          ('now_playing', 'In cinemas now', const <FoundItem>[]),
-          ('popular_shows', 'Popular shows', d.popularShows),
-          ('on_the_air', 'New episodes this week', const <FoundItem>[]),
-          ('top_movies', 'Best rated films', const <FoundItem>[]),
-          ('top_shows', 'Best rated shows', const <FoundItem>[]),
+          ('trending', tr('Trending this week'), d.trending),
+          ('upcoming', tr('Coming soon'), const <FoundItem>[]),
+          ('popular_movies', tr('Popular films'), d.popularMovies),
+          ('now_playing', tr('In cinemas now'), const <FoundItem>[]),
+          ('popular_shows', tr('Popular shows'), d.popularShows),
+          ('on_the_air', tr('New episodes this week'), const <FoundItem>[]),
+          ('top_movies', tr('Best rated films'), const <FoundItem>[]),
+          ('top_shows', tr('Best rated shows'), const <FoundItem>[]),
         ])
           _PagedRow(
             key: ValueKey(name),
@@ -231,11 +232,11 @@ class _DiscoverSectionState extends State<DiscoverSection> {
 }
 
 String statusLabel(String status, bool isShow) => switch (status) {
-      'available' => 'Here',
-      'sent' => 'Requested',
-      'downloading' => 'Downloading',
-      'failed' => 'Couldn\u2019t send',
-      _ => isShow ? 'Waiting for Sonarr' : 'Waiting for Radarr',
+      'available' => tr('Here'),
+      'sent' => tr('Requested'),
+      'downloading' => tr('Downloading'),
+      'failed' => tr('Couldn\u2019t send'),
+      _ => isShow ? tr('Waiting for Sonarr') : tr('Waiting for Radarr'),
     };
 
 IconData statusIcon(String status) => switch (status) {
@@ -276,7 +277,7 @@ class FoundCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
-            label: [item.title, item.isShow ? 'show' : 'film', if (item.year != null) '${item.year}', if (status != null) statusLabel(status, item.isShow)].join(', '),
+            label: [item.title, tr(item.isShow ? 'show' : 'film'), if (item.year != null) '${item.year}', if (status != null) statusLabel(status, item.isShow)].join(', '),
             child: Stack(fit: StackFit.expand, children: [
               Art(item.posterUrl, label: item.posterUrl == null ? item.title : null, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               if (status != null) Positioned(top: 8, right: 8, child: _Badge(statusIcon(status), warn: status == 'failed')),
@@ -288,7 +289,7 @@ class FoundCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
-          [item.isShow ? 'Show' : 'Film', if (item.year != null) '${item.year}'].join(' \u00b7 '),
+          [item.isShow ? tr('Show') : tr('Film'), if (item.year != null) '${item.year}'].join(' \u00b7 '),
           style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
         ),
         ])),
@@ -312,7 +313,7 @@ class RequestCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
-            label: [r.title, r.isShow ? 'show' : 'film', statusLabel(r.status, r.isShow), if (!r.mine) 'asked for by ${r.requestedBy}'].join(', '),
+            label: [r.title, tr(r.isShow ? 'show' : 'film'), statusLabel(r.status, r.isShow), if (!r.mine) tr('asked for by {0}', [r.requestedBy])].join(', '),
             child: Stack(fit: StackFit.expand, children: [
               Art(r.posterUrl, label: r.posterUrl == null ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               Positioned(top: 8, right: 8, child: _Badge(statusIcon(r.status), warn: r.status == 'failed')),
@@ -437,7 +438,7 @@ Future<bool?> showFoundSheet(
     showGeneralDialog<bool>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Close',
+      barrierLabel: tr('Close'),
       barrierColor: const Color(0xB3000000),
       transitionDuration: const Duration(milliseconds: 280),
       transitionBuilder: (_, a, _, child) {
@@ -499,7 +500,7 @@ class _FoundSheetState extends State<_FoundSheet> {
     final inLibrary = item.libraryId != null;
     final changed = _status != item.requestStatus;
     final facts = [
-      item.isShow ? 'Show' : 'Film',
+      item.isShow ? tr('Show') : tr('Film'),
       if (item.year != null) '${item.year}',
       if (item.rating != null) '\u2605 ${item.rating!.toStringAsFixed(1)}',
     ].join('  \u00b7  ');
@@ -512,7 +513,7 @@ class _FoundSheetState extends State<_FoundSheet> {
           widget.onOpen(item.isShow, item.libraryId!);
         },
         icon: const Icon(Icons.play_arrow_rounded),
-        label: const Text('In your library'),
+        label: Text(tr('In your library')),
       );
     } else if (_status == null || _status == 'failed') {
       action = FilledButton.icon(
@@ -520,7 +521,7 @@ class _FoundSheetState extends State<_FoundSheet> {
         icon: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black))
             : Icon(_status == 'failed' ? Icons.refresh_rounded : Icons.add_rounded),
-        label: Text(_status == 'failed' ? 'Try again' : 'Request'),
+        label: Text(_status == 'failed' ? tr('Try again') : tr('Request')),
       );
     } else {
       action = FilledButton.tonalIcon(
@@ -553,12 +554,12 @@ class _FoundSheetState extends State<_FoundSheet> {
             action,
             if (!inLibrary && !widget.canRequest && _status == null) ...[
               const SizedBox(height: 10),
-              Text(item.isShow ? 'Sonarr isn\u2019t set up on the server yet.' : 'Radarr isn\u2019t set up on the server yet.',
+              Text(item.isShow ? tr('Sonarr isn\u2019t set up on the server yet.') : tr('Radarr isn\u2019t set up on the server yet.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ],
             if (_status == 'sent' && changed) ...[
               const SizedBox(height: 10),
-              Text(item.isShow ? 'Sonarr is looking for it. You\u2019ll see it here when it arrives.' : 'Radarr is looking for it. You\u2019ll see it here when it arrives.',
+              Text(item.isShow ? tr('Sonarr is looking for it. You\u2019ll see it here when it arrives.') : tr('Radarr is looking for it. You\u2019ll see it here when it arrives.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ],
             if (_error != null) ...[
@@ -605,7 +606,7 @@ class _FoundSheetState extends State<_FoundSheet> {
                   top: 12,
                   right: 12,
                   child: IconButton.filledTonal(
-                    tooltip: 'Close',
+                    tooltip: tr('Close'),
                     onPressed: () => Navigator.of(context).pop(changed),
                     icon: const Icon(Icons.close_rounded),
                   ),
@@ -645,7 +646,7 @@ Future<bool?> showRequestSheet(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(r.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('${statusLabel(r.status, r.isShow)}  \u00b7  asked for by ${r.mine ? 'you' : r.requestedBy}',
+                Text(tr('{0}  \u00b7  asked for by {1}', [statusLabel(r.status, r.isShow), r.mine ? tr('you') : r.requestedBy]),
                     style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 14)),
                 if (r.error != null && r.status == 'failed') ...[
                   const SizedBox(height: 6),
@@ -663,7 +664,7 @@ Future<bool?> showRequestSheet(
                   onOpen(r.isShow, r.libraryId!);
                 },
                 icon: const Icon(Icons.play_arrow_rounded),
-                label: const Text('Open'),
+                label: Text(tr('Open')),
               ),
             if (r.status == 'failed' && admin)
               FilledButton.icon(
@@ -672,7 +673,7 @@ Future<bool?> showRequestSheet(
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 },
                 icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Try again'),
+                label: Text(tr('Try again')),
               ),
             if (r.mine || admin)
               OutlinedButton.icon(
@@ -681,13 +682,13 @@ Future<bool?> showRequestSheet(
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
                 },
                 icon: const Icon(Icons.delete_outline_rounded),
-                label: Text(r.status == 'available' ? 'Remove from list' : 'Cancel request'),
+                label: Text(r.status == 'available' ? tr('Remove from list') : tr('Cancel request')),
               ),
           ]),
           if ((r.status == 'sent' || r.status == 'downloading') && (r.mine || admin)) ...[
             const SizedBox(height: 10),
             Text(
-              r.isShow ? 'Cancelling only takes it off this list. Sonarr keeps looking.' : 'Cancelling only takes it off this list. Radarr keeps looking.',
+              r.isShow ? tr('Cancelling only takes it off this list. Sonarr keeps looking.') : tr('Cancelling only takes it off this list. Radarr keeps looking.'),
               style: const TextStyle(color: Pal.faint, fontSize: 12.5),
             ),
           ],

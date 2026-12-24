@@ -164,7 +164,7 @@ class MainActivity : FlutterActivity() {
                 "lastExit" -> result.success(lastExit())
                 "exitTold" -> { call.argument<String>("at")?.toLongOrNull()?.let { told(it) }; result.success(null) }
                 "watchRequests" -> {
-                    ArrivedWorker.start(this, call.argument<String>("server")!!, call.argument<String>("token")!!)
+                    ArrivedWorker.start(this, call.argument<String>("server")!!, call.argument<String>("token")!!, call.argument<String>("lang") ?: "en")
                     result.success(null)
                 }
                 "stopRequests" -> { ArrivedWorker.stop(this); result.success(null) }

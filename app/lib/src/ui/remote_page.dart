@@ -9,6 +9,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// The phone as a remote for a TV or computer that is playing (for the
 /// same person; a Keeper sees everyone's).
@@ -65,7 +66,7 @@ class _RemotePageState extends State<RemotePage> {
       Future.delayed(const Duration(milliseconds: 900), _load);
     } catch (e) {
       final gone = e is ServerError && e.status == 404;
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(gone ? 'It stopped playing.' : plain(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(gone ? tr('It stopped playing.') : plain(e))));
       _load();
     }
   }
@@ -102,15 +103,15 @@ class _RemotePageState extends State<RemotePage> {
     final p = players?.where((x) => x['device'] == _device).firstOrNull;
     return Scaffold(
       backgroundColor: Pal.black,
-      appBar: AppBar(title: const Text('Remote'), backgroundColor: Pal.black),
+      appBar: AppBar(title: Text(tr('Remote')), backgroundColor: Pal.black),
       body: SafeArea(
         child: players == null
             ? Center(child: _error != null ? Text(_error!) : const CircularProgressIndicator())
             : players.isEmpty
-                ? const Center(
+                ? Center(
                     child: Padding(
                       padding: EdgeInsets.all(32),
-                      child: Text('Nothing is playing on your TV or computer right now. Start something there and it shows up here.',
+                      child: Text(tr('Nothing is playing on your TV or computer right now. Start something there and it shows up here.'),
                           textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet, fontSize: 16)),
                     ),
                   )
@@ -167,31 +168,31 @@ class _RemotePageState extends State<RemotePage> {
                       ],
                       const SizedBox(height: 24),
                       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                        IconButton(tooltip: 'Back 10 seconds', iconSize: 40, onPressed: () => _send('jump', -10), icon: const Icon(Icons.replay_10_rounded)),
+                        IconButton(tooltip: tr('Back 10 seconds'), iconSize: 40, onPressed: () => _send('jump', -10), icon: const Icon(Icons.replay_10_rounded)),
                         IconButton.filled(
-                          tooltip: p['playing'] == true ? 'Pause' : 'Play',
+                          tooltip: p['playing'] == true ? tr('Pause') : tr('Play'),
                           iconSize: 56,
                           onPressed: () => _send(p['playing'] == true ? 'pause' : 'play'),
                           icon: Icon(p['playing'] == true ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
-                        IconButton(tooltip: 'Forward 30 seconds', iconSize: 40, onPressed: () => _send('jump', 30), icon: const Icon(Icons.forward_30_rounded)),
+                        IconButton(tooltip: tr('Forward 30 seconds'), iconSize: 40, onPressed: () => _send('jump', 30), icon: const Icon(Icons.forward_30_rounded)),
                       ]),
                       const SizedBox(height: 28),
                       Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [
                         OutlinedButton.icon(
-                          onPressed: () => _pick('SUBTITLES', p['subs'] as List, 'sub'),
+                          onPressed: () => _pick(tr('SUBTITLES'), p['subs'] as List, 'sub'),
                           icon: const Icon(Icons.subtitles_outlined),
-                          label: Text((p['subs'] as List).where((t) => t['on'] == true).map((t) => t['name']).firstOrNull?.toString() ?? 'Subtitles'),
+                          label: Text((p['subs'] as List).where((t) => t['on'] == true).map((t) => t['name']).firstOrNull?.toString() ?? tr('Subtitles')),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => _pick('AUDIO', p['audio'] as List, 'audio'),
+                          onPressed: () => _pick(tr('AUDIO'), p['audio'] as List, 'audio'),
                           icon: const Icon(Icons.audiotrack_rounded),
-                          label: const Text('Audio'),
+                          label: Text(tr('Audio')),
                         ),
                         OutlinedButton.icon(
                           onPressed: () => _send('stop'),
                           icon: const Icon(Icons.stop_rounded),
-                          label: const Text('Stop'),
+                          label: Text(tr('Stop')),
                         ),
                       ]),
                     ],

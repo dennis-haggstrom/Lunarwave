@@ -8,6 +8,7 @@ import 'film_page.dart';
 import 'stone.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// A film series: its backdrop, and the films in the order they came out.
 class CollectionPage extends StatefulWidget {
@@ -78,7 +79,7 @@ class _CollectionPageState extends State<CollectionPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!Device.isTv)
                   IconButton.filledTonal(
-                    tooltip: 'Back',
+                    tooltip: tr('Back'),
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                     icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
@@ -90,8 +91,8 @@ class _CollectionPageState extends State<CollectionPage> {
                 if (c != null)
                   Text(
                     [
-                      '${c.films.length} films',
-                      if (watched > 0) watched == c.films.length ? 'all watched' : '$watched watched',
+                      tr('{0} films', [c.films.length]),
+                      if (watched > 0) watched == c.films.length ? tr('all watched') : tr('{0} watched', [watched]),
                       if (c.films.isNotEmpty && c.films.first.year != null && c.films.last.year != null && c.films.first.year != c.films.last.year)
                         '${c.films.first.year}–${c.films.last.year}',
                     ].join('   ·   '),

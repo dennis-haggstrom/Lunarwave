@@ -13,15 +13,16 @@ import '../session.dart';
 import '../updates.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
-const _areas = {
-  'playback': 'Playing',
-  'subtitles': 'Subtitles',
-  'livetv': 'Live TV',
-  'requests': 'Requests',
-  'look': 'How it looks',
-  'signin': 'Signing in',
-  'other': 'Something else',
+Map<String, String> get _areas => {
+  'playback': tr('Playing'),
+  'subtitles': tr('Subtitles'),
+  'livetv': tr('Live TV'),
+  'requests': tr('Requests'),
+  'look': tr('How it looks'),
+  'signin': tr('Signing in'),
+  'other': tr('Something else'),
 };
 
 const _good = Color(0xFF7FD99A);
@@ -29,13 +30,13 @@ const _gold = Color(0xFFE8CF95);
 const _warm = Color(0xFFFF9E80);
 
 (String, Color) _stateName(String s) => switch (s) {
-      'looking' => ('Being looked at', _gold),
-      'fixed' => ('Fixed', _good),
-      'question' => ('Needs an answer', _warm),
-      'reopened' => ('Still broken', _warm),
-      'wontfix' => ('Not a bug', Pal.quiet),
-      'closed' => ('Closed', Pal.quiet),
-      _ => ('Sent', Pal.quiet),
+      'looking' => (tr('Being looked at'), _gold),
+      'fixed' => (tr('Fixed'), _good),
+      'question' => (tr('Needs an answer'), _warm),
+      'reopened' => (tr('Still broken'), _warm),
+      'wontfix' => (tr('Not a bug'), Pal.quiet),
+      'closed' => (tr('Closed'), Pal.quiet),
+      _ => (tr('Sent'), Pal.quiet),
     };
 
 bool _isOpen(Map<String, dynamic> b) => !const {'closed', 'fixed', 'wontfix'}.contains(b['state']);
@@ -104,25 +105,25 @@ class _DebuggingPageState extends State<DebuggingPage> {
       );
       for (final f in files) {
         if (_pictures.length >= _maxPictures) {
-          if (mounted) _tell('A report can have $_maxPictures pictures.');
+          if (mounted) _tell(tr('A report can have {0} pictures.', [_maxPictures]));
           break;
         }
         final b = await f.readAsBytes();
         if (!mounted) return;
         if (b.length > _maxBytes) {
-          _tell('A picture can be up to 15 MB.');
+          _tell(tr('A picture can be up to 15 MB.'));
           continue;
         }
         setState(() => _pictures.add(b));
       }
     } catch (_) {
-      if (mounted) _tell('Couldn’t open that picture.');
+      if (mounted) _tell(tr('Couldn’t open that picture.'));
     }
   }
 
   Future<void> _send() async {
     if (_title.text.trim().isEmpty) {
-      setState(() => _error = 'Write what went wrong first.');
+      setState(() => _error = tr('Write what went wrong first.'));
       return;
     }
     final s = SessionScope.read(context);
@@ -149,7 +150,7 @@ class _DebuggingPageState extends State<DebuggingPage> {
         _details.clear();
         _pictures.clear();
       });
-      _tell(failed == 0 ? 'Report sent. Thank you!' : 'Report sent, but $failed of the pictures didn’t come through.');
+      _tell(failed == 0 ? tr('Report sent. Thank you!') : tr('Report sent, but {0} of the pictures didn’t come through.', [failed]));
       _load();
     } catch (e) {
       if (mounted) setState(() => _error = _why(e));
@@ -185,11 +186,11 @@ class _DebuggingPageState extends State<DebuggingPage> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: const Color(0xFF141418),
-          title: const Text('Delete this report?'),
-          content: const Text('Its pictures go too.'),
+          title: Text(tr('Delete this report?')),
+          content: Text(tr('Its pictures go too.')),
           actions: [
-            TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep it')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep it'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Delete'))),
           ],
         ),
       );
@@ -224,21 +225,21 @@ class _DebuggingPageState extends State<DebuggingPage> {
               Row(children: [
                 IconButton(
                   autofocus: true,
-                  tooltip: 'Back',
+                  tooltip: tr('Back'),
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.arrow_back_rounded),
                 ),
               ]),
               const SizedBox(height: 12),
-              const Text('Debugging', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              Text(tr('Debugging'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
               const SizedBox(height: 4),
-              const Text('Tell what went wrong, and it gets looked at.', style: TextStyle(color: Pal.quiet, fontSize: 15)),
+              Text(tr('Tell what went wrong, and it gets looked at.'), style: TextStyle(color: Pal.quiet, fontSize: 15)),
               const SizedBox(height: 22),
               TvField(
                 controller: _title,
                 textCapitalization: TextCapitalization.sentences,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(labelText: 'What went wrong?'),
+                decoration: InputDecoration(labelText: tr('What went wrong?')),
               ),
               const SizedBox(height: 16),
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -251,21 +252,21 @@ class _DebuggingPageState extends State<DebuggingPage> {
                 textCapitalization: TextCapitalization.sentences,
                 minLines: 4,
                 maxLines: 10,
-                decoration: const InputDecoration(
-                  labelText: 'Tell more: which film, what you pressed, what happened',
+                decoration: InputDecoration(
+                  labelText: tr('Tell more: which film, what you pressed, what happened'),
                   alignLabelWithHint: true,
                 ),
               ),
               const SizedBox(height: 16),
               if (Device.isTv)
-                const Text('To add pictures, send the report from your phone or the web page.',
+                Text(tr('To add pictures, send the report from your phone or the web page.'),
                     style: TextStyle(color: Pal.quiet, fontSize: 13.5))
               else
                 Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   for (final p in _pictures)
                     _Shot(
                       image: Image.memory(p, fit: BoxFit.cover, cacheWidth: 320, errorBuilder: (_, _, _) => const Icon(Icons.image_outlined)),
-                      tooltip: 'Remove this picture',
+                      tooltip: tr('Remove this picture'),
                       remove: true,
                       onTap: () => setState(() => _pictures.remove(p)),
                     ),
@@ -273,7 +274,7 @@ class _DebuggingPageState extends State<DebuggingPage> {
                     OutlinedButton.icon(
                       onPressed: _busy ? null : _pick,
                       icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: const Text('Add pictures'),
+                      label: Text(tr('Add pictures')),
                     ),
                 ]),
               if (_error != null) ...[
@@ -281,15 +282,15 @@ class _DebuggingPageState extends State<DebuggingPage> {
                 Text(_error!, style: const TextStyle(color: _warm, fontSize: 14)),
               ],
               const SizedBox(height: 18),
-              FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? 'Sending…' : 'Send report')),
+              FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? tr('Sending…') : tr('Send report'))),
               const SizedBox(height: 34),
-              Text(s.user?.isAdmin ?? false ? 'All reports' : 'Your reports',
+              Text(s.user?.isAdmin ?? false ? tr('All reports') : tr('Your reports'),
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               const SizedBox(height: 12),
               if (_listError != null)
                 Text(_listError!, style: const TextStyle(color: Pal.quiet))
               else if (_reports != null && open.isEmpty)
-                const Text('Nothing open.', style: TextStyle(color: Pal.quiet)),
+                Text(tr('Nothing open.'), style: TextStyle(color: Pal.quiet)),
               for (final b in open) _ReportCard(b, session: s, onAct: (w) => _act(b, w)),
               if (done.isNotEmpty) ...[
                 const SizedBox(height: 6),
@@ -298,7 +299,7 @@ class _DebuggingPageState extends State<DebuggingPage> {
                   child: TextButton.icon(
                     onPressed: () => setState(() => _showDone = !_showDone),
                     icon: Icon(_showDone ? Icons.expand_less_rounded : Icons.expand_more_rounded),
-                    label: Text('Fixed and closed (${done.length})'),
+                    label: Text(tr('Fixed and closed ({0})', [done.length])),
                   ),
                 ),
                 if (_showDone)
@@ -332,7 +333,7 @@ class _WordsDialogState extends State<_WordsDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         backgroundColor: const Color(0xFF141418),
-        title: Text(widget.reopen ? 'What is still wrong?' : 'Add to the report'),
+        title: Text(widget.reopen ? tr('What is still wrong?') : tr('Add to the report')),
         content: SizedBox(
           width: 460,
           child: TvField(
@@ -341,12 +342,12 @@ class _WordsDialogState extends State<_WordsDialog> {
             minLines: 3,
             maxLines: 8,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(hintText: 'Write here'),
+            decoration: InputDecoration(hintText: tr('Write here')),
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, _c.text), child: const Text('Send')),
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, _c.text), child: Text(tr('Send'))),
         ],
       );
 }
@@ -411,7 +412,7 @@ class _ReportCard extends StatelessWidget {
         );
     final facts = [
       '#${b['id']}',
-      b['mine'] == true ? 'You' : b['user_name'] as String,
+      b['mine'] == true ? tr('You') : b['user_name'] as String,
       _when(b['created_at'] as String),
       _areas[b['area']] ?? '',
       b['device'] as String,
@@ -442,12 +443,12 @@ class _ReportCard extends StatelessWidget {
                 for (final n in (b['pictures'] as List).cast<String>())
                   _Shot(
                     image: picture(n, BoxFit.cover),
-                    tooltip: 'Show it bigger',
+                    tooltip: tr('Show it bigger'),
                     onTap: () => showDialog<void>(
                       context: context,
                       builder: (ctx) => GestureDetector(
                         onTap: () => Navigator.pop(ctx),
-                        child: Semantics(label: 'Close the picture', child: InteractiveViewer(maxScale: 6, child: Center(child: picture(n, BoxFit.contain)))),
+                        child: Semantics(label: tr('Close the picture'), child: InteractiveViewer(maxScale: 6, child: Center(child: picture(n, BoxFit.contain)))),
                       ),
                     ),
                   ),
@@ -472,11 +473,11 @@ class _ReportCard extends StatelessWidget {
             const SizedBox(height: 6),
             Wrap(spacing: 4, children: [
               if (_isOpen(b)) ...[
-                TextButton(onPressed: () => onAct('comments'), child: const Text('Add something')),
-                TextButton(onPressed: () => onAct('close'), child: const Text('It works now')),
+                TextButton(onPressed: () => onAct('comments'), child: Text(tr('Add something'))),
+                TextButton(onPressed: () => onAct('close'), child: Text(tr('It works now'))),
               ] else
-                TextButton(onPressed: () => onAct('reopen'), child: const Text('Still broken')),
-              TextButton(onPressed: () => onAct('remove'), child: const Text('Delete', style: TextStyle(color: _warm))),
+                TextButton(onPressed: () => onAct('reopen'), child: Text(tr('Still broken'))),
+              TextButton(onPressed: () => onAct('remove'), child: Text(tr('Delete'), style: TextStyle(color: _warm))),
             ]),
           ]),
         ),

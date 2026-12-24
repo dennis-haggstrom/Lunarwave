@@ -13,6 +13,7 @@ import '../video_config.dart';
 import 'player_controls.dart';
 import 'theme.dart';
 import 'tv.dart' show screensaverHold;
+import '../words.dart';
 
 int _now() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
@@ -26,9 +27,9 @@ String _day(int unix) {
   final today = DateTime.now();
   final a = DateTime(d.year, d.month, d.day), b = DateTime(today.year, today.month, today.day);
   final diff = b.difference(a).inDays;
-  if (diff == 0) return 'Today';
-  if (diff == 1) return 'Yesterday';
-  const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  if (diff == 0) return tr('Today');
+  if (diff == 1) return tr('Yesterday');
+  final days = [tr('Monday'), tr('Tuesday'), tr('Wednesday'), tr('Thursday'), tr('Friday'), tr('Saturday'), tr('Sunday')];
   return '${days[d.weekday - 1]} ${d.day}/${d.month}';
 }
 
@@ -65,19 +66,19 @@ Future<void> showCatchUp(BuildContext context, ChannelInfo c) async {
             return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
-                child: Text('Watch again · ${c.name}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                child: Text(tr('Watch again · {0}', [c.name]), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),
-                child: Text('The last ${c.archiveDays} ${c.archiveDays == 1 ? 'day' : 'days'} of this channel',
+                child: Text(tr('The last {0} {1} of this channel', [c.archiveDays, tr(c.archiveDays == 1 ? 'day' : 'days')]),
                     style: const TextStyle(color: Pal.quiet)),
               ),
               if (snap.connectionState != ConnectionState.done)
                 const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white)))
               else if (list.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(24, 10, 24, 30),
-                  child: Text('The guide has nothing from earlier for this channel.', style: TextStyle(color: Pal.quiet)),
+                  child: Text(tr('The guide has nothing from earlier for this channel.'), style: TextStyle(color: Pal.quiet)),
                 )
               else
                 Flexible(
@@ -105,7 +106,7 @@ Future<void> showCatchUp(BuildContext context, ChannelInfo c) async {
                             child: Text(_hm(p.start), style: const TextStyle(fontWeight: FontWeight.w600, fontFeatures: [FontFeature.tabularFigures()])),
                           ),
                           title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                          subtitle: Text(live ? 'On now · start over' : '${_hm(p.start)} – ${_hm(p.stop)}',
+                          subtitle: Text(live ? tr('On now · start over') : '${_hm(p.start)} – ${_hm(p.stop)}',
                               style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
                           trailing: Icon(live ? Icons.replay_rounded : Icons.play_arrow_rounded, color: Colors.white),
                           onTap: () => Navigator.pop(ctx, p),
@@ -162,7 +163,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     // mpv reports small stream errors too; only say so if nothing plays.
     _subs.add(_player.stream.error.listen((e) {
       Timer(const Duration(seconds: 6), () {
-        if (mounted && _player.state.position == Duration.zero) setState(() => _error = 'The provider has no recording of this.');
+        if (mounted && _player.state.position == Duration.zero) setState(() => _error = tr('The provider has no recording of this.'));
       });
     }));
     _subs.add(_player.stream.position.listen((p) {

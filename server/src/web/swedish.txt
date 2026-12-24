@@ -1,0 +1,811 @@
+ (Forced)⇒ (tvingande)
+ (SDH)⇒ (SDH)
+ (forced)⇒ (tvingande)
+ (picture)⇒ (bild)
+ by {0}⇒ av {0}
+ forced⇒ tvingande
+ picture⇒ bild
+ {0}: Docker › Palantíri › Force update (not while something converts).⇒ {0}: Docker › Palantíri › Force update (inte medan något konverteras).
+ · at home⇒ · hemma
+ · build {0}⇒ · version {0}
+ · fixing it on its own⇒ · rättas av sig självt
+ · from {0}⇒ · från {0}
+ · last watched {0}, {1}⇒ · såg senast {0}, {1}
+ · then {0} imports from {1}⇒ · sedan importerar {0} från {1}
+ · up to {0}⇒ · upp till {0}
+ · watched⇒ · sedd
+ · {0} fps⇒ · {0} bilder/s
+ · {0} in⇒ · {0} in
+ · {0} is kept⇒ · {0} finns kvar
+ · {0} left⇒ · {0} kvar
+ · {0} threads⇒ · {0} trådar
+ · {0} videos right here⇒ · {0} videor här
+, {0} freed⇒, {0} frigjort
+, {0} in the recycle bin until you empty it⇒, {0} i papperskorgen tills du tömmer den
+1 English + 1 Swedish, no SDH, embedded and named right⇒1 engelsk + 1 svensk, ingen SDH, inbäddade och rätt namngivna
+1 more film is⇒1 film till
+1 year⇒1 år
+2 years⇒2 år
+<b>track {0} is the commentary</b>{1}⇒<b>spår {0} är kommentaren</b>{1}
+A Keeper can always use everything.⇒En väktare kan alltid använda allt.
+A conversion must stay above 1.0× or playback stutters.⇒En konvertering måste ligga över 1,0×, annars hackar uppspelningen.
+A device⇒En enhet
+A library is a folder Palantíri watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.⇒Ett bibliotek är en mapp som Palantíri bevakar. Nya eller ändrade videor där går genom dess flöde. Mappen måste vara kopplad till containern med skrivrättigheter.
+A name you recognise, like “Kitchen TV”.⇒Ett namn du känner igen, som ”Tv:n i köket”.
+A picture can be up to 15 MB.⇒En bild får vara högst 15 MB.
+A sound is set ({0} KB).⇒Ett ljud är valt ({0} KB).
+Above 1.0× it keeps up with playback⇒Över 1,0× hinner den med uppspelningen
+Account⇒Konto
+Action & Adventure|genre⇒Action och äventyr
+Action|genre⇒Action
+Active now⇒Aktiv nu
+Activity⇒Aktivitet
+Add⇒Lägg till
+Add pictures⇒Lägg till bilder
+Add someone⇒Lägg till någon
+Add something⇒Lägg till något
+Add to the report⇒Lägg till i rapporten
+Address for the apps⇒Adress till apparna
+Adventure|genre⇒Äventyr
+After converting a Downloads file⇒Efter att en nedladdad fil konverterats
+Afterwards⇒Efteråt
+Age limit (films and shows rated above it, or not rated, are hidden)⇒Åldersgräns (filmer och serier med högre eller ingen åldersgräns döljs)
+All activity⇒All aktivitet
+All films⇒Alla filmer
+All reports⇒Alla rapporter
+All shows⇒Alla serier
+All systems running⇒Allt är igång
+Already requested⇒Redan önskad
+Also films that already look right: sound descriptions inside the text, spelling, the Swedish lines against the English, and SRT⇒Även filmer som redan ser rätt ut: ljudbeskrivningar i texten, stavning, de svenska raderna mot de engelska, och SRT
+Android phones⇒Android-telefoner
+Animation|genre⇒Animerat
+App problems⇒Appfel
+Arrivals⇒Nyanlänt
+As listed⇒Som i listan
+Ask a Keeper to request this⇒Be en väktare att önska den här
+Asked for⇒Önskat
+At once⇒Samtidigt
+Audio⇒Ljud
+Audio to Opus⇒Ljud till Opus
+Automatic ({0})⇒Automatisk ({0})
+Back⇒Tillbaka
+Back on version {0}⇒Tillbaka på version {0}
+Back up now⇒Säkerhetskopiera nu
+Backed up⇒Säkerhetskopierat
+Backups⇒Säkerhetskopior
+Being looked at⇒Undersöks
+Boxes⇒Rutor
+Browse⇒Bläddra
+Bug reports⇒Felrapporter
+Build {0}⇒Version {0}
+CAN USE⇒KAN ANVÄNDA
+Can add people and set up Live TV⇒Kan lägga till personer och ställa in live-tv
+Can't reach the server. Check the TV's connection and that the server is on.⇒Det går inte att nå servern. Kontrollera tv:ns anslutning och att servern är på.
+Cancel⇒Avbryt
+Can’t reach the server. Check your connection and that Palantíri is running, then try again.⇒Det går inte att nå servern. Kontrollera din anslutning och att Palantíri är igång och försök igen.
+Can’t scan it? Type this key in the app:⇒Går det inte att skanna? Skriv den här nyckeln i appen:
+Change⇒Byt
+Change password⇒Byt lösenord
+Change your password⇒Byt lösenord
+Change {0}⇒Ändra {0}
+Changing version⇒Byter version
+Channel groups⇒Kanalgrupper
+Channels⇒Kanaler
+Check again⇒Kontrollera igen
+Check every file⇒Kontrollera varje fil
+Check every film and episode again from the start? It runs in the background and takes a few seconds per file.⇒Kontrollera varje film och avsnitt igen från början? Det sker i bakgrunden och tar några sekunder per fil.
+Check everything again⇒Kontrollera allt igen
+Check new files⇒Kontrollera nya filer
+Check now⇒Kontrollera nu
+Checking every film and episode⇒Kontrollerar varje film och avsnitt
+Checking everything again⇒Kontrollerar allt igen
+Checking in the background⇒Kontrollerar i bakgrunden
+Checking version {0}…⇒Kontrollerar version {0}…
+Checking…⇒Kontrollerar…
+Checking… {0} of {1}⇒Kontrollerar… {0} av {1}
+Checks⇒Kontroller
+Clean every subtitle⇒Rensa alla undertexter
+Clean up⇒Städa
+Cleaning every subtitle, one file at a time⇒Rensar alla undertexter, en fil i taget
+Clear⇒Rensa
+Close⇒Stäng
+Close (Esc)⇒Stäng (Esc)
+Closed⇒Stängd
+Code⇒Kod
+Code from the TV⇒Koden från tv:n
+Code from the app, or a recovery code⇒Kod från appen eller en återställningskod
+Code from your phone⇒Kod från telefonen
+Codecs⇒Kodekar
+Codecs (e.g. av1, hevc)⇒Kodekar (t.ex. av1, hevc)
+Comedy|genre⇒Komedi
+Coming soon⇒Kommer snart
+Commentary check⇒Kommentarspår
+Commentary fix⇒Rättat kommentarspår
+Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Palantíri can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.⇒Jämför varje fils surround- och stereospår på sex ställen. Ett kommentarspår pratar på där filmen är tyst, så Palantíri kan avgöra vilket spår det är. När stereospåret är kommentaren görs det om från surrounden av sig självt (se Bearbetning). När surrounden är kommentaren visas filmen här så att du kan rätta den.
+Connected⇒Ansluten
+Continue watching⇒Fortsätt titta
+Conversions⇒Konverteringar
+Convert this one before the others⇒Konvertera den här före de andra
+Converted for {0} · {1}p on {2} · {3}⇒Konverteras åt {0} · {1}p på {2} · {3}
+Converting files the way you want them⇒Konverterar filer som du vill ha dem
+Copied⇒Kopierat
+Copy⇒Kopiera
+Couldn't check for a newer one⇒Det gick inte att leta efter en nyare
+Couldn't check right now⇒Det gick inte att kontrollera just nu
+Couldn't load the subtitles⇒Det gick inte att hämta undertexterna
+Couldn’t ask the server.⇒Det gick inte att fråga servern.
+Country⇒Land
+Create and sign in⇒Skapa och logga in
+Create the Keeper account⇒Skapa väktarens konto
+Crime|genre⇒Kriminal
+Current password⇒Nuvarande lösenord
+Danish⇒Danska
+Database backup⇒Säkerhetskopia av databasen
+Debugging⇒Felrapporter
+Delete⇒Radera
+Delete this report?⇒Radera rapporten?
+Details⇒Detaljer
+Discover⇒Upptäck
+Disk⇒Disk
+Disks⇒Diskar
+Do next⇒Ta härnäst
+Documentary|genre⇒Dokumentär
+Don't match⇒Stämmer inte
+Done⇒Klar
+Downloading⇒Laddas ner
+Downloading version {0}: {1}%⇒Laddar ner version {0}: {1} %
+Downloading{0}⇒Laddas ner{0}
+Drag a box onto the canvas, or click it. Click a box to change it. Delete removes what is selected.⇒Dra ut en ruta på ytan eller klicka på den. Klicka på en ruta för att ändra den. Delete tar bort det som är valt.
+Drag from a dot under a box onto another box to wire them. A wire that goes nowhere ends the flow: the changes are made in one go and the original is replaced.⇒Dra från en prick under en ruta till en annan ruta för att koppla ihop dem. En tråd som inte leder någonstans avslutar flödet: ändringarna görs i ett svep och originalet ersätts.
+Drama|genre⇒Drama
+Each flow is boxes wired together, like in FileFlows. Open one to see how it is built, change it, or test it on a file.⇒Varje flöde är rutor som kopplas ihop, som i FileFlows. Öppna ett för att se hur det är byggt, ändra det eller testa det på en fil.
+Encoder⇒Kodare
+English⇒Engelska
+Episode {0}⇒Avsnitt {0}
+Episodes⇒Avsnitt
+Episodes · {0} shows⇒Avsnitt · {0} serier
+Every checked file matches.⇒Alla kontrollerade filer stämmer.
+Every file starts here⇒Varje fil börjar här
+Everyone who can sign in⇒Alla som kan logga in
+Everyone’s⇒Allas
+Everything⇒Allt
+Everything is running.⇒Allt är igång.
+Everything people watched and changed is kept.⇒Allt som har setts och ändrats finns kvar.
+Everything the family asked for⇒Allt familjen har önskat
+Everything the server did, newest first⇒Allt servern har gjort, nyast först
+Fail⇒Misslyckas
+Failed⇒Misslyckades
+Fails: {0}⇒Misslyckas: {0}
+Family⇒Familj
+Fantasy|genre⇒Fantasy
+Favourites⇒Favoriter
+Fetch again⇒Hämta igen
+File (path inside the container)⇒Fil (sökväg i containern)
+File bigger than⇒Fil större än
+Film⇒Film
+Films⇒Filmer
+Films and shows, right here in the browser⇒Filmer och serier, direkt i webbläsaren
+Films found⇒Filmer hittade
+Films nobody has watched in {0}, biggest first⇒Filmer som ingen har sett på {0}, störst först
+Films you keep⇒Filmer du behåller
+Films {0}⇒Filmer {0}
+Films, shows and live TV⇒Filmer, serier och live-tv
+Filter the list⇒Filtrera listan
+Filter {0}⇒Filtrera {0}
+Find a box⇒Hitta en ruta
+Find a group or country⇒Hitta en grupp eller ett land
+Finish⇒Avslut
+Finnish⇒Finska
+Fix⇒Rätta
+Fix all⇒Rätta alla
+Fixed⇒Åtgärdat
+Fixed and closed ({0})⇒Åtgärdade och stängda ({0})
+Fixing everything that needs it, one at a time⇒Rättar allt som behöver det, en i taget
+Fixing the subtitles⇒Rättar undertexterna
+Fixing…⇒Rättar…
+Flow⇒Flöde
+Flow name⇒Flödets namn
+Flows⇒Flöden
+Folder (inside the container)⇒Mapp (i containern)
+Folder chosen⇒Mapp vald
+Follow⇒Följ
+For Samsung TVs from 2017 on (Tizen). Turn on Developer Mode on the TV, install⇒För Samsung-tv från 2017 och framåt (Tizen). Slå på Developer Mode på tv:n, installera
+For everyone (Btl)⇒För alla (Btl)
+For you, on all your devices.⇒För dig, på alla dina enheter.
+Found⇒Hittat
+Free up space⇒Frigör utrymme
+French⇒Franska
+From <b>{0}</b>{1} to <b>{2}</b>.⇒Från <b>{0}</b>{1} till <b>{2}</b>.
+From the start⇒Från början
+Full screen⇒Helskärm
+Full screen (F)⇒Helskärm (F)
+German⇒Tyska
+Get the apps⇒Hämta apparna
+Give the flow a name first⇒Ge flödet ett namn först
+Go back⇒Gå tillbaka
+Go back to version {0}?⇒Gå tillbaka till version {0}?
+Go through every film and episode: take sound descriptions out, check spelling and the translation, and turn tracks into SRT. A bad track is swapped only for a clearly better synced one. Fixes are hash-checked remuxes. It runs in the background and takes a while. Start?⇒Gå igenom varje film och avsnitt: ta bort ljudbeskrivningar, kontrollera stavning och översättning och gör om spår till SRT. Ett dåligt spår byts bara mot ett synkat som är klart bättre. Bild och ljud kontrolleras så att de är oförändrade. Det sker i bakgrunden och tar ett tag. Starta?
+Go to flow⇒Gå till flöde
+Go to the 1st – 9th page⇒Gå till sida 1–9
+Goes on to⇒Fortsätter till
+Group⇒Grupp
+Guide link (XMLTV), optional⇒Länk till tablå (XMLTV), valfritt
+HDR (tag lost)⇒HDR (märkning saknas)
+HDR and problems only⇒Bara HDR och problem
+HDR check⇒HDR-kontroll
+HDR player⇒HDR-spelaren
+HDR10 or HLG picture⇒Bild i HDR10 eller HLG
+Has audio codec⇒Har ljudkodek
+Has audio in⇒Har ljud på
+Has subtitles in⇒Har undertexter på
+Health⇒Hälsa
+Height at least⇒Höjd minst
+Height at most⇒Höjd högst
+Here⇒Finns här
+Highest bitrate (kbit/s)⇒Högsta bithastighet (kbit/s)
+History⇒Historik
+History cleared⇒Historiken rensad
+History|genre⇒Historia
+Home⇒Hem
+Horror|genre⇒Skräck
+Hours watched per day, last 14 days⇒Timmar per dag, de senaste 14 dagarna
+How something looks⇒Hur något ser ut
+I saved them⇒Jag har sparat dem
+If Radarr or Sonarr can’t reach that address from inside your network, open this page with the server’s home address (like http://192.168.1.10:8420) and copy the one shown there.⇒Om Radarr eller Sonarr inte når adressen inifrån ditt nätverk, öppna sidan med serverns hemadress (som http://192.168.1.10:8420) och kopiera adressen som visas där.
+If they lost their phone and recovery codes⇒Om hen har tappat bort telefonen och återställningskoderna
+If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.⇒Om du tappar bort telefonen loggar var och en av dessa in dig en gång. Spara dem någon annanstans än på telefonen. De visas inte igen.
+In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.⇒I Radarr och i Sonarr: Settings › Connect › + › Webhook. Kryssa i On File Import, On File Upgrade, On Rename och delete-händelserna, metod POST, och klistra in den här adressen. Palantíri söker då igenom direkt, markerar att önskemålet har kommit och kontrollerar undertexterna.
+In Unraid⇒I Unraid
+In the player⇒I spelaren
+In your library⇒I ditt bibliotek
+Input file⇒Infil
+Is HDR⇒Är HDR
+It stopped: {0}. Nothing was changed.⇒Det avbröts: {0}. Inget ändrades.
+It works now⇒Det fungerar nu
+Its pictures go too.⇒Bilderna försvinner också.
+Just added⇒Nyss tillagt
+Keep⇒Behåll
+Keep it⇒Behåll den
+Keep subtitles in⇒Behåll undertexter på
+Keep {0}⇒Behåll {0}
+Keeper⇒Väktare
+Keeper of this server⇒Väktare av servern
+Kept. It won't be suggested again.⇒Behålls. Den föreslås inte igen.
+Keyboard shortcuts⇒Kortkommandon
+Keyboard shortcuts (?)⇒Kortkommandon (?)
+Language⇒Språk
+Language (e.g. eng)⇒Språk (t.ex. eng)
+Language (e.g. swe)⇒Språk (t.ex. swe)
+Languages (e.g. eng, swe)⇒Språk (t.ex. eng, swe)
+Last heard {0} from {1}⇒Hördes senast {0} från {1}
+Last library scan⇒Senaste genomsökningen
+Last used {0}⇒Användes senast {0}
+Last watched {0}{1}⇒Senast sedd {0}{1}
+Leave the file as it is⇒Lämna filen som den är
+Leave without saving your changes?⇒Lämna utan att spara ändringarna?
+Left as it is: {0}⇒Lämnas som den är: {0}
+Libraries⇒Bibliotek
+Library⇒Bibliotek
+Live TV⇒Live-tv
+Live TV isn't set up on the server.⇒Live-tv är inte inställt på servern.
+Live TV provider⇒Leverantör av live-tv
+Live channels⇒Tv-kanaler
+Loading channels⇒Hämtar kanaler
+Loading channels and guide⇒Hämtar kanaler och tablå
+Loading…⇒Hämtar…
+Log⇒Logg
+Look at these⇒Titta på dessa
+Look before you remove.⇒Titta innan du tar bort.
+Look for new files⇒Leta efter nya filer
+Look into the stone⇒Se in i stenen
+Looking…⇒Letar…
+M3U link⇒M3U-länk
+Make another flow first⇒Gör ett annat flöde först
+Make new ones⇒Skapa nya
+Mark watched⇒Markera som sedd
+Marks the file as failed⇒Markerar filen som misslyckad
+Match⇒Stämmer
+Matched on TMDB⇒Matchade på TMDB
+Memory⇒Minne
+Missing⇒Saknas
+More like this⇒Mer som den här
+Music|genre⇒Musik
+My list⇒Min lista
+Mystery|genre⇒Mysterium
+Name⇒Namn
+Name on the box⇒Namn på rutan
+Name this device⇒Namnge enheten
+Needs an answer⇒Behöver ett svar
+Needs attention⇒Behöver ses över
+Never suggest this film⇒Föreslå aldrig den här filmen
+New flow⇒Nytt flöde
+New library⇒Nytt bibliotek
+New password⇒Nytt lösenord
+New password (leave empty to keep it)⇒Nytt lösenord (lämna tomt för att behålla det)
+New password again⇒Nytt lösenord igen
+New recovery codes⇒Nya återställningskoder
+New shows⇒Nya serier
+Newest⇒Nyast
+News|genre⇒Nyheter
+Next⇒Nästa
+Next up⇒Näst på tur
+Night mode⇒Nattläge
+Night mode is on: quieter bangs, clearer voices⇒Nattläget är på: tystare smällar, tydligare röster
+Night mode off⇒Nattläge av
+Night mode on⇒Nattläge på
+Night mode on: quieter bangs, clearer voices⇒Nattläge på: tystare smällar, tydligare röster
+Night mode: quieter bangs, clearer voices⇒Nattläge: tystare smällar, tydligare röster
+Night mode: {0}⇒Nattläge: {0}
+No HDR files and nothing odd.⇒Inga HDR-filer och inget konstigt.
+No apps in this server image yet.⇒Inga appar i den här serverversionen än.
+No channels here yet.⇒Inga kanaler här än.
+No flow⇒Inget flöde
+No folders inside.⇒Inga mappar här.
+No groups.⇒Inga grupper.
+No limit⇒Ingen gräns
+No log yet.⇒Ingen logg än.
+No new files⇒Inga nya filer
+No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.⇒Ingen papperskorg inställd (PALANTIRI_RECYCLE): originalen raderas när den nya filen är kontrollerad.
+No scan since the server started.⇒Ingen genomsökning sedan servern startade.
+No sound yet: the eye opens in silence.⇒Inget ljud än: ögat öppnas i tystnad.
+No subtitles at all⇒Inga undertexter alls
+Nobody is watching right now.⇒Ingen tittar just nu.
+None of these.⇒Inga sådana.
+None yet; one is made every night.⇒Ingen än. En görs varje natt.
+Normal player⇒Vanliga spelaren
+Norwegian⇒Norska
+Not a bug⇒Inget fel
+Not checked⇒Inte kontrollerade
+Not checked yet⇒Inte kontrollerat än
+Not checked yet. It takes a few seconds per film.⇒Inte kontrollerat än. Det tar några sekunder per film.
+Not checked yet. It takes about a second per file.⇒Inte kontrollerat än. Det tar ungefär en sekund per fil.
+Not finished: {0}⇒Inte klart: {0}
+Not known.⇒Okänt.
+Not now⇒Inte nu
+Not set up⇒Inte inställt
+Not signed in anywhere⇒Inte inloggad någonstans
+Not updated⇒Inte uppdaterad
+Not used since this list began⇒Inte använd sedan listan började
+Not watched here⇒Inte sedd här
+Nothing⇒Inget
+Nothing (it's a library folder)⇒Inget (det är en biblioteksmapp)
+Nothing else is going on.⇒Inget annat pågår.
+Nothing found for “{0}”⇒Inget hittades för ”{0}”
+Nothing heard yet. Press Test in Radarr or Sonarr to check.⇒Inget hört än. Tryck på Test i Radarr eller Sonarr för att kontrollera.
+Nothing here yet.⇒Inget här än.
+Nothing here.⇒Inget här.
+Nothing is being converted.⇒Inget konverteras.
+Nothing matches.⇒Inget matchar.
+Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.⇒Inget på väg. Önska filmer och serier i appen, under Upptäck. När något har kommit försvinner det från listan.
+Nothing open.⇒Inget öppet.
+Nothing to change.⇒Inget att ändra.
+Nothing to suggest.{0}⇒Inget att föreslå.{0}
+Nothing waiting. Everything asked for has arrived.⇒Inget väntar. Allt som önskats har kommit.
+Nothing waiting. Turn on a library under Libraries, and new files show up here.⇒Inget väntar. Slå på ett bibliotek under Bibliotek, så dyker nya filer upp här.
+Nothing yet⇒Inget än
+Nothing yet.⇒Inget än.
+Now⇒Nu
+Now playing⇒Spelas nu
+OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles and night mode · Back stop⇒OK pausa · ◀ ▶ hoppa 10 s (håll in för mer) · ▲ undertexter och nattläge · Tillbaka stoppa
+Off⇒Av
+Older⇒Äldre
+On⇒På
+On the TV choose "Sign in with a code", then type the code it shows.⇒Välj "Logga in med en kod" på tv:n och skriv sedan koden den visar.
+One file at a time⇒En fil i taget
+One kind only⇒Bara en sort
+One more step⇒Ett steg till
+Only this browser stays signed in. TVs and phones have to sign in again.⇒Bara den här webbläsaren förblir inloggad. Tv-apparater och telefoner måste logga in igen.
+Open⇒Öppna
+Open it on this phone⇒Öppna den på telefonen
+OpenSubtitles isn't set up (OPENSUBTITLES_API_KEY in the Unraid template), so missing subtitles can only come from files next to the videos.⇒OpenSubtitles är inte inställt (OPENSUBTITLES_API_KEY i Unraid-mallen), så undertexter som saknas kan bara komma från filer bredvid videorna.
+Opens {0}⇒Öppnar {0}
+Orb sound⇒Stenens ljud
+Orb sound saved⇒Ljudet är sparat
+Originals go to {0}.⇒Originalen hamnar i {0}.
+Overview⇒Översikt
+Pages⇒Sidor
+Palantíri has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.⇒Palantíri har bara hållit reda på vad som setts sedan {0}. En film som du såg i Jellyfin före det står som ”Inte sedd här”.
+Password⇒Lösenord
+Password changed⇒Lösenordet är bytt
+Path matches⇒Sökvägen matchar
+Path: {0}⇒Väg: {0}
+Pattern (regular expression)⇒Mönster (reguljärt uttryck)
+Pause⇒Pausa
+Paused.⇒Pausad.
+People⇒Personer
+Pick the box to put at the end of the wire.⇒Välj rutan som ska sitta i trådens ände.
+Picture⇒Bild
+Picture {0}⇒Bild {0}
+Pictures can be PNG, JPEG, WebP or GIF.⇒Bilder kan vara PNG, JPEG, WebP eller GIF.
+Place in the film⇒Plats i filmen
+Play⇒Spela
+Play/pause⇒Spela/pausa
+Play/pause (Space)⇒Spela/pausa (mellanslag)
+Playing a film or episode⇒Uppspelning av en film eller ett avsnitt
+Playlist link (M3U)⇒Länk till spellista (M3U)
+Popular films⇒Populära filmer
+Popular shows⇒Populära serier
+Posters (TMDB)⇒Affischer (TMDB)
+Prefer language⇒Föredra språk
+Problem⇒Problem
+Problems⇒Problem
+Processing⇒Bearbetning
+Processing is paused.⇒Bearbetningen är pausad.
+Provider⇒Leverantör
+QR code⇒QR-kod
+Queue⇒Kö
+Queued again⇒I kön igen
+Queued under Processing⇒I kön under Bearbetning
+Radarr deletes this file and searches for the film again. Continue?⇒Radarr raderar filen och letar efter filmen igen. Fortsätta?
+Radarr imports it (films download folder)⇒Radarr importerar den (nedladdningsmapp för filmer)
+Radarr is looking for it again⇒Radarr letar efter den igen
+Radarr/Sonarr import⇒Import i Radarr/Sonarr
+Reads the picture of every film and episode (only the file's header) and shows which player the Google TV Streamer uses. Every HDR or Dolby Vision file must say <b>HDR player</b>; the normal player shows HDR green there.⇒Läser av bilden i varje film och avsnitt (bara filens början) och visar vilken spelare Google TV Streamer använder. Varje fil med HDR eller Dolby Vision måste säga <b>HDR-spelaren</b>. Den vanliga spelaren visar HDR grönt där.
+Reality|genre⇒Reality
+Reason (shown in history)⇒Orsak (visas i historiken)
+Recent fixes⇒Senaste rättningarna
+Recently added⇒Nyligen tillagt
+Refresh this page⇒Uppdatera sidan
+Reload now⇒Hämta igen nu
+Remove⇒Ta bort
+Remove audio track {0} from this file? Everything else is copied as it is.⇒Ta bort ljudspår {0} från filen? Allt annat kopieras som det är.
+Remove subtitles named⇒Ta bort undertexter som heter
+Remove the picture⇒Ta bort bilden
+Remove the wire⇒Ta bort tråden
+Remove these audio codecs⇒Ta bort de här ljudkodekarna
+Remove this box⇒Ta bort rutan
+Remove this flow? Libraries using it stop until they get another.⇒Ta bort flödet? Bibliotek som använder det står stilla tills de får ett annat.
+Remove track {0}⇒Ta bort spår {0}
+Remove {0}⇒Ta bort {0}
+Remove {0}?⇒Ta bort {0}?
+Removed⇒Borttaget
+Remove…⇒Ta bort…
+Removing {0} of {1}…⇒Tar bort {0} av {1}…
+Rename⇒Byt namn
+Rename {0}⇒Byt namn på {0}
+Report a problem⇒Rapportera ett problem
+Report sent, but {0} didn’t come through⇒Rapporten är skickad, men {0} kom inte fram
+Report sent. Thank you!⇒Rapporten är skickad. Tack!
+Request removed⇒Önskemålet togs bort
+Requested⇒Önskad
+Requested. It shows up in your library when it has downloaded.⇒Önskad. Den dyker upp i biblioteket när den har laddats ner.
+Requesting…⇒Önskar…
+Requests⇒Önskemål
+Resolution⇒Upplösning
+Resume⇒Fortsätt
+Resume {0}⇒Fortsätt {0}
+Romance|genre⇒Romantik
+Run again⇒Kör igen
+Running⇒Pågår
+Runs the flow on one file without changing anything, and lights up the boxes it goes through.⇒Kör flödet på en fil utan att ändra något och lyser upp rutorna den går igenom.
+Save⇒Spara
+Save and load channels⇒Spara och hämta kanaler
+Save as file⇒Spara som fil
+Saved⇒Sparat
+Saved on this server. The apps never see the login.⇒Sparas på den här servern. Apparna ser aldrig inloggningen.
+Saved, leave empty to keep it⇒Sparat, lämna tomt för att behålla det
+Scan library⇒Sök igenom biblioteket
+Scan this with the app⇒Skanna det här med appen
+Scanning the library⇒Söker igenom biblioteket
+Scanning…⇒Söker igenom…
+Scans⇒Genomsökningar
+Sci-Fi & Fantasy|genre⇒Sci-fi och fantasy
+Science Fiction|genre⇒Science fiction
+Search⇒Sök
+Search or filter on this page⇒Sök eller filtrera på sidan
+Search to request…⇒Sök för att önska…
+Season {0}⇒Säsong {0}
+See Palantíri as {0}⇒Se Palantíri som {0}
+See it as {0}⇒Se det som {0}
+Select all shown⇒Välj alla som visas
+Send⇒Skicka
+Send report⇒Skicka rapport
+Sending…⇒Skickar…
+Sent⇒Skickad
+Sent again⇒Skickat igen
+Server⇒Server
+Server data⇒Serverns data
+Set up⇒Ställ in
+Shift + R⇒Skift + R
+Show⇒Serie
+Show all again⇒Visa alla igen
+Show every file⇒Visa alla filer
+Show everything that needs attention⇒Visa allt som behöver ses över
+Show only these⇒Visa bara dessa
+Show the whole flow⇒Visa hela flödet
+Showing only <b>{0}</b> ·⇒Visar bara <b>{0}</b> ·
+Showing the first 500.⇒Visar de första 500.
+Shown⇒Visas
+Shows⇒Serier
+Shows {0}⇒Serier {0}
+Sign in⇒Logga in
+Sign in a TV⇒Logga in en tv
+Sign in again to see which version is running.⇒Logga in igen för att se vilken version som körs.
+Sign in again.⇒Logga in igen.
+Sign in to this Palantíri server.⇒Logga in på den här Palantíri-servern.
+Sign it in⇒Logga in den
+Sign out⇒Logga ut
+Sign out all my other devices⇒Logga ut alla mina andra enheter
+Sign out all your other devices?⇒Logga ut alla dina andra enheter?
+Sign out anything you don’t recognise or no longer use.⇒Logga ut allt du inte känner igen eller inte längre använder.
+Sign out {0}⇒Logga ut {0}
+Sign them out⇒Logga ut dem
+Sign-ins⇒Inloggningar
+Signed out⇒Utloggad
+Signed-in devices⇒Inloggade enheter
+Signing in⇒Inloggning
+Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.⇒När du loggar in med lösenord krävs också en kod från telefonen, så att ett stulet lösenord inte räcker. Enheter som är inloggade förblir inloggade.
+Signing in…⇒Loggar in…
+Similarity {0} (the same source gives 90% or more) · {1}⇒Likhet {0} (samma källa ger 90 % eller mer) · {1}
+Size in MB⇒Storlek i MB
+Skipped⇒Överhoppad
+Skipped: {0}⇒Överhoppat: {0}
+Soap|genre⇒Såpa
+Something else⇒Något annat
+Something went wrong on the server (error {0}). Try again in a moment.⇒Något gick fel på servern (fel {0}). Försök igen om en stund.
+Sonarr imports it (shows download folder)⇒Sonarr importerar den (nedladdningsmapp för serier)
+Sound⇒Ljud
+Space play/pause · ← → 10 s · F full screen · Esc close⇒Mellanslag spela/pausa · ← → 10 s · F helskärm · Esc stäng
+Space saved⇒Sparat utrymme
+Space used⇒Använt utrymme
+Spanish⇒Spanska
+Specials⇒Specialavsnitt
+Splits by picture size⇒Delar upp efter bildstorlek
+Start⇒Starta
+Starting…⇒Startar…
+Stay on {0}⇒Stanna på {0}
+Still broken⇒Fortfarande trasigt
+Still checking the library…⇒Kontrollerar fortfarande biblioteket…
+Still missing⇒Saknas fortfarande
+Still on version {0}⇒Fortfarande på version {0}
+Stop⇒Stoppa
+Stop fixing⇒Sluta rätta
+Stopped⇒Stoppad
+Stops after the one it is on⇒Stannar efter den som pågår
+Stops, changes nothing⇒Stannar, ändrar inget
+Streams · {0}⇒Strömmar · {0}
+Subtitles⇒Undertexter
+Subtitles in this language turn on by themselves whenever a film or episode has them.⇒Undertexter på det här språket slås på av sig själva när en film eller ett avsnitt har dem.
+Subtitles off⇒Undertexter av
+Subtitles start off⇒Undertexter är av från början
+Suggest again⇒Föreslå igen
+Surround kbit/s⇒Surround kbit/s
+Swedish⇒Svenska
+TV Movie|genre⇒Tv-film
+Taken off the queue⇒Borttagen från kön
+Talk|genre⇒Pratprogram
+Tap the stone in the top bar of the phone, Windows or Linux app and the eye opens in the smoke. This sound plays while it burns (MP3, M4A or OGG, up to 8 MB).⇒Tryck på stenen högst upp i telefon-, Windows- eller Linux-appen så öppnas ögat i röken. Det här ljudet spelas medan det brinner (MP3, M4A eller OGG, högst 8 MB).
+Tell Palantíri when Radarr and Sonarr import⇒Säg till Palantíri när Radarr och Sonarr importerar
+Tell more: which film, what you pressed, what happened⇒Berätta mer: vilken film, vad du tryckte på, vad som hände
+Test⇒Testa
+Test on a file⇒Testa på en fil
+Test: {0}⇒Test: {0}
+That file is too big.⇒Filen är för stor.
+That name and password didn't work.⇒Namnet och lösenordet stämmer inte.
+That one goes next⇒Den blir nästa
+The TV⇒Tv:n
+The TV couldn't play this⇒Tv:n kunde inte spela det här
+The TV in the living room⇒Tv:n i vardagsrummet
+The film⇒Filmen
+The first film can show up here on {0}.⇒Den första filmen kan dyka upp här {0}.
+The flow ends here.⇒Flödet slutar här.
+The last try stopped: {0}. Nothing was changed.⇒Det senaste försöket avbröts: {0}. Inget ändrades.
+The new passwords are not the same.⇒De nya lösenorden är inte likadana.
+The new version is downloaded first. Then the server is away for about a minute while it restarts. If the new version doesn't work, version {0} comes back by itself.⇒Den nya versionen laddas ner först. Sedan är servern borta i ungefär en minut medan den startar om. Om den nya versionen inte fungerar kommer version {0} tillbaka av sig själv.
+The newest apps this server carries. Once installed they update themselves.⇒De nyaste apparna som servern har. När de är installerade uppdaterar de sig själva.
+The newest one⇒Den nyaste
+The old ones stop working.⇒De gamla slutar fungera.
+The request failed⇒Önskemålet misslyckades
+The same folder as Radarr/Sonarr see it⇒Samma mapp som Radarr/Sonarr ser den
+The server can't be reached⇒Servern går inte att nå
+The server couldn't convert this file for the browser⇒Servern kunde inte konvertera filen för webbläsaren
+The server is away for about a minute while it restarts.⇒Servern är borta i ungefär en minut medan den startar om.
+The server is back⇒Servern är tillbaka
+The server is restarting…⇒Servern startar om…
+The server isn't answering right now. It may be restarting: try again in a minute.⇒Servern svarar inte just nu. Den kanske startar om: försök igen om en minut.
+The server isn’t answering right now. It may be restarting: try again in a minute.⇒Servern svarar inte just nu. Den kanske startar om: försök igen om en minut.
+The show and every episode⇒Serien och alla avsnitt
+The sound disappears when I jump⇒Ljudet försvinner när jag hoppar
+Then Radarr/Sonarr imports it.⇒Sedan importerar Radarr/Sonarr den.
+Then type the 6-digit code it shows⇒Skriv sedan den sexsiffriga koden som visas
+These subtitles can't be shown in the browser⇒De här undertexterna går inte att visa i webbläsaren
+These subtitles can't be shown on this TV⇒De här undertexterna går inte att visa på tv:n
+They sign in with this name and password, or with a code on a TV.⇒Hen loggar in med det här namnet och lösenordet, eller med en kod på en tv.
+This channel won't play right now⇒Kanalen går inte att spela just nu
+This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.⇒Det här tar längre tid än det borde. Titta i Palantíris logg i Unraid. Force update där startar också om servern.
+This list⇒Den här listan
+This one⇒Den här
+This one also changes the parts around the server, so it has to come through Unraid⇒Den här ändrar också delarna runt servern, så den måste komma via Unraid
+This server is new. The first account looks after it.⇒Servern är ny. Det första kontot tar hand om den.
+Thriller|genre⇒Thriller
+Title⇒Titel
+To embed⇒Att bädda in
+Today⇒Idag
+Today's backup is already there⇒Dagens säkerhetskopia finns redan
+Too many tries. Wait a few minutes.⇒För många försök. Vänta några minuter.
+Track name⇒Spårets namn
+Track {0}: {1}{2}⇒Spår {0}: {1}{2}
+Trending⇒Populärt nu
+Try again⇒Försök igen
+Turn off⇒Stäng av
+Turn off two-step sign-in⇒Stäng av tvåstegsinloggning
+Turn on⇒Slå på
+Turn on two-step sign-in⇒Slå på tvåstegsinloggning
+Turning on queues every video in the folder that isn't done yet.⇒När du slår på hamnar varje video i mappen som inte är klar i kön.
+Two-step⇒Tvåsteg
+Two-step sign-in⇒Tvåstegsinloggning
+Two-step sign-in is off⇒Tvåstegsinloggning är av
+Two-step sign-in is on⇒Tvåstegsinloggning är på
+Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.⇒Skriv den sexsiffriga koden från autentiseringsappen på telefonen. Har du tappat bort telefonen? Skriv en återställningskod i stället.
+Type the code from the authenticator app on your phone, or a recovery code.⇒Skriv koden från autentiseringsappen på telefonen, eller en återställningskod.
+Undo⇒Ångra
+Undo (Ctrl+Z)⇒Ångra (Ctrl+Z)
+Unknown⇒Okänt
+Up to 11⇒Upp till 11
+Up to 15⇒Upp till 15
+Up to 6 pictures.⇒Högst 6 bilder.
+Up to 6. You can also paste a screenshot.⇒Högst 6. Du kan också klistra in en skärmbild.
+Up to 7⇒Upp till 7
+Up {0}{1}⇒Igång i {0}{1}
+Update⇒Uppdatera
+Update to version {0}?⇒Uppdatera till version {0}?
+Updated to version {0}⇒Uppdaterad till version {0}
+Updated {0} · {1}⇒Uppdaterad {0} · {1}
+Updates⇒Uppdateringar
+Upload a sound⇒Ladda upp ett ljud
+Uploading…⇒Laddar upp…
+Use⇒Använd
+Username⇒Användarnamn
+Version {0}⇒Version {0}
+Version {0} can't read the database as it is now, so the copy from {1} is put back. Everything since then is undone: what people watched, new requests, new people and changed settings. Films and shows are not touched, and today's database is kept in the backups folder.⇒Version {0} kan inte läsa databasen som den är nu, så kopian från {1} läggs tillbaka. Allt sedan dess ångras: vad alla har sett, nya önskemål, nya personer och ändrade inställningar. Filmer och serier rörs inte, och dagens databas sparas i mappen för säkerhetskopior.
+Version {0} didn't work here ({1}), so the server went back by itself. Nothing is lost.⇒Version {0} fungerade inte här ({1}), så servern gick tillbaka av sig själv. Inget har gått förlorat.
+Version {0} didn't work here ({1}), so the server went back to version {2} by itself.⇒Version {0} fungerade inte här ({1}), så servern gick tillbaka till version {2} av sig själv.
+Version {0} is ready⇒Version {0} är klar
+Version {0} is running⇒Version {0} är igång
+Version {0} is running. Making sure it stays up…⇒Version {0} är igång. Ser till att den fortsätter fungera…
+Video check⇒Videokontroll
+Video codec is⇒Videokodek är
+Video codec is not⇒Videokodek är inte
+Video to AV1⇒Video till AV1
+Wait until a file has been still for (minutes)⇒Vänta tills en fil har varit orörd i (minuter)
+Waiting⇒Väntar
+Waiting to be converted⇒Väntar på konvertering
+War & Politics|genre⇒Krig och politik
+War|genre⇒Krig
+Watch⇒Titta
+Watch in the Palantíri app on your TV, phone or computer.⇒Titta i Palantíri-appen på din tv, telefon eller dator.
+Watch time⇒Tittartid
+Watch time · 14 days⇒Tittartid · 14 dagar
+Webhook address⇒Webhook-adress
+Western|genre⇒Western
+What has been asked for⇒Vad som har önskats
+What is still wrong?⇒Vad är fortfarande fel?
+What it does⇒Vad det gör
+What went wrong?⇒Vad gick fel?
+When⇒När
+Where?⇒Var?
+Which device? (if it wasn’t this one)⇒Vilken enhet? (om det inte var den här)
+Why (shown in history)⇒Varför (visas i historiken)
+Windows (zip, unpack over the old folder)⇒Windows (zip, packa upp över den gamla mappen)
+Wire⇒Tråd
+Working on⇒Arbetar med
+Xtream login⇒Xtream-inloggning
+You⇒Du
+You are signed out. Sign in again.⇒Du är utloggad. Logga in igen.
+You have the newest version⇒Du har den nyaste versionen
+You have {0}.{1}⇒Du har {0}.{1}
+You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.⇒Du behöver en autentiseringsapp på telefonen, till exempel Google Authenticator, Aegis eller 1Password. Först ditt lösenord till Palantíri.
+You see this page as <b>{0}</b>. Nothing you do is saved.⇒Du ser sidan som <b>{0}</b>. Inget du gör sparas.
+Your Android phone tells you when a new episode arrives⇒Din Android-telefon säger till när ett nytt avsnitt kommer
+Your password⇒Ditt lösenord
+Your password alone signs in after this. To move to a new phone, turn it off here and on again.⇒Efter det räcker lösenordet för att logga in. När du byter telefon stänger du av här och slår på igen.
+Your recovery codes⇒Dina återställningskoder
+Your reports⇒Dina rapporter
+Yours⇒Dina
+Zoom in⇒Zooma in
+Zoom out⇒Zooma ut
+a year⇒ett år
+added {0}⇒tillagd {0}
+always yes⇒alltid ja
+and {0} more⇒och {0} till
+at most {0}k · {1} · skips AV1⇒högst {0}k · {1} · hoppar över AV1
+codec not {0}⇒inte kodek {0}
+codec {0}⇒kodek {0}
+device⇒enhet
+devices⇒enheter
+empty⇒tom
+file⇒fil
+file is⇒fil
+files are⇒filer
+film⇒film
+films⇒filmer
+g then {0}⇒g och sedan {0}
+height ≤ {0}⇒höjd ≤ {0}
+height ≥ {0}⇒höjd ≥ {0}
+inside⇒inuti
+it⇒den
+job⇒jobb
+jobs⇒jobb
+just now⇒nyss
+never⇒aldrig
+next⇒nästa
+no⇒nej
+not sure which track is the commentary: listen to both⇒osäkert vilket spår som är kommentaren: lyssna på båda
+nothing (the flow ends: changes are made)⇒inget (flödet slutar: ändringarna görs)
+off⇒av
+on⇒på
+on your PC, and in it pick <b>your own .wgt</b> with this file. It signs it for your TV and installs it. The TV app opens this server, so it updates with the server.⇒på datorn och välj där <b>your own .wgt</b> med den här filen. Programmet signerar den för din tv och installerar den. Tv-appen öppnar den här servern, så den uppdateras med servern.
+people are⇒personer
+person is⇒person
+pick a flow⇒välj ett flöde
+picture⇒bild
+pictures⇒bilder
+recovery code⇒återställningskod
+season⇒säsong
+seasons⇒säsonger
+select:qsv=Intel GPU (QSV)|vaapi=GPU (VA-API)|cpu=CPU (slow)⇒select:qsv=Intel-GPU (QSV)|vaapi=GPU (VA-API)|cpu=CPU (långsam)
+show HDR and problems⇒visa HDR och problem
+started {0}⇒startade {0}
+starting…⇒startar…
+surround {0}k + stereo {1}k, never from commentary⇒surround {0}k + stereo {1}k, aldrig från kommentarspår
+the film⇒filmen
+the show⇒serien
+them⇒dem
+two years⇒två år
+yes⇒ja
+yesterday⇒igår
+{0} (copy)⇒{0} (kopia)
+{0} ({1} new shows)⇒{0} ({1} nya serier)
+{0} ({1} new, {2} gone)⇒{0} ({1} nya, {2} borta)
+{0} being converted and will start over from the beginning.⇒{0} konverteras och får börja om från början.
+{0} boxes⇒{0} rutor
+{0} can sign in now⇒{0} kan logga in nu
+{0} channels · {1} guide entries⇒{0} kanaler · {1} program i tablån
+{0} channels. OK watches; ▲ ▼ or the channel buttons zap while watching.⇒{0} kanaler. OK tittar. ▲ ▼ eller kanalknapparna byter kanal medan du tittar.
+{0} connected{1}⇒Anslutet: {0}{1}
+{0} converting · {1} running⇒{0} konverteras · {1} pågår
+{0} days ago⇒för {0} dagar sedan
+{0} failed in the last day⇒{0} misslyckades det senaste dygnet
+{0} files at the same time⇒{0} filer samtidigt
+{0} files queued⇒{0} filer i kön
+{0} films⇒{0} filmer
+{0} fps⇒{0} bilder/s
+{0} free⇒{0} ledigt
+{0} free of {1}⇒{0} ledigt av {1}
+{0} goes from the library and {1} deletes the files (files {2} doesn't know go to the recycle bin). {3} won't download it again until it is requested again.⇒{0} försvinner från biblioteket och {1} raderar filerna (filer som {2} inte känner till hamnar i papperskorgen). {3} laddar inte ner det igen förrän det önskas på nytt.
+{0} h ago⇒för {0} tim sedan
+{0} h {1} min⇒{0} h {1} min
+{0} in all. Radarr deletes the files and won't download them again until someone requests them. Files Radarr doesn't know go to the recycle bin if you have one, otherwise they are deleted. This can't be undone here.⇒{0} totalt. Radarr raderar filerna och laddar inte ner dem igen förrän någon önskar dem. Filer som Radarr inte känner till hamnar i papperskorgen om du har en, annars raderas de. Det går inte att ångra här.
+{0} is ready⇒{0} är klar
+{0} is signing in⇒{0} loggar in
+{0} left⇒{0} kvar
+{0} left out because someone has saved {1} in My list.⇒{0} är inte med, eftersom någon har sparat {1} i Min lista.
+{0} min ago⇒för {0} min sedan
+{0} months⇒{0} månader
+{0} more films are⇒{0} filmer till
+{0} not matched⇒{0} inte matchade
+{0} not set up⇒{0} är inte inställt
+{0} of {1}⇒{0} av {1}
+{0} only⇒bara {0}
+{0} removed⇒{0} borttagen
+{0} removed{1}{2}⇒{0} borttagna{1}{2}
+{0} selected⇒{0} valt
+{0} signed out⇒{0} loggades ut
+{0} subtitles from now on⇒Undertexter på {0l} från och med nu
+{0} this week⇒{0} den här veckan
+{0} videos⇒{0} videor
+{0} watching and will be interrupted.⇒{0} tittar just nu, och uppspelningen avbryts.
+{0} · Sign out⇒{0} · Logga ut
+{0} · here since {1}⇒{0} · här sedan {1}
+{0} · signed in {1}⇒{0} · loggade in {1}
+{0} · {1} · {2} kept⇒{0} · {1} · {2} sparade
+{0}, on by default⇒{0}, på från början
+← Flows⇒← Flöden
+↑ Up⇒↑ Upp
+▲ ▼ change channel · OK show info · Back stop⇒▲ ▼ byt kanal · OK visa info · Tillbaka stoppa
+✓ Following⇒✓ Följer
+✓ In my list⇒✓ I min lista
+✓ Requested⇒✓ Önskad
+✓ Watched⇒✓ Sedd
+＋ My list⇒＋ Min lista
+＋ Request {0}⇒＋ Önska {0}

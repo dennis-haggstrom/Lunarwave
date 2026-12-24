@@ -154,14 +154,24 @@ async fn alerts(
     Ok(Json(rows))
 }
 
+/// An event about something in the activity log, in Swedish.
+fn in_swedish(msg: String) -> String {
+    let Ok(mut e) = serde_json::from_str::<serde_json::Value>(&msg) else { return msg };
+    if let Some(text) = e.pointer_mut("/entry/text") {
+        *text = crate::words::swedish(text.as_str().unwrap_or_default()).into();
+    }
+    e.to_string()
+}
+
 /// Live updates for the web pages. EventSource can't send headers, so the
 /// sign-in token comes as `?token=`.
-async fn events(_: AdminUser) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
+async fn events(AdminUser(me): AdminUser) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
     let rx = EVENTS.subscribe();
-    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+    let swedish = me.lang.as_deref() == Some("sv");
+    let stream = futures_util::stream::unfold(rx, move |mut rx| async move {
         loop {
             match rx.recv().await {
-                Ok(msg) => return Some((Ok(Event::default().data(msg)), rx)),
+                Ok(msg) => return Some((Ok(Event::default().data(if swedish { in_swedish(msg) } else { msg })), rx)),
                 Err(broadcast::error::RecvError::Lagged(_)) => continue,
                 Err(_) => return None,
             }

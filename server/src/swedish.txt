@@ -1,0 +1,186 @@
+only the Keeper can do that⇒bara väktaren kan göra det
+that isn't here any more⇒det finns inte kvar här
+this is only a preview, nothing is changed or saved⇒det här är bara en förhandsvisning, inget ändras eller sparas
+too many tries, wait {0t} and try again⇒för många försök, vänta {0t} och försök igen
+a minute⇒en minut
+{0} minutes⇒{0} minuter
+the server had trouble with its database. Try again in a moment⇒servern hade problem med sin databas. Försök igen om en stund
+something went wrong on the server. Try again in a moment⇒något gick fel på servern. Försök igen om en stund
+write what went wrong first⇒skriv först vad som gick fel
+that is a lot of reports for one day: try again tomorrow⇒det var många rapporter på en dag: försök igen i morgon
+this report is full: make a new one⇒rapporten är full: gör en ny
+write something first⇒skriv något först
+a picture can be up to 15 MB⇒en bild får vara högst 15 MB
+pictures can be PNG, JPEG, WebP or GIF⇒bilder kan vara PNG, JPEG, WebP eller GIF
+a report can have {0} pictures⇒en rapport kan ha {0} bilder
+that one is above your age limit. Ask a grown-up to request it⇒den ligger över din åldersgräns. Be en vuxen att önska den
+that isn't a language⇒det är inget språk
+a name is needed⇒ett namn behövs
+that name is taken⇒namnet är upptaget
+someone has to stay Keeper⇒någon måste fortsätta vara väktare
+the age limit must be 0 to 18⇒åldersgränsen måste vara 0 till 18
+you can't remove yourself⇒du kan inte ta bort dig själv
+your current password is wrong⇒ditt nuvarande lösenord är fel
+too many codes waiting, try again soon⇒för många koder väntar, försök igen snart
+that code isn't waiting, check the TV and try again⇒ingen tv väntar på den koden, titta på tv:n och försök igen
+add the playlist (M3U) link⇒lägg till länken till spellistan (M3U)
+add the Xtream server and username⇒lägg till Xtream-servern och användarnamnet
+this channel's address can't be played⇒kanalens adress går inte att spela
+the provider doesn't answer for this channel⇒leverantören svarar inte för den här kanalen
+the provider answered {0} for this channel⇒leverantören svarade {0} för den här kanalen
+that part of the channel can't be watched again⇒den delen av kanalen går inte att se igen
+catch-up needs an Xtream login⇒att titta i efterhand kräver en Xtream-inloggning
+this film is no longer suggested, so it was left alone⇒filmen föreslås inte längre, så den lämnades i fred
+Pick a sound file up to 8 MB.⇒Välj en ljudfil på högst 8 MB.
+that was {0} requests in a day, which is the most. Try again tomorrow⇒det var {0} önskemål på en dag, och fler går inte. Försök igen i morgon
+too many wrong codes, wait {0t} or use a recovery code⇒för många felaktiga koder, vänta {0t} eller använd en återställningskod
+that code was already used, wait for the next one⇒koden har redan använts, vänta på nästa
+that code isn't right⇒koden stämmer inte
+this account needs a code from your authenticator app. Update the app, or use "Sign in with a code"⇒kontot kräver en kod från din autentiseringsapp. Uppdatera appen eller använd "Logga in med en kod"
+your password is wrong⇒ditt lösenord är fel
+two-step sign-in is already on. To move to a new phone, turn it off first⇒tvåstegsinloggning är redan på. Stäng av den först om du ska byta telefon
+start again: scan a new code first⇒börja om: skanna en ny kod först
+the clocks of your phone and your server are about {0} minutes apart. Set both to automatic time and try again⇒klockorna i telefonen och servern skiljer sig ungefär {0} minuter. Ställ in automatisk tid på båda och försök igen
+that code isn't right. Type the newest one the app shows⇒koden stämmer inte. Skriv den senaste som appen visar
+two-step sign-in is off⇒tvåstegsinloggning är av
+turn off your own under Account, with a code⇒stäng av din egen under Konto, med en kod
+type your current PIN too (update the app if it doesn't ask for it)⇒skriv din nuvarande PIN-kod också (uppdatera appen om den inte frågar efter den)
+your current PIN is wrong⇒din nuvarande PIN-kod är fel
+the PIN is four digits⇒PIN-koden är fyra siffror
+that PIN isn't right⇒PIN-koden stämmer inte
+search needs a TMDB key on the server⇒sökningen kräver en TMDB-nyckel på servern
+that is already in the library⇒den finns redan i biblioteket
+you don't have access to that⇒du har inte tillgång till det
+the password needs at least 10 characters. A few words in a row are easy to remember⇒lösenordet måste ha minst 10 tecken. Några ord i rad är lätta att komma ihåg
+that password is too easy to guess⇒lösenordet är för lätt att gissa
+wrong name or password⇒fel namn eller lösenord
+too many watch parties are open, try again later⇒för många tittarträffar är öppna, försök igen senare
+a Keeper sees everything, so there is nothing to preview⇒en väktare ser allt, så det finns inget att förhandsvisa
+you already have {0} {1t} playing. Stop one of them first⇒du har redan {0} {1t} som spelas. Stoppa en av dem först
+films⇒filmer
+converted films⇒konverterade filmer
+channels⇒kanaler
+this server can't change its own version⇒servern kan inte byta sin egen version
+the version is already being changed; wait a minute⇒versionen håller redan på att bytas, vänta en minut
+couldn't reach the place new versions come from; try again later⇒det gick inte att nå platsen där nya versioner kommer från, försök igen senare
+this is already the newest version⇒det här är redan den nyaste versionen
+this version has to come through Force update in Unraid⇒den här versionen måste komma via Force update i Unraid
+there is no earlier version to go back to⇒det finns ingen tidigare version att gå tillbaka till
+the new version doesn't answer⇒den nya versionen svarar inte
+the new version can't run on this server⇒den nya versionen kan inte köras på den här servern
+that file is not there any more⇒filen finns inte kvar
+a flow needs exactly one Input file box⇒ett flöde måste ha exakt en ruta för infilen
+two boxes are called {0}⇒två rutor heter {0}
+box {0} has more wires than outputs⇒rutan {0} har fler trådar än utgångar
+a wire goes to a box that is gone ({0})⇒en tråd går till en ruta som är borta ({0})
+{0} is not a valid pattern⇒{0} är inget giltigt mönster
+a flow needs a name⇒ett flöde behöver ett namn
+there is no file at {0}⇒det finns ingen fil på {0}
+a library needs a name and a folder starting with /⇒ett bibliotek behöver ett namn och en mapp som börjar med /
+say where Radarr/Sonarr see this folder (e.g. /downloads/movies)⇒ange var Radarr/Sonarr ser mappen (t.ex. /downloads/movies)
+only films can be fetched again for now⇒bara filmer går att hämta igen just nu
+Radarr is not set up⇒Radarr är inte inställt
+Radarr doesn't have this film⇒Radarr har inte den här filmen
+Radarr could not delete the file: {0}⇒Radarr kunde inte radera filen: {0}
+Radarr could not find this film⇒Radarr hittade inte den här filmen
+Sonarr could not find this show⇒Sonarr hittade inte den här serien
+no root folder is set up⇒ingen rotmapp är inställd
+no quality profile found⇒ingen kvalitetsprofil hittades
+not a folder⇒ingen mapp
+{0} was left where it is: {1t}⇒{0} fick ligga kvar: {1t}
+the recycle bin's disk is too full for it⇒papperskorgens disk är för full
+it could not be copied to the recycle bin ({0})⇒den gick inte att kopiera till papperskorgen ({0})
+{0} is in the recycle bin, but could not be deleted from the library: {1}⇒{0} ligger i papperskorgen, men gick inte att radera från biblioteket: {1}
+Films⇒filmer
+Shows⇒serier
+Server data⇒serverns data
+The disk for {0t} is nearly full: {1} GB free.⇒Disken för {0t} är nästan full: {1} GB ledigt.
+{0} answers again.⇒{0} svarar igen.
+{0} isn't answering. Requests can't reach it.⇒{0} svarar inte. Önskemål når inte fram.
+{0} conversions failed in the last hour. See Processing › History.⇒{0} konverteringar misslyckades den senaste timmen. Se Bearbetning › Historik.
+{0} switched to {1} on {2t}.⇒{0} bytte till {1} på {2t}.
+a device⇒en enhet
+A sign-in as “{0}” failed (wrong name or password).⇒En inloggning som ”{0}” misslyckades (fel namn eller lösenord).
+{0} asked for {1}.⇒{0} önskade {1}.
+{0t} arrived in the library.⇒{0t} har kommit till biblioteket.
+A request⇒Ett önskemål
+Database backed up ({0}).⇒Databasen säkerhetskopierad ({0}).
+The nightly database backup failed: {0}⇒Nattens säkerhetskopiering av databasen misslyckades: {0}
+{0} reported a problem: {1}⇒{0} rapporterade ett fel: {1}
+{0} looked at Palantíri as {1}.⇒{0} tittade på Palantíri som {1}.
+{0} sign-in not used for {1} days ran out.⇒{0} inloggning som inte använts på {1} dagar har gått ut.
+{0} sign-ins not used for {1} days ran out.⇒{0} inloggningar som inte använts på {1} dagar har gått ut.
+The server still runs with full rights (root): {0}.⇒Servern körs fortfarande med fulla rättigheter (root): {0}.
+Processing {0} failed: {1t}⇒Bearbetningen av {0} misslyckades: {1t}
+Processed {0}: {1t}.⇒Bearbetade {0}: {1t}.
+Processed {0}.⇒Bearbetade {0}.
+nothing to change⇒inget att ändra
+a disc image or a piece of a Blu-ray/DVD folder: Radarr/Sonarr can't import these, so pick another release⇒en skivavbild eller en del av en Blu-ray- eller DVD-mapp: Radarr/Sonarr kan inte importera sådana, så välj en annan utgåva
+Removed the film {0} (files: {1t}).⇒Tog bort filmen {0} (filer: {1t}).
+Removed the show {0} (files: {1t}).⇒Tog bort serien {0} (filer: {1t}).
+recycle bin⇒papperskorgen
+deleted⇒raderade
+Six wrong PINs for {0}. The PIN can be tried again in 15 minutes.⇒Sex felaktiga PIN-koder för {0}. Det går att försöka igen om 15 minuter.
+Too many wrong passwords from {0}. That address has to wait ten minutes.⇒För många felaktiga lösenord från {0}. Den adressen får vänta tio minuter.
+Six wrong sign-in codes for {0}, whose password was right. If that wasn't you, change your password.⇒Sex felaktiga inloggningskoder för {0}, med rätt lösenord. Byt lösenord om det inte var du.
+{0} used a recovery code. {1} left.⇒{0} använde en återställningskod. {1} kvar.
+{0} turned on two-step sign-in.⇒{0} slog på tvåstegsinloggning.
+{0} made new recovery codes.⇒{0} skapade nya återställningskoder.
+{0} turned off two-step sign-in.⇒{0} stängde av tvåstegsinloggning.
+{0} turned off two-step sign-in for {1}.⇒{0} stängde av tvåstegsinloggning för {1}.
+Two-step sign-in for {0} was turned off from the server's console.⇒Tvåstegsinloggning för {0} stängdes av från serverns konsol.
+{0} signed in on {1t}.⇒{0} loggade in på {1t}.
+New sign-in: {0} on {1t}, {2t}. Not one of you? Sign it out under Account, Signed-in devices, and change {3}'s password.⇒Ny inloggning: {0} på {1t}, {2t}. Var det ingen av er? Logga ut enheten under Konto, Inloggade enheter, och byt lösenord för {3}.
+at home⇒hemma
+from an unknown address⇒från en okänd adress
+from {0}⇒från {0}
+{0} signed out {1} other device.⇒{0} loggade ut {1} annan enhet.
+{0} signed out {1} other devices.⇒{0} loggade ut {1} andra enheter.
+{0} signed out {1t}.⇒{0} loggade ut {1t}.
+Library scan: {0c}.⇒Biblioteket genomsökt: {0c}.
+1 new film⇒1 ny film
+{0} new films⇒{0} nya filmer
+1 new show⇒1 ny serie
+{0} new shows⇒{0} nya serier
+1 film gone⇒1 film borta
+{0} films gone⇒{0} filmer borta
+Removed {0} leftover copies from failed subtitle fixes ({1} GB).⇒Tog bort {0} kvarglömda kopior från misslyckade undertexträttningar ({1} GB).
+Subtitles fixed in {0}.⇒Undertexterna rättade i {0}.
+Fixing subtitles failed for {0}.⇒Det gick inte att rätta undertexterna i {0}.
+The subtitle run stopped: a disk is full. Empty the recycle bin, then start it again.⇒Undertexträttningen stannade: en disk är full. Töm papperskorgen och starta den igen.
+{0} started the update to version {1}.⇒{0} startade uppdateringen till version {1}.
+The update to version {0} stopped: {1t}. Nothing was changed.⇒Uppdateringen till version {0} avbröts: {1t}. Inget ändrades.
+{0} asked to go back to version {1}.⇒{0} bad om att gå tillbaka till version {1}.
+Went back from version {0} to {1}.⇒Gick tillbaka från version {0} till {1}.
+Updated from version {0} to {1}.⇒Uppdaterade från version {0} till {1}.
+Version {0} didn't work ({1}), so the server is on version {2} again.⇒Version {0} fungerade inte ({1}), så servern är på version {2} igen.
+Because you watched {0}⇒Eftersom du såg {0}
+Under two hours tonight⇒Under två timmar ikväll
+Highly rated, not seen yet⇒Höga betyg, inte sedda än
+From the '{0}s⇒Från {0}-talet
+From the {0}s⇒Från {0}-talet
+Reading the file⇒Läser filen
+Converting⇒Konverterar
+Checking the new file⇒Kontrollerar den nya filen
+Replacing the original⇒Ersätter originalet
+Asking {0} to import⇒Ber {0} att importera
+No {0t} subtitle⇒Ingen {0t} undertext
+Only an SDH {0t} subtitle⇒Bara en {0t} undertext med ljudbeskrivningar (SDH)
+SDH {0t} subtitle to remove or clean⇒En {0t} undertext med ljudbeskrivningar (SDH) att ta bort eller rensa
+{0t} file next to an embedded {1} track⇒En {0t} fil bredvid ett inbäddat spår på samma språk
+{0} embedded {1t} tracks⇒{0} inbäddade spår: {1t}
+{0} {1t} files⇒{0} filer: {1t}
+{0t} is a file, not embedded yet⇒En {0t} undertext är en fil, inte inbäddad än
+Embedded {0t} track is named {1}, not {2}⇒Ett inbäddat {0t} spår heter {1}, inte {2}
+English⇒engelsk
+Swedish⇒svensk
+it couldn't be started ({0})⇒den gick inte att starta ({0})
+it didn't answer within 5 minutes⇒den svarade inte inom 5 minuter
+it stopped after {0} seconds⇒den stannade efter {0} sekunder
+version {0} isn't here⇒version {0} finns inte här
+the guide had no programmes for your channels, so the old guide was kept⇒tablån hade inga program för dina kanaler, så den gamla tablån behölls
+this file has changed since it was checked. Run the check again first⇒filen har ändrats sedan den kontrollerades. Kör kontrollen igen först
+this file is in the queue already⇒filen är redan i kön
+it is the only audio track in the file⇒det är filens enda ljudspår
+{0} is already there next to it. Remove one of the two first⇒{0} finns redan bredvid. Ta bort en av de två först
+the original was replaced by another file while it was being converted. Run it again to convert the new file⇒originalet byttes ut mot en annan fil medan det konverterades. Kör igen för att konvertera den nya filen

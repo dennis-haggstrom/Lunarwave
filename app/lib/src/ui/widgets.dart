@@ -10,6 +10,7 @@ import '../rust/api/palantiri.dart';
 import '../device.dart';
 import '../session.dart';
 import 'theme.dart';
+import '../words.dart';
 
 /// On a TV: the film, show or episode the remote is on. The home page
 /// shows its backdrop and details above the rows, like Jellyfin and
@@ -33,9 +34,9 @@ String _howFar(bool watched, double position, double? length, int? minutes) {
   if (position > 0) {
     final total = length ?? (minutes ?? 0) * 60.0;
     final left = ((total - position) / 60).round();
-    return total <= 0 ? 'started' : (left < 1 ? 'less than a minute left' : '$left ${left == 1 ? 'minute' : 'minutes'} left');
+    return total <= 0 ? tr('started') : (left < 1 ? tr('less than a minute left') : tr('{0} {1} left', [left, tr(left == 1 ? 'minute' : 'minutes')]));
   }
-  return watched ? 'watched' : '';
+  return watched ? tr('watched') : '';
 }
 
 /// How a screen reader names a film, show, episode or film series.
@@ -44,19 +45,19 @@ String? spoken(Object? item) {
     Film f => [f.title, '${f.year ?? ''}', _howFar(f.watched, f.positionSecs, f.durationSecs, f.runtimeMin)],
     ShowInfo s => [
         s.title,
-        s.seasonCount == 1 ? '1 season' : '${s.seasonCount} seasons',
+        s.seasonCount == 1 ? tr('1 season') : tr('{0} seasons', [s.seasonCount]),
         if (s.episodeCount > 0 && s.watchedCount >= s.episodeCount)
-          'watched'
+          tr('watched')
         else if (s.watchedCount > 0)
-          '${s.watchedCount} of ${s.episodeCount} episodes watched',
+          tr('{0} of {1} episodes watched', [s.watchedCount, s.episodeCount]),
       ],
     EpisodeInfo e => [
         e.showTitle,
-        'season ${e.season}, episode ${e.episode}',
+        tr('season {0}, episode {1}', [e.season, e.episode]),
         e.title ?? '',
         _howFar(e.watched, e.positionSecs, e.durationSecs, e.runtimeMin),
       ],
-    CollectionInfo c => [c.name, '${c.watchedCount} of ${c.filmCount} films watched'],
+    CollectionInfo c => [c.name, tr('{0} of {1} films watched', [c.watchedCount, c.filmCount])],
     _ => const <String>[],
   };
   final said = parts.where((p) => p.isNotEmpty).join(', ');
@@ -124,7 +125,7 @@ class _LiftState extends State<Lift> {
       label: label,
       selected: widget.selected,
       onLongPress: widget.onMore,
-      onLongPressHint: widget.onMore == null ? null : 'more choices',
+      onLongPressHint: widget.onMore == null ? null : tr('more choices'),
       child: FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
       onShowHoverHighlight: (v) {
@@ -430,7 +431,7 @@ class _HoldMenuState extends State<HoldMenu> {
         onKeyEvent: _key,
         child: MergeSemantics(
           child: Semantics(
-            onLongPressHint: 'more choices',
+            onLongPressHint: tr('more choices'),
             child: GestureDetector(onLongPress: _menu, onSecondaryTap: _menu, child: widget.child),
           ),
         ),
@@ -481,7 +482,7 @@ class ResumeCard extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    if (left != null) Text(left < 1 ? 'Less than a minute left' : '$left min left', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+                    if (left != null) Text(left < 1 ? tr('Less than a minute left') : tr('{0} min left', [left]), style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
                     const SizedBox(height: 8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(4),
@@ -573,7 +574,7 @@ class CollectionCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    done ? '✓ ${c.filmCount}' : '${c.filmCount} films',
+                    done ? '✓ ${c.filmCount}' : tr('{0} films', [c.filmCount]),
                     style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: done ? Colors.black : Colors.white),
                   ),
                 ),
@@ -585,7 +586,7 @@ class CollectionCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
           Text(
-            c.watchedCount == 0 ? '${c.filmCount} films' : '${c.watchedCount} of ${c.filmCount} watched',
+            c.watchedCount == 0 ? tr('{0} films', [c.filmCount]) : tr('{0} of {1} watched', [c.watchedCount, c.filmCount]),
             style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
           ),
         ])),
@@ -599,7 +600,7 @@ Future<void> openTrailer(BuildContext context, String key) async {
   final ok = await launchUrl(Uri.parse('https://www.youtube.com/watch?v=$key'), mode: LaunchMode.externalApplication)
       .catchError((_) => false);
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No app here can play the trailer (YouTube).')));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr('No app here can play the trailer (YouTube).'))));
   }
 }
 
@@ -666,7 +667,7 @@ class ShowCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
           Text(
-            show.seasonCount == 1 ? '1 season' : '${show.seasonCount} seasons',
+            show.seasonCount == 1 ? tr('1 season') : tr('{0} seasons', [show.seasonCount]),
             style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
           ),
         ])),
@@ -688,7 +689,7 @@ class EpisodeCard extends StatelessWidget {
     final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
     final done = total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : 0.0;
     final left = total > 0 && e.positionSecs > 0 ? ((total - e.positionSecs) / 60).round() : null;
-    final code = 'S${e.season} E${e.episode}${left != null ? ' · ${left < 1 ? 'under a minute' : '$left min'} left' : ''}';
+    final code = 'S${e.season} E${e.episode}${left != null ? tr(' · {0} left', [left < 1 ? tr('under a minute') : '$left min']) : ''}';
     return SizedBox(
       width: 300,
       child: Lift(
@@ -819,8 +820,8 @@ class _TvFieldState extends State<TvField> {
           title: label.isEmpty ? null : Text(label),
           content: SizedBox(width: 520, child: _field(autofocus: true, controller: temp, onSubmitted: (v) => Navigator.pop(ctx, v))),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: const Text('OK')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, temp.text), child: Text(tr('OK'))),
           ],
         ),
       );
@@ -996,24 +997,24 @@ class _TvKeyboardState extends State<TvKeyboard> {
                   for (final (j, c) in row.indexed) _key(_shift ? c.toUpperCase() : c, () => _type(c), autofocus: i == 1 && j == 0),
                 ]),
               Row(children: [
-                _key('', () => setState(() => _shift = !_shift), icon: _shift ? Icons.keyboard_capslock_rounded : Icons.arrow_upward_rounded, say: _shift ? 'Capital letters, on' : 'Capital letters'),
+                _key('', () => setState(() => _shift = !_shift), icon: _shift ? Icons.keyboard_capslock_rounded : Icons.arrow_upward_rounded, say: _shift ? tr('Capital letters, on') : tr('Capital letters')),
                 _key(_shift ? 'Å' : 'å', () => _type('å')),
                 _key(_shift ? 'Ä' : 'ä', () => _type('ä')),
                 _key(_shift ? 'Ö' : 'ö', () => _type('ö')),
                 _key('@', () => _type('@')),
                 _key('_', () => _type('_')),
-                _key('space', () => _type(' '), flex: 2),
-                _key('', _back, icon: Icons.backspace_outlined, say: 'Erase'),
-                _key('', _done, icon: Icons.check_rounded, say: 'Done', strong: true),
+                _key(tr('space'), () => _type(' '), flex: 2),
+                _key('', _back, icon: Icons.backspace_outlined, say: tr('Erase')),
+                _key('', _done, icon: Icons.check_rounded, say: tr('Done'), strong: true),
               ]),
               const SizedBox(height: 6),
               Row(children: [
-                TextButton(onPressed: () => Navigator.pop(context, TvKeyboard.system), child: const Text('Android keyboard')),
+                TextButton(onPressed: () => Navigator.pop(context, TvKeyboard.system), child: Text(tr('Android keyboard'))),
                 if (widget.obscure)
-                  TextButton(onPressed: () => setState(() => _show = !_show), child: Text(_show ? 'Hide' : 'Show')),
+                  TextButton(onPressed: () => setState(() => _show = !_show), child: Text(_show ? tr('Hide') : tr('Show'))),
                 const Spacer(),
-                TextButton(onPressed: () => setState(() => _text = ''), child: const Text('Clear')),
-                TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+                TextButton(onPressed: () => setState(() => _text = ''), child: Text(tr('Clear'))),
+                TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'))),
               ]),
             ]),
           ),
@@ -1086,7 +1087,7 @@ class _SideRowState extends State<SideRow> {
                 onTap: () => _page(dir),
                 child: Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Icon(dir < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 30, semanticLabel: dir < 0 ? 'Earlier' : 'More'),
+                  child: Icon(dir < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 30, semanticLabel: dir < 0 ? tr('Earlier') : tr('More')),
                 ),
               ),
             ),

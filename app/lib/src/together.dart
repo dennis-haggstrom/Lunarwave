@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'mine.dart' show ServerError;
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'words.dart';
 
 /// A watch party as the server sees it.
 class PartyState {
@@ -155,5 +156,5 @@ class PartyGone implements Exception {
   const PartyGone();
   @override
   // As Exception('…') prints, so plain() passes the words on.
-  String toString() => 'Exception: That watch party has ended.';
+  String toString() => 'Exception: ${tr('That watch party has ended.')}';
 }

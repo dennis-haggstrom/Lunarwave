@@ -3,6 +3,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'words.dart';
 
 /// What this device can play. Desktops and the Pixels decode AV1 in
 /// hardware; on Android we ask the device, so a Chromecast 4K gets a
@@ -125,7 +126,7 @@ class Device {
     if (!_android || isTv) return;
     try {
       if (!_watching) await _channel.invokeMethod('askNotifications');
-      await _channel.invokeMethod('watchRequests', {'server': server, 'token': token});
+      await _channel.invokeMethod('watchRequests', {'server': server, 'token': token, 'lang': language.value});
       _watching = true;
     } catch (_) {}
   }

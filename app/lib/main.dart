@@ -20,6 +20,7 @@ import 'src/ui/sign_in.dart';
 import 'src/ui/stone.dart';
 import 'src/ui/theme.dart';
 import 'src/ui/tv.dart';
+import 'src/words.dart';
 
 Future<void> main(List<String> args) async {
   if (Platform.isWindows && args.length >= 5 && args.first == '--finish-update') {
@@ -70,12 +71,24 @@ Future<void> main(List<String> args) async {
     unawaited(session.recheck());
   });
   if (Platform.isAndroid && !Device.isTv) _spareThePhone();
+  language.addListener(_sayItAgain);
   runApp(PalantiriApp(session: session));
   // Finds Chromecasts and Google TVs in the background (phones, tablets).
   unawaited(Cast.init());
 }
 
 final _nav = GlobalKey<NavigatorState>();
+
+/// Another language: every page that is open says its words again, and stays
+/// where it is.
+void _sayItAgain() {
+  void again(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(again);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(again);
+}
 
 class PalantiriApp extends StatelessWidget {
   final Session session;
@@ -95,29 +108,35 @@ class PalantiriApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return SessionScope(
       session: session,
-      child: MaterialApp(
-        title: 'Palantíri',
-        debugShowCheckedModeBanner: false,
-        theme: palantiriTheme(),
-        builder: (context, child) => TvScreensaver(child: LookBar(session: session, child: Shortcuts(
-          shortcuts: const {
-            // Not on repeats: holding OK (for a menu) must not also press
-            // whatever the menu puts the focus on.
-            SingleActivator(LogicalKeyboardKey.select, includeRepeats: false): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false): ActivateIntent(),
-          },
-          child: FocusTraversalGroup(
-            policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
-            child: RemoteFocus(child: _escapeGoesBack(child!)),
-          ),
-        ))),
-        navigatorKey: _nav,
-        home: ListenableBuilder(
-          listenable: session,
-          builder: (context, _) => AnimatedSwitcher(
-            duration: const Duration(milliseconds: 600),
-            switchInCurve: Curves.easeOutCubic,
-            child: session.signedIn ? HomePage(key: ValueKey('home-${session.user?.id}')) : const SignInPage(key: ValueKey('sign-in')),
+      child: ValueListenableBuilder(
+        valueListenable: language,
+        builder: (context, speaks, child) => MaterialApp(
+          title: 'Palantíri',
+          locale: Locale(speaks),
+          supportedLocales: [for (final l in appLanguages.keys) Locale(l)],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          debugShowCheckedModeBanner: false,
+          theme: palantiriTheme(),
+          builder: (context, child) => TvScreensaver(child: LookBar(session: session, child: Shortcuts(
+            shortcuts: const {
+              // Not on repeats: holding OK (for a menu) must not also press
+              // whatever the menu puts the focus on.
+              SingleActivator(LogicalKeyboardKey.select, includeRepeats: false): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false): ActivateIntent(),
+            },
+            child: FocusTraversalGroup(
+              policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
+              child: RemoteFocus(child: _escapeGoesBack(child!)),
+            ),
+          ))),
+          navigatorKey: _nav,
+          home: ListenableBuilder(
+            listenable: session,
+            builder: (context, _) => AnimatedSwitcher(
+              duration: const Duration(milliseconds: 600),
+              switchInCurve: Curves.easeOutCubic,
+              child: session.signedIn ? HomePage(key: ValueKey('home-${session.user?.id}')) : const SignInPage(key: ValueKey('sign-in')),
+            ),
           ),
         ),
       ),
@@ -149,16 +168,16 @@ class LookBar extends StatelessWidget {
                     const Icon(Icons.visibility_rounded, size: 20, color: Colors.black),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text('You see this as ${session.user?.name}. Nothing is saved.',
+                      child: Text(tr('You see this as {0}. Nothing is saved.', [session.user?.name]),
                           maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
                     ),
                     if (Device.isTv)
-                      const Text('Stop it under Account', style: TextStyle(color: Colors.black))
+                      Text(tr('Stop it under Account'), style: TextStyle(color: Colors.black))
                     else
                       TextButton(
                         style: TextButton.styleFrom(foregroundColor: Colors.black),
                         onPressed: session.stopLooking,
-                        child: const Text('Stop', style: TextStyle(fontWeight: FontWeight.w800)),
+                        child: Text(tr('Stop'), style: TextStyle(fontWeight: FontWeight.w800)),
                       ),
                   ]),
                 ),

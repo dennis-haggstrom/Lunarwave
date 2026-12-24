@@ -23,7 +23,7 @@ pub fn routes() -> Router<AppState> {
 }
 
 async fn tv_page() -> Response {
-    crate::protect::page(include_str!("web/tv.html"))
+    crate::protect::page(&crate::words::TV)
 }
 
 /// The installed TV app checks the address with this before it opens it

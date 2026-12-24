@@ -62,6 +62,7 @@ pub mod tmdb;
 pub mod unchanged;
 pub mod updates;
 pub mod version;
+pub mod words;
 
 use std::sync::Arc;
 

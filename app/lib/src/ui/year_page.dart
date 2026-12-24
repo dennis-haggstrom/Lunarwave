@@ -7,6 +7,7 @@ import '../session.dart';
 import 'stone.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// "Your year in Palantíri": hours, top films and shows, the actor seen
 /// most, the busiest month. From the server's watch log.
@@ -32,7 +33,7 @@ class _YearPageState extends State<YearPage> {
     }
   }
 
-  static const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  static List<String> get _months => [tr('January'), tr('February'), tr('March'), tr('April'), tr('May|full'), tr('June'), tr('July'), tr('August'), tr('September'), tr('October'), tr('November'), tr('December')];
 
   String _month(String? m) {
     final n = int.tryParse((m ?? '').split('-').elementAtOrNull(1) ?? '');
@@ -42,10 +43,10 @@ class _YearPageState extends State<YearPage> {
   String _day(String? d) {
     final p = (d ?? '').split('-');
     if (p.length < 3) return '';
-    return '${int.parse(p[2])} ${_months[int.parse(p[1]) - 1]}';
+    return tr('{0} {1}|day', [int.parse(p[2]), _months[int.parse(p[1]) - 1]]);
   }
 
-  String _hours(num h) => h >= 10 ? '${h.round()}' : h.toStringAsFixed(1);
+  String _hours(num h) => h >= 10 ? '${h.round()}' : decimal(h);
 
   @override
   Widget build(BuildContext context) {
@@ -110,10 +111,10 @@ class _YearPageState extends State<YearPage> {
         child: SafeArea(
           child: ListView(padding: const EdgeInsets.fromLTRB(28, 16, 28, 40), children: [
             Row(children: [
-              IconButton(autofocus: true, tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
+              IconButton(autofocus: true, tooltip: tr('Back'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
             ]),
             const SizedBox(height: 10),
-            Text('Your ${y?['year'] ?? DateTime.now().year} in Palantíri',
+            Text(tr('Your {0} in Palantíri', [y?['year'] ?? DateTime.now().year]),
                 style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
             const SizedBox(height: 24),
             if (_error != null)
@@ -121,24 +122,24 @@ class _YearPageState extends State<YearPage> {
             else if (y == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
             else if ((y['hours'] as num) < 0.2)
-              const Text('Nothing watched yet this year. Your summary fills in as you watch.', style: TextStyle(color: Pal.quiet, fontSize: 16))
+              Text(tr('Nothing watched yet this year. Your summary fills in as you watch.'), style: TextStyle(color: Pal.quiet, fontSize: 16))
             else ...[
               Wrap(spacing: 14, runSpacing: 14, children: [
-                stat(_hours(y['hours'] as num), 'hours watched'),
-                stat('${y['films']}', y['films'] == 1 ? 'film' : 'films'),
-                stat('${y['episodes']}', y['episodes'] == 1 ? 'episode' : 'episodes'),
-                stat('${y['days']}', 'days with something on'),
+                stat(_hours(y['hours'] as num), tr('hours watched')),
+                stat('${y['films']}', tr(y['films'] == 1 ? 'film' : 'films')),
+                stat('${y['episodes']}', tr(y['episodes'] == 1 ? 'episode' : 'episodes')),
+                stat('${y['days']}', tr('days with something on')),
               ]),
               const SizedBox(height: 22),
               Wrap(spacing: 14, runSpacing: 14, children: [
-                if (y['busiest_month'] != null) stat(_month(y['busiest_month'] as String?), 'your busiest month'),
+                if (y['busiest_month'] != null) stat(_month(y['busiest_month'] as String?), tr('your busiest month')),
                 if (y['longest_day'] != null)
-                  stat(_day(y['longest_day'] as String?), '${_hours(y['longest_day_hours'] as num)} hours on your longest day'),
-                if (y['top_genre'] != null) stat('${y['top_genre']}', 'your genre'),
+                  stat(_day(y['longest_day'] as String?), tr('{0} hours on your longest day', [_hours(y['longest_day_hours'] as num)])),
+                if (y['top_genre'] != null) stat(genreName('${y['top_genre']}'), tr('your genre')),
               ]),
               const SizedBox(height: 30),
-              if ((y['top_films'] as List).isNotEmpty) tops('Your top films', y['top_films'] as List),
-              if ((y['top_shows'] as List).isNotEmpty) tops('Your top shows', y['top_shows'] as List),
+              if ((y['top_films'] as List).isNotEmpty) tops(tr('Your top films'), y['top_films'] as List),
+              if ((y['top_shows'] as List).isNotEmpty) tops(tr('Your top shows'), y['top_shows'] as List),
               if (y['actor'] case final Map a)
                 Row(children: [
                   ClipOval(
@@ -153,9 +154,9 @@ class _YearPageState extends State<YearPage> {
                   const SizedBox(width: 18),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Seen the most', style: TextStyle(color: Pal.quiet)),
+                      Text(tr('Seen the most'), style: TextStyle(color: Pal.quiet)),
                       Text('${a['name']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-                      Text('in ${a['films']} of your films', style: const TextStyle(color: Pal.quiet)),
+                      Text(tr('in {0} of your films', [a['films']]), style: const TextStyle(color: Pal.quiet)),
                     ]),
                   ),
                 ]),

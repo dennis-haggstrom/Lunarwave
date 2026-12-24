@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'theme.dart';
 import 'trickplay.dart';
 import 'widgets.dart';
+import '../words.dart';
 
 /// Palantíri's own controls for phones and computers (TVs have theirs):
 /// a timeline that shows a picture of where you would land, big buttons
@@ -250,7 +251,7 @@ class _PlayerControlsState extends State<PlayerControls> {
           padding: EdgeInsets.fromLTRB(safe.left + 12, safe.top + 8, safe.right + 12, safe.bottom + 10),
           child: Column(children: [
             Row(children: [
-              IconButton(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), tooltip: 'Back'),
+              IconButton(onPressed: widget.onBack, icon: const Icon(Icons.arrow_back_rounded, color: Colors.white), tooltip: tr('Back')),
               const SizedBox(width: 6),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -271,14 +272,14 @@ class _PlayerControlsState extends State<PlayerControls> {
             const Spacer(),
             if (!desktop)
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                round(Icons.replay_10_rounded, () => widget.jump(-10), size: 36, tip: 'Back 10 seconds'),
+                round(Icons.replay_10_rounded, () => widget.jump(-10), size: 36, tip: tr('Back 10 seconds')),
                 const SizedBox(width: 36),
                 Container(
                   decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
-                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48, tip: playing ? 'Pause' : 'Play'),
+                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48, tip: playing ? tr('Pause') : tr('Play')),
                 ),
                 const SizedBox(width: 36),
-                round(Icons.forward_30_rounded, () => widget.jump(30), size: 36, tip: 'Forward 30 seconds'),
+                round(Icons.forward_30_rounded, () => widget.jump(30), size: 36, tip: tr('Forward 30 seconds')),
               ]),
             const Spacer(),
             _Timeline(
@@ -306,7 +307,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               height: 48,
               child: Row(children: [
                 if (desktop) ...[
-                  round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, tip: playing ? 'Pause' : 'Play'),
+                  round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, tip: playing ? tr('Pause') : tr('Play')),
                   const SizedBox(width: 4),
                 ] else
                   const SizedBox(width: 8),
@@ -316,7 +317,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                 if (desktop) ...[
                   _Volume(player: widget.player, onChange: _show),
                   round(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _toggleFullscreen,
-                      tip: _fullscreen ? 'Leave full screen' : 'Full screen'),
+                      tip: _fullscreen ? tr('Leave full screen') : tr('Full screen')),
                 ],
               ]),
             ),
@@ -333,7 +334,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       child: MouseRegion(
         cursor: _visible || !desktop ? MouseCursor.defer : SystemMouseCursors.none,
         child: Stack(fit: StackFit.expand, children: [
-          Positioned.fill(child: _visible ? layer : Semantics(button: true, label: 'Show the buttons', onTap: _show, child: ExcludeSemantics(child: layer))),
+          Positioned.fill(child: _visible ? layer : Semantics(button: true, label: tr('Show the buttons'), onTap: _show, child: ExcludeSemantics(child: layer))),
           if (flash != null)
             Align(
               alignment: flash.right ? const Alignment(0.7, 0) : const Alignment(-0.7, 0),
@@ -457,8 +458,8 @@ class _Timeline extends StatelessWidget {
       return Semantics(
         container: true,
         slider: true,
-        label: 'Place in the film',
-        value: '${_PlayerControlsState.clock(position)} of ${_PlayerControlsState.clock(len)}',
+        label: tr('Place in the film'),
+        value: tr('{0} of {1}', [_PlayerControlsState.clock(position), _PlayerControlsState.clock(len)]),
         increasedValue: _PlayerControlsState.clock((position + 30).clamp(0, len)),
         decreasedValue: _PlayerControlsState.clock((position - 30).clamp(0, len)),
         onIncrease: () => onStep(30),
@@ -498,7 +499,7 @@ class _Volume extends StatelessWidget {
           final v = snap.data ?? 100;
           return Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(
-              tooltip: v > 0 ? 'Mute' : 'Sound on',
+              tooltip: v > 0 ? tr('Mute') : tr('Sound on'),
               onPressed: () {
                 player.setVolume(v > 0 ? 0 : 100);
                 onChange();
@@ -517,7 +518,7 @@ class _Volume extends StatelessWidget {
                   thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
                 ),
                 child: Slider(
-                  semanticFormatterCallback: (x) => 'Volume ${x.round()} percent',
+                  semanticFormatterCallback: (x) => tr('Volume {0} percent', [x.round()]),
                   value: v.clamp(0, 100),
                   max: 100,
                   onChanged: (x) {

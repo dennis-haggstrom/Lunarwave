@@ -96,6 +96,7 @@ const MEMBER: &[&str] = &[
     "GET /api/me/history",
     "GET /api/me/links",
     "POST /api/me/lock",
+    "PUT /api/me/language",
     "PUT /api/me/password",
     "GET /api/me/pin",
     "PUT /api/me/pin",
