@@ -86,6 +86,16 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         let found = tokio::task::spawn_blocking(move || walk(&r)).await?;
         let mut show_ids: HashMap<String, i64> = HashMap::new();
         let on_disk: HashSet<String> = found.iter().map(|f| f.path.clone()).collect();
+        // As for films: an episode that is the same is not written again.
+        let before: HashMap<String, (i32, i32, Option<i64>, bool)> =
+            sqlx::query_as::<_, (String, i32, i32, Option<i64>, bool)>(
+                "SELECT path, season, episode, size_bytes, missing FROM episodes",
+            )
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .map(|(p, season, episode, size, gone)| (p, (season, episode, size, gone)))
+            .collect();
         for f in found {
             report.episodes_found += 1;
             let show_id = match show_ids.get(&f.show_dir) {
@@ -99,7 +109,7 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                             .await?;
                     let id = match existing {
                         Some((id,)) => {
-                            sqlx::query("UPDATE shows SET missing = 0 WHERE id = ?")
+                            sqlx::query("UPDATE shows SET missing = 0 WHERE id = ? AND missing = 1")
                                 .bind(id)
                                 .execute(&state.db)
                                 .await?;
@@ -124,6 +134,10 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                 }
             };
             seen_eps.insert(f.path.clone());
+            if before.get(&f.path) == Some(&(f.season, f.episode, Some(f.size as i64), false)) {
+                continue;
+            }
+            crate::processing::library_changed();
             // An upgraded episode (new file name): move the old row over,
             // so progress and "watched" stay.
             let old: Option<(i64, String)> = sqlx::query_as(

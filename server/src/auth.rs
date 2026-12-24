@@ -115,7 +115,7 @@ pub async fn drop_unused(db: &SqlitePool) -> Result<u64, sqlx::Error> {
 }
 
 /// Who a token belongs to, and what their sign-in may do right now.
-#[derive(sqlx::FromRow)]
+#[derive(Clone, sqlx::FromRow)]
 pub struct SignedIn {
     #[sqlx(flatten)]
     pub user: User,
@@ -126,6 +126,11 @@ pub struct SignedIn {
     /// The sign-in as the database keeps it ([stored]).
     pub kept: String,
 }
+
+/// A sign-in the access check already looked up for this very request, with
+/// the token it belongs to.
+#[derive(Clone)]
+pub struct Known(pub String, pub SignedIn);
 
 pub async fn user_for_token(db: &SqlitePool, token: &str) -> Result<Option<SignedIn>, sqlx::Error> {
     user_for_stored(db, stored(token)).await
@@ -320,7 +325,11 @@ where
             .ok_or(ApiError::Unauthorized)?;
             return Ok(CurrentUser(user, stored(&token)));
         }
-        match who(&state, &token, &parts.method, path).await? {
+        let signed_in = match parts.extensions.get::<Known>() {
+            Some(k) if k.0 == token => Some(k.1.clone()),
+            _ => who(&state, &token, &parts.method, path).await?,
+        };
+        match signed_in {
             Some(x) if x.locked && !works_locked(path) => Err(ApiError::Locked),
             Some(x) => {
                 crate::safety::seen(&state.db, &x.kept, crate::safety::address(parts));

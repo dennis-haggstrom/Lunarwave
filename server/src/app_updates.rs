@@ -131,6 +131,16 @@ async fn download(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn what_the_phone_tells() {
+        for r in ["crash", "native crash", "froze (ANR)", "out of memory", "error", "failed to start"] {
+            assert!(super::worth_an_alert(r), "{r}");
+        }
+        for r in ["stopped by the system (other)", "killed (signal 9)", "stopped (unknown reason)", "player: film"] {
+            assert!(!super::worth_an_alert(r), "{r}");
+        }
+    }
+
+    #[test]
     fn kinds() {
         use super::kind_of;
         assert_eq!(
@@ -180,6 +190,19 @@ async fn problem(
         text.push_str("\n");
         text.push_str(&details);
     }
-    crate::activity::alert(&s.db, "app", text).await;
+    if worth_an_alert(&reason) {
+        crate::activity::alert(&s.db, "app", text).await;
+    } else {
+        crate::activity::log(&s.db, "app", text).await;
+    }
     Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+/// Should the Keeper's phone tell about it? Android also stops apps nobody
+/// is using, or that were swiped away, and a film that wouldn't play has a
+/// message on the screen already: those are only written down.
+fn worth_an_alert(reason: &str) -> bool {
+    const QUIET: [&str; 6] =
+        ["stopped by the system", "stopped (", "killed (signal", "a service it needs died", "closed itself", "player"];
+    !QUIET.iter().any(|q| reason.starts_with(q))
 }

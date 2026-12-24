@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod access_tests;
 pub mod activity;
 pub mod api;
 pub mod api_accounts;
@@ -48,6 +50,7 @@ pub mod keyframes;
 pub mod recap;
 pub mod picture_check;
 pub mod tmdb;
+pub mod unchanged;
 pub mod updates;
 pub mod version;
 
