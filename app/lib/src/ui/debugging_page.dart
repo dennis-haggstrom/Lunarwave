@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
@@ -43,19 +43,7 @@ bool _isOpen(Map<String, dynamic> b) => !const {'closed', 'fixed', 'wontfix'}.co
 const _maxPictures = 6;
 const _maxBytes = 15 * 1024 * 1024;
 
-/// The server's own words ({"error": "…"}) out of a failed call.
-String _why(Object e) {
-  if (e is HttpException) {
-    try {
-      final m = (jsonDecode(e.message) as Map<String, dynamic>)['error'] as String;
-      if (m == 'not found') return 'The server doesn’t know bug reports yet: update it first.';
-      return '${m[0].toUpperCase()}${m.substring(1)}.';
-    } catch (_) {
-      if (e.message.contains('404')) return 'The server doesn’t know bug reports yet: update it first.';
-    }
-  }
-  return 'Can’t reach the server.';
-}
+String _why(Object e) => plain(e);
 
 /// Debugging: describe something that went wrong, add pictures, and see
 /// what became of earlier reports (the Keeper sees everyone's).
@@ -459,7 +447,7 @@ class _ReportCard extends StatelessWidget {
                       context: context,
                       builder: (ctx) => GestureDetector(
                         onTap: () => Navigator.pop(ctx),
-                        child: InteractiveViewer(maxScale: 6, child: Center(child: picture(n, BoxFit.contain))),
+                        child: Semantics(label: 'Close the picture', child: InteractiveViewer(maxScale: 6, child: Center(child: picture(n, BoxFit.contain)))),
                       ),
                     ),
                   ),

@@ -31,6 +31,7 @@ class Session extends ChangeNotifier {
   /// server) without asking the server who you are first.
   set user(api.UserInfo? u) {
     _user = u;
+    if (looking) return;
     // Remember who used this device, for "Who's watching?".
     if (u != null && token != null) {
       final list = profiles;
@@ -102,16 +103,20 @@ class Session extends ChangeNotifier {
   Future<void> recheck() async {
     final t = token;
     if (t == null || _checking) return;
+    final look = looking;
     _checking = true;
     try {
       final u = await api.whoami(baseUrl: serverUrl, token: t);
       if (token != t) return; // someone else took over meanwhile
       user = u;
       notifyListeners();
+      if (look) return;
       unawaited(Later.send(this));
       unawaited(_tellName(t));
     } catch (e) {
       if (token == t && e.toString().contains('sign in first')) {
+        // A preview ends after a while; the Keeper is still signed in.
+        if (look) return stopLooking();
         onSignedOut?.call();
         await signOut();
       }
@@ -127,16 +132,73 @@ class Session extends ChangeNotifier {
 
   static String get _device => 'Palantíri for ${Device.name}';
 
-  /// Sign-ins from before the devices list were all called "android" or
-  /// "windows": tell the server the proper name, once.
+  /// Tells the server this device's name when it has changed (sign-ins from
+  /// before the devices list were all called "android" or "windows"). Only
+  /// once per sign-in, so a name given in the list stays.
   Future<void> _tellName(String t) async {
-    final told = '${t.substring(0, min(8, t.length))} $_device';
-    if (_prefs.getString('device_named') == told) return;
+    if (_toldNames.contains(_named(t))) return;
     try {
       await callServer(this, 'PUT', '/api/devices/this', body: {'name': _device}, token: t);
-      await _prefs.setString('device_named', told);
+      _nameTold(t);
     } catch (_) {} // an older server: next time
   }
+
+  static String _named(String t) => '${t.substring(0, min(8, t.length))} $_device';
+  List<String> get _toldNames => _prefs.getStringList('devices_named') ?? const [];
+
+  /// The server knows it: from signing in, or just told.
+  void _nameTold(String t) {
+    final n = _named(t);
+    if (_toldNames.contains(n)) return;
+    final all = [..._toldNames, n];
+    _prefs.setStringList('devices_named', all.sublist(max(0, all.length - 30)));
+  }
+
+  // ---- "See it as …" (a Keeper previews someone's profile) ----
+
+  /// The Keeper's own sign-in while they look; null when nobody does.
+  ({String token, api.UserInfo user, bool kid})? _own;
+  Timer? _lookEnds;
+
+  /// A Keeper sees the app as someone else. Nothing of it is saved, here or
+  /// on the server, and after a restart the app is the Keeper's again.
+  bool get looking => _own != null;
+
+  Future<void> lookAs(int id) async {
+    final r = await callServer(this, 'POST', '/api/people/$id/preview') as Map<String, dynamic>;
+    final m = r['user'] as Map<String, dynamic>;
+    onSignedOut?.call(); // back to Home, where the look starts
+    _own = (token: token!, user: _user!, kid: r['kid'] == true);
+    token = r['token'] as String;
+    _user = _fromServer(m);
+    _lookEnds = Timer(Duration(seconds: (r['seconds'] as int) - 20), stopLooking);
+    notifyListeners();
+  }
+
+  Future<void> stopLooking() async {
+    final own = _own, t = token;
+    if (own == null) return;
+    _lookEnds?.cancel();
+    onSignedOut?.call();
+    _own = null;
+    token = own.token;
+    _user = own.user;
+    api.clearSaved(); // what the preview kept
+    notifyListeners();
+    try {
+      await callServer(this, 'DELETE', '/api/me/preview', token: t);
+    } catch (_) {} // it ends by itself
+  }
+
+  static api.UserInfo _fromServer(Map<String, dynamic> m) => api.UserInfo(
+        id: m['id'] as int,
+        name: m['name'] as String,
+        isAdmin: m['is_admin'] as bool,
+        canFilms: m['can_films'] as bool,
+        canShows: m['can_shows'] as bool,
+        canLivetv: m['can_livetv'] as bool,
+        subLang: m['sub_lang'] as String?,
+      );
 
   bool get signedIn => token != null && user != null;
 
@@ -195,8 +257,8 @@ class Session extends ChangeNotifier {
   Future<void> signIn(String url, String name, String password, {required bool firstRun, String? code}) async {
     final base = normalise(url);
     final unreachable = encrypted(url.trim()) != url.trim()
-        ? 'Could not reach that server over https. Unencrypted http only works at home.'
-        : 'Could not reach that server.';
+        ? 'Can’t reach that server over https. Unencrypted http only works at home.'
+        : 'Can’t reach that server. Check the address and your connection, then try again.';
     final String t;
     final api.UserInfo u;
     if (firstRun) {
@@ -209,15 +271,7 @@ class Session extends ChangeNotifier {
             server: base, body: {'name': name.trim(), 'password': password, 'device': _device, 'code': ?code}) as Map<String, dynamic>;
         final m = r['user'] as Map<String, dynamic>;
         t = r['token'] as String;
-        u = api.UserInfo(
-          id: m['id'] as int,
-          name: m['name'] as String,
-          isAdmin: m['is_admin'] as bool,
-          canFilms: m['can_films'] as bool,
-          canShows: m['can_shows'] as bool,
-          canLivetv: m['can_livetv'] as bool,
-          subLang: m['sub_lang'] as String?,
-        );
+        u = _fromServer(m);
       } on ServerError catch (e) {
         if (e.twoStep) throw NeedCode(code == null ? null : e.reason);
         throw Exception(e.reason);
@@ -234,6 +288,7 @@ class Session extends ChangeNotifier {
     user = u;
     await _prefs.setString('server', base);
     await _prefs.setString('token', t);
+    _nameTold(t);
     notifyListeners();
   }
 
@@ -251,6 +306,7 @@ class Session extends ChangeNotifier {
     user = res.user;
     await _prefs.setString('server', base);
     await _prefs.setString('token', res.token);
+    _nameTold(res.token);
     notifyListeners();
     return true;
   }
@@ -305,6 +361,7 @@ class Session extends ChangeNotifier {
   Future<void> removePerson(int id) => api.removePerson(baseUrl: serverUrl, token: token!, id: id);
 
   Future<void> signOut() async {
+    if (looking) return stopLooking();
     unawaited(Device.stopRequests());
     final me = user?.id;
     _saveProfiles(profiles..removeWhere((p) => p['id'] == me));
@@ -424,6 +481,7 @@ class Session extends ChangeNotifier {
   /// Saves how far this person got; kept on the device until the server can
   /// be reached if it can't be now.
   Future<void> saveProgressFor(api.MediaKind kind, int id, double position, double? duration) async {
+    if (looking) return;
     try {
       await api.saveProgressFor(
           baseUrl: serverUrl, token: token!, kind: kind, id: id, positionSecs: position, durationSecs: duration);
@@ -436,6 +494,7 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> setWatchedFor(api.MediaKind kind, int id, bool watched) async {
+    if (looking) throw Exception(onlyLooking);
     try {
       await api.setWatchedFor(baseUrl: serverUrl, token: token!, kind: kind, id: id, watched: watched);
     } catch (_) {
@@ -504,7 +563,7 @@ class Session extends ChangeNotifier {
 
   /// This person has an age limit (a kids profile), so the app looks
   /// friendlier.
-  bool get isKid => profiles.any((p) => p['id'] == user?.id && p['kid'] == true);
+  bool get isKid => looking ? _own!.kid : profiles.any((p) => p['id'] == user?.id && p['kid'] == true);
 
   /// Someone else takes over this device: this sign-in then waits for its
   /// person's PIN on the server too (nothing happens without a PIN).
@@ -517,6 +576,7 @@ class Session extends ChangeNotifier {
   /// Everyone this device can switch to: the family (a Keeper's device
   /// sees all), plus whoever used it before.
   Future<List<Map<String, dynamic>>> whoCanWatch() async {
+    await stopLooking();
     final known = profiles;
     final out = <int, Map<String, dynamic>>{for (final p in known) p['id'] as int: p};
     if (user != null && token != null) {
@@ -567,6 +627,7 @@ class Session extends ChangeNotifier {
     final list = profiles..removeWhere((x) => x['id'] == r.user.id);
     list.add({...p, 'id': r.user.id, 'name': r.user.name, 'token': r.token, 'keeper': r.user.isAdmin});
     _saveProfiles(list);
+    _nameTold(r.token);
     return r.token;
   }
 
@@ -606,8 +667,11 @@ class Session extends ChangeNotifier {
   set autoplayNext(bool v) => _prefs.setBool('autoplay', v);
   Future<void> saveProgress(int id, double position, double? duration) =>
       api.saveProgress(baseUrl: serverUrl, token: token!, id: id, positionSecs: position, durationSecs: duration);
-  Future<void> setWatched(int id, bool watched) =>
-      api.setWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
+  Future<void> setWatched(int id, bool watched) => looking
+      ? Future.error(Exception(onlyLooking))
+      : api.setWatched(baseUrl: serverUrl, token: token!, id: id, watched: watched);
+
+  static const onlyLooking = 'This is only a preview, nothing is changed or saved.';
 }
 
 class SessionScope extends InheritedWidget {

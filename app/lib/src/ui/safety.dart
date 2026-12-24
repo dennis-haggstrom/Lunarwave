@@ -2,13 +2,14 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../mine.dart';
 import '../session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-String _why(Object e) => e is ServerError ? '${e.reason}.' : 'Can’t reach the server.';
+String _why(Object e) => plain(e);
 
 /// A page like Account: back arrow, title, a line of text, content.
 class _Page extends StatelessWidget {
@@ -392,6 +393,34 @@ class _DevicesPageState extends State<DevicesPage> {
     if (mounted) await _load();
   }
 
+  Future<void> _rename(Map<String, dynamic> d) async {
+    final c = TextEditingController(text: _name(d));
+    final n = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Name this device'),
+        content: TvField(
+          controller: c,
+          autofocus: true,
+          inputFormatters: [LengthLimitingTextInputFormatter(60)],
+          decoration: const InputDecoration(labelText: 'Name', hintText: 'Kitchen TV'),
+          onSubmitted: Device.isTv ? null : (v) => Navigator.pop(ctx, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text), child: const Text('Save')),
+        ],
+      ),
+    );
+    if (n == null || n.trim().isEmpty || n.trim() == _name(d) || !mounted) return;
+    try {
+      await callServer(SessionScope.read(context), 'PUT', '/api/devices/${d['id']}', body: {'name': n.trim()});
+    } catch (e) {
+      _say(_why(e));
+    }
+    if (mounted) await _load();
+  }
+
   Future<void> _others() async {
     final yes = await showDialog<bool>(
       context: context,
@@ -495,6 +524,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   ]),
                 ),
                 const SizedBox(width: 10),
+                IconButton(tooltip: 'Rename ${_name(d)}', onPressed: () => _rename(d), icon: const Icon(Icons.edit_rounded, size: 20, color: Pal.quiet)),
                 if (d['current'] == true)
                   const Padding(padding: EdgeInsets.only(right: 8), child: Text('This one', style: TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600)))
                 else

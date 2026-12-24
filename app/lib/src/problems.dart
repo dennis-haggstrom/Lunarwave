@@ -62,7 +62,7 @@ class Problems {
 
   static Future<bool> _report(String reason, String? device, String details) async {
     final s = _s;
-    if (s == null || s.token == null) return false;
+    if (s == null || s.token == null || s.looking) return false;
     try {
       final d = await Device.get();
       await api.reportProblem(

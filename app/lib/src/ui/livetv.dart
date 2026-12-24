@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../night_sound.dart';
 import '../reconnect.dart';
@@ -110,7 +111,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       });
       if (_guideMode) _loadGuide();
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load channels.');
+      if (mounted) setState(() => _error = 'Couldn’t load the channels. ${plain(e)}');
     }
   }
 
@@ -600,10 +601,12 @@ class _ChannelRowState extends State<ChannelRow> {
       skipTraversal: true,
       onKeyEvent: _key,
       child: GestureDetector(
+      excludeFromSemantics: true, // Lift offers it
       onLongPress: _menu,
       onSecondaryTap: _menu,
       child: Lift(
       onTap: onTap,
+      onMore: _menu,
       autofocus: autofocus,
       grow: 1.012,
       radius: 16,
@@ -1023,6 +1026,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   void _showInfo() {
     setState(() => _info = true);
     _hide?.cancel();
+    // A screen reader needs time to find the buttons, so there they stay.
+    if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
     _hide = Timer(const Duration(seconds: 5), () {
       if (mounted) setState(() => _info = false);
     });
@@ -1267,7 +1272,7 @@ class _MiniGuide extends StatelessWidget {
         const Text('CHANNELS', style: TextStyle(color: Pal.quiet, fontSize: 12, letterSpacing: 2, fontWeight: FontWeight.w600)),
         const SizedBox(height: 10),
         for (var i = first; i < (first + shown).clamp(0, n); i++)
-          GestureDetector(
+          Semantics(container: true, button: true, selected: i == playing, child: GestureDetector(
             onTap: () => onPick(i),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
@@ -1301,7 +1306,7 @@ class _MiniGuide extends StatelessWidget {
                 ),
               ]),
             ),
-          ),
+          )),
         const Spacer(),
         const Text('▲ ▼  move    OK  watch    ◀  close', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
       ]),
@@ -1352,7 +1357,7 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
         _user.text = s.xtreamUser ?? '';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load the settings.');
+      if (mounted) setState(() => _error = 'Couldn’t load the settings. ${plain(e)}');
     }
   }
 
@@ -1383,7 +1388,7 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e.toString().replaceAll(RegExp(r'^\w*Exception\(?|\)$'), '');
+          _error = plain(e);
         });
       }
     }
@@ -1630,7 +1635,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
       final d = await SessionScope.read(context).tvGroups();
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not load the groups.');
+      if (mounted) setState(() => _error = 'Couldn’t load the groups. ${plain(e)}');
     }
   }
 

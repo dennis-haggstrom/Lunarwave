@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -13,7 +15,9 @@ class Device {
   final bool hdr;
   /// Films play in Android's own player (Google TV, not the lite build).
   final bool exo;
-  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false, this.exo = false});
+  /// What its owner called it ("Dennis's Pixel", the computer's name).
+  final String own;
+  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false, this.exo = false, this.own = ''});
 
   /// Known once [get] has run: the player uses Android's own player.
   static bool get useExo => !lite && (_cached?.exo ?? false);
@@ -23,8 +27,27 @@ class Device {
   /// Known once [get] has run (main does that at start).
   static bool get isTv => _cached?.tv ?? false;
 
-  /// What the signed-in devices list calls this device.
-  static String get name {
+  /// What the signed-in devices list calls this device: its owner's name for
+  /// it and what it is, "Dennis's Pixel (Google Pixel 11 Pro)".
+  static String get name => named(_cached?.own ?? '', kind);
+
+  static String named(String own, String kind) {
+    own = own.trim();
+    if (own.length > 32) own = own.substring(0, 32).trim();
+    final o = own.toLowerCase(), k = kind.toLowerCase();
+    // Never renamed: the name is the model again.
+    if (o.isEmpty || o == 'localhost' || k.contains(o)) return kind;
+    return o.contains(k) ? own : '$own ($kind)';
+  }
+
+  /// Its owner's name for it only, for the phone remote; null when it has none.
+  static String? get ownName {
+    final n = named(_cached?.own ?? '', kind);
+    return n == kind ? null : (_cached!.own.trim());
+  }
+
+  /// What it is: "Windows PC", "Google Pixel 11 Pro".
+  static String get kind {
     final m = _cached?.model ?? '';
     return switch (defaultTargetPlatform) {
       TargetPlatform.windows => 'Windows PC',
@@ -120,10 +143,18 @@ class Device {
     } catch (_) {}
   }
 
+  static String _computer() {
+    try {
+      return kIsWeb || !(Platform.isWindows || Platform.isLinux || Platform.isMacOS) ? '' : Platform.localHostname;
+    } catch (_) {
+      return '';
+    }
+  }
+
   static Future<Device> get() async {
     if (_cached != null) return _cached!;
     // --dart-define=PALANTIRI_FORCE_TV=true tries the TV layout on a computer.
-    var d = Device(av1: true, channels: 2, tv: const bool.fromEnvironment('PALANTIRI_FORCE_TV'), model: defaultTargetPlatform.name);
+    var d = Device(av1: true, channels: 2, tv: const bool.fromEnvironment('PALANTIRI_FORCE_TV'), model: defaultTargetPlatform.name, own: _computer());
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       try {
         final m = await _channel.invokeMapMethod<String, Object?>('capabilities');
@@ -137,6 +168,7 @@ class Device {
             model: (m['model'] as String?) ?? 'Android',
             hdr: m['hdr'] == true,
             exo: m['exo'] == true && !lite,
+            own: (m['name'] as String?) ?? '',
           );
         }
       } catch (_) {}

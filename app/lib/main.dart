@@ -99,7 +99,7 @@ class PalantiriApp extends StatelessWidget {
         title: 'Palantíri',
         debugShowCheckedModeBanner: false,
         theme: palantiriTheme(),
-        builder: (context, child) => TvScreensaver(child: Shortcuts(
+        builder: (context, child) => TvScreensaver(child: LookBar(session: session, child: Shortcuts(
           shortcuts: const {
             // Not on repeats: holding OK (for a menu) must not also press
             // whatever the menu puts the focus on.
@@ -110,7 +110,7 @@ class PalantiriApp extends StatelessWidget {
             policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
             child: RemoteFocus(child: _escapeGoesBack(child!)),
           ),
-        )),
+        ))),
         navigatorKey: _nav,
         home: ListenableBuilder(
           listenable: session,
@@ -123,6 +123,53 @@ class PalantiriApp extends StatelessWidget {
       ),
     );
   }
+}
+
+/// While a Keeper sees the app as someone else: whose eyes these are, and
+/// the way back. (On a TV that is under Account, where the remote can go.)
+class LookBar extends StatelessWidget {
+  final Session session;
+  final Widget child;
+  const LookBar({required this.session, required this.child, super.key});
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: session,
+        child: child,
+        // The same shape with and without the bar, so the pages stay as they are.
+        builder: (context, page) => Column(children: [
+          if (session.looking)
+            Material(
+              color: Pal.ember,
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+                  child: Row(children: [
+                    const Icon(Icons.visibility_rounded, size: 20, color: Colors.black),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text('You see this as ${session.user?.name}. Nothing is saved.',
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
+                    ),
+                    if (Device.isTv)
+                      const Text('Stop it under Account', style: TextStyle(color: Colors.black))
+                    else
+                      TextButton(
+                        style: TextButton.styleFrom(foregroundColor: Colors.black),
+                        onPressed: session.stopLooking,
+                        child: const Text('Stop', style: TextStyle(fontWeight: FontWeight.w800)),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          Expanded(
+            key: const ValueKey('page'),
+            child: MediaQuery.removePadding(context: context, removeTop: session.looking, child: page!),
+          ),
+        ]),
+      );
 }
 
 /// With a TV remote nothing happens until something has focus: the first

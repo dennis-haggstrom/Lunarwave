@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'theme.dart';
@@ -51,7 +52,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = plain(e));
     }
   }
 
@@ -81,7 +82,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         setState(() {
           _results = const [];
           _searching = false;
-          _error = _message(e);
+          _error = plain(e);
         });
       }
     }
@@ -228,13 +229,6 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   }
 }
 
-String _message(Object e) {
-  final s = e.toString();
-  if (s.contains('TMDB key')) return 'Search needs a TMDB key on the server.';
-  if (s.contains('reach')) return 'Could not reach your server.';
-  return s.replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
-}
-
 String statusLabel(String status, bool isShow) => switch (status) {
       'available' => 'Here',
       'sent' => 'Requested',
@@ -281,18 +275,22 @@ class FoundCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
+            label: [item.title, item.isShow ? 'show' : 'film', if (item.year != null) '${item.year}', if (status != null) statusLabel(status, item.isShow)].join(', '),
             child: Stack(fit: StackFit.expand, children: [
               Art(item.posterUrl, label: item.posterUrl == null ? item.title : null, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               if (status != null) Positioned(top: 8, right: 8, child: _Badge(statusIcon(status), warn: status == 'failed')),
             ]),
           ),
         ),
+        // The card itself says all this.
+        ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 10),
         Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
           [item.isShow ? 'Show' : 'Film', if (item.year != null) '${item.year}'].join(' \u00b7 '),
           style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
         ),
+        ])),
       ]),
     );
   }
@@ -313,12 +311,15 @@ class RequestCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
+            label: [r.title, r.isShow ? 'show' : 'film', statusLabel(r.status, r.isShow), if (!r.mine) 'asked for by ${r.requestedBy}'].join(', '),
             child: Stack(fit: StackFit.expand, children: [
               Art(r.posterUrl, label: r.posterUrl == null ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               Positioned(top: 8, right: 8, child: _Badge(statusIcon(r.status), warn: r.status == 'failed')),
             ]),
           ),
         ),
+        // The card itself says all this.
+        ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 10),
         Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
@@ -327,6 +328,7 @@ class RequestCard extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 12.5),
         ),
+        ])),
       ]),
     );
   }
@@ -482,7 +484,7 @@ class _FoundSheetState extends State<_FoundSheet> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = _message(e);
+          _error = plain(e);
         });
       }
     }

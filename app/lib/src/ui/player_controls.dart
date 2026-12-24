@@ -104,8 +104,12 @@ class _PlayerControlsState extends State<PlayerControls> {
     super.dispose();
   }
 
+  /// A screen reader is on: the buttons stay, so there is time to find them.
+  bool get _spoken => mounted && (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
+
   void _later() {
     _hide?.cancel();
+    if (_spoken) return;
     _hide = Timer(const Duration(milliseconds: 3500), () {
       if (mounted && widget.player.state.playing && _drag == null && _hover == null) setState(() => _visible = false);
     });
@@ -117,7 +121,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   }
 
   void _toggle() {
-    if (_visible) {
+    if (_visible && !_spoken) {
       _hide?.cancel();
       setState(() => _visible = false);
     } else {
@@ -193,6 +197,7 @@ class _PlayerControlsState extends State<PlayerControls> {
             onHover: (_) => _show(),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: _visible,
               onTap: () {
                 widget.player.playOrPause();
                 _show();
@@ -202,6 +207,7 @@ class _PlayerControlsState extends State<PlayerControls> {
           )
         : GestureDetector(
             behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: _visible,
             onTap: _toggle,
             onDoubleTapDown: (d) => _tapAt = d.localPosition,
             onDoubleTap: _doubleTap,
@@ -269,7 +275,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                 const SizedBox(width: 36),
                 Container(
                   decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
-                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48),
+                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48, tip: playing ? 'Pause' : 'Play'),
                 ),
                 const SizedBox(width: 36),
                 round(Icons.forward_30_rounded, () => widget.jump(30), size: 36, tip: 'Forward 30 seconds'),
@@ -279,6 +285,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               position: pos,
               length: len,
               chapters: widget.chapters,
+              onStep: (by) => widget.jump(by.toDouble()),
               drag: _drag,
               hover: _hover,
               trick: widget.trick,
@@ -326,7 +333,7 @@ class _PlayerControlsState extends State<PlayerControls> {
       child: MouseRegion(
         cursor: _visible || !desktop ? MouseCursor.defer : SystemMouseCursors.none,
         child: Stack(fit: StackFit.expand, children: [
-          Positioned.fill(child: layer),
+          Positioned.fill(child: _visible ? layer : Semantics(button: true, label: 'Show the buttons', onTap: _show, child: ExcludeSemantics(child: layer))),
           if (flash != null)
             Align(
               alignment: flash.right ? const Alignment(0.7, 0) : const Alignment(-0.7, 0),
@@ -369,11 +376,14 @@ class _Timeline extends StatelessWidget {
   final ValueChanged<double> onDrag;
   final VoidCallback onDragEnd;
   final ValueChanged<double?>? onHover;
+  /// Screen readers: 30 seconds forward or back.
+  final ValueChanged<int> onStep;
 
   const _Timeline({
     required this.position,
     required this.length,
     this.chapters = const [],
+    required this.onStep,
     required this.drag,
     required this.hover,
     required this.trick,
@@ -444,7 +454,17 @@ class _Timeline extends StatelessWidget {
         ]),
       );
       if (len == null || len <= 0) return bar;
-      return MouseRegion(
+      return Semantics(
+        container: true,
+        slider: true,
+        label: 'Place in the film',
+        value: '${_PlayerControlsState.clock(position)} of ${_PlayerControlsState.clock(len)}',
+        increasedValue: _PlayerControlsState.clock((position + 30).clamp(0, len)),
+        decreasedValue: _PlayerControlsState.clock((position - 30).clamp(0, len)),
+        onIncrease: () => onStep(30),
+        onDecrease: () => onStep(-30),
+        excludeSemantics: true,
+        child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onHover: onHover == null ? null : (e) => onHover!(frac(e.localPosition)),
         onExit: onHover == null ? null : (_) => onHover!(null),
@@ -459,6 +479,7 @@ class _Timeline extends StatelessWidget {
           onTapCancel: () {},
           child: bar,
         ),
+      ),
       );
     });
   }
@@ -496,6 +517,7 @@ class _Volume extends StatelessWidget {
                   thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6),
                 ),
                 child: Slider(
+                  semanticFormatterCallback: (x) => 'Volume ${x.round()} percent',
                   value: v.clamp(0, 100),
                   max: 100,
                   onChanged: (x) {

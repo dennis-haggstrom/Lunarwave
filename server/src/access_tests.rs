@@ -57,6 +57,7 @@ const MEMBER: &[&str] = &[
     "POST /api/devices/sign-out-others",
     "PUT /api/devices/this",
     "DELETE /api/devices/{id}",
+    "PUT /api/devices/{id}",
     "GET /api/discover",
     "GET /api/discover/row",
     "GET /api/episodes/new",
@@ -99,6 +100,8 @@ const MEMBER: &[&str] = &[
     "GET /api/me/pin",
     "PUT /api/me/pin",
     "POST /api/me/pin/check",
+    // Ends a Keeper's look as someone else; for others there is nothing to end.
+    "DELETE /api/me/preview",
     "PUT /api/me/subtitles",
     "GET /api/me/two-step",
     "POST /api/me/two-step/codes",

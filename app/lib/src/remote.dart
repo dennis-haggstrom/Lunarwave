@@ -20,6 +20,7 @@ class RemoteLink {
   late final String _device = session.deviceId;
 
   static String get deviceName {
+    if (Device.ownName case final n?) return n;
     if (Device.isTv) return 'TV';
     return switch (defaultTargetPlatform) {
       TargetPlatform.windows => 'Windows PC',
@@ -30,8 +31,9 @@ class RemoteLink {
   }
 
   void start() {
-    _report();
+    if (session.looking) return;
     _tick = Timer.periodic(const Duration(seconds: 4), (_) => _report());
+    _report();
     unawaited(_listen());
   }
 
@@ -39,7 +41,7 @@ class RemoteLink {
   void now() => _report();
 
   Future<void> _report() async {
-    if (_stopped) return;
+    if (_stopped || _tick == null) return;
     try {
       await callServer(session, 'POST', '/api/remote/players/$_device', body: {'name': deviceName, ...state()});
     } catch (_) {}
@@ -64,7 +66,8 @@ class RemoteLink {
 
   void stop() {
     _stopped = true;
-    _tick?.cancel();
+    if (_tick == null) return; // never started
+    _tick!.cancel();
     unawaited(callServer(session, 'DELETE', '/api/remote/players/$_device').then((_) {}, onError: (_) {}));
   }
 }

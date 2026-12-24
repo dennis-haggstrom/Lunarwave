@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../mine.dart';
 import '../session.dart';
@@ -77,9 +78,9 @@ Future<String?> pickAvatar(BuildContext context, String name, String? current) =
         content: SizedBox(
           width: 420,
           child: Wrap(alignment: WrapAlignment.center, spacing: 10, runSpacing: 12, children: [
-            _Pick(onTap: () => Navigator.pop(context, ''), selected: current == null, child: Avatar(name: name, size: 64)),
+            _Pick(label: 'Your first letter', onTap: () => Navigator.pop(context, ''), selected: current == null, child: Avatar(name: name, size: 64)),
             for (final k in avatars.keys)
-              _Pick(onTap: () => Navigator.pop(context, k), selected: current == k, child: Avatar(name: name, avatar: k, size: 64)),
+              _Pick(label: k, onTap: () => Navigator.pop(context, k), selected: current == k, child: Avatar(name: name, avatar: k, size: 64)),
           ]),
         ),
       ),
@@ -88,8 +89,9 @@ Future<String?> pickAvatar(BuildContext context, String name, String? current) =
 class _Pick extends StatefulWidget {
   final Widget child;
   final bool selected;
+  final String label;
   final VoidCallback onTap;
-  const _Pick({required this.child, required this.selected, required this.onTap});
+  const _Pick({required this.label, required this.child, required this.selected, required this.onTap});
   @override
   State<_Pick> createState() => _PickState();
 }
@@ -97,7 +99,7 @@ class _Pick extends StatefulWidget {
 class _PickState extends State<_Pick> {
   bool _on = false;
   @override
-  Widget build(BuildContext context) => FocusableActionDetector(
+  Widget build(BuildContext context) => Semantics(container: true, button: true, selected: widget.selected, label: widget.label, child: FocusableActionDetector(
         autofocus: widget.selected && Device.isTv,
         onShowFocusHighlight: (v) => setState(() => _on = v),
         onShowHoverHighlight: (v) => setState(() => _on = v),
@@ -114,11 +116,11 @@ class _PickState extends State<_Pick> {
                 shape: BoxShape.circle,
                 border: Border.all(color: _on || widget.selected ? Colors.white : Colors.transparent, width: 2.5),
               ),
-              child: widget.child,
+              child: ExcludeSemantics(child: widget.child),
             ),
           ),
         ),
-      );
+      ));
 }
 
 /// Four digits, asked before switching to someone who set a PIN. True when
@@ -159,7 +161,7 @@ class _PinDialogState extends State<_PinDialog> {
           _busy = false;
           _pin = '';
           // Also "too many tries, wait 15 minutes".
-          _error = e is ServerError ? e.reason : 'Could not reach the server.';
+          _error = plain(e);
         });
       }
     }
@@ -201,7 +203,7 @@ class _PinDialogState extends State<_PinDialog> {
       child: AlertDialog(
         title: Text('PIN for ${widget.name}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(mainAxisSize: MainAxisSize.min, children: [
+          Semantics(container: true, liveRegion: true, label: '${_pin.length} of 4 digits', child: Row(mainAxisSize: MainAxisSize.min, children: [
             for (var i = 0; i < 4; i++)
               Container(
                 margin: const EdgeInsets.all(7),
@@ -209,8 +211,8 @@ class _PinDialogState extends State<_PinDialog> {
                 height: 16,
                 decoration: BoxDecoration(shape: BoxShape.circle, color: i < _pin.length ? Colors.white : const Color(0x33FFFFFF)),
               ),
-          ]),
-          SizedBox(height: 22, child: Text(_error ?? '', style: const TextStyle(color: Pal.ember))),
+          ])),
+          SizedBox(height: 22, child: Semantics(liveRegion: true, child: Text(_error ?? '', style: const TextStyle(color: Pal.ember)))),
           for (final row in const [
             ['1', '2', '3'],
             ['4', '5', '6'],
@@ -222,7 +224,7 @@ class _PinDialogState extends State<_PinDialog> {
             key('0'),
             Padding(
               padding: const EdgeInsets.all(5),
-              child: SizedBox(width: 64, height: 54, child: IconButton(onPressed: _back, icon: const Icon(Icons.backspace_outlined))),
+              child: SizedBox(width: 64, height: 54, child: IconButton(tooltip: 'Erase', onPressed: _back, icon: const Icon(Icons.backspace_outlined))),
             ),
           ]),
         ]),

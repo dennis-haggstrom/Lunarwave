@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -52,7 +53,7 @@ class _RemotePageState extends State<RemotePage> {
         if (_device == null || !list.any((p) => p['device'] == _device)) _device = list.firstOrNull?['device'] as String?;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Can’t reach the server.');
+      if (mounted) setState(() => _error = plain(e));
     }
   }
 
@@ -62,8 +63,9 @@ class _RemotePageState extends State<RemotePage> {
     try {
       await callServer(SessionScope.of(context), 'POST', '/api/remote/players/$d/command', body: {'cmd': cmd, 'value': value});
       Future.delayed(const Duration(milliseconds: 900), _load);
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('It stopped playing.')));
+    } catch (e) {
+      final gone = e is ServerError && e.status == 404;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(gone ? 'It stopped playing.' : plain(e))));
       _load();
     }
   }
@@ -165,13 +167,14 @@ class _RemotePageState extends State<RemotePage> {
                       ],
                       const SizedBox(height: 24),
                       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                        IconButton(iconSize: 40, onPressed: () => _send('jump', -10), icon: const Icon(Icons.replay_10_rounded)),
+                        IconButton(tooltip: 'Back 10 seconds', iconSize: 40, onPressed: () => _send('jump', -10), icon: const Icon(Icons.replay_10_rounded)),
                         IconButton.filled(
+                          tooltip: p['playing'] == true ? 'Pause' : 'Play',
                           iconSize: 56,
                           onPressed: () => _send(p['playing'] == true ? 'pause' : 'play'),
                           icon: Icon(p['playing'] == true ? Icons.pause_rounded : Icons.play_arrow_rounded),
                         ),
-                        IconButton(iconSize: 40, onPressed: () => _send('jump', 30), icon: const Icon(Icons.forward_30_rounded)),
+                        IconButton(tooltip: 'Forward 30 seconds', iconSize: 40, onPressed: () => _send('jump', 30), icon: const Icon(Icons.forward_30_rounded)),
                       ]),
                       const SizedBox(height: 28),
                       Wrap(spacing: 12, runSpacing: 12, alignment: WrapAlignment.center, children: [

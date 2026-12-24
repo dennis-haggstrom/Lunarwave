@@ -42,7 +42,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/devices", get(devices))
         .route("/api/devices/this", put(name_this))
         .route("/api/devices/sign-out-others", post(sign_out_others))
-        .route("/api/devices/{id}", delete(sign_out_device))
+        .route("/api/devices/{id}", put(name_device).delete(sign_out_device))
 }
 
 // ---------- who is asking ----------
@@ -671,9 +671,35 @@ struct Name {
 async fn name_this(State(s): State<AppState>, CurrentUser(_, token): CurrentUser, Json(n): Json<Name>) -> Result<StatusCode, ApiError> {
     let name = clean_device(&n.name);
     if !name.is_empty() {
+        // The same device under its new name: its next sign-in isn't news.
+        sqlx::query(
+            "INSERT OR IGNORE INTO known_devices (user_id, device, place, first_at) \
+             SELECT k.user_id, ?, k.place, k.first_at FROM known_devices k JOIN sessions x ON x.user_id = k.user_id AND x.device = k.device WHERE x.token = ?",
+        )
+        .bind(&name)
+        .bind(&token)
+        .execute(&s.db)
+        .await?;
         sqlx::query("UPDATE sessions SET device = ? WHERE token = ?").bind(name).bind(token).execute(&s.db).await?;
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// A name someone chose for one of their devices ("Kitchen TV"); a Keeper
+/// for anyone's.
+async fn name_device(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path(id): Path<String>, Json(n): Json<Name>) -> Result<StatusCode, ApiError> {
+    let name = clean_device(&n.name);
+    if name.is_empty() {
+        return Err(ApiError::BadRequest("a name is needed".into()));
+    }
+    let done = sqlx::query("UPDATE sessions SET device = ? WHERE public_id = ? AND (user_id = ? OR ?)")
+        .bind(name)
+        .bind(&id)
+        .bind(u.id)
+        .bind(u.is_admin)
+        .execute(&s.db)
+        .await?;
+    if done.rows_affected() == 0 { Err(ApiError::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
 }
 
 /// Your own devices; a Keeper anyone's.
@@ -1045,6 +1071,73 @@ mod tests {
         assert_eq!(t.call("GET", "/api/me", &other, Value::Null).await.0, 401);
         assert_eq!(t.call("POST", "/api/auth/logout", &tok, Value::Null).await.0, 204);
         assert_eq!(t.call("GET", "/api/me", &tok, Value::Null).await.0, 401);
+    }
+
+    #[tokio::test]
+    async fn devices_get_names() {
+        let t = T::new().await;
+        let (tok, kid) = with_kid(&t, 7).await;
+        let list = async |k: &str| t.call("GET", "/api/devices", k, Value::Null).await.1;
+        let mine = list(&tok).await[0]["id"].as_str().unwrap().to_string();
+        let theirs = list(&kid).await[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(t.call("PUT", "/api/devices/this", &kid, json!({"name": "Pippin's tablet"})).await.0, 204);
+        assert_eq!(list(&kid).await[0]["device"], "Pippin's tablet");
+        // Known by the new name too, so no alert the next time.
+        let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM known_devices WHERE user_id = 2 AND device = 'Pippin''s tablet'").fetch_one(&t.s.db).await.unwrap();
+        assert_eq!(known, 1);
+        // Your own; a Keeper anyone's.
+        assert_eq!(t.call("PUT", &format!("/api/devices/{mine}"), &kid, json!({"name": "Mine now"})).await.0, 404);
+        assert_eq!(t.call("PUT", &format!("/api/devices/{theirs}"), &kid, json!({"name": " "})).await.0, 400);
+        assert_eq!(t.call("PUT", &format!("/api/devices/{theirs}"), &tok, json!({"name": "Kitchen"})).await.0, 204);
+        assert_eq!(list(&kid).await[0]["device"], "Kitchen");
+    }
+
+    #[tokio::test]
+    async fn a_keeper_looks_as_someone_else() {
+        let t = T::new().await;
+        let (tok, kid) = with_kid(&t, 7).await;
+        let file = t.s.config.data_dir.join("film.mkv").to_string_lossy().to_string();
+        for (id, age) in [(1, 18), (2, 0)] {
+            std::fs::write(format!("{file}{id}"), "not really a film").unwrap();
+            sqlx::query("INSERT INTO movies (id, path, title, age, size_bytes, added_at) VALUES (?, ?, 'A', ?, 17, '2026-01-01T00:00:00Z')")
+                .bind(id).bind(format!("{file}{id}")).bind(age).execute(&t.s.db).await.unwrap();
+        }
+        let ask = async |m: &str, p: &str, k: &str, b: Value| t.call(m, p, k, b).await;
+        assert_eq!(ask("POST", "/api/people/2/preview", &kid, Value::Null).await.0, 403);
+        assert_eq!(ask("POST", "/api/people/1/preview", &tok, Value::Null).await.0, 400);
+        let (st, r) = ask("POST", "/api/people/2/preview", &tok, Value::Null).await;
+        assert_eq!(st, 200, "{r}");
+        assert_eq!(r["kid"], true);
+        let look = r["token"].as_str().unwrap().to_string();
+
+        // The same as the child, films and pictures by link too.
+        assert_eq!(ask("GET", "/api/me", &look, Value::Null).await.1["name"], "Pippin");
+        assert_eq!(ask("GET", "/api/movies", &look, Value::Null).await.1, ask("GET", "/api/movies", &kid, Value::Null).await.1);
+        let key = ask("GET", "/api/me/links", &look, Value::Null).await.1["key"].as_str().unwrap().to_string();
+        assert_eq!(ask("GET", &format!("/api/movies/2/stream?token={key}"), "", Value::Null).await.0, 200);
+        assert_eq!(ask("GET", &format!("/api/movies/1/stream?token={key}"), "", Value::Null).await.0, 404);
+        assert_eq!(ask("GET", "/api/people", &look, Value::Null).await.0, 403);
+
+        // Nothing changes, and it is no signed-in device.
+        for (m, p, b) in [
+            ("PUT", "/api/movies/2/progress", json!({"position_secs": 5.0})),
+            ("PUT", "/api/me/pin", json!({"pin": "1234"})),
+            ("POST", "/api/auth/code/approve", json!({"code": "ABC"})),
+            ("POST", "/api/auth/logout", Value::Null),
+            ("GET", "/api/remote/players/x/commands", Value::Null),
+        ] {
+            assert_eq!(ask(m, p, &look, b).await.0, 403, "{m} {p}");
+        }
+        assert_eq!(ask("GET", "/api/devices", &kid, Value::Null).await.1.as_array().unwrap().len(), 1);
+
+        // Until it is stopped, or the Keeper signs out.
+        assert_eq!(ask("DELETE", "/api/me/preview", &look, Value::Null).await.0, 204);
+        assert_eq!(ask("GET", "/api/me", &look, Value::Null).await.0, 401);
+        assert_eq!(ask("GET", &format!("/api/movies/2/stream?token={key}"), "", Value::Null).await.0, 401);
+        let look = ask("POST", "/api/people/2/preview", &tok, Value::Null).await.1["token"].as_str().unwrap().to_string();
+        assert_eq!(ask("GET", "/api/me", &look, Value::Null).await.0, 200);
+        assert_eq!(ask("POST", "/api/auth/logout", &tok, Value::Null).await.0, 204);
+        assert_eq!(ask("GET", "/api/me", &look, Value::Null).await.0, 401);
     }
 
     async fn with_kid(t: &T, age: i64) -> (String, String) {

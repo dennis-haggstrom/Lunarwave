@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'plain.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
 
@@ -21,7 +22,7 @@ class ServerError extends HttpException {
       final r = m['error'] as String;
       return ServerError._(text, status, r[0].toUpperCase() + r.substring(1), m['two_step'] == true);
     } catch (_) {
-      return ServerError._(text.isEmpty ? 'The server answered $status' : text, status, 'The server answered $status', false);
+      return ServerError._(text.isEmpty ? 'The server answered $status' : text, status, byNumber(status), false);
     }
   }
 }

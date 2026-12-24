@@ -358,6 +358,11 @@ class MainActivity : FlutterActivity() {
             val types = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
             types.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10)
         } catch (_: Throwable) { false }
-        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "exo" to exoTv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}")
+        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "exo" to exoTv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}", "name" to ownName())
     }
+
+    /// What its owner called it under Settings ("Dennis's Pixel"), or nothing.
+    private fun ownName(): String = try {
+        if (Build.VERSION.SDK_INT >= 25) android.provider.Settings.Global.getString(contentResolver, android.provider.Settings.Global.DEVICE_NAME) ?: "" else ""
+    } catch (_: Throwable) { "" }
 }

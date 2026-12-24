@@ -41,7 +41,7 @@ class Later {
 
   /// Only the newest per film or episode counts.
   static Future<void> keep(Session s, MediaKind kind, int id, {double? position, double? duration, bool? watched}) {
-    if (s.user == null) return Future.value();
+    if (s.user == null || s.looking) return Future.value();
     return _change(_key(s), (all) {
       final k = '${kind == MediaKind.movie ? 'movies' : 'episodes'}/$id';
       all.remove(k);
@@ -69,7 +69,7 @@ class Later {
   /// Sends what is waiting. Stops at the first sign that the server still
   /// can't be reached.
   static Future<void> send(Session s) async {
-    if (_sending || s.token == null || s.user == null) return;
+    if (_sending || s.looking || s.token == null || s.user == null) return;
     _sending = true;
     try {
       final key = _key(s), token = s.token;

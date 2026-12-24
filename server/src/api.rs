@@ -63,6 +63,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::mine::routes())
         .merge(crate::bugs::routes())
         .merge(crate::remote::routes())
+        .merge(crate::look::routes())
         .merge(crate::safety::routes())
         .merge(crate::preview::routes())
         .merge(crate::recap::routes())
@@ -339,12 +340,15 @@ async fn links(
     CurrentUser(_, kept): CurrentUser,
     Query(q): Query<LinksFor>,
 ) -> Result<Response, ApiError> {
-    let id: String = sqlx::query_scalar::<_, Option<String>>("SELECT public_id FROM sessions WHERE token = ?")
-        .bind(kept)
-        .fetch_optional(&s.db)
-        .await?
-        .flatten()
-        .ok_or(ApiError::NotFound)?;
+    let id = match crate::look::public_id(&kept) {
+        Some(id) => id,
+        None => sqlx::query_scalar::<_, Option<String>>("SELECT public_id FROM sessions WHERE token = ?")
+            .bind(kept)
+            .fetch_optional(&s.db)
+            .await?
+            .flatten()
+            .ok_or(ApiError::NotFound)?,
+    };
     let key = auth::link_key(&s.link_secret, &id, q.r#for.as_deref() == Some("page"));
     Ok(([(axum::http::header::CACHE_CONTROL, "no-store")], Json(Links { key, seconds: auth::LINK_HOURS * 3600 })).into_response())
 }

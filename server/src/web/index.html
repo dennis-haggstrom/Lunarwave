@@ -178,6 +178,9 @@
   .act.alert .grow { color: #ffb38f; }
   .search { background: var(--glass2); border: 0; border-radius: 999px; padding: 8px 16px; outline: none; min-width: 200px; }
   .search:focus { box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
+  .lookbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 40; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 24px);
+    padding: 10px 12px 10px 20px; border-radius: 22px; background: #f25c0f; color: #000; box-shadow: 0 10px 40px #000a; }
+  .looking main { padding-bottom: 90px; }
   .toast { position: fixed; left: 50%; bottom: 26px; transform: translate(-50%, 30px); opacity: 0; padding: 12px 20px; border-radius: 999px;
            background: #fff; color: #000; font-weight: 600; transition: all .35s cubic-bezier(.2,.8,.2,1); z-index: 50; pointer-events: none; }
   .toast.show { transform: translate(-50%, 0); opacity: 1; }
@@ -423,7 +426,12 @@
 <script>
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let token = localStorage.getItem('palantiri-token');
+// A Keeper seeing the page as someone else (People › See it as): only in
+// this tab, with a sign-in that looks and changes nothing.
+let look = null;
+try { look = JSON.parse(sessionStorage.getItem('palantiri-look')); } catch {}
+let token = look ? look.token : localStorage.getItem('palantiri-token');
+function endLook() { sessionStorage.removeItem('palantiri-look'); location.hash = '#/people'; location.reload(); }
 let me = null;
 // Title art fades in once it is here. (The page allows no code inside tags.)
 document.addEventListener('load', e => { if (e.target.classList && e.target.classList.contains('wlogo')) e.target.classList.add('on'); }, true);
@@ -442,18 +450,21 @@ async function freshLinks() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && linkKey && Date.now() / 1000 > linkKey.split('.')[2] - 12 * 3600) freshLinks(); });
 const lq = () => 'token=' + encodeURIComponent(linkKey || '');
 
+// What went wrong when there is no answer, or none in words.
+const NO_ANSWER = 'Can’t reach the server. Check your connection and that Palantíri is running, then try again.';
+const said = async res => {
+  try { const j = await res.json(); const m = j.error || j.message; if (m) return { msg: m.charAt(0).toUpperCase() + m.slice(1), twoStep: !!j.two_step }; } catch {}
+  return { msg: res.status === 413 ? 'That file is too big.' : [502, 503, 504].includes(res.status) ? 'The server isn’t answering right now. It may be restarting: try again in a minute.'
+    : `Something went wrong on the server (error ${res.status}). Try again in a moment.` };
+};
 async function api(path, opts = {}) {
   const res = await fetch(path, {
     method: opts.method || 'GET',
     headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
-  });
+  }).catch(() => { throw new Error(NO_ANSWER); });
   if (res.status === 401) { signOut(false); throw new Error('Sign in again.'); }
-  if (!res.ok) {
-    let msg = res.statusText, twoStep = false;
-    try { const j = await res.json(); msg = j.error || j.message || msg; twoStep = !!j.two_step; } catch {}
-    throw Object.assign(new Error(msg.charAt(0).toUpperCase() + msg.slice(1)), { twoStep });
-  }
+  if (!res.ok) { const { msg, twoStep } = await said(res); throw Object.assign(new Error(msg), { twoStep: !!twoStep }); }
   return res.status === 204 || res.status === 202 ? null : res.json();
 }
 
@@ -513,6 +524,7 @@ $('#signin-form').addEventListener('submit', async e => {
   $('#signin-btn').disabled = false;
 });
 async function signOut(tell = true) {
+  if (look) return endLook();
   if (tell && token) { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} }
   token = null; me = null; linkKey = null; localStorage.removeItem('palantiri-token');
   if (liveSrc) { liveSrc.close(); liveSrc = null; }
@@ -542,6 +554,13 @@ async function start() {
   $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
   route();
   listen();
+  if (look) {
+    document.body.classList.add('looking');
+    const b = document.createElement('div'); b.className = 'lookbar'; b.setAttribute('role', 'status');
+    b.innerHTML = `<span>You see this page as <b>${esc(me.name)}</b>. Nothing you do is saved.</span><button class="btn small primary">Stop</button>`;
+    b.querySelector('button').onclick = async () => { try { await api('/api/me/preview', { method: 'DELETE' }); } catch {} endLook(); };
+    document.body.append(b);
+  }
 }
 window.addEventListener('hashchange', route);
 $('#keys').onclick = () => shortcutsHelp();
@@ -1245,7 +1264,8 @@ async function people(main) {
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
       <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">Keeper</span>' : ''}${p.two_step ? ' <span class="pill">Two-step</span>' : ''}</div>
       <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? p.devices + ' device' + (p.devices > 1 ? 's' : '') : 'Not signed in anywhere'}${p.last_watched ? ' · last watched ' + esc(p.last_watched) + ', ' + ago(p.last_watched_at) : ''}</div></div>
-      <button class="btn small" data-edit="${p.id}">Change</button></div>`).join('')}</div></div>`;
+      ${p.is_admin ? '' : `<button class="btn small" data-look="${p.id}" aria-label="See Palantíri as ${esc(p.name)}">See it as ${esc(p.name)}</button>`}
+      <button class="btn small" data-edit="${p.id}" aria-label="Change ${esc(p.name)}">Change</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>Add someone</h2><p class="muted small">They sign in with this name and password, or with a code on a TV.</p>
       <label class="field"><span>Name</span><input type="text" name="name" required></label>
       <label class="field"><span>Password</span><input type="password" name="password" required minlength="10"></label>
@@ -1259,6 +1279,14 @@ async function people(main) {
       if (ageBody(f).max_age != null) await api('/api/users/' + u.id + '/age', { method: 'PUT', body: ageBody(f) });
       toast(f.get('name') + ' can sign in now'); route();
     });
+  main.querySelectorAll('[data-look]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await api('/api/people/' + b.dataset.look + '/preview', { method: 'POST' });
+      sessionStorage.setItem('palantiri-look', JSON.stringify({ token: r.token }));
+      location.hash = '#/watch'; location.reload();
+    } catch (e) { toast(e.message); b.disabled = false; }
+  });
   main.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
     const p = list.find(x => x.id == b.dataset.edit); const self = p.id === me.id;
     dialog(`<h2>${esc(p.name)}</h2>
@@ -1298,10 +1326,12 @@ async function requests(main) {
       ${r.mine || me.is_admin ? `<button class="btn small danger" data-del="${r.id}">Remove</button>` : ''}</div>`).join('')}</div>`
       : '<div class="empty">Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.</div>'}</div>`;
   if (hook) {
-    const url = 'http://' + location.hostname + ':' + (location.port || '8420') + hook.path;
+    // The address this page was opened with: it is known to work, https and port included.
+    const url = location.origin + hook.path;
     main.querySelector('.page').insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:14px"><h3>Tell Palantíri when Radarr and Sonarr import</h3>
       <p class="muted small" style="margin-top:-6px">In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.</p>
       <div class="row" style="border:0;gap:10px"><input type="text" readonly value="${esc(url)}" id="hook-url" style="flex:1"><button class="btn small" id="hook-copy">Copy</button></div>
+      ${location.protocol === 'https:' ? '<div class="muted small" style="margin-bottom:6px">If Radarr or Sonarr can’t reach that address from inside your network, open this page with the server’s home address (like http://192.168.1.10:8420) and copy the one shown there.</div>' : ''}
       <div class="muted small">${hook.last ? (([at, ...rest]) => 'Last heard ' + esc(ago(at)) + ' from ' + esc(rest.join(' · ')))(hook.last.split(' · ')) : 'Nothing heard yet. Press Test in Radarr or Sonarr to check.'}</div></div>`);
     $('#hook-copy').onclick = () => { $('#hook-url').select(); navigator.clipboard?.writeText($('#hook-url').value); toast('Copied'); };
   }
@@ -1910,9 +1940,17 @@ async function devicesPanel() {
   box.innerHTML = (me.is_admin ? `<div class="seg" style="margin-bottom:12px"><button type="button" class="${devEveryone ? '' : 'on'}" data-w="">Yours</button><button type="button" class="${devEveryone ? 'on' : ''}" data-w="1">Everyone’s</button></div>` : '')
     + '<div class="devs">' + list.map(d => `<div class="row"><div class="grow" style="min-width:0"><b>${esc(devName(d))}</b>${devEveryone ? ` <span class="muted">${esc(d.person)}</span>` : ''}${d.current ? ' <span class="pill">This one</span>' : ''}
       <div class="muted small">${d.last_seen ? (Date.now() - new Date(d.last_seen) < 6e5 ? 'Active now' : 'Last used ' + ago(d.last_seen)) + (d.last_ip ? (d.home ? ' · at home' : ' · from ' + esc(d.last_ip)) : '') : 'Not used since this list began'} · signed in ${ago(d.created_at)}</div></div>
-      ${d.current ? '' : `<button class="btn small" data-dev="${esc(d.id)}">Sign out</button>`}</div>`).join('') + '</div>'
+      <button class="btn small" data-name="${esc(d.id)}" aria-label="Rename ${esc(devName(d))}">Rename</button>${d.current ? '' : `<button class="btn small" data-dev="${esc(d.id)}" aria-label="Sign out ${esc(devName(d))}">Sign out</button>`}</div>`).join('') + '</div>'
     + (others > 1 ? '<button class="btn wide" id="dev-all" style="margin-top:12px">Sign out all my other devices</button>' : '');
   box.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { devEveryone = !!b.dataset.w; devicesPanel(); });
+  box.querySelectorAll('[data-name]').forEach(b => b.onclick = () => {
+    const d = list.find(x => x.id === b.dataset.name);
+    dialog(`<h2>Name this device</h2><p class="muted small">A name you recognise, like “Kitchen TV”.</p>
+      <label class="field"><span>Name</span><input type="text" name="name" value="${esc(devName(d))}" maxlength="60" required></label>
+      <div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Save</button></div>`, async f => {
+      await api('/api/devices/' + d.id, { method: 'PUT', body: { name: f.get('name') } }); toast('Saved'); devicesPanel();
+    });
+  });
   box.querySelectorAll('[data-dev]').forEach(b => b.onclick = async () => {
     b.disabled = true;
     try { await api('/api/devices/' + b.dataset.dev, { method: 'DELETE' }); toast('Signed out'); } catch (e) { toast(e.message); }
@@ -1979,7 +2017,7 @@ async function account(main) {
       $('#eyes').textContent = 'Uploading…';
       try {
         const r = await fetch('/api/eye-sound', { method: 'PUT', headers: { Authorization: 'Bearer ' + token }, body: f });
-        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        if (!r.ok) throw new Error((await said(r)).msg);
         toast('Orb sound saved');
       } catch (e) { toast(e.message); }
       $('#eyef').value = ''; eyeInfo();

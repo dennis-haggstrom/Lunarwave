@@ -124,13 +124,19 @@ function freshLinks() {
 }
 document.addEventListener('visibilitychange', function () { if (!document.hidden && linkKey && Date.now() / 1000 > linkKey.split('.')[2] - 12 * 3600) freshLinks(); });
 var tq = function () { return 'token=' + encodeURIComponent(linkKey); };
+// What went wrong, in words anyone understands.
+var NO_ANSWER = "Can't reach the server. Check the TV's connection and that the server is on.";
+function inWords(text, status) {
+  try { var e = JSON.parse(text).error; if (e) return e.charAt(0).toUpperCase() + e.slice(1) + (/[.!?]$/.test(e) ? '' : '.'); } catch (x) {}
+  return status >= 502 && status <= 504 ? "The server isn't answering right now. It may be restarting: try again in a minute." : 'Something went wrong on the server (error ' + status + '). Try again in a moment.';
+}
 function api(path, opt) {
   opt = opt || {};
   var h = { 'Authorization': 'Bearer ' + token };
   if (opt.body) h['Content-Type'] = 'application/json';
-  return fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }).then(function (r) {
-    if (r.status === 401) { signOut(); throw new Error('Sign in first'); }
-    if (!r.ok) return r.text().then(function (t) { throw new Error(t || r.statusText); });
+  return fetch(path, { method: opt.method || 'GET', headers: h, body: opt.body ? JSON.stringify(opt.body) : undefined }).catch(function () { throw new Error(NO_ANSWER); }).then(function (r) {
+    if (r.status === 401) { signOut(); throw new Error('You are signed out. Sign in again.'); }
+    if (!r.ok) return r.text().then(function (t) { throw new Error(inWords(t, r.status)); });
     var ct = r.headers.get('content-type') || '';
     return ct.indexOf('json') >= 0 ? r.json() : r.text();
   });
@@ -258,7 +264,8 @@ function showSignIn() {
     if (!name) { focus($('#nm')); return; }
     $('#msg').textContent = 'Signing in…';
     fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name, password: pw, device: 'Samsung TV', code: code || null }) })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw j; return j; }); })
+      .catch(function () { throw { words: NO_ANSWER }; })
+      .then(function (r) { return r.json().catch(function () { return { words: r.ok ? '' : inWords('', r.status) }; }).then(function (j) { if (!r.ok) throw j; return j; }); })
       .then(function (r) { token = r.token; localStorage.setItem('pal.tv.token', token); start(); })
       .catch(function (e) {
         // Two-step sign-in: the password was right, now the code.
@@ -267,7 +274,7 @@ function showSignIn() {
           $('#msg').textContent = code ? e.error.charAt(0).toUpperCase() + e.error.slice(1) + '.' : 'Type the code from the authenticator app on your phone, or a recovery code.';
           $('#cd').value = ''; focus($('#cd')); return;
         }
-        $('#msg').textContent = e && /too many/.test(e.error) ? 'Too many tries. Wait a few minutes.' : "That name and password didn't work."; });
+        $('#msg').textContent = e && e.words ? e.words : e && /too many/.test(e.error) ? 'Too many tries. Wait a few minutes.' : "That name and password didn't work."; });
   });
   ['#nm', '#pw', '#cd'].forEach(function (s) { $(s).onclick2 = function () { $(s).focus(); }; $(s).addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); if (s === '#nm') focus($('#pw')); else go.onclick2(); } }); });
   focus($('#nm'));

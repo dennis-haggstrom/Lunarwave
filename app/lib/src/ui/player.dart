@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../plain.dart';
 import '../cast.dart';
 import '../device.dart';
 import '../exo_player.dart';
@@ -645,7 +646,7 @@ class _PlayerPageState extends State<PlayerPage> {
         p = Party.active.value;
       }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not start a watch party: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Couldn’t start a watch party. ${plain(e)}')));
       return;
     }
     if (!mounted || p == null) return;
@@ -1181,6 +1182,8 @@ class _PlayerPageState extends State<PlayerPage> {
   void _poke() {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
+    // A screen reader needs time to find the buttons, so there they stay.
+    if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
     _hideOverlay = Timer(const Duration(seconds: 4), () {
       if (mounted && _player.state.playing && _seekTarget == null) setState(() => _overlay = false);
     });
@@ -1520,8 +1523,8 @@ class _PlayerPageState extends State<PlayerPage> {
           rows.add(('Server', '${x['height']}p on ${x['converter']}'));
           rows.add(('Converting at', speed == null ? 'starting…' : '${speed.toStringAsFixed(2)}× ${speed < 1.05 ? '(too slow!)' : ''}'));
         }
-      } catch (e) {
-        rows.add(('Server', 'couldn\'t ask ($e)'));
+      } catch (_) {
+        rows.add(('Server', 'couldn’t be asked'));
       }
     }
     rows.addAll([for (final e in _took.entries) (e.key, e.value)]);
@@ -1619,13 +1622,24 @@ class _PlayerPageState extends State<PlayerPage> {
                             ? LayoutBuilder(
                                 builder: (context, c) => MouseRegion(
                                   cursor: SystemMouseCursors.click,
-                                  child: GestureDetector(
+                                  child: Semantics(
+                                    container: true,
+                                    slider: true,
+                                    label: 'Place in the film',
+                                    value: '${_clock(pos)} of ${_clock(len)}',
+                                    increasedValue: _clock((pos + 30).clamp(0, len).toDouble()),
+                                    decreasedValue: _clock((pos - 30).clamp(0, len).toDouble()),
+                                    onIncrease: () => _seekBy(30),
+                                    onDecrease: () => _seekBy(-30),
+                                    excludeSemantics: true,
+                                    child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTapDown: (d) => _barSeek(d.localPosition.dx / c.maxWidth * len),
                                     onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx / c.maxWidth * len),
                                     onHorizontalDragEnd: (_) => _scrubEnd(),
                                     onHorizontalDragCancel: _scrubEnd,
                                     child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _tvBar(pos, len, focused: paused && _row < 0)),
+                                  ),
                                   ),
                                 ),
                               )
@@ -1655,13 +1669,13 @@ class _PlayerPageState extends State<PlayerPage> {
       : MouseRegion(
           cursor: SystemMouseCursors.click,
           onEnter: (_) => hover(),
-          child: GestureDetector(
+          child: Semantics(container: true, button: true, child: GestureDetector(
             onTap: () {
               hover();
               tap();
             },
             child: child,
-          ),
+          )),
         );
 
   /// Computers: a click or drag on the bar jumps there (once the mouse rests).
@@ -2224,14 +2238,14 @@ class _PlayerPageState extends State<PlayerPage> {
             Positioned.fill(child: _tvVideo),
             if (_desktop)
               Positioned.fill(
-                child: GestureDetector(
+                child: Semantics(container: true, button: true, label: 'Play or pause', child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () {
                     _player.playOrPause();
                     _poke();
                   },
                   onDoubleTap: _toggleFullscreen,
-                ),
+                )),
               ),
             Positioned.fill(child: _scaled(_tvControls())),
             Positioned.fill(child: ReconnectNote(_reconnect)),

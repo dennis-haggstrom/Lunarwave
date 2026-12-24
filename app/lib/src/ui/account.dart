@@ -1,3 +1,4 @@
+import '../plain.dart';
 import 'widgets.dart';
 import '../languages.dart';
 import 'package:flutter/services.dart';
@@ -120,7 +121,7 @@ class AccountPage extends StatelessWidget {
                   try {
                     await s.setMySubLang(l);
                   } catch (e) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
                   }
                 },
               ),
@@ -134,7 +135,7 @@ class AccountPage extends StatelessWidget {
                   try {
                     await Mine.instance.setAvatar(s, v);
                   } catch (e) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
                   }
                 },
               ),
@@ -179,9 +180,9 @@ class AccountPage extends StatelessWidget {
                   onTap: () => checkNow(context, s),
                 ),
               _Tile(
-                icon: Icons.logout_rounded,
-                title: 'Sign out',
-                text: 'Of this device only.',
+                icon: s.looking ? Icons.visibility_off_rounded : Icons.logout_rounded,
+                title: s.looking ? 'Stop the preview' : 'Sign out',
+                text: s.looking ? 'Back to your own profile.' : 'Of this device only.',
                 onTap: () async {
                   Navigator.of(context).popUntil((r) => r.isFirst);
                   await s.signOut();
@@ -261,7 +262,7 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PlayerPage(item: item, resume: false, startAt: st.pos)));
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is PartyGone ? 'No watch party has that code.' : 'Could not join: $e')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e is PartyGone ? 'No watch party has that code.' : 'Couldn’t join. ${plain(e)}')));
     }
   }
 
@@ -359,7 +360,7 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
         text: s.autoplayNext ? 'Starts 15 seconds into the credits unless you stop it.' : 'The next episode card waits until you press it.',
         onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
       ),
-      _Tile(
+      if (!s.looking) _Tile(
         icon: Icons.people_alt_rounded,
         title: "Who's watching?",
         text: s.profiles.length > 1
@@ -440,11 +441,6 @@ class _Tile extends StatelessWidget {
       );
 }
 
-String _message(Object e) {
-  final m = e.toString().replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
-  return m.isEmpty ? 'Something went wrong.' : m[0].toUpperCase() + m.substring(1);
-}
-
 class _DialogShell extends StatelessWidget {
   final String title;
   final String? text;
@@ -514,7 +510,7 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
       final device = await SessionScope.read(context).approveSignInCode(_code.text);
       if (mounted) setState(() => _done = device == null ? 'The TV is signing in.' : '${device.replaceFirst('Palantíri for ', '')} is signing in.');
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = plain(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -594,7 +590,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password changed')));
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = plain(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -652,7 +648,7 @@ class _PeoplePageState extends State<PeoplePage> {
       final p = await SessionScope.read(context).people();
       if (mounted) setState(() => _people = p);
     } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
+      if (mounted) setState(() => _error = plain(e));
     }
   }
 
@@ -663,7 +659,7 @@ class _PeoplePageState extends State<PeoplePage> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
       _load();
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(e))));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
     }
   }
 
@@ -702,6 +698,13 @@ class _PeoplePageState extends State<PeoplePage> {
               subtitle: Text(_ageText(p.maxAge), style: const TextStyle(color: Pal.quiet)),
               onTap: () => Navigator.pop(ctx, 'age'),
             ),
+          if (!p.isAdmin)
+            ListTile(
+              leading: const Icon(Icons.visibility_rounded),
+              title: Text('See it as ${p.name}'),
+              subtitle: const Text('Exactly what they see. Nothing you do is saved.', style: TextStyle(color: Pal.quiet)),
+              onTap: () => Navigator.pop(ctx, 'look'),
+            ),
           ListTile(
             leading: const Icon(Icons.subtitles_rounded),
             title: const Text('Subtitles'),
@@ -729,6 +732,12 @@ class _PeoplePageState extends State<PeoplePage> {
     );
     if (pick == null || !mounted) return;
     switch (pick) {
+      case 'look':
+        try {
+          await s.lookAs(p.id);
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
+        }
       case 'name':
         final n = await _ask('Rename ${p.name}', 'Name', p.name);
         if (n != null && n.trim().isNotEmpty) await _run(() => s.changePerson(p.id, name: n.trim()), 'Renamed to ${n.trim()}');
@@ -1173,7 +1182,7 @@ class _SetPinDialogState extends State<_SetPinDialog> {
       await callServer(SessionScope.of(context), 'PUT', '/api/me/pin', body: {'pin': pin, if (_set == true) 'current': _current.text.trim()});
       if (mounted) Navigator.pop(context);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ServerError ? e.reason : 'Could not reach the server.');
+      if (mounted) setState(() => _error = plain(e));
     }
   }
 

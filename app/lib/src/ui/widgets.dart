@@ -29,6 +29,40 @@ void setTvFocus(Object? item) {
 
 /// Lifts and brightens on mouse hover; shows a soft white ring only when
 /// reached with a keyboard or TV remote.
+String _howFar(bool watched, double position, double? length, int? minutes) {
+  if (position > 0) {
+    final total = length ?? (minutes ?? 0) * 60.0;
+    final left = ((total - position) / 60).round();
+    return total <= 0 ? 'started' : (left < 1 ? 'less than a minute left' : '$left ${left == 1 ? 'minute' : 'minutes'} left');
+  }
+  return watched ? 'watched' : '';
+}
+
+/// How a screen reader names a film, show, episode or film series.
+String? spoken(Object? item) {
+  final parts = switch (item) {
+    Film f => [f.title, '${f.year ?? ''}', _howFar(f.watched, f.positionSecs, f.durationSecs, f.runtimeMin)],
+    ShowInfo s => [
+        s.title,
+        s.seasonCount == 1 ? '1 season' : '${s.seasonCount} seasons',
+        if (s.episodeCount > 0 && s.watchedCount >= s.episodeCount)
+          'watched'
+        else if (s.watchedCount > 0)
+          '${s.watchedCount} of ${s.episodeCount} episodes watched',
+      ],
+    EpisodeInfo e => [
+        e.showTitle,
+        'season ${e.season}, episode ${e.episode}',
+        e.title ?? '',
+        _howFar(e.watched, e.positionSecs, e.durationSecs, e.runtimeMin),
+      ],
+    CollectionInfo c => [c.name, '${c.watchedCount} of ${c.filmCount} films watched'],
+    _ => const <String>[],
+  };
+  final said = parts.where((p) => p.isNotEmpty).join(', ');
+  return said.isEmpty ? null : said;
+}
+
 class Lift extends StatefulWidget {
   final Widget child;
   final VoidCallback onTap;
@@ -44,7 +78,14 @@ class Lift extends StatefulWidget {
   final Object? item;
   /// Called when the mouse rests on it a moment.
   final VoidCallback? onRest;
-  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, this.onRest, super.key});
+  /// What a screen reader says for it. Without one it is said by [item],
+  /// or by the texts inside.
+  final String? label;
+  /// The chosen one of a row of choices.
+  final bool? selected;
+  /// Holding it does this (screen readers offer it as "more choices").
+  final VoidCallback? onMore;
+  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, this.onRest, this.label, this.selected, this.onMore, super.key});
 
   @override
   State<Lift> createState() => _LiftState();
@@ -76,7 +117,15 @@ class _LiftState extends State<Lift> {
   @override
   Widget build(BuildContext context) {
     final up = _hover || _focus;
-    return FocusableActionDetector(
+    final label = widget.label ?? spoken(widget.item);
+    return Semantics(
+      container: true,
+      button: true,
+      label: label,
+      selected: widget.selected,
+      onLongPress: widget.onMore,
+      onLongPressHint: widget.onMore == null ? null : 'more choices',
+      child: FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
       onShowHoverHighlight: (v) {
         setState(() => _hover = v);
@@ -121,10 +170,11 @@ class _LiftState extends State<Lift> {
                     ],
             ),
             padding: const EdgeInsets.all(2),
-            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: widget.child),
+            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: ExcludeSemantics(excluding: label != null, child: widget.child)),
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -298,11 +348,11 @@ class PosterCard extends StatelessWidget {
               ),
             ),
             // On a TV the details sit above the rows instead.
-            if (!Device.isTv) ...[
+            if (!Device.isTv) ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SizedBox(height: 10),
               Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
               if (film.year != null) Text('${film.year}', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
-            ],
+            ])),
           ],
         ),
       );
@@ -378,7 +428,12 @@ class _HoldMenuState extends State<HoldMenu> {
         canRequestFocus: false,
         skipTraversal: true,
         onKeyEvent: _key,
-        child: GestureDetector(onLongPress: _menu, onSecondaryTap: _menu, child: widget.child),
+        child: MergeSemantics(
+          child: Semantics(
+            onLongPressHint: 'more choices',
+            child: GestureDetector(onLongPress: _menu, onSecondaryTap: _menu, child: widget.child),
+          ),
+        ),
       );
 }
 
@@ -526,14 +581,14 @@ class CollectionCard extends StatelessWidget {
             ]),
           ),
         ),
-        if (!Device.isTv) ...[
+        if (!Device.isTv) ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 10),
           Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
           Text(
             c.watchedCount == 0 ? '${c.filmCount} films' : '${c.watchedCount} of ${c.filmCount} watched',
             style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
           ),
-        ],
+        ])),
       ]),
     );
   }
@@ -607,14 +662,14 @@ class ShowCard extends StatelessWidget {
             ]),
           ),
         ),
-        if (!Device.isTv) ...[
+        if (!Device.isTv) ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 10),
           Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
           Text(
             show.seasonCount == 1 ? '1 season' : '${show.seasonCount} seasons',
             style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
           ),
-        ],
+        ])),
       ]),
     );
   }
@@ -801,7 +856,7 @@ class _TvFieldState extends State<TvField> {
     if (!Device.isTv) return _field(autofocus: widget.autofocus, onSubmitted: widget.onSubmitted);
     final shown = widget.obscureText ? '•' * _c.text.length : _c.text;
     final d = widget.decoration ?? const InputDecoration();
-    return InkWell(
+    return Semantics(container: true, button: true, child: InkWell(
       autofocus: widget.autofocus,
       borderRadius: BorderRadius.circular(16),
       onFocusChange: (f) => setState(() => _focused = f),
@@ -820,7 +875,7 @@ class _TvFieldState extends State<TvField> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 
@@ -862,7 +917,7 @@ class _TvKeyboardState extends State<TvKeyboard> {
       });
   void _done() => Navigator.pop(context, _text);
 
-  Widget _key(String label, VoidCallback onTap, {int flex = 1, bool autofocus = false, IconData? icon, bool strong = false}) => Expanded(
+  Widget _key(String label, VoidCallback onTap, {int flex = 1, bool autofocus = false, IconData? icon, String? say, bool strong = false}) => Expanded(
         flex: flex,
         child: Padding(
           padding: const EdgeInsets.all(3),
@@ -878,7 +933,7 @@ class _TvKeyboardState extends State<TvKeyboard> {
                 height: 38,
                 child: Center(
                   child: icon != null
-                      ? Icon(icon, size: 20, color: strong ? Colors.black : Colors.white)
+                      ? Icon(icon, size: 20, semanticLabel: say, color: strong ? Colors.black : Colors.white)
                       : Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: strong ? Colors.black : Colors.white)),
                 ),
               ),
@@ -941,15 +996,15 @@ class _TvKeyboardState extends State<TvKeyboard> {
                   for (final (j, c) in row.indexed) _key(_shift ? c.toUpperCase() : c, () => _type(c), autofocus: i == 1 && j == 0),
                 ]),
               Row(children: [
-                _key('', () => setState(() => _shift = !_shift), icon: _shift ? Icons.keyboard_capslock_rounded : Icons.arrow_upward_rounded),
+                _key('', () => setState(() => _shift = !_shift), icon: _shift ? Icons.keyboard_capslock_rounded : Icons.arrow_upward_rounded, say: _shift ? 'Capital letters, on' : 'Capital letters'),
                 _key(_shift ? 'Å' : 'å', () => _type('å')),
                 _key(_shift ? 'Ä' : 'ä', () => _type('ä')),
                 _key(_shift ? 'Ö' : 'ö', () => _type('ö')),
                 _key('@', () => _type('@')),
                 _key('_', () => _type('_')),
                 _key('space', () => _type(' '), flex: 2),
-                _key('', _back, icon: Icons.backspace_outlined),
-                _key('', _done, icon: Icons.check_rounded, strong: true),
+                _key('', _back, icon: Icons.backspace_outlined, say: 'Erase'),
+                _key('', _done, icon: Icons.check_rounded, say: 'Done', strong: true),
               ]),
               const SizedBox(height: 6),
               Row(children: [
@@ -1031,7 +1086,7 @@ class _SideRowState extends State<SideRow> {
                 onTap: () => _page(dir),
                 child: Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Icon(dir < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 30),
+                  child: Icon(dir < 0 ? Icons.chevron_left_rounded : Icons.chevron_right_rounded, size: 30, semanticLabel: dir < 0 ? 'Earlier' : 'More'),
                 ),
               ),
             ),

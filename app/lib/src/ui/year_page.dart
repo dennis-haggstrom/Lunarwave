@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -26,7 +27,7 @@ class _YearPageState extends State<YearPage> {
       callServer(SessionScope.of(context), 'GET', '/api/me/year').then((r) {
         if (mounted) setState(() => _y = r as Map<String, dynamic>);
       }).catchError((e) {
-        if (mounted) setState(() => _error = '$e');
+        if (mounted) setState(() => _error = plain(e as Object));
       });
     }
   }
@@ -109,7 +110,7 @@ class _YearPageState extends State<YearPage> {
         child: SafeArea(
           child: ListView(padding: const EdgeInsets.fromLTRB(28, 16, 28, 40), children: [
             Row(children: [
-              IconButton(autofocus: true, onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
+              IconButton(autofocus: true, tooltip: 'Back', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
             ]),
             const SizedBox(height: 10),
             Text('Your ${y?['year'] ?? DateTime.now().year} in Palantíri',

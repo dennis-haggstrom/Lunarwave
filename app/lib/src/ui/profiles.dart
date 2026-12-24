@@ -3,6 +3,7 @@ import 'dart:io' show IOException;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../session.dart';
 import 'avatar.dart';
@@ -82,10 +83,10 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
         } on IOException {
           // Away from the server: whoever was here last keeps their
           // downloads; nobody else gets in unasked.
-          if (!same) throw Exception("Can't reach the server to check the PIN.");
+          if (!same) throw Exception('Can’t reach the server to check the PIN. Try again when you are connected.');
           t = null;
         } on TimeoutException {
-          if (!same) throw Exception("Can't reach the server to check the PIN.");
+          if (!same) throw Exception('Can’t reach the server to check the PIN. Try again when you are connected.');
           t = null;
         }
         if (t != null && (!same || t != s.token)) await s.becomeProfile(p, t);
@@ -95,7 +96,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
       if (mounted) {
         setState(() {
           _busy = null;
-          _error = e.toString().replaceFirst('Exception: ', '');
+          _error = plain(e);
         });
       }
     }
@@ -197,7 +198,7 @@ class _FaceState extends State<_Face> {
   Widget build(BuildContext context) {
     final a = avatars[widget.avatar];
     final c = a != null ? [a.$2, a.$3] : widget.colors;
-    return FocusableActionDetector(
+    return Semantics(container: true, button: true, selected: widget.current, label: [widget.name, if (widget.kid) 'kids'].join(', '), child: FocusableActionDetector(
       autofocus: widget.autofocus && Device.isTv,
       onShowFocusHighlight: (v) => setState(() => _on = v),
       onShowHoverHighlight: (v) => setState(() => _on = v),
@@ -209,7 +210,7 @@ class _FaceState extends State<_Face> {
           scale: _on ? 1.08 : 1,
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOutBack,
-          child: SizedBox(
+          child: ExcludeSemantics(child: SizedBox(
             width: widget.size + 20,
             child: Column(children: [
               Container(
@@ -239,9 +240,9 @@ class _FaceState extends State<_Face> {
               Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               if (widget.kid) const Text('Kids', style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
             ]),
-          ),
+          )),
         ),
       ),
-    );
+    ));
   }
 }

@@ -172,7 +172,7 @@ class DownloadsRow extends StatelessWidget {
               itemBuilder: (context, i) {
                 final d = list[i];
                 final img = d.backdropUrl ?? d.posterUrl;
-                return GestureDetector(
+                return Semantics(container: true, button: d.done, onLongPressHint: 'remove it', child: GestureDetector(
                   onTap: d.done ? () => playDownload(context, d) : null,
                   onLongPress: () async {
                     if (await _confirmRemove(context, d)) await store.remove(d);
@@ -218,7 +218,7 @@ class DownloadsRow extends StatelessWidget {
                       ]),
                     ),
                   ),
-                );
+                ));
               },
             ),
           ),

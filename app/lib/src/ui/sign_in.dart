@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../plain.dart';
 import 'widgets.dart';
 import 'dart:async';
 
@@ -70,8 +71,14 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       });
       _poll = Timer.periodic(const Duration(seconds: 2), (_) => _checkCode());
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not reach that server.');
+      if (mounted) setState(() => _error = _why(e));
     }
+  }
+
+  /// Here the address may be wrong too.
+  static String _why(Object e) {
+    final m = plain(e);
+    return m == unreachable ? 'Can’t reach that server. Check the address and your connection, then try again.' : m;
   }
 
   Future<void> _checkCode() async {
@@ -148,8 +155,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
         });
       }
     } catch (e) {
-      final msg = e.toString().replaceFirst(RegExp(r'^(AnyhowException|Exception)\(?'), '').replaceAll(RegExp(r'\)$'), '');
-      if (mounted) setState(() => _error = msg.contains('reach') ? 'Could not reach that server.' : msg);
+      if (mounted) setState(() => _error = _why(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

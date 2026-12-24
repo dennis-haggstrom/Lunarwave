@@ -193,7 +193,12 @@ class _PalantirStoneState extends State<PalantirStone> with SingleTickerProvider
     if (!widget.tapEye || Device.isTv) return stone;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Eye.open(context), child: stone),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: 'The palantír, open the Eye',
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => Eye.open(context), child: stone),
+      ),
     );
   }
 }

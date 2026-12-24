@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -33,7 +34,7 @@ class _CollectionPageState extends State<CollectionPage> {
       final c = await SessionScope.of(context).collection(widget.id);
       if (mounted) setState(() => _c = c);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plain(e));
     }
   }
 
@@ -77,6 +78,7 @@ class _CollectionPageState extends State<CollectionPage> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!Device.isTv)
                   IconButton.filledTonal(
+                    tooltip: 'Back',
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                     icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),

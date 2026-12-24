@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
@@ -54,7 +55,7 @@ String fileName(String path) => path.split('/').last;
 
 String count(int n, String one, [String? many]) => '$n ${n == 1 ? one : many ?? '${one}s'}';
 
-String why(Object e) => e is ServerError ? e.reason : 'Can’t reach the server.';
+String why(Object e) => plain(e);
 
 void tell(BuildContext context, String m) => ScaffoldMessenger.of(context)
   ..clearSnackBars()

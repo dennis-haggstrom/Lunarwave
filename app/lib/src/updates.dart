@@ -7,6 +7,7 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'plain.dart';
 import 'device.dart';
 import 'fetch.dart';
 import 'session.dart';
@@ -283,7 +284,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _message = 'The update didn’t download: $e\nChoose Update to carry on from where it stopped.';
+          _message = 'The update didn’t download. ${plain(e)}\nChoose Update to carry on from where it stopped.';
         });
       }
     }

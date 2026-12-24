@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../plain.dart';
 import '../cast.dart';
 import '../device.dart';
 import 'whats_new.dart';
@@ -228,7 +229,7 @@ class _HomePageState extends State<HomePage> {
         if (_home != null) {
           _offline = true;
         } else {
-          _error = 'Could not reach your server.';
+          _error = plain(e);
         }
       });
       // Try again quietly now and then; home Wi-Fi may come back.
@@ -247,7 +248,7 @@ class _HomePageState extends State<HomePage> {
       unawaited(Device.toldRequests([for (final r in arrived) r.id]));
     } catch (_) {}
     if (s.token != null) unawaited(Problems.start(s));
-    if (_error == null && s.token != null) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
+    if (_error == null && s.token != null && !s.looking) unawaited(Device.watchRequests(serverBase(baseUrl: s.serverUrl), s.token!));
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) {
       // "Who's watching?" once per start, when it's switched on. (Also when
@@ -260,7 +261,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       _askedWho = true;
-      if (!mounted) return;
+      if (!mounted || s.looking) return;
       await showWhatsNewOnce(context);
       if (mounted) unawaited(offerUpdateOnce(context, s));
     }
@@ -278,7 +279,9 @@ class _HomePageState extends State<HomePage> {
         final f = await s.film(id);
         if (mounted) await _open(f);
       }
-    } catch (_) {}
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
+    }
   }
 
   Future<void> _dismissArrived(RequestInfo r, {bool open = false}) async {
@@ -307,11 +310,9 @@ class _HomePageState extends State<HomePage> {
   /// Off Continue watching: watched, or just forgotten (back to the start).
   Future<void> _finish(Film f, bool watched) async {
     setState(() => _home = _without(_home!, f.id));
-    try {
-      // Not watched = position back to 0, so it leaves the row too.
-      await SessionScope.of(context).setWatched(f.id, watched);
-    } catch (_) {}
-    _refresh();
+    // Not watched = position back to 0, so it leaves the row too.
+    await orSay(context, () => SessionScope.of(context).setWatched(f.id, watched));
+    if (mounted) _refresh();
   }
 
   static HomeView _without(HomeView h, int id) => HomeView(
@@ -1099,7 +1100,7 @@ class _SpotlightState extends State<_Spotlight> {
                   bottom: phone ? 12 : 70,
                   child: Row(children: [
                     for (var j = 0; j < widget.films.length; j++)
-                      GestureDetector(
+                      Semantics(container: true, button: true, selected: j == _i, label: 'Picture ${j + 1} of ${widget.films.length}', child: GestureDetector(
                         onTap: () => _go(j),
                         child: AnimatedContainer(
                           duration: const Duration(milliseconds: 400),
@@ -1112,7 +1113,7 @@ class _SpotlightState extends State<_Spotlight> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                         ),
-                      ),
+                      )),
                   ]),
                 ),
             ]),
@@ -1201,7 +1202,7 @@ class _SectionPillState extends State<_SectionPill> {
       final c = selected || _focus ? Colors.white : const Color(0x99FFFFFF);
       return Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: Semantics(container: true, button: true, selected: selected, child: InkWell(
           onTap: widget.onTap,
           onFocusChange: (f) => setState(() => _focus = f),
           borderRadius: BorderRadius.circular(14),
@@ -1219,12 +1220,12 @@ class _SectionPillState extends State<_SectionPill> {
               Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600, color: c)),
             ]),
           ),
-        ),
+        )),
       );
     }
     return Material(
         color: Colors.transparent,
-        child: InkWell(
+        child: Semantics(container: true, button: true, selected: selected, child: InkWell(
           onTap: widget.onTap,
           onFocusChange: (f) => setState(() => _focus = f),
           borderRadius: BorderRadius.circular(999),
@@ -1248,7 +1249,7 @@ class _SectionPillState extends State<_SectionPill> {
               child: Text(label),
             ),
           ),
-        ),
+        )),
       );
   }
 }
@@ -1359,10 +1360,7 @@ class _Rail extends StatelessWidget {
             for (final (i, (icon, label)) in _sectionIcons.indexed)
               if (!hidden.contains(i)) _RailItem(icon: icon, label: label, on: i == selected, onTap: () => onSelect(i)),
             const Spacer(),
-            Tooltip(
-              message: 'Search',
-              child: IconButton(onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
-            ),
+            IconButton(tooltip: 'Search', onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
             const CastButton(),
             const SizedBox(height: 8),
             _AccountButton(name: name),
@@ -1395,7 +1393,7 @@ class _RailItemState extends State<_RailItem> {
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
+        child: Semantics(container: true, button: true, selected: widget.on, child: GestureDetector(
           onTap: widget.onTap,
           behavior: HitTestBehavior.opaque,
           child: AnimatedContainer(
@@ -1412,7 +1410,7 @@ class _RailItemState extends State<_RailItem> {
               Text(widget.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
             ]),
           ),
-        ),
+        )),
       ),
     );
   }
@@ -1439,7 +1437,7 @@ class _BottomBar extends StatelessWidget {
               for (final (i, (icon, label)) in _sectionIcons.indexed)
                 if (!hidden.contains(i))
                   Expanded(
-                    child: InkWell(
+                    child: Semantics(container: true, button: true, selected: i == selected, child: InkWell(
                       onTap: () => onSelect(i),
                       borderRadius: BorderRadius.circular(14),
                       child: Padding(
@@ -1458,7 +1456,7 @@ class _BottomBar extends StatelessWidget {
                           Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: i == selected ? Colors.white : const Color(0x99FFFFFF))),
                         ]),
                       ),
-                    ),
+                    )),
                   ),
             ]),
           ),

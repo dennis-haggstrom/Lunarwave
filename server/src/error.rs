@@ -8,7 +8,7 @@ pub enum ApiError {
     Unauthorized,
     #[error("only the Keeper can do that")]
     Forbidden,
-    #[error("not found")]
+    #[error("that isn't here any more")]
     NotFound,
     #[error("{0}")]
     BadRequest(String),
@@ -18,11 +18,14 @@ pub enum ApiError {
     /// This sign-in waits for its person's PIN (a shared device).
     #[error("enter your PIN first")]
     Locked,
+    /// A Keeper looking as someone else (look.rs): nothing is changed.
+    #[error("this is only a preview, nothing is changed or saved")]
+    OnlyLooking,
     #[error("too many tries, wait {0} and try again")]
     TooMany(String),
-    #[error("database error")]
+    #[error("the server had trouble with its database. Try again in a moment")]
     Db(#[from] sqlx::Error),
-    #[error("server error")]
+    #[error("something went wrong on the server. Try again in a moment")]
     Other(#[from] anyhow::Error),
 }
 
@@ -31,6 +34,7 @@ impl IntoResponse for ApiError {
         let status = match &self {
             ApiError::Unauthorized => StatusCode::UNAUTHORIZED,
             ApiError::Forbidden => StatusCode::FORBIDDEN,
+            ApiError::OnlyLooking => StatusCode::FORBIDDEN,
             ApiError::NotFound => StatusCode::NOT_FOUND,
             ApiError::BadRequest(_) => StatusCode::BAD_REQUEST,
             ApiError::NeedCode(_) => StatusCode::BAD_REQUEST,

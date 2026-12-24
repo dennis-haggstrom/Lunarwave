@@ -6,6 +6,7 @@ import '../cast.dart';
 import '../device.dart';
 
 import '../rust/api/palantiri.dart';
+import '../plain.dart';
 import '../session.dart';
 import 'collection_page.dart';
 import '../downloads.dart';
@@ -103,8 +104,8 @@ class _FilmPageState extends State<FilmPage> {
   }
 
   Future<void> _toggleWatched() async {
-    await SessionScope.of(context).setWatched(_film.id, !_film.watched);
-    _reload();
+    await orSay(context, () => SessionScope.of(context).setWatched(_film.id, !_film.watched));
+    if (mounted) _reload();
   }
 
   @override
@@ -264,6 +265,7 @@ class _FilmPageState extends State<FilmPage> {
                 // TV: the remote's Back button goes back; no button for it.
                 if (!tv) Row(children: [
                   IconButton.filledTonal(
+                    tooltip: 'Back',
                     onPressed: () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                     icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),

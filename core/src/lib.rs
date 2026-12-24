@@ -5,7 +5,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CoreError {
-    #[error("could not reach the server: {0}")]
+    /// Already in words a person understands.
+    #[error("{0}")]
     Network(String),
     #[error("sign in first")]
     Unauthorized,
@@ -15,14 +16,25 @@ pub enum CoreError {
 
 impl From<reqwest::Error> for CoreError {
     fn from(e: reqwest::Error) -> Self {
-        CoreError::Network(e.to_string())
+        CoreError::Network(
+            if e.is_timeout() {
+                "the server took too long to answer. Try again in a moment"
+            } else if e.is_decode() {
+                UNREADABLE
+            } else {
+                "could not reach the server. Check your connection and that the server is on, then try again"
+            }
+            .into(),
+        )
     }
 }
 
 /// An answer that isn't what this version expects.
-fn unreadable(e: serde_json::Error) -> CoreError {
-    CoreError::Network(format!("the server's answer can't be read: {e}"))
+fn unreadable(_: serde_json::Error) -> CoreError {
+    CoreError::Network(UNREADABLE.into())
 }
+
+const UNREADABLE: &str = "the server's answer can't be read. Update the app and the server, then try again";
 
 pub type Result<T> = std::result::Result<T, CoreError>;
 
@@ -661,7 +673,10 @@ impl Client {
             .json::<ErrorBody>()
             .await
             .map(|b| b.error)
-            .unwrap_or_else(|_| format!("server answered {status}"));
+            .unwrap_or_else(|_| match status.as_u16() {
+                502..=504 => "the server isn't answering right now. It may be restarting: try again in a minute".into(),
+                n => format!("something went wrong on the server (error {n}). Try again in a moment"),
+            });
         Err(CoreError::Server(msg))
     }
 

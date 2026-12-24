@@ -125,6 +125,9 @@ pub struct SignedIn {
     pub max_age: Option<i64>,
     /// The sign-in as the database keeps it ([stored]).
     pub kept: String,
+    /// A Keeper looking as this person (look.rs), not the person.
+    #[sqlx(skip)]
+    pub looking: bool,
 }
 
 /// A sign-in the access check already looked up for this very request, with
@@ -137,6 +140,16 @@ pub async fn user_for_token(db: &SqlitePool, token: &str) -> Result<Option<Signe
 }
 
 async fn user_for_stored(db: &SqlitePool, kept: String) -> Result<Option<SignedIn>, sqlx::Error> {
+    if let Some(id) = crate::look::whose(db, &kept).await? {
+        let x = sqlx::query_as::<_, SignedIn>(&format!(
+            "SELECT {USER_COLS}, max_age, 0 AS locked, ? AS kept FROM users WHERE id = ? AND NOT is_admin"
+        ))
+        .bind(kept)
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+        return Ok(x.map(|x| SignedIn { looking: true, ..x }));
+    }
     sqlx::query_as::<_, SignedIn>(&format!(
         "SELECT {USER_COLS}, max_age, (x.locked AND pin_hash IS NOT NULL) AS locked, x.token AS kept FROM users \
          JOIN (SELECT token, user_id, locked FROM sessions WHERE token = ? AND COALESCE(last_seen, created_at) >= ?) x ON x.user_id = users.id"
@@ -243,8 +256,10 @@ pub async fn who(s: &AppState, token: &str, method: &Method, path: &str) -> Resu
         None => user_for_token(&s.db, token).await,
         Some(Err(())) => Ok(None),
         Some(Ok(id)) => {
-            let kept: Option<String> =
-                sqlx::query_scalar("SELECT token FROM sessions WHERE public_id = ?").bind(id).fetch_optional(&s.db).await?;
+            let kept: Option<String> = match crate::look::by_public_id(&id) {
+                Some(k) => Some(k),
+                None => sqlx::query_scalar("SELECT token FROM sessions WHERE public_id = ?").bind(id).fetch_optional(&s.db).await?,
+            };
             match kept {
                 Some(k) => user_for_stored(&s.db, k).await,
                 None => Ok(None),
@@ -331,6 +346,13 @@ where
         };
         match signed_in {
             Some(x) if x.locked && !works_locked(path) => Err(ApiError::Locked),
+            Some(x) if x.looking => {
+                if crate::look::may(&parts.method, path) {
+                    Ok(CurrentUser(x.user, x.kept))
+                } else {
+                    Err(ApiError::OnlyLooking)
+                }
+            }
             Some(x) => {
                 crate::safety::seen(&state.db, &x.kept, crate::safety::address(parts));
                 Ok(CurrentUser(x.user, x.kept))

@@ -1,0 +1,52 @@
+import 'dart:async';
+import 'dart:io' show IOException;
+
+import 'package:material_ui/material_ui.dart';
+
+import 'mine.dart' show ServerError;
+
+/// What went wrong and what to do about it, in words anyone understands.
+/// Every message the app shows about an error goes through here: never the
+/// technical text of the error itself.
+String plain(Object e) {
+  if (e is ServerError) return _sentence(e.reason);
+  if (e is TimeoutException) return 'The server took too long to answer. Try again in a moment.';
+  if (e is IOException) return unreachable;
+  final s = e.toString();
+  // The Rust core, and what the app itself says with Exception('…').
+  final words = RegExp(r'^AnyhowException\((.*)\)$', dotAll: true).firstMatch(s)?[1] ?? (s.startsWith('Exception: ') ? s.substring(11) : null);
+  if (words == null || words.trim().isEmpty) return 'Something went wrong. Try again.';
+  return _sentence(words.trim());
+}
+
+/// Does something a press asked for; if it fails, says why at the bottom.
+Future<void> orSay(BuildContext context, Future<void> Function() act) async {
+  final m = ScaffoldMessenger.of(context);
+  try {
+    await act();
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text(plain(e))));
+  }
+}
+
+const unreachable = 'Can’t reach the server. Check your connection and that the server is on, then try again.';
+
+/// A server that answers without words, only with a number.
+String byNumber(int status) => switch (status) {
+      502 || 503 || 504 => 'The server isn’t answering right now. It may be restarting: try again in a minute',
+      413 => 'That file is too big',
+      404 => 'That isn’t here any more',
+      _ => 'Something went wrong on the server (error $status). Try again in a moment',
+    };
+
+String _sentence(String s) {
+  final l = s.toLowerCase();
+  if (l.startsWith('could not reach the server')) return unreachable;
+  if (l == 'sign in first') return 'You are signed out. Sign in again.';
+  // Servers from before these had better words.
+  if (l == 'not found') return 'That isn’t here any more.';
+  if (l == 'database error' || l == 'server error') return 'Something went wrong on the server. Try again in a moment.';
+  if (l.isEmpty) return 'Something went wrong. Try again.';
+  final t = s[0].toUpperCase() + s.substring(1);
+  return RegExp(r'[.!?…]$').hasMatch(t) ? t : '$t.';
+}

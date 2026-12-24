@@ -22,6 +22,7 @@ pub mod error;
 pub mod extras;
 pub mod iptv;
 pub mod launcher;
+pub mod look;
 pub mod markers;
 pub mod media;
 pub mod names;

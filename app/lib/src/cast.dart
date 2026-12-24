@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'plain.dart';
 import 'device.dart';
 import 'languages.dart';
 import 'rust/api/palantiri.dart';
@@ -491,7 +492,7 @@ Future<void> showCastPicker(BuildContext context) async {
                     await _connect(d);
                     messenger.showSnackBar(SnackBar(content: Text('Connected to ${d.name}. Press Play on a film or episode.')));
                   } catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text('Could not connect to ${d.name}: $e')));
+                    messenger.showSnackBar(SnackBar(content: Text('Couldn’t connect to ${d.name}. Check that it is on and on the same Wi-Fi, then try again.')));
                   }
                 },
               ),
@@ -569,7 +570,7 @@ class CastPlayerState extends State<PlayerPage> {
       _saver = Timer.periodic(const Duration(seconds: 10), (_) => _save());
       if (mounted) setState(() => _ready = true);
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not start casting: $e');
+      if (mounted) setState(() => _error = 'Couldn’t start casting. ${plain(e)}');
     }
   }
 
@@ -823,6 +824,7 @@ class CastPlayerState extends State<PlayerPage> {
                       ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Pal.ember))
                       : IconButton.filled(
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
+                          tooltip: playing ? 'Pause' : 'Play',
                           iconSize: 40,
                           onPressed: () => playing ? Cast.pause() : Cast.play(),
                           icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),

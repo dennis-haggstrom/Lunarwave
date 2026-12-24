@@ -7,6 +7,7 @@ import '../cast.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../mine.dart';
+import '../plain.dart';
 import '../session.dart';
 import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
@@ -108,18 +109,23 @@ class _ShowPageState extends State<ShowPage> {
     );
   }
 
+  String? _error;
   Future<void> _load() async {
     try {
       final p = await SessionScope.of(context).show(widget.show.id);
       if (!mounted) return;
       _loadNext(_page == null ? 500 : 1500);
       setState(() {
+        _error = null;
         _page = p;
         if (_season == -1 || !p.seasons.any((s) => s.season == _season)) {
           _season = p.nextUp?.season ?? (p.seasons.isEmpty ? 1 : p.seasons.first.season);
         }
       });
-    } catch (_) {}
+    } catch (e) {
+      // With the episodes already here, an older list is better than none.
+      if (mounted && _page == null) setState(() => _error = plain(e));
+    }
   }
 
   Future<void> _play(EpisodeInfo e) async {
@@ -128,8 +134,8 @@ class _ShowPageState extends State<ShowPage> {
   }
 
   Future<void> _toggle(EpisodeInfo e) async {
-    await SessionScope.of(context).setWatchedFor(MediaKind.episode, e.id, !e.watched);
-    _load();
+    await orSay(context, () => SessionScope.of(context).setWatchedFor(MediaKind.episode, e.id, !e.watched));
+    if (mounted) _load();
   }
 
   @override
@@ -191,6 +197,7 @@ class _ShowPageState extends State<ShowPage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       IconButton.filledTonal(
+                        tooltip: 'Back',
                         onPressed: () => Navigator.of(context).pop(),
                         style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                         icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
@@ -338,7 +345,23 @@ class _ShowPageState extends State<ShowPage> {
                   ]),
                 ),
               ),
-              if (p == null)
+              if (p == null && _error != null)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Padding(padding: const EdgeInsets.all(20), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Pal.quiet, fontSize: 15))),
+                      FilledButton(
+                        onPressed: () {
+                          setState(() => _error = null);
+                          _load();
+                        },
+                        child: const Text('Try again'),
+                      ),
+                    ]),
+                  ),
+                )
+              else if (p == null)
                 const SliverFillRemaining(child: Center(child: PalantirStone(size: 80)))
               else if (season != null)
                 SliverPadding(
@@ -375,6 +398,8 @@ class _Pill extends StatelessWidget {
   Widget build(BuildContext context) => Lift(
         onTap: onTap,
         radius: 40,
+        label: label,
+        selected: selected,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOutCubic,
@@ -423,7 +448,7 @@ class _EpisodeRow extends StatelessWidget {
             const Positioned(
               top: 8,
               right: 8,
-              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black)),
+              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black, semanticLabel: 'Watched')),
             ),
         ]),
       ),
