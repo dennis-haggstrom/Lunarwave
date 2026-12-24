@@ -14,7 +14,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
   double slack = 0;
 
   ExoPlatformPlayer() : super(configuration: const PlayerConfiguration()) {
-    _sub = _events.receiveBroadcastStream().listen(_onEvent, onError: (_) {});
+    _listening ??= _events.receiveBroadcastStream().listen((e) => _current?._onEvent(e), onError: (_) {});
     completer.complete();
   }
 
@@ -25,7 +25,11 @@ class ExoPlatformPlayer extends PlatformPlayer {
   /// no picture of its own).
   static bool active = false;
 
-  StreamSubscription? _sub;
+  /// There is one Android player for the whole app; it belongs to whoever
+  /// opened a film last. A page that is closing must not stop, or stop
+  /// listening for, the next episode that already plays.
+  static ExoPlatformPlayer? _current;
+  static StreamSubscription? _listening;
   bool _disposed = false;
 
   void _onEvent(dynamic e) {
@@ -82,7 +86,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
   }
 
   Future<void> _call(String m, [Map<String, Object?>? args]) async {
-    if (_disposed) return;
+    if (_disposed || !identical(_current, this)) return;
     try {
       await _ch.invokeMethod(m, args);
     } catch (_) {}
@@ -90,10 +94,26 @@ class ExoPlatformPlayer extends PlatformPlayer {
 
   @override
   Future<void> open(Playable playable, {bool play = true}) async {
-    if (playable is! Media) return;
+    if (playable is! Media || _disposed) return;
     active = true;
+    _current = this;
     state = state.copyWith(completed: false, position: Duration.zero, playing: play);
     await _call('open', {'url': playable.uri, 'startMs': playable.start?.inMilliseconds ?? 0, 'play': play});
+  }
+
+  /// Loads a film without showing it. [open] with the same film and start
+  /// then plays at once. Does nothing while another film is open.
+  Future<void> prepare(String url, Duration start) async {
+    if (_disposed || active || (_current != null && !identical(_current, this))) return;
+    _current = this;
+    await _call('prepare', {'url': url, 'startMs': start.inMilliseconds});
+  }
+
+  /// Drops what [prepare] loaded.
+  Future<void> letGo() async {
+    if (active || !identical(_current, this)) return;
+    await _call('stop');
+    if (!active && identical(_current, this)) _current = null;
   }
 
   @override
@@ -114,7 +134,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
 
   @override
   Future<void> stop() async {
-    active = false;
+    if (identical(_current, this)) active = false;
     await _call('stop');
   }
 
@@ -152,10 +172,12 @@ class ExoPlatformPlayer extends PlatformPlayer {
   @override
   Future<void> dispose() async {
     if (_disposed) return;
-    active = false;
-    await _call('stop');
+    if (identical(_current, this)) {
+      active = false;
+      await _call('stop');
+      if (!active && identical(_current, this)) _current = null;
+    }
     _disposed = true;
-    await _sub?.cancel();
     await super.dispose();
   }
 }

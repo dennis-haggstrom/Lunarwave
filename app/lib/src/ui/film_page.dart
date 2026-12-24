@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../cast.dart';
@@ -44,15 +46,29 @@ class _FilmPageState extends State<FilmPage> {
 
   @override
   void dispose() {
+    _load?.cancel();
+    if (Device.isTv) WarmPlayer.unload();
     _scroll.dispose();
     _dim.dispose();
     super.dispose();
+  }
+
+  Timer? _load;
+
+  /// Opens the film in the background, once the page has settled (or the
+  /// player it came back from has closed), so Play starts at once.
+  void _loadFilm({int ms = 500}) {
+    _load?.cancel();
+    _load = Timer(Duration(milliseconds: ms), () {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) WarmPlayer.load(SessionScope.read(context), Playable.film(_film));
+    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_more == null) _loadMore();
+    if (_load == null) _loadFilm();
   }
 
   Future<void> _loadMore() async {
@@ -75,7 +91,9 @@ class _FilmPageState extends State<FilmPage> {
   Future<void> _reload() async {
     try {
       final f = await SessionScope.of(context).film(_film.id);
-      if (mounted) setState(() => _film = f);
+      if (!mounted) return;
+      setState(() => _film = f);
+      _loadFilm(ms: 1500);
     } catch (_) {}
   }
 

@@ -60,6 +60,10 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                         )
                         result.success(null)
                     }
+                    "prepare" -> {
+                        prepare(call.argument<String>("url")!!, (call.argument<Number>("startMs") ?: 0).toLong())
+                        result.success(null)
+                    }
                     "play" -> { player?.play(); result.success(null) }
                     "pause" -> { player?.pause(); result.success(null) }
                     "seek" -> {
@@ -157,9 +161,26 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         ))
     }
 
+    /** Where the film loaded by prepare() starts; null when none is. */
+    private var preparedMs: Long? = null
+
+    /** Loads a film paused, with no picture, so open() can play it at once. */
+    private fun prepare(u: String, startMs: Long) {
+        if (url == u && preparedMs == startMs) return
+        open(u, startMs, false)
+        view?.visibility = View.GONE
+        preparedMs = startMs
+    }
+
     private fun open(u: String, startMs: Long, play: Boolean) {
         val p = ensure()
         view?.visibility = View.VISIBLE
+        val ready = u == url && preparedMs == startMs && p.playerError == null && p.playbackState != Player.STATE_IDLE
+        preparedMs = null
+        if (ready) {
+            p.playWhenReady = play
+            return
+        }
         if (u != url) subs = mutableListOf()
         url = u
         val b = MediaItem.Builder().setUri(Uri.parse(u)).setSubtitleConfigurations(subs)
@@ -258,6 +279,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         view?.let { (it.parent as? ViewGroup)?.removeView(it) }
         view = null
         url = null
+        preparedMs = null
         subs = mutableListOf()
     }
 }

@@ -42,7 +42,9 @@ class Lift extends StatefulWidget {
   /// What this card shows (a Film, ShowInfo or EpisodeInfo), told to
   /// [tvFocus] when the remote reaches it.
   final Object? item;
-  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, super.key});
+  /// Called when the mouse rests on it a moment.
+  final VoidCallback? onRest;
+  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, this.onRest, super.key});
 
   @override
   State<Lift> createState() => _LiftState();
@@ -58,7 +60,9 @@ class _LiftState extends State<Lift> {
     _linger?.cancel();
     if (!on || widget.item == null) return;
     _linger = Timer(const Duration(milliseconds: 350), () {
-      if (mounted) prefetchItem(context, widget.item!);
+      if (!mounted) return;
+      prefetchItem(context, widget.item!);
+      if (_hover) widget.onRest?.call();
     });
   }
 
@@ -383,7 +387,8 @@ class ResumeCard extends StatelessWidget {
   final VoidCallback onTap;
   final bool autofocus;
   final double width;
-  const ResumeCard({required this.film, required this.onTap, this.autofocus = false, this.width = 300, super.key});
+  final VoidCallback? onRest;
+  const ResumeCard({required this.film, required this.onTap, this.onRest, this.autofocus = false, this.width = 300, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -396,6 +401,7 @@ class ResumeCard extends StatelessWidget {
         onTap: onTap,
         autofocus: autofocus,
         item: film,
+        onRest: onRest,
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(
@@ -618,7 +624,8 @@ class ShowCard extends StatelessWidget {
 class EpisodeCard extends StatelessWidget {
   final EpisodeInfo episode;
   final VoidCallback onTap;
-  const EpisodeCard({required this.episode, required this.onTap, super.key});
+  final VoidCallback? onRest;
+  const EpisodeCard({required this.episode, required this.onTap, this.onRest, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -632,6 +639,7 @@ class EpisodeCard extends StatelessWidget {
       child: Lift(
         onTap: onTap,
         item: episode,
+        onRest: onRest,
         child: AspectRatio(
           aspectRatio: 16 / 9,
           child: Stack(fit: StackFit.expand, children: [

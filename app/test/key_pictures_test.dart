@@ -38,4 +38,12 @@ void main() {
     expect(keyPictureBefore(keys, 99), 20.8);
     expect(keyPictureBefore(const [], 5), null);
   });
+
+  test('dragging lands on the nearest one', () {
+    const keys = [0.0, 10.4, 20.8];
+    expect(nearestKeyPicture(keys, 14), 10.4);
+    expect(nearestKeyPicture(keys, 17), 20.8);
+    expect(nearestKeyPicture(keys, 500), 20.8);
+    expect(nearestKeyPicture(const [], 5), null);
+  });
 }

@@ -466,7 +466,12 @@ class _HomePageState extends State<HomePage> {
                     (Icons.check_circle_outline_rounded, 'Mark watched', () => _finish(f, true)),
                     (Icons.remove_circle_outline_rounded, 'Remove from Continue watching', () => _finish(f, false)),
                   ],
-                  child: ResumeCard(film: f, width: resumeW, onTap: () => _play(f)),
+                  child: ResumeCard(
+                    film: f,
+                    width: resumeW,
+                    onTap: () => _play(f),
+                    onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.film(f)),
+                  ),
                 ),
               ),
           ],
@@ -495,7 +500,7 @@ class _HomePageState extends State<HomePage> {
           pad: pad,
           height: 300 * 9 / 16 + 12,
           children: [
-            for (final (i, e) in home.nextUp.indexed) Reveal(index: i, child: EpisodeCard(episode: e, onTap: () => _playEpisode(e))),
+            for (final (i, e) in home.nextUp.indexed) Reveal(index: i, child: EpisodeCard(episode: e, onTap: () => _playEpisode(e), onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.episode(e)))),
           ],
         ),
       if (home.recentlyAdded.isNotEmpty)

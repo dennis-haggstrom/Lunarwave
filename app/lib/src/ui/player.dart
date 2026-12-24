@@ -11,6 +11,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../cast.dart';
 import '../device.dart';
 import '../exo_player.dart';
+import '../film_facts.dart';
 import '../video_config.dart';
 import '../downloads.dart';
 import '../languages.dart';
@@ -122,7 +123,8 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
-  late final (Player, VideoController?) _pv = WarmPlayer.take();
+  late final (Player, VideoController?, LoadedFilm?) _pv = WarmPlayer.take();
+  late LoadedFilm? _ready = _pv.$3;
   /// Android's own player plays (Google TV).
   bool get _exo => _player.platform is ExoPlatformPlayer;
   /// The stream keeps the picture as it is and only converts the sound.
@@ -334,9 +336,21 @@ class _PlayerPageState extends State<PlayerPage> {
       await _playHdr(start);
       return;
     }
-    if (_desktop && !local && _height == null) await _softwareFor(odd);
     if (!mounted) return;
-    await _open(start, exact: widget.startAt != null);
+    final ready = _ready;
+    _ready = null;
+    if (!local && _height == null && widget.startAt == null && ready != null && ready.fits(item, start)) {
+      // Already open and paused right there.
+      await _player.play();
+    } else {
+      final np = _player.platform;
+      if (_desktop && !local && _height == null && np is NativePlayer) {
+        try {
+          await np.setProperty('hwdec', odd ? 'no' : videoConfig().hwdec ?? 'auto');
+        } catch (_) {}
+      }
+      await _open(start, exact: widget.startAt != null);
+    }
     if (lists != null) {
       await lists;
       _audioIndex = pick();
@@ -562,46 +576,8 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
-  /// Whether mpv on a computer was switched to software decoding (and what
-  /// it used before), so the next film goes back to the graphics card.
-  static String? _hwdecBefore;
-
-  Future<void> _softwareFor(bool odd) async {
-    final np = _player.platform;
-    if (np is! NativePlayer) return;
-    try {
-      if (odd && _hwdecBefore == null) {
-        _hwdecBefore = await np.getProperty('hwdec');
-        await np.setProperty('hwdec', 'no');
-      } else if (!odd && _hwdecBefore != null) {
-        await np.setProperty('hwdec', _hwdecBefore!);
-        _hwdecBefore = null;
-      }
-    } catch (_) {}
-  }
-
-  /// HDR, and a picture height that hardware decoders get wrong: not a
-  /// multiple of 32 and not one of the usual sizes (1744, 1040, 2072…).
-  Future<({bool hdr, bool odd})> _videoInfo() async {
-    final item = widget.item;
-    final c = HttpClient()..connectionTimeout = const Duration(seconds: 10);
-    try {
-      final path = item.kind == MediaKind.movie ? 'movies' : 'episodes';
-      final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: _session.serverUrl)}/api/$path/${item.id}/video'));
-      req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${_session.token}');
-      final res = await req.close().timeout(Duration(seconds: _tv ? 25 : 8));
-      final body = await res.transform(utf8.decoder).join();
-      if (res.statusCode != 200) return (hdr: false, odd: false);
-      final m = jsonDecode(body) as Map;
-      final h = (m['height'] as num?)?.toInt() ?? 0;
-      final odd = h > 0 && h % 32 != 0 && !const {480, 540, 720, 1080, 2160}.contains(h);
-      return (hdr: m['hdr'] == true, odd: odd);
-    } catch (_) {
-      return (hdr: false, odd: false);
-    } finally {
-      c.close();
-    }
-  }
+  Future<({bool hdr, bool odd})> _videoInfo() async =>
+      await FilmFacts.picture(_session, widget.item.kind, widget.item.id, timeout: Duration(seconds: _tv ? 25 : 8)) ?? (hdr: false, odd: false);
 
   static const _native = MethodChannel('palantiri/device');
 
@@ -893,10 +869,23 @@ class _PlayerPageState extends State<PlayerPage> {
     if (next != null && !_prepared && len > 0 && pos >= (c ?? len) - 120) {
       _prepared = true;
       _prepareNext(next.id);
+      FilmFacts.ahead(_session, MediaKind.episode, next.id);
+    }
+    // In the last minute it is opened too, paused at its first picture.
+    if (!_nextLoaded && len > 0 && _desktop) {
+      final film = _nextFilm, fc = _filmCredits;
+      if (next != null && pos >= (c ?? len) - 60) {
+        _nextLoaded = true;
+        WarmPlayer.load(_session, Playable.episode(next));
+      } else if (next == null && film != null && fc != null && pos >= fc) {
+        _nextLoaded = true;
+        WarmPlayer.load(_session, Playable.film(film));
+      }
     }
   }
 
   bool _prepared = false;
+  bool _nextLoaded = false;
 
   // ---- films: a card when the end credits start ----
   Film? _nextFilm;
@@ -1074,7 +1063,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _seeking = null;
     _tellParty(landed);
     // Another press came in meanwhile: that one commits by itself.
-    if (mounted && _seekTarget == target) setState(() => _seekTarget = null);
+    if (mounted && _seekTarget == target && _dragFrom == null) setState(() => _seekTarget = null);
     _poke();
   }
 
@@ -1458,7 +1447,9 @@ class _PlayerPageState extends State<PlayerPage> {
                                   child: GestureDetector(
                                     behavior: HitTestBehavior.opaque,
                                     onTapDown: (d) => _barSeek(d.localPosition.dx / c.maxWidth * len),
-                                    onHorizontalDragUpdate: (d) => _barSeek(d.localPosition.dx / c.maxWidth * len),
+                                    onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx / c.maxWidth * len),
+                                    onHorizontalDragEnd: (_) => _scrubEnd(),
+                                    onHorizontalDragCancel: _scrubEnd,
                                     child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _tvBar(pos, len, focused: paused && _row < 0)),
                                   ),
                                 ),
@@ -1504,6 +1495,32 @@ class _PlayerPageState extends State<PlayerPage> {
     final len = _duration ?? 0;
     setState(() => _seekTarget = secs.clamp(0, (len - 5).clamp(0, double.infinity)).toDouble());
     _commitSoon(350);
+  }
+
+  /// Where the film was when a drag along the bar began; null when none.
+  double? _dragFrom;
+
+  /// Computers: dragging along the bar. The film follows a few times a
+  /// second, always to a key picture, so it is there when the mouse lets go.
+  void _scrub(double secs) {
+    // Together, everyone would follow every step; a conversion restarts.
+    if (_height != null || Party.active.value != null) return _barSeek(secs);
+    _dragFrom ??= _from;
+    _poke();
+    final len = _duration ?? 0;
+    setState(() => _seekTarget = secs.clamp(0, (len - 5).clamp(0, double.infinity)).toDouble());
+    if (_seekCommit?.isActive != true) _seekCommit = Timer(const Duration(milliseconds: 200), _commitSeek);
+  }
+
+  Future<void> _scrubEnd() async {
+    if (_dragFrom == null) return;
+    _seekCommit?.cancel();
+    while (_seeking != null) {
+      await _seeking;
+    }
+    await _commitSeek();
+    _dragFrom = null;
+    if (mounted) setState(() => _seekTarget = null);
   }
 
   /// Computers: back on the left; watch together and full screen on the right.
@@ -1681,11 +1698,7 @@ class _PlayerPageState extends State<PlayerPage> {
   List<double> _keyPics = const [];
 
   Future<void> _loadKeyPics() async {
-    try {
-      final kind = widget.item.kind == MediaKind.movie ? 'movies' : 'episodes';
-      final r = await callServer(_session, 'GET', '/api/$kind/${widget.item.id}/keyframes');
-      if (r is List) _keyPics = [for (final t in r) (t as num).toDouble()];
-    } catch (_) {}
+    _keyPics = await FilmFacts.keyPictures(_session, widget.item.kind, widget.item.id) ?? const [];
   }
 
   /// Jumps in the file as it is and says where it landed: on the key
@@ -1696,7 +1709,12 @@ class _PlayerPageState extends State<PlayerPage> {
     var to = secs;
     var fast = false;
     final p = _player.platform;
-    if (p is ExoPlatformPlayer) {
+    if (_dragFrom != null) {
+      // Along the bar: whichever key picture is nearest, once each.
+      to = (nearestKeyPicture(_keyPics, secs) ?? secs) + 0.02;
+      fast = true;
+      if (to == _landed) return to;
+    } else if (p is ExoPlatformPlayer) {
       // Android's player knows the key pictures itself; it takes how far
       // off a jump may land. Together, everyone has to land alike.
       p.slack = exact || Party.active.value != null ? 0 : by.abs() >= 25 ? 6 : by.abs() * 0.55;
@@ -2336,6 +2354,13 @@ class _InfoPanel extends StatelessWidget {
 /// and the Streamer). The Chromecast 4K has too little memory to spare.
 class WarmPlayer {
   static (Player, VideoController?)? _spare;
+  /// The film the spare player already has open, paused where it starts.
+  static LoadedFilm? _loaded;
+  static Timer? _unload;
+  static int _ask = 0;
+
+  static bool get _pc => Platform.isWindows || Platform.isLinux;
+  static const _memory = 256 << 20;
 
   static (Player, VideoController?) _make() {
     // Google TV: Android's own player draws the picture behind the app.
@@ -2344,10 +2369,9 @@ class WarmPlayer {
     }
     // Computers keep much more of the film in memory, both ways, so a short
     // jump is already here instead of a new question to the server.
-    final pc = Platform.isWindows || Platform.isLinux;
-    final p = Player(configuration: PlayerConfiguration(bufferSize: (pc ? 256 : 64) << 20));
+    final p = Player(configuration: PlayerConfiguration(bufferSize: _pc ? _memory : 64 << 20));
     final np = p.platform;
-    if (pc && np is NativePlayer) {
+    if (_pc && np is NativePlayer) {
       unawaited(np.setProperty('cache-on-disk', 'no').catchError((_) {}));
       unawaited(np.setProperty('cache-pause-wait', '0.3').catchError((_) {}));
     }
@@ -2360,9 +2384,91 @@ class WarmPlayer {
     WidgetsBinding.instance.addPostFrameCallback((_) => _spare ??= _make());
   }
 
-  static (Player, VideoController?) take() {
-    final s = _spare ?? _make();
-    _spare = null;
-    return s;
+  /// Opens [item] in the spare player, paused at the picture it will start
+  /// with, so Play only has to let it go. Computers and Google TV only: on
+  /// phones it would use mobile data for films that are never played.
+  static Future<void> load(Session session, Playable item) async {
+    if (Device.lite || !(_pc || Device.useExo) || item.localFile != null || Cast.connected || session.token == null) return;
+    final ask = ++_ask;
+    final device = await Device.get();
+    final q = session.quality;
+    // A converted stream would start a conversion on the server for nothing.
+    if (q != 'original' && !(q == 'auto' && device.av1)) return;
+    final facts = await FilmFacts.picture(session, item.kind, item.id);
+    if (facts == null || ask != _ask) return;
+    final url = session.playUrl(item.kind, item.id);
+    if (Device.useExo) {
+      final keys = await FilmFacts.keyPictures(session, item.kind, item.id) ?? const <double>[];
+      final audio = await session.audioStreams(item.kind, item.id).catchError((_) => <AudioInfo>[]);
+      // These come as a converted stream there (see _start).
+      if (ask != _ask || (facts.hdr && !device.hdr)) return;
+      if (audio.isEmpty || audio.any((a) => const {'dts', 'truehd', 'mlp'}.contains((a.codec ?? '').toLowerCase()))) return;
+      final p = (_spare ??= _make()).$1.platform;
+      final at = item.positionSecs > 0 ? keyPictureBefore(keys, item.positionSecs) ?? item.positionSecs : 0.0;
+      if (p is ExoPlatformPlayer) await p.prepare(url, Duration(milliseconds: (at * 1000).round()));
+    } else {
+      if (_loaded?.fits(item, item.positionSecs) ?? false) return;
+      final s = _spare ??= _make();
+      final np = s.$1.platform;
+      if (np is! NativePlayer) return;
+      bool gone() => ask != _ask || !identical(_spare, s);
+      for (final (k, v) in [
+        // Only its first seconds: it may never be played.
+        ('demuxer-max-bytes', '${24 << 20}'),
+        ('hr-seek', 'no'),
+        ('hwdec', facts.odd ? 'no' : videoConfig().hwdec ?? 'auto'),
+      ]) {
+        try {
+          await np.setProperty(k, v);
+        } catch (_) {}
+        if (gone()) return;
+      }
+      _loaded = LoadedFilm(item, item.positionSecs);
+      await s.$1.open(Media(url, start: Duration(milliseconds: (item.positionSecs * 1000).round())), play: false);
+    }
+    if (ask != _ask) return;
+    _unload?.cancel();
+    _unload = Timer(LoadedFilm.keep, unload);
   }
+
+  /// Lets go of a film that wasn't played after all.
+  static void unload() {
+    _ask++;
+    _unload?.cancel();
+    final s = _spare;
+    if (s == null) return;
+    final p = s.$1.platform;
+    if (p is ExoPlatformPlayer) {
+      p.letGo();
+    } else if (_loaded != null) {
+      s.$1.stop();
+    }
+    _loaded = null;
+  }
+
+  static (Player, VideoController?, LoadedFilm?) take() {
+    _ask++;
+    _unload?.cancel();
+    final s = _spare ?? _make();
+    final l = _loaded;
+    _spare = null;
+    _loaded = null;
+    final np = s.$1.platform;
+    if (_pc && np is NativePlayer) unawaited(np.setProperty('demuxer-max-bytes', '$_memory').catchError((_) {}));
+    return (s.$1, s.$2, l);
+  }
+}
+
+class LoadedFilm {
+  static const keep = Duration(minutes: 10);
+  final MediaKind kind;
+  final int id;
+  final double start;
+  final DateTime _at = DateTime.now();
+  LoadedFilm(Playable item, this.start)
+      : kind = item.kind,
+        id = item.id;
+
+  bool fits(Playable item, double from) =>
+      item.kind == kind && item.id == id && (from - start).abs() < 0.5 && DateTime.now().difference(_at) < keep;
 }

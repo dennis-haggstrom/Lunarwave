@@ -8,6 +8,16 @@ double? keyPictureBefore(List<double> keys, double at) {
   return best;
 }
 
+/// The key picture nearest to [at], or null when there is none.
+double? nearestKeyPicture(List<double> keys, double at) {
+  double? best;
+  for (final k in keys) {
+    if (best != null && (k - at).abs() > (best - at).abs()) break;
+    best = k;
+  }
+  return best;
+}
+
 /// The key picture (from [keys], in order) a jump from [from] to [to] should
 /// land on, or null when none is close enough: then it's worth decoding up
 /// to the exact spot.

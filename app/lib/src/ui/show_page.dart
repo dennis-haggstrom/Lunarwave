@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -27,6 +29,24 @@ class _ShowPageState extends State<ShowPage> {
   void initState() {
     super.initState();
     WarmPlayer.warm();
+  }
+
+  @override
+  void dispose() {
+    _ahead?.cancel();
+    if (Device.isTv) WarmPlayer.unload();
+    super.dispose();
+  }
+
+  Timer? _ahead;
+
+  /// Opens the episode that Play starts in the background (see FilmPage).
+  void _loadNext(int ms) {
+    _ahead?.cancel();
+    _ahead = Timer(Duration(milliseconds: ms), () {
+      final e = _page?.nextUp;
+      if (e != null && mounted && (ModalRoute.of(context)?.isCurrent ?? false)) WarmPlayer.load(SessionScope.read(context), Playable.episode(e));
+    });
   }
 
   ShowPageView? _page;
@@ -92,6 +112,7 @@ class _ShowPageState extends State<ShowPage> {
     try {
       final p = await SessionScope.of(context).show(widget.show.id);
       if (!mounted) return;
+      _loadNext(_page == null ? 500 : 1500);
       setState(() {
         _page = p;
         if (_season == -1 || !p.seasons.any((s) => s.season == _season)) {

@@ -1,5 +1,16 @@
 [
   {
+    "id": 22,
+    "date": "2026-12-24",
+    "title": "Ready before you press Play",
+    "items": [
+      "Computers and Google TV open a film in the background while you look at its page, so Play starts at once. On computers, resting the mouse on a Continue watching or Next up card does the same.",
+      "On computers the next episode is opened during the last minute of this one, so it follows without a pause.",
+      "Dragging along the bar on a computer shows the film as you go.",
+      "Google TV keeps the last seconds in memory, so a short jump back is quicker."
+    ]
+  },
+  {
     "id": 21,
     "date": "2026-12-24",
     "title": "Play and jump at once",
@@ -220,15 +231,6 @@
       "Films and shows get ready while you rest on their poster.",
       "The player starts sooner and remembers your subtitle and sound choice per film or show.",
       "Picture quality, sound and next-episode settings on Account."
-    ]
-  },
-  {
-    "id": 2,
-    "date": "2026-12-21",
-    "title": "Chromecast 4K plays smoothly",
-    "items": [
-      "Converted films now have AAC sound (stereo, or 5.1 with surround speakers) and 720p picture on the Chromecast 4K.",
-      "Press ▲ while a film plays on a TV to see playback info."
     ]
   }
 ]
