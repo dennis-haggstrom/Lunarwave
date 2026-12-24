@@ -22,7 +22,7 @@
     background: radial-gradient(900px 500px at 85% -10%, rgba(242,92,15,.07), transparent 70%),
                 radial-gradient(700px 500px at 0% 110%, rgba(125,139,176,.08), transparent 70%); }
   a { color: inherit; }
-  button, input, select { font: inherit; color: inherit; }
+  button, input, select, textarea { font: inherit; color: inherit; }
   h1, h2, h3 { margin: 0; letter-spacing: -.02em; }
   .hidden { display: none !important; }
 
@@ -49,6 +49,17 @@
     width: 100%; padding: 15px 18px; border-radius: 16px; border: 1px solid transparent; background: var(--glass); outline: none; transition: border-color .2s, background .2s; }
   input:focus, select:focus { border-color: rgba(255,255,255,.35); background: var(--glass2); }
   select option { background: #18181d; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; border-radius: 10px; padding: 11px 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); outline: none; }
+  textarea:focus { border-color: rgba(255,255,255,.35); background: var(--glass2); }
+  .shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .shots > * { position: relative; width: 92px; height: 68px; border-radius: 10px; overflow: hidden; background: var(--glass2); cursor: pointer; padding: 0; border: 0; }
+  .shots img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .shots .x { position: absolute; top: 4px; right: 4px; width: 20px; height: 20px; border-radius: 50%; background: rgba(0,0,0,.7); font-size: 12px; line-height: 20px; text-align: center; }
+  .bug { padding: 16px 4px; border-top: 1px solid var(--line); }
+  .bug:first-of-type { border-top: 0; }
+  .bug .top { display: flex; align-items: flex-start; gap: 12px; }
+  .bug .words { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; font-size: 14px; }
+  .bug .note { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: var(--glass2); font-size: 14px; }
   .field { margin-bottom: 12px; }
   .field span { display: block; font-size: 12.5px; color: var(--quiet); margin: 0 0 6px 4px; }
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 22px; border: 0; border-radius: 999px;
@@ -468,7 +479,7 @@ async function signOut(tell = true) {
 }
 
 /* ---------- shell ---------- */
-const NAV_ICON = {"overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
+const NAV_ICON = {"cleanup": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\"/>", "debugging": "<path d=\"M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 11v8M9 5l1.5 1.5M15 5l-1.5 1.5M8 12H4M20 12h-4M8 9L5 7M16 9l3-2M8 16l-3 2M16 16l3 2\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
 const pages = {
   overview: { name: 'Overview', keeper: true, render: overview },
   watch: { name: 'Watch', render: watch },
@@ -477,7 +488,9 @@ const pages = {
   subtitles: { name: 'Subtitles', keeper: true, render: subtitles },
   processing: { name: 'Processing', keeper: true, render: processing },
   livetv: { name: 'Live TV', keeper: true, render: livetv },
+  cleanup: { name: 'Clean up', keeper: true, render: cleanup },
   activity: { name: 'Activity', keeper: true, render: activity },
+  debugging: { name: 'Debugging', render: debugging },
   account: { name: 'Account', render: account },
 };
 async function start() {
@@ -500,7 +513,10 @@ async function route(quiet) {
   if (!pages[key] || (pages[key].keeper && !me.is_admin)) key = me.is_admin ? 'overview' : 'account';
   $('#nav').innerHTML = Object.entries(pages).filter(([, p]) => !p.keeper || me.is_admin)
     .map(([k, p]) => `<a href="#/${k}" class="${k === key ? 'on' : ''}" title="${p.name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${NAV_ICON[k] || ''}</svg>${p.name}</a>`).join('');
-  const main = $('#main');
+  let main = $('#main');
+  // A fresh element per page: a slow page that finishes after you moved on
+  // then draws into the old one instead of over the new page.
+  if (!quiet) { const m = main.cloneNode(false); main.replaceWith(m); main = m; }
   main.onclick = null;
   main.classList.toggle('quiet', quiet);
   const y = window.scrollY;
@@ -589,7 +605,7 @@ async function overview(main) {
           <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? 'Problem' : r.status === 'downloading' ? 'Downloading' + (r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '') : r.status === 'sent' ? 'Requested' : 'Waiting')}</span></div>`).join('') : '<div class="muted">Nothing waiting. Everything asked for has arrived.</div>'}
       </div>
       ${recent.length ? `<div class="panel s12"><h3>Just added</h3><div class="posters" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=200" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
-      <div class="panel"><h3>Disks</h3>
+      <div class="panel"><h3>Disks <a href="#/cleanup" class="btn small" style="margin-left:auto;text-decoration:none">Free up space</a></h3>
         ${o.disks.map(d => { const used = d.total_bytes - d.free_bytes; const p = d.total_bytes ? 100 * used / d.total_bytes : 0;
           return `<div style="margin-bottom:14px"><div style="display:flex"><b>${esc(d.name)}</b><span class="muted small" style="margin-left:auto">${bytes(d.free_bytes)} free of ${bytes(d.total_bytes)}</span></div>
           <div class="bar ${d.free_bytes < 10e9 ? 'warn' : ''}"><i data-w="${p.toFixed(1)}"></i></div></div>`; }).join('') || '<div class="muted">Not known.</div>'}
@@ -614,7 +630,7 @@ async function overview(main) {
   $('#bnow').onclick = async () => { const r = await api('/api/admin/backup', { method: 'POST' }); toast(r ? 'Backed up' : 'Today\'s backup is already there'); route(true); };
   $('#scan').onclick = async () => { await api('/api/library/scan', { method: 'POST' }); toast('Scanning the library'); $('#scan').textContent = 'Scanning…'; setTimeout(route, 4000); };
   // Live updates arrive by themselves (see listen()); this is only a fallback.
-  refreshTimer = setInterval(() => { if (!$('#dlg').open && !liveOk) route(true); }, live.length || jobs.length ? 4000 : 30000);
+  if (main.isConnected) refreshTimer = setInterval(() => { if (!$('#dlg').open && !liveOk) route(true); }, live.length || jobs.length ? 4000 : 30000);
 }
 
 /* ---------- server version (cached for the page's life, the server checks hourly) ---------- */
@@ -627,7 +643,7 @@ async function version() {
 }
 
 /* ---------- activity ---------- */
-const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health'], ['app', 'App problems']];
+const ACT_KINDS = [['', 'Everything'], ['alert', 'Problems'], ['signin', 'Sign-ins'], ['request', 'Requests'], ['arrived', 'Arrivals'], ['convert', 'Conversions'], ['subtitles', 'Subtitles'], ['backup', 'Backups'], ['scan', 'Scans'], ['health', 'Health'], ['app', 'App problems'], ['bug', 'Bug reports']];
 const ACT_ICON = { signin: '⎆', request: '＋', arrived: '★', convert: '⟳', subtitles: '¶', backup: '⛁', scan: '⌕', health: '♥' };
 const actRow = e => `<div class="row act ${e.level === 'alert' ? 'alert' : ''}"><span class="acticon" aria-hidden="true">${e.level === 'alert' ? '!' : ACT_ICON[e.kind] || '•'}</span>
   <div class="grow">${(([first, ...rest]) => esc(first) + (rest.length ? `<details><summary class="muted small">Details</summary><pre class="log">${esc(rest.join('\n'))}</pre></details>` : ''))(String(e.text).split('\n'))}</div><span class="muted small" title="${esc(new Date(e.at).toLocaleString())}" style="white-space:nowrap">${esc(ago(e.at))}</span></div>`;
@@ -648,6 +664,68 @@ async function activity(main) {
     rows = rows.concat(more); $('#acts').insertAdjacentHTML('beforeend', more.map(actRow).join(''));
     if (more.length < 100) $('#actmore').remove();
   };
+}
+
+/* ---------- clean up ---------- */
+// Suggestions only: nothing is removed until the Keeper presses the button.
+let cleanMonths = 6;
+const day = t => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+async function cleanup(main) {
+  const r = await api('/api/admin/cleanup?months=' + cleanMonths);
+  const span = n => n === 12 ? 'a year' : n === 24 ? 'two years' : n + ' months';
+  // Palantíri can't know about films watched before it kept track.
+  const young = r.tracking_since && Date.now() - new Date(r.tracking_since) < r.months * 30.4 * 86400e3;
+  const seen = f => f.last_watched ? `Last watched ${day(f.last_watched)}${f.last_by ? ' by ' + esc(f.last_by) : ''}` : 'Not watched here';
+  const pic = f => `<div class="poster" ${f.poster_url ? `style="background-image:url('${esc(img(f.poster_url, 120))}')"` : ''}></div>
+    <div style="flex: 1 1 calc(100% - 110px); min-width:0"><b class="ellipsis" style="display:block">${esc(f.title)}${f.year ? ` <span class="muted">(${f.year})</span>` : ''}</b>
+      <div class="muted small">${seen(f)} · here since ${day(f.here_since)}</div></div><b style="white-space:nowrap">${bytes(f.size_bytes)}</b>`;
+  main.innerHTML = `<div class="page"><div class="title"><h1>Clean up</h1><span class="sub">Films nobody has watched in ${span(r.months)}, biggest first</span>
+      <div class="actions"><div class="seg">${[3, 6, 12, 24].map(n => `<button data-m="${n}" class="${n === r.months ? 'on' : ''}">${n < 12 ? n + ' months' : n === 12 ? '1 year' : '2 years'}</button>`).join('')}</div></div></div>
+    ${young ? `<div class="panel" style="margin-bottom:14px"><b>Look before you remove.</b> <span class="muted">Palantíri has only kept track of watching since ${day(r.tracking_since)}. A film you saw in Jellyfin before that says “Not watched here”.</span></div>` : ''}
+    ${r.films.length ? `<div class="panel" style="margin-bottom:14px;position:sticky;top:10px;z-index:3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#17171c">
+        <label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="call"> Select all shown</label>
+        <span class="muted" id="csum" style="margin-left:auto"></span><button class="btn primary" id="cgo" disabled>Remove</button></div>
+      <div class="list" id="clist">${r.films.map(f => `<label class="item" style="cursor:pointer"><input type="checkbox" data-c="${f.id}">${pic(f)}<button type="button" class="btn small" data-keep="${f.id}" title="Never suggest this film">Keep</button></label>`).join('')}</div>`
+      : `<div class="empty">Nothing to suggest.${r.first_from ? `<br>The first film can show up here on ${day(r.first_from)}.` : ''}</div>`}
+    ${r.on_lists ? `<p class="muted small">${r.on_lists === 1 ? '1 more film is' : r.on_lists + ' more films are'} left out because someone has saved ${r.on_lists === 1 ? 'it' : 'them'} in My list.</p>` : ''}
+    ${r.kept.length ? `<h3 class="wh">Films you keep</h3><div class="list">${r.kept.map(f => `<div class="item">${pic(f)}<button class="btn small" data-unkeep="${f.id}">Suggest again</button></div>`).join('')}</div>` : ''}</div>`;
+  main.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { cleanMonths = +b.dataset.m; route(true); });
+  main.querySelectorAll('[data-keep]').forEach(b => b.onclick = async e => { e.preventDefault(); try { await api('/api/admin/cleanup/keep/' + b.dataset.keep, { method: 'PUT' }); toast('Kept. It won\'t be suggested again.'); } catch (x) { toast(x.message); } route(true); });
+  main.querySelectorAll('[data-unkeep]').forEach(b => b.onclick = async () => { try { await api('/api/admin/cleanup/keep/' + b.dataset.unkeep, { method: 'DELETE' }); } catch (x) { toast(x.message); } route(true); });
+  if (!r.films.length) return;
+  const boxes = [...main.querySelectorAll('[data-c]')], go = $('#cgo'), all = $('#call');
+  const picked = () => { const ids = new Set(boxes.filter(b => b.checked).map(b => +b.dataset.c)); return r.films.filter(f => ids.has(f.id)); };
+  const shown = () => boxes.filter(b => b.closest('.item').offsetParent !== null);
+  const sum = () => { const p = picked(), n = p.length; go.disabled = !n; go.textContent = n ? `Remove ${n} film${n === 1 ? '' : 's'}` : 'Remove';
+    $('#csum').textContent = n ? `${bytes(p.reduce((t, f) => t + f.size_bytes, 0))} selected` : `${r.films.length} film${r.films.length === 1 ? '' : 's'}, ${bytes(r.films.reduce((t, f) => t + f.size_bytes, 0))}`; };
+  boxes.forEach(b => b.onchange = sum);
+  all.onchange = () => { shown().forEach(b => { b.checked = all.checked; }); sum(); };
+  go.onclick = () => cleanRemove(picked(), r.months);
+  sum();
+}
+function cleanRemove(films, months) {
+  const n = films.length, size = films.reduce((t, f) => t + f.size_bytes, 0);
+  dialog(`<h2>Remove ${n === 1 ? esc(films[0].title) : n + ' films'}?</h2>
+    <p class="muted">${bytes(size)} in all. Radarr deletes the files and won't download them again until someone requests them. Files Radarr doesn't know go to the recycle bin if you have one, otherwise they are deleted. This can't be undone here.</p>
+    ${n > 1 ? `<div style="max-height:34vh;overflow:auto">${films.map(f => `<div class="row" style="padding:7px 2px"><div class="grow ellipsis">${esc(f.title)}</div><span class="muted small">${bytes(f.size_bytes)}</span></div>`).join('')}</div>` : ''}
+    <div class="btns"><button class="btn" value="cancel">Keep ${n === 1 ? 'it' : 'them'}</button><button class="btn primary danger" value="yes">Remove</button></div>`,
+    async () => {
+      const btn = $('#dlg-form button[value=yes]'); btn.disabled = true;
+      let freed = 0, binned = 0, done = 0; const left = [];
+      for (const [i, f] of films.entries()) {
+        btn.textContent = `Removing ${i + 1} of ${n}…`;
+        // Closing the window stops it after the film it is on.
+        if (!$('#dlg').open || !btn.isConnected) break;
+        try {
+          const x = await api('/api/admin/cleanup/remove', { method: 'POST', body: { id: f.id, added_at: f.added_at, months } });
+          done++; if (x.files === 'recycle bin') binned += f.size_bytes; else freed += f.size_bytes;
+        } catch (e) { left.push(`${f.title}: ${e.message}`); }
+      }
+      watchCache = null;
+      route(true);
+      toast(`${done} film${done === 1 ? '' : 's'} removed${freed ? `, ${bytes(freed)} freed` : ''}${binned ? `, ${bytes(binned)} in the recycle bin until you empty it` : ''}`);
+      if (left.length) throw new Error('Not finished: ' + left.join('; '));
+    });
 }
 
 /* ---------- toasts with undo ---------- */
@@ -715,7 +793,7 @@ function enhance(main, key) {
 }
 
 /* ---------- keyboard shortcuts ---------- */
-const GO = { o: 'overview', w: 'watch', p: 'people', r: 'requests', s: 'subtitles', c: 'processing', l: 'livetv', a: 'activity', u: 'account' };
+const GO = { o: 'overview', w: 'watch', p: 'people', r: 'requests', s: 'subtitles', c: 'processing', l: 'livetv', a: 'activity', x: 'cleanup', d: 'debugging', u: 'account' };
 let gAt = 0;
 function shortcutsHelp() {
   const rows = [['/', 'Search or filter on this page'], ['1 – 9', 'Go to the 1st – 9th page'],
@@ -742,14 +820,18 @@ let watchTab = 'films', watchQ = '', watchCache = null;
 const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const img = (u, w) => u ? u + (u.includes('?') ? '&' : '?') + 'w=' + w : '';
 async function watch(main) {
-  const [films, shows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : []]);
+  const [films, shows, saved, follows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : [], api('/api/mylist').catch(() => []), api('/api/follows').catch(() => [])]);
+  mine = { list: saved, follows: new Set(follows) };
   watchCache = { films, shows };
   if (!films.length && shows.length) watchTab = 'shows';
+  const list = saved.map(x => { const kind = x.kind === 'movie' ? 'film' : 'show', it = (kind === 'film' ? films : shows).find(y => y.id === x.id); return it && card(it, kind); }).filter(Boolean);
   const going = films.filter(f => f.position_secs > 60).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
   main.innerHTML = `<div class="page"><div class="title"><h1>Watch</h1><span class="sub">Films and shows, right here in the browser</span>
       <div class="actions"><div class="seg">${[['films', 'Films ' + films.length], ['shows', 'Shows ' + shows.length]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
       <input class="search" id="wq" type="search" placeholder="Search" value="${esc(watchQ)}"></div></div>
-    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">Continue watching</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film')).join('')}</div><h3 class="wh">All films</h3>` : ''}
+    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">Continue watching</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film')).join('')}</div>` : ''}
+    ${list.length && !watchQ ? `<h3 class="wh">My list</h3><div class="wgrid">${list.join('')}</div>` : ''}
+    ${!watchQ && (list.length || (going.length && watchTab === 'films')) ? `<h3 class="wh">All ${watchTab}</h3>` : ''}
     <div class="wgrid" id="wall"></div></div>`;
   const draw = () => {
     const words = fold(watchQ).split(/\s+/).filter(Boolean);
@@ -761,6 +843,23 @@ async function watch(main) {
   $('#wq').oninput = e => { watchQ = e.target.value; draw(); };
   main.onclick = e => { const c = e.target.closest('[data-open]'); if (!c) return; const [k, id] = c.dataset.open.split(':');
     if (k === 'film') filmInfo(films.find(f => f.id == id)); else showInfo(shows.find(s => s.id == id)); };
+}
+// My list and followed shows (the same as in the apps).
+let mine = { list: [], follows: new Set() };
+const mineBtn = (what, on) => `<button type="button" class="btn small" data-mine="${what}">${what === 'list' ? (on ? '✓ In my list' : '＋ My list') : (on ? '✓ Following' : 'Follow')}</button>`;
+function bindMine(kind, id) {
+  $('#dlg-form').querySelectorAll('[data-mine]').forEach(b => b.onclick = async () => {
+    const what = b.dataset.mine, on = what === 'list' ? mine.list.some(x => x.kind === kind && x.id === id) : mine.follows.has(id);
+    b.disabled = true;
+    try {
+      await api(what === 'list' ? `/api/mylist/${kind}/${id}` : '/api/follows/' + id, { method: on ? 'DELETE' : 'PUT' });
+      if (what === 'list') mine.list = on ? mine.list.filter(x => !(x.kind === kind && x.id === id)) : [{ kind, id }, ...mine.list];
+      else on ? mine.follows.delete(id) : mine.follows.add(id);
+      b.outerHTML = mineBtn(what, !on); bindMine(kind, id);
+      if (what === 'follow' && !on) toast('Your Android phone tells you when a new episode arrives');
+      if (location.hash === '#/watch') route(true);
+    } catch (e) { b.disabled = false; toast(e.message); }
+  });
 }
 function card(x, kind) {
   const p = x.position_secs > 0 && x.duration_secs ? Math.min(100, x.position_secs / x.duration_secs * 100) : 0;
@@ -774,13 +873,14 @@ function filmInfo(f) {
   const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, f.genres].filter(Boolean).join(' · ');
   const resume = f.position_secs > 60;
   dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div>
-    ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0">${esc(f.overview || '')}</p>
+    ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0 0 12px">${esc(f.overview || '')}</p>${mineBtn('list', mine.list.some(x => x.kind === 'movie' && x.id === f.id))}
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button>${resume ? '<button class="btn" value="start">From the start</button>' : ''}
       <button class="btn primary" value="play">${resume ? 'Resume ' + clock(f.position_secs) : 'Play'}</button></div>`,
     async (_, v) => {
       if (v === 'remove') return setTimeout(() => askRemove('movie', f), 0);
       return playItem('movie', f, v === 'play' && resume ? f.position_secs : 0);
     });
+  bindMine('movie', f.id);
 }
 // Remove for good: Radarr/Sonarr delete the files and keep an exclusion, so
 // nothing downloads it again until someone requests it.
@@ -801,7 +901,7 @@ async function showInfo(s) {
   let season = next ? next.season : page.seasons[0]?.season;
   dialog(`<div data-wide></div>${infoHead(s)}<p class="muted" style="margin:12px 0">${esc(s.overview || '')}</p>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="wseason">${page.seasons.map(x => `<option value="${x.season}" ${x.season === season ? 'selected' : ''}>${x.season ? 'Season ' + x.season : 'Specials'}</option>`).join('')}</select>
-      ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? 'Resume' : 'Play'} S${next.season} E${next.episode}</button>` : ''}</div>
+      ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? 'Resume' : 'Play'} S${next.season} E${next.episode}</button>` : ''}${mineBtn('list', mine.list.some(x => x.kind === 'show' && x.id === s.id))}${mineBtn('follow', mine.follows.has(s.id))}</div>
     <div id="weps" style="margin-top:10px;max-height:46vh;overflow:auto"></div>
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">Remove…</button>' : ''}<button class="btn" value="cancel">Close</button></div>`,
     async (_, v) => { if (v === 'remove') return setTimeout(() => askRemove('show', s), 0); if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 ? next.position_secs : 0); });
@@ -812,6 +912,7 @@ async function showInfo(s) {
       <button type="button" class="btn small" data-ep="${e.id}">${e.position_secs > 60 ? 'Resume' : 'Play'}</button></div>`).join('');
     $('#weps').querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { const e = eps.find(x => x.id == b.dataset.ep); $('#dlg').close(); playItem('episode', e, e.position_secs > 60 ? e.position_secs : 0); });
   };
+  bindMine('show', s.id);
   $('#wseason').onchange = e => { season = +e.target.value; draw(); };
   draw();
 }
@@ -1631,6 +1732,93 @@ async function account(main) {
     try { await api('/api/me/password', { method: 'PUT', body: { current: f.get('current'), new: f.get('next') } }); e.target.reset(); toast('Password changed'); }
     catch (err) { $('#pw-err').textContent = err.message; }
   };
+}
+
+/* ---------- debugging: bug reports ---------- */
+const BUG_AREAS = [['playback', 'Playing a film or episode'], ['subtitles', 'Subtitles'], ['livetv', 'Live TV'], ['requests', 'Requests'], ['look', 'How something looks'], ['signin', 'Signing in'], ['other', 'Something else']];
+const BUG_STATE = { new: ['Sent', '#9a9aa3'], looking: ['Being looked at', '#e8cf95'], fixed: ['Fixed', '#7fd99a'], question: ['Needs an answer', '#ff9e80'], wontfix: ['Not a bug', '#9a9aa3'], reopened: ['Still broken', '#ff9e80'], closed: ['Closed', '#9a9aa3'] };
+// What you have typed stays while the page refreshes itself.
+let bugDraft = { title: '', details: '', area: 'playback', device: '', files: [] };
+async function debugging(main) {
+  const list = await api('/api/bugs');
+  const pic = (id, n) => `/api/bugs/${id}/pictures/${n}?token=${encodeURIComponent(token)}`;
+  const open = b => !['closed', 'fixed', 'wontfix'].includes(b.state);
+  const bugRow = b => {
+    const [name, colour] = BUG_STATE[b.state] || BUG_STATE.new;
+    return `<div class="bug" data-id="${b.id}"><div class="top"><div style="flex:1;min-width:0"><div class="name" style="font-weight:600;overflow-wrap:anywhere">${esc(b.title)}</div>
+        <div class="muted small">#${b.id} · ${b.mine ? 'You' : esc(b.user_name)} · ${ago(b.created_at)} · ${esc((BUG_AREAS.find(a => a[0] === b.area) || BUG_AREAS[6])[1])}${b.device ? ' · ' + esc(b.device) : ''}${b.app_build ? ' · ' + esc(b.app_build) : ''}</div></div>
+        <span class="pill" style="color:${colour};white-space:nowrap">${name}</span></div>
+      ${b.details ? `<div class="words">${esc(b.details)}</div>` : ''}
+      ${b.pictures.length ? `<div class="shots">${b.pictures.map(n => `<a href="${pic(b.id, n)}" target="_blank" rel="noopener"><img src="${pic(b.id, n)}" alt="Picture ${esc(n.split('.')[0])}" loading="lazy"></a>`).join('')}</div>` : ''}
+      ${b.note ? `<div class="note">${esc(b.note)}</div>` : ''}
+      ${b.comments.map(c => `<div class="words"><span class="muted">${esc(c.user_name)}, ${ago(c.at)}:</span> ${esc(c.text)}</div>`).join('')}
+      <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+        ${open(b) ? '<button class="btn small" data-do="comment">Add something</button><button class="btn small" data-do="close">It works now</button>' : '<button class="btn small" data-do="reopen">Still broken</button>'}
+        <button class="btn small danger" data-do="remove">Delete</button></div></div>`;
+  };
+  const now = list.filter(open), done = list.filter(b => !open(b));
+  main.innerHTML = `<div class="page"><div class="title"><h1>Debugging</h1></div>
+    <div class="grid two" style="align-items:start">
+      <form class="panel" id="bugf"><h3>Report a problem</h3>
+        <label class="field"><span>What went wrong?</span><input type="text" name="title" maxlength="200" placeholder="The sound disappears when I jump" required></label>
+        <label class="field"><span>Where?</span><select name="area">${BUG_AREAS.map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label>
+        <label class="field"><span>Which device? (if it wasn’t this one)</span><input type="text" name="device" maxlength="120" placeholder="The TV in the living room"></label>
+        <label class="field"><span>Tell more: which film, what you pressed, what happened</span><textarea name="details" maxlength="8000"></textarea></label>
+        <div class="shots" id="bugshots"></div>
+        <input type="file" id="bugpics" accept="image/png,image/jpeg,image/webp,image/gif" multiple style="display:none">
+        <button type="button" class="btn small" id="bugadd">Add pictures</button> <span class="muted small">Up to 6. You can also paste a screenshot.</span>
+        <div class="err" id="bug-err"></div><button class="btn primary wide" id="bugsend">Send report</button></form>
+      <div class="panel"><h3>${me.is_admin ? 'All reports' : 'Your reports'}</h3>
+        ${now.length ? now.map(bugRow).join('') : '<div class="muted">Nothing open.</div>'}
+        ${done.length ? `<details style="margin-top:16px"><summary class="muted" style="cursor:pointer">Fixed and closed (${done.length})</summary>${done.map(bugRow).join('')}</details>` : ''}</div>
+    </div></div>`;
+  const f = $('#bugf');
+  for (const k of ['title', 'details', 'area', 'device']) { f.elements[k].value = bugDraft[k]; f.elements[k].oninput = () => { bugDraft[k] = f.elements[k].value; }; }
+  const shots = () => {
+    $('#bugshots').innerHTML = bugDraft.files.map((x, i) => `<button type="button" data-i="${i}" title="Remove"><img src="${x.url}" alt=""><span class="x">✕</span></button>`).join('');
+  };
+  const add = files => {
+    for (const file of files) {
+      if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) { toast('Pictures can be PNG, JPEG, WebP or GIF.'); continue; }
+      if (file.size > 15 * 1048576) { toast('A picture can be up to 15 MB.'); continue; }
+      if (bugDraft.files.length >= 6) { toast('Up to 6 pictures.'); break; }
+      bugDraft.files.push({ file, url: URL.createObjectURL(file) });
+    }
+    shots();
+  };
+  shots();
+  $('#bugadd').onclick = () => $('#bugpics').click();
+  $('#bugpics').onchange = e => { add(e.target.files); e.target.value = ''; };
+  $('#bugshots').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { URL.revokeObjectURL(bugDraft.files.splice(+b.dataset.i, 1)[0].url); shots(); } };
+  f.onpaste = e => { const p = [...(e.clipboardData?.files || [])]; if (p.length) { e.preventDefault(); add(p); } };
+  f.onsubmit = async e => {
+    e.preventDefault(); $('#bug-err').textContent = ''; const btn = $('#bugsend'); btn.disabled = true; btn.textContent = 'Sending…';
+    const d = bugDraft; let failed = 0;
+    try {
+      const r = await api('/api/bugs', { method: 'POST', body: { title: d.title, details: d.details, area: d.area, device: d.device || browserName(), app_build: 'web page' } });
+      for (const x of d.files) {
+        try { const p = await fetch(`/api/bugs/${r.id}/pictures`, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: x.file }); if (!p.ok) failed++; } catch { failed++; }
+        URL.revokeObjectURL(x.url);
+      }
+      bugDraft = { title: '', details: '', area: 'playback', device: '', files: [] };
+      toast(failed ? `Report sent, but ${failed} picture${failed > 1 ? 's' : ''} didn’t come through` : 'Report sent. Thank you!');
+      route(true);
+    } catch (err) { $('#bug-err').textContent = err.message; btn.disabled = false; btn.textContent = 'Send report'; }
+  };
+  main.onclick = async e => {
+    const b = e.target.closest('[data-do]'); if (!b) return;
+    const id = b.closest('.bug').dataset.id, act = b.dataset.do;
+    if (act === 'close') { try { await api(`/api/bugs/${id}/close`, { method: 'POST' }); route(true); } catch (err) { toast(err.message); } return; }
+    if (act === 'remove') return dialog('<h2>Delete this report?</h2><p class="muted">Its pictures go too.</p><div class="btns"><button class="btn" value="cancel">Keep it</button><button class="btn danger" value="ok">Delete</button></div>',
+      async () => { await api(`/api/bugs/${id}`, { method: 'DELETE' }); route(true); });
+    dialog(`<h2>${act === 'reopen' ? 'What is still wrong?' : 'Add to the report'}</h2><textarea name="text" maxlength="4000" ${act === 'comment' ? 'required' : ''}></textarea><div class="btns"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Send</button></div>`,
+      async d => { await api(`/api/bugs/${id}/${act === 'reopen' ? 'reopen' : 'comments'}`, { method: 'POST', body: { text: d.get('text') } }); route(true); });
+  };
+}
+function browserName() {
+  const u = navigator.userAgent, b = /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
+  const o = /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '';
+  return b + (o ? ' on ' + o : '');
 }
 
 /* ---------- the live stone: the app's shader, drawn with WebGL ---------- */

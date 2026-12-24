@@ -333,9 +333,17 @@ function go(t) {
 }
 function home() {
   var rows = frame('home');
-  api('/api/home').then(function (h) {
+  // The full lists are only fetched for what My list needs.
+  var full = function (kind, path) { return mine.list.some(function (x) { return x.kind === kind; }) ? api(path).catch(function () { return []; }) : []; };
+  Promise.all([api('/api/home'), loadMine().then(function () { return Promise.all([full('movie', '/api/movies'), full('show', '/api/shows')]); })]).then(function (r) {
+    var h = r[0], saved = [];
+    mine.list.forEach(function (x) {
+      var it = (x.kind === 'show' ? r[1][1] : r[1][0]).filter(function (y) { return y.id === x.id; })[0];
+      if (it) saved.push({ show: x.kind === 'show', it: it });
+    });
     if (h.continue_watching && h.continue_watching.length) rows.appendChild(row('Continue watching', h.continue_watching, filmCard));
     if (h.next_up && h.next_up.length) rows.appendChild(row('Next up', h.next_up, function (e) { return epCard(e); }));
+    if (saved.length) rows.appendChild(row('My list', saved, function (x) { return x.show ? showCard(x.it) : filmCard(x.it); }));
     if (h.recently_added && h.recently_added.length) rows.appendChild(row('Recently added', h.recently_added, filmCard));
     if (h.new_shows && h.new_shows.length) rows.appendChild(row('New shows', h.new_shows, showCard));
     (h.shelves || []).forEach(function (s) { if (s.films && s.films.length) rows.appendChild(row(s.title, s.films, filmCard)); });
@@ -508,6 +516,35 @@ function openFound(it, can) {
 }
 
 // ---- film and show pages ----
+// My list and followed shows, the same as in the apps.
+var mine = { list: [], follows: [] };
+function loadMine() {
+  return Promise.all([api('/api/mylist').catch(function () { return []; }), api('/api/follows').catch(function () { return []; })])
+    .then(function (r) { mine = { list: r[0], follows: r[1] }; });
+}
+function toggleBtn(isOn, on, off, path, change) {
+  var b = act(el('<div class="btn">' + (isOn() ? on : off) + '</div>'), function () {
+    if (b._busy) return;
+    b._busy = true;
+    var had = isOn();
+    api(path, { method: had ? 'DELETE' : 'PUT' }).then(function () { change(!had); b.textContent = isOn() ? on : off; })
+      .catch(function (e) { toast(e.message); }).then(function () { b._busy = false; });
+  });
+  return b;
+}
+function listBtn(kind, id) {
+  var other = function (x) { return !(x.kind === kind && x.id === id); };
+  return toggleBtn(function () { return !mine.list.every(other); }, '✓ In my list', '＋ My list', '/api/mylist/' + kind + '/' + id, function (now) {
+    mine.list = mine.list.filter(other);
+    if (now) mine.list.unshift({ kind: kind, id: id });
+  });
+}
+function followBtn(id) {
+  return toggleBtn(function () { return mine.follows.indexOf(id) >= 0; }, '✓ Following', 'Follow', '/api/follows/' + id, function (now) {
+    mine.follows = mine.follows.filter(function (x) { return x !== id; });
+    if (now) { mine.follows.push(id); toast('Your Android phone tells you when a new episode arrives'); }
+  });
+}
 function page(m, show) {
   var app = $('#app');
   app.innerHTML = '<div class="page"><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div></div>';
@@ -532,6 +569,7 @@ function openFilm(id) {
       w.textContent = m.watched ? '✓ Watched' : 'Mark watched';
     });
     b.appendChild(w);
+    b.appendChild(listBtn('movie', m.id));
     api('/api/movies/' + id + '/more').then(function (more) {
       var list = (more && (more.similar || more.films || more)) || [];
       if (Array.isArray(list) && list.length) $('#rowsIn').appendChild(row('More like this', list, filmCard));
@@ -551,6 +589,8 @@ function openShow(id) {
         play({ kind: 'episodes', id: next.id, title: s.title + ' · S' + next.season + ' E' + next.episode + (next.title ? ' · ' + next.title : ''), pos: started ? next.position_secs : 0, dur: next.duration_secs || 0 });
       }));
     }
+    b.appendChild(listBtn('show', s.id));
+    b.appendChild(followBtn(s.id));
     var rows = $('#rowsIn');
     r.seasons.forEach(function (se) {
       rows.appendChild(row('Season ' + se.season, se.episodes, function (e) {

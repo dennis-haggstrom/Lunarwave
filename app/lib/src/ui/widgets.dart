@@ -697,6 +697,8 @@ class TvField extends StatefulWidget {
   final TextAlign textAlign;
   final TextCapitalization textCapitalization;
   final List<TextInputFormatter>? inputFormatters;
+  final int? minLines;
+  final int? maxLines;
   const TvField({
     this.controller,
     this.decoration,
@@ -712,6 +714,8 @@ class TvField extends StatefulWidget {
     this.textAlign = TextAlign.start,
     this.textCapitalization = TextCapitalization.none,
     this.inputFormatters,
+    this.minLines,
+    this.maxLines = 1,
     super.key,
   });
   @override
@@ -744,6 +748,9 @@ class _TvFieldState extends State<TvField> {
         textAlign: widget.textAlign,
         textCapitalization: widget.textCapitalization,
         inputFormatters: widget.inputFormatters,
+        // (In the TV's own dialog OK must finish, so one line there.)
+        minLines: controller == null ? widget.minLines : null,
+        maxLines: controller == null ? widget.maxLines : 1,
       );
 
   /// The phone-style editor (Android's own keyboard). Some TV sticks
