@@ -1,0 +1,43 @@
+name: Night mode test (temporary)
+on:
+  push:
+    branches: ["claude/project-thread-6vngue"]
+    paths: [".github/workflows/night-test.yml", "ci/night-test/**", "app/integration_test/**"]
+jobs:
+  emulator:
+    strategy:
+      fail-fast: false
+      matrix: { player: [mpv, exo] }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: zulu, java-version: "21", cache: gradle }
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: "x86_64-linux-android" }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: "3.50.3", cache: true }
+      - run: python3 ci/night-test/patch.py ${{ matrix.player }}
+      - working-directory: app
+        run: |
+          flutter pub add 'dev:integration_test:{"sdk":"flutter"}'
+          flutter build apk --debug --target-platform android-x64 integration_test/night_test.dart --dart-define=EXO=${{ matrix.player == 'exo' }}
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          working-directory: app
+          script: |
+            adb install -r -g build/app/outputs/flutter-apk/app-debug.apk
+            adb logcat -c
+            adb shell monkey -p app.palantiri.palantiri -c android.intent.category.LAUNCHER 1
+            sleep 90
+            adb logcat -d > logcat.txt
+            grep -E "NIGHT|tests passed|tests failed|night mode|TestFailure|Expected|Actual" logcat.txt || true
+            grep -q "tests passed" logcat.txt || (grep -iE "palantiri|mpv|flutter|AndroidRuntime|DynamicsProc|AudioTrack" logcat.txt | tail -150; exit 1)
