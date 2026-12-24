@@ -439,7 +439,8 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
     {
         use tokio::io::AsyncWriteExt;
         let mut f = tokio::fs::File::create(&path).await?;
-        while let Some(chunk) = res.chunk().await? {
+        // Without the link: it holds the login.
+        while let Some(chunk) = res.chunk().await.map_err(|e| e.without_url())? {
             f.write_all(&chunk).await?;
         }
         f.flush().await?;
@@ -484,6 +485,10 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
         })
         .collect();
 
+    // An empty answer (the provider has a bad day): keep what we have.
+    if progs.is_empty() {
+        bail!("the guide had no programmes for your channels, so the old guide was kept");
+    }
     sqlx::query("DELETE FROM programmes").execute(&s.db).await?;
     for chunk in progs.chunks(1000) {
         let mut tx = s.db.begin().await?;

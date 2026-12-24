@@ -588,32 +588,18 @@ async fn image(
 /// asks Radarr/Sonarr whether a download has finished (and scans when
 /// one has), and sends requests saved before Radarr/Sonarr were set up.
 pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
-    let open: Vec<(i64, String, i64, String)> = sqlx::query_as(
-        "SELECT id, kind, tmdb_id, status FROM requests WHERE status != 'available'",
+    mark_arrived(s).await?;
+    let open: Vec<(i64, String, i64, String, Option<String>)> = sqlx::query_as(
+        "SELECT id, kind, tmdb_id, status, error FROM requests WHERE status != 'available'",
     )
     .fetch_all(&s.db)
     .await?;
     let mut downloaded = false;
-    for (id, kind, tmdb_id, status) in &open {
-        if library_id(s, kind, *tmdb_id).await?.is_some() {
-            let t = now();
-            sqlx::query("UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? WHERE id = ?")
-                .bind(&t)
-                .bind(&t)
-                .bind(id)
-                .execute(&s.db)
-                .await?;
-            let title: Option<String> = sqlx::query_scalar("SELECT title FROM requests WHERE id = ?")
-                .bind(id)
-                .fetch_optional(&s.db)
-                .await
-                .ok()
-                .flatten();
-            crate::activity::log(&s.db, "arrived", format!("{} arrived in the library.", title.unwrap_or_else(|| "A request".into()))).await;
-            continue;
-        }
+    for (id, kind, tmdb_id, status, error) in &open {
         match status.as_str() {
             "requested" => send(s, *id).await,
+            // Radarr/Sonarr didn't answer (a restart, an update): try again.
+            "failed" if error.as_deref().is_some_and(|e| e.contains("could not reach")) => send(s, *id).await,
             "sent" => {
                 let has = if kind == "movie" {
                     match &s.radarr {
@@ -629,7 +615,9 @@ pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
                         _ => false,
                     }
                 };
-                downloaded |= has;
+                // Once each: a file the library can't recognise would
+                // otherwise start a scan every five minutes for ever.
+                downloaded |= has && LOOKED_FOR.lock().unwrap().insert(*id);
             }
             _ => {}
         }
@@ -637,24 +625,30 @@ pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
     if downloaded {
         // The file is on disk: scan now instead of waiting for the hourly scan.
         crate::scanner::scan(s).await?;
-        Box::pin(mark_arrived(s)).await?;
     }
     Ok(())
 }
 
+/// Requests whose download already started a scan of its own.
+static LOOKED_FOR: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<i64>>> = std::sync::LazyLock::new(Default::default);
+
 /// After a scan: anything requested that is now in the library is here.
 pub async fn mark_arrived(s: &AppState) -> anyhow::Result<()> {
     let t = now();
-    sqlx::query(
+    let here: Vec<(String,)> = sqlx::query_as(
         "UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? \
          WHERE status != 'available' AND ( \
            (kind = 'movie' AND tmdb_id IN (SELECT tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL)) OR \
-           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL)))",
+           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL))) \
+         RETURNING title",
     )
     .bind(&t)
     .bind(&t)
-    .execute(&s.db)
+    .fetch_all(&s.db)
     .await?;
+    for (title,) in here {
+        crate::activity::log(&s.db, "arrived", format!("{title} arrived in the library.")).await;
+    }
     Ok(())
 }
 

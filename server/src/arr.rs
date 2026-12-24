@@ -55,6 +55,22 @@ impl ArrClient {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
+    async fn put(&self, path: &str, body: &Value) -> Result<()> {
+        let res = self
+            .http
+            .put(format!("{}/api/v3/{path}", self.cfg.url))
+            .header("X-Api-Key", &self.cfg.key)
+            .json(body)
+            .send()
+            .await
+            .with_context(|| format!("could not reach {}", self.cfg.url))?;
+        let status = res.status();
+        if !status.is_success() {
+            bail!("{path}: HTTP {status}: {}", error_text(&res.text().await.unwrap_or_default()));
+        }
+        Ok(())
+    }
+
     /// Asks Radarr/Sonarr to import a finished file or folder (what a
     /// download client would do), moving it into the library.
     pub async fn import_path(&self, films: bool, path: &str) -> Result<()> {
@@ -207,13 +223,23 @@ impl ArrClient {
     // ---- Radarr ----
 
     /// Adds a film by TMDB id and starts a search. A film that Radarr
-    /// already has counts as sent.
+    /// already has, but without its file, is searched for again.
     pub async fn add_movie(&self, tmdb_id: i64) -> Result<()> {
         self.lift_exclusion(true, tmdb_id).await;
         let existing = self
             .get("movie", &[("tmdbId", tmdb_id.to_string())])
             .await?;
-        if existing.as_array().is_some_and(|a| !a.is_empty()) {
+        if let Some(have) = existing.as_array().and_then(|a| a.first()) {
+            if have["hasFile"].as_bool().unwrap_or(false) {
+                return Ok(());
+            }
+            let id = have["id"].as_i64().ok_or_else(|| anyhow!("no Radarr id"))?;
+            if have["monitored"].as_bool() != Some(true) {
+                let mut movie = have.clone();
+                movie["monitored"] = json!(true);
+                self.put(&format!("movie/{id}"), &movie).await?;
+            }
+            self.post("command", &json!({ "name": "MoviesSearch", "movieIds": [id] })).await?;
             return Ok(());
         }
         let mut movie = self
@@ -265,7 +291,25 @@ impl ArrClient {
         let existing = self
             .get("series", &[("tvdbId", tvdb_id.to_string())])
             .await?;
-        if existing.as_array().is_some_and(|a| !a.is_empty()) {
+        if let Some(have) = existing.as_array().and_then(|a| a.first()) {
+            if have["statistics"]["episodeFileCount"].as_i64().unwrap_or(0) > 0 {
+                return Ok(());
+            }
+            let id = have["id"].as_i64().ok_or_else(|| anyhow!("no Sonarr id"))?;
+            let mut series = have.clone();
+            series["monitored"] = json!(true);
+            if let Some(seasons) = series["seasons"].as_array_mut() {
+                // Which seasons were picked in Sonarr stays; with none, all.
+                if !seasons.iter().any(|s| s["monitored"].as_bool().unwrap_or(false)) {
+                    for s in seasons {
+                        s["monitored"] = json!(s["seasonNumber"].as_i64() != Some(0));
+                    }
+                }
+            }
+            if series != *have {
+                self.put(&format!("series/{id}"), &series).await?;
+            }
+            self.post("command", &json!({ "name": "SeriesSearch", "seriesId": id })).await?;
             return Ok(());
         }
         let found = self
@@ -373,6 +417,43 @@ mod tests {
         ]});
         assert_eq!(super::queue_progress(&q, true), [(5, 0.75)].into());
         assert_eq!(super::queue_progress(&q, false), [(9, 0.5)].into());
+    }
+
+    /// A film or show Radarr/Sonarr has without a file is watched over and
+    /// searched for again, instead of only being called "sent".
+    #[tokio::test]
+    async fn asks_again_for_what_has_no_file() {
+        use axum::{Json, Router, extract::State, http::{Method, Uri}};
+        use serde_json::{Value, json};
+        use std::sync::{Arc, Mutex};
+        type Asked = Arc<Mutex<Vec<(String, Value)>>>;
+        async fn answer(State(asked): State<Asked>, m: Method, uri: Uri, body: String) -> Json<Value> {
+            if m != Method::GET {
+                asked.lock().unwrap().push((format!("{m} {}", uri.path()), serde_json::from_str(&body).unwrap()));
+            }
+            Json(match (uri.path(), uri.query().unwrap_or("")) {
+                ("/api/v3/movie", "tmdbId=1") => json!([{ "id": 7, "hasFile": false, "monitored": false }]),
+                ("/api/v3/movie", _) => json!([{ "id": 8, "hasFile": true, "monitored": false }]),
+                ("/api/v3/series", _) => json!([{ "id": 9, "monitored": true, "statistics": { "episodeFileCount": 0 },
+                    "seasons": [{ "seasonNumber": 0, "monitored": false }, { "seasonNumber": 1, "monitored": false }] }]),
+                _ => json!([]),
+            })
+        }
+        let asked = Asked::default();
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}", l.local_addr().unwrap());
+        let app = Router::new().fallback(answer).with_state(asked.clone());
+        tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+        let arr = super::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None });
+        arr.add_movie(1).await.unwrap();
+        arr.add_movie(2).await.unwrap();
+        arr.add_show(3).await.unwrap();
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.iter().map(|a| a.0.as_str()).collect::<Vec<_>>(), ["PUT /api/v3/movie/7", "POST /api/v3/command", "PUT /api/v3/series/9", "POST /api/v3/command"]);
+        assert_eq!(asked[0].1["monitored"], true);
+        assert_eq!(asked[1].1, json!({ "name": "MoviesSearch", "movieIds": [7] }));
+        assert_eq!(asked[2].1["seasons"], json!([{ "seasonNumber": 0, "monitored": false }, { "seasonNumber": 1, "monitored": true }]));
+        assert_eq!(asked[3].1, json!({ "name": "SeriesSearch", "seriesId": 9 }));
     }
 
     #[test]

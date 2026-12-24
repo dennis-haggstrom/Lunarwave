@@ -269,3 +269,12 @@ fn drawn_flow_follows_the_wires() {
     assert_eq!(plan.failed.as_deref(), Some("too small"));
     assert!(plan.changes.is_empty());
 }
+
+#[test]
+fn a_track_is_named_after_its_own_language() {
+    assert_eq!(super::flows::track_title(Some("eng"), "eng", "English"), "English");
+    assert_eq!(super::flows::track_title(None, "eng", "English"), "English");
+    assert_eq!(super::flows::track_title(Some("und"), "eng", "English"), "English");
+    assert_eq!(super::flows::track_title(Some("jpn"), "eng", "English"), "Japanese");
+    assert_eq!(super::flows::track_title(Some("xyz"), "eng", "English"), "XYZ");
+}

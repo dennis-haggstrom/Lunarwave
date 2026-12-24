@@ -667,6 +667,39 @@ fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
     ));
 }
 
+/// The flow's title ("English") when the track is in the flow's language
+/// or doesn't say; a film in another language gets that language's name.
+pub(super) fn track_title(tag: Option<&str>, language: &str, title: &str) -> String {
+    let short = |l: &str| l.to_ascii_lowercase();
+    let Some(tag) = tag.map(short).filter(|t| !matches!(t.as_str(), "" | "und" | "unk") && *t != short(language)) else {
+        return title.to_string();
+    };
+    match tag.as_str() {
+        "eng" | "en" => "English",
+        "swe" | "sv" => "Swedish",
+        "nor" | "nob" | "nno" | "no" | "nb" => "Norwegian",
+        "dan" | "da" => "Danish",
+        "fin" | "fi" => "Finnish",
+        "ice" | "isl" | "is" => "Icelandic",
+        "ger" | "deu" | "de" => "German",
+        "fre" | "fra" | "fr" => "French",
+        "spa" | "es" => "Spanish",
+        "ita" | "it" => "Italian",
+        "por" | "pt" => "Portuguese",
+        "dut" | "nld" | "nl" => "Dutch",
+        "pol" | "pl" => "Polish",
+        "rus" | "ru" => "Russian",
+        "jpn" | "ja" => "Japanese",
+        "kor" | "ko" => "Korean",
+        "chi" | "zho" | "zh" => "Chinese",
+        "hin" | "hi" => "Hindi",
+        "ara" | "ar" => "Arabic",
+        "tur" | "tr" => "Turkish",
+        other => return other.to_uppercase(),
+    }
+    .to_string()
+}
+
 fn audio_opus(
     plan: &mut Plan,
     p: &Probe,
@@ -690,6 +723,7 @@ fn audio_opus(
         return;
     };
     let main_ch = audio[main].channels.unwrap_or(2);
+    let name = track_title(audio[main].language(), language, title);
     let mut out = Vec::new();
     if !opus_surround && main_ch > 2 {
         out.push(AudioOut::Opus {
@@ -698,7 +732,7 @@ fn audio_opus(
             stereo: false,
             channels: main_ch.min(8),
             language: audio[main].language().unwrap_or(language).to_string(),
-            title: title.to_string(),
+            title: name.clone(),
         });
         plan.changes.push(format!(
             "Opus {surround_kbps}k {} from track {} ({})",
@@ -714,7 +748,7 @@ fn audio_opus(
             stereo: true,
             channels: 2,
             language: audio[main].language().unwrap_or(language).to_string(),
-            title: title.to_string(),
+            title: name.clone(),
         });
         plan.changes.push(format!(
             "Opus {stereo_kbps}k stereo from track {} ({})",

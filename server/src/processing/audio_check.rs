@@ -241,7 +241,7 @@ pub async fn guard_main(p: &mut super::probe::Probe, path: &str, language: &str,
     Ok(())
 }
 
-fn stamp(path: &str) -> String {
+pub(super) fn stamp(path: &str) -> String {
     std::fs::metadata(path)
         .map(|m| super::stamp_of(&m))
         .unwrap_or_default()

@@ -219,7 +219,7 @@ pub fn find_sync(cues: &[Cue], reference: &[f32]) -> Option<Sync> {
         let z = (top - m) / sd;
         // A frame-rate fix must win clearly over keeping the speed.
         let z_cmp = if scale == 1.0 { z } else { z - 1.0 };
-        if best.is_none_or(|b| z_cmp > b.score + if b.scale == 1.0 { 0.0 } else { 1.0 }) {
+        if best.is_none_or(|b| z_cmp > b.score - if b.scale == 1.0 { 0.0 } else { 1.0 }) {
             best = Some(Sync {
                 offset: (i as i64 - 1200) * FRAME,
                 scale,
@@ -474,12 +474,38 @@ impl Os {
 
 const QUOTA: &str = "OpenSubtitles download limit for today is used up";
 
-/// UTF-8, or Windows-1252 / Latin-1 for old Swedish files.
+/// UTF-8 or UTF-16, or Windows-1252 for old Swedish files.
 fn decode_text(b: &[u8]) -> String {
+    let wide = |b: &[u8], one: fn([u8; 2]) -> u16| {
+        String::from_utf16_lossy(&b.chunks_exact(2).map(|p| one([p[0], p[1]])).collect::<Vec<_>>())
+    };
+    match b {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => return decode_text(rest),
+        [0xFF, 0xFE, rest @ ..] => return wide(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => return wide(rest, u16::from_be_bytes),
+        _ => {}
+    }
+    // 0x80 to 0x9F; the rest is as in Latin-1.
+    const MIDDLE: [char; 32] = [
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}',
+        '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+    ];
     match std::str::from_utf8(b) {
         Ok(s) => s.to_string(),
-        Err(_) => b.iter().map(|&c| c as char).collect(),
+        Err(_) => b
+            .iter()
+            .map(|&c| if (0x80..0xA0).contains(&c) { MIDDLE[c as usize - 0x80] } else { c as char })
+            .collect(),
     }
+}
+
+/// A subtitle file's bytes as UTF-8; pictures (VobSub) are left alone.
+pub(crate) fn as_utf8(b: Vec<u8>) -> Vec<u8> {
+    let wide = b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF]);
+    if !wide && (b.contains(&0) || std::str::from_utf8(&b).is_ok()) {
+        return b;
+    }
+    decode_text(&b).into_bytes()
 }
 
 /// OpenSubtitles' file hash: size + the 64-bit words of the first and
@@ -531,6 +557,8 @@ impl Log {
 struct Stream {
     sidx: usize,
     lang: Option<&'static str>,
+    /// The file doesn't say which language it is.
+    untagged: bool,
     forced: bool,
     sdh: bool,
     image: bool,
@@ -550,6 +578,7 @@ async fn streams(path: &str) -> Vec<Stream> {
             Stream {
                 sidx,
                 lang: s.tags.get("language").and_then(|l| lang_code(l)),
+                untagged: s.tags.get("language").is_none_or(|l| matches!(l.trim(), "" | "und" | "unk")),
                 forced: s.disposition.forced == 1 || lt.as_deref().is_some_and(|t| t.contains("forced")),
                 sdh: s.disposition.hearing_impaired == 1 || title.as_deref().is_some_and(sdh_title),
                 image: matches!(
@@ -565,6 +594,24 @@ async fn streams(path: &str) -> Vec<Stream> {
 
 /// A text subtitle as SRT cues: an embedded stream or any file ffmpeg reads.
 pub(crate) async fn read_subtitle(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
+    // ffmpeg leaves out every line it can't read as UTF-8: hand it a copy
+    // that is.
+    if sidx.is_none() {
+        let raw = tokio::fs::read(input).await?;
+        let text = as_utf8(raw.clone());
+        if text != raw {
+            let ext = Path::new(input).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_else(|| "srt".into());
+            let copy = std::env::temp_dir().join(format!("palantiri-read-{}.{ext}", crate::unique()));
+            tokio::fs::write(&copy, text).await?;
+            let cues = read_with_ffmpeg(&copy.to_string_lossy(), None).await;
+            let _ = tokio::fs::remove_file(&copy).await;
+            return cues;
+        }
+    }
+    read_with_ffmpeg(input, sidx).await
+}
+
+async fn read_with_ffmpeg(input: &str, sidx: Option<usize>) -> anyhow::Result<Vec<Cue>> {
     let mut cmd = ffmpeg();
     cmd.args(["-nostdin", "-v", "error", "-i", input]);
     if let Some(i) = sidx {
@@ -656,7 +703,18 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         return Ok("skipped");
     }
 
-    let embedded = streams(&path).await;
+    let before = crate::processing::stamp(&src).await;
+    let mut embedded = streams(&path).await;
+    // Tracks that don't say their language would be dropped as foreign:
+    // read them and see.
+    for e in embedded.iter_mut().filter(|e| e.untagged && !e.image) {
+        if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
+            e.lang = crate::subquality::language(&c);
+            if let Some(w) = LANGS.iter().find(|w| Some(w.code) == e.lang) {
+                log.line(format!("Track {} doesn't say its language; its words are {}", e.sidx + 1, w.name));
+            }
+        }
+    }
     let side = crate::subtitles::find(&src);
     let mut os: Option<Os> = None;
     let mut speech: Option<Vec<f32>> = None;
@@ -1140,6 +1198,10 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     }
     log.line(format!("Hashes match ({} streams).", a.lines().count()));
 
+    if crate::processing::stamp(&src).await != before {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        anyhow::bail!("the film was replaced by another file meanwhile, so nothing was changed");
+    }
     // Swap in. The original and the files that went in go to the recycle bin.
     if let Err(e) = retire(s, &src, log).await {
         // The original is still in place: don't leave a second film behind.
@@ -1541,6 +1603,10 @@ pub async fn after_restart(s: &AppState) {
         let s2 = s.clone();
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            // Stopped by the Keeper in the meantime.
+            if !run_marker(&s2).exists() {
+                return;
+            }
             tracing::info!("subtitle run: carrying on after the restart");
             start_all(s2, kind.trim() == "all");
         });

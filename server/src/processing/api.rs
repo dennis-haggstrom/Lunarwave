@@ -226,11 +226,16 @@ async fn cancel(
     if running {
         s.processing.stop(id);
     } else {
-        sqlx::query("UPDATE jobs SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'queued'")
-            .bind(now())
-            .bind(id)
-            .execute(&s.db)
-            .await?;
+        let path: Option<(String,)> =
+            sqlx::query_as("UPDATE jobs SET status = 'cancelled', finished_at = ? WHERE id = ? AND status = 'queued' RETURNING path")
+                .bind(now())
+                .bind(id)
+                .fetch_optional(&s.db)
+                .await?;
+        // Or the next look through the folders puts it right back.
+        if let Some((path,)) = path {
+            super::mark_processed(&s, &path).await;
+        }
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -272,16 +277,7 @@ async fn retry(
         .bind(&path)
         .execute(&s.db)
         .await?;
-    sqlx::query(
-        "INSERT INTO jobs (library_id, flow_id, action, path, created_at) VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(lib)
-    .bind(flow)
-    .bind(action)
-    .bind(&path)
-    .bind(now())
-    .execute(&s.db)
-    .await?;
+    super::queue(&s.db, lib, flow, &action, &path).await?;
     s.processing.wake.notify_one();
     Ok(StatusCode::NO_CONTENT)
 }
@@ -699,19 +695,21 @@ async fn audio_fix(
     _: AdminUser,
     Json(f): Json<Fix>,
 ) -> Result<StatusCode, ApiError> {
-    let known: Option<(String,)> = sqlx::query_as("SELECT path FROM audio_checks WHERE path = ?")
+    let known: Option<(String,)> = sqlx::query_as("SELECT stamp FROM audio_checks WHERE path = ?")
         .bind(&f.path)
         .fetch_optional(&s.db)
         .await?;
-    if known.is_none() || f.track == 0 {
+    let Some((stamp,)) = known.filter(|_| f.track > 0) else {
         return Err(ApiError::NotFound);
+    };
+    // The track's number is from the check: in a file that has changed
+    // since, it may be another track.
+    if stamp != super::audio_check::stamp(&f.path) {
+        return Err(ApiError::BadRequest("this file has changed since it was checked. Run the check again first".into()));
     }
-    sqlx::query("INSERT INTO jobs (action, path, created_at) VALUES (?, ?, ?)")
-        .bind(format!("drop_audio:{}", f.track - 1))
-        .bind(&f.path)
-        .bind(now())
-        .execute(&s.db)
-        .await?;
+    if !super::queue(&s.db, None, None, &format!("drop_audio:{}", f.track - 1), &f.path).await? {
+        return Err(ApiError::BadRequest("this file is in the queue already".into()));
+    }
     s.processing.wake.notify_one();
     Ok(StatusCode::ACCEPTED)
 }

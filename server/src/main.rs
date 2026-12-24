@@ -105,12 +105,15 @@ async fn main() -> anyhow::Result<()> {
     let bg = state.clone();
     tokio::spawn(async move {
         loop {
+            let mut wait = 12 * 3600;
             if let Ok(Some(_)) = palantiri_server::iptv::source(&bg.db).await {
                 if let Err(e) = palantiri_server::iptv::refresh(&bg).await {
                     tracing::warn!("live TV refresh: {e:#}");
+                    // Not a whole half day without a guide.
+                    wait = 3600;
                 }
             }
-            tokio::time::sleep(std::time::Duration::from_secs(12 * 3600)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
         }
     });
 

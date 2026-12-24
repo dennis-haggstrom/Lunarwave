@@ -84,6 +84,11 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         scanned_roots.push(root.clone());
         let r = root.clone();
         let found = tokio::task::spawn_blocking(move || walk(&r)).await?;
+        if found.is_empty() && crate::scanner::gone_quiet(state, "episodes", root).await? {
+            report.skipped_folders.push(root.display().to_string());
+            scanned_roots.pop();
+            continue;
+        }
         let mut show_ids: HashMap<String, i64> = HashMap::new();
         let on_disk: HashSet<String> = found.iter().map(|f| f.path.clone()).collect();
         // As for films: an episode that is the same is not written again.
@@ -217,13 +222,21 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         for (id, title, year, tmdb_id) in todo {
             if let Err(e) = match_show(state, tmdb, id, &title, year, tmdb_id).await {
                 tracing::warn!("TMDB lookup for show {title:?} failed: {e:#}");
+            } else {
+                crate::extras::MATCHED.notify_one();
             }
         }
-        // Episode names and stills, one season at a time.
+        // Episode names and stills, one season at a time. A new episode often
+        // gets its name and picture on TMDB days after it aired, so those
+        // without are asked for again a few times a day, for a month.
+        let again = ask_again();
         let seasons: Vec<(i64, i64, i32)> = sqlx::query_as(
             "SELECT DISTINCT s.id, s.tmdb_id, e.season FROM episodes e JOIN shows s ON s.id = e.show_id \
-             WHERE e.matched = 0 AND e.missing = 0 AND s.tmdb_id IS NOT NULL AND s.matched = 1",
+             WHERE e.missing = 0 AND s.tmdb_id IS NOT NULL AND s.matched = 1 AND (e.matched = 0 OR (? \
+             AND julianday(e.added_at) > julianday('now', '-30 days') \
+             AND (e.still IS NULL OR COALESCE(e.title, '') = '' OR e.title = 'Episode ' || e.episode)))",
         )
+        .bind(again)
         .fetch_all(&state.db)
         .await?;
         for (show_id, tmdb_id, season) in seasons {
@@ -233,6 +246,17 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
         }
     }
     Ok(())
+}
+
+/// True once every six hours (and at the first scan after a start).
+fn ask_again() -> bool {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    let due = last.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(6 * 3600));
+    if due {
+        *last = Some(std::time::Instant::now());
+    }
+    due
 }
 
 async fn match_show(
@@ -299,7 +323,7 @@ async fn match_season(
             None => None,
         };
         sqlx::query(
-            "UPDATE episodes SET title = ?, overview = ?, still = ?, runtime_min = ?, air_date = ?, matched = 1 \
+            "UPDATE episodes SET title = COALESCE(?, title), overview = COALESCE(?, overview), still = COALESCE(?, still), runtime_min = ?, air_date = ?, matched = 1 \
              WHERE show_id = ? AND season = ? AND episode = ?",
         )
         .bind(&ep.name)

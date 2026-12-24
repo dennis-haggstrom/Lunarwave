@@ -169,25 +169,41 @@ async fn make(images: &Path, rel: &Path, w: u32) -> Option<(Vec<u8>, &'static st
     };
     // Made before (and not older than the original).
     let src_time = tokio::fs::metadata(&src).await.ok()?.modified().ok();
-    for (p, kind) in [(&webp, "image/webp"), (&other, other_kind)] {
-        if let Ok(m) = tokio::fs::metadata(p).await {
-            if src_time.is_none() || m.modified().ok() >= src_time {
-                return Some((tokio::fs::read(p).await.ok()?, kind));
+    let ready = async || {
+        for (p, kind) in [(&webp, "image/webp"), (&other, other_kind)] {
+            if let Ok(m) = tokio::fs::metadata(p).await {
+                if src_time.is_none() || m.modified().ok() >= src_time {
+                    if let Ok(b) = tokio::fs::read(p).await {
+                        return Some((b, kind));
+                    }
+                }
             }
         }
+        None
+    };
+    if let Some(r) = ready().await {
+        return Some(r);
     }
     let _permit = gate().acquire().await.ok()?;
+    // Someone else may have made it while this one waited.
+    if let Some(r) = ready().await {
+        return Some(r);
+    }
     tokio::fs::create_dir_all(webp.parent()?).await.ok()?;
     let use_webp = !NO_WEBP.load(std::sync::atomic::Ordering::Relaxed);
     if use_webp {
         if let Some(b) = run(&src, &webp, w, Out::Webp { alpha: clear }).await {
             return Some((b, "image/webp"));
         }
+    }
+    let out = if clear { Out::Png } else { Out::Jpeg };
+    let b = run(&src, &other, w, out).await?;
+    // The picture itself is fine, so it is WebP this ffmpeg can't make.
+    if use_webp {
         NO_WEBP.store(true, std::sync::atomic::Ordering::Relaxed);
         tracing::info!("ffmpeg made no WebP picture; using JPEG/PNG for smaller pictures");
     }
-    let out = if clear { Out::Png } else { Out::Jpeg };
-    run(&src, &other, w, out).await.map(|b| (b, other_kind))
+    Some((b, other_kind))
 }
 
 /// Does the picture have see-through parts (an alpha channel)? Asked of
@@ -228,11 +244,12 @@ enum Out {
 }
 
 async fn run(src: &Path, out: &Path, w: u32, kind: Out) -> Option<Vec<u8>> {
-    let tmp = out.with_extension(match kind {
-        Out::Webp { .. } => "tmp.webp",
-        Out::Jpeg => "tmp.jpg",
-        Out::Png => "tmp.png",
-    });
+    let ext = match kind {
+        Out::Webp { .. } => "webp",
+        Out::Jpeg => "jpg",
+        Out::Png => "png",
+    };
+    let tmp = out.with_extension(format!("{}.tmp.{ext}", crate::unique()));
     let scale = format!("scale='min({w},iw)':-2:flags=lanczos");
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-nostdin", "-hide_banner", "-loglevel", "error", "-y", "-i"])

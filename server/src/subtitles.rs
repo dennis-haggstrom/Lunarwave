@@ -52,7 +52,9 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 .and_then(|e| e.to_str())
                 .map(|e| e.to_ascii_lowercase());
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-            ext.is_some_and(|e| EXTS.contains(&e.as_str())) && name.starts_with(stem)
+            ext.is_some_and(|e| EXTS.contains(&e.as_str()))
+                // "Film 1" must not take what belongs to "Film 10".
+                && name.strip_prefix(stem).is_some_and(|r| !r.starts_with(char::is_alphanumeric))
         })
         .collect();
     files.sort();
@@ -118,6 +120,7 @@ mod tests {
             "Alien (1979).en.srt",
             "Alien (1979).sv.forced.srt",
             "Other.srt",
+            "Alien (1979)2.en.srt",
             "Alien (1979).nfo",
         ] {
             std::fs::write(d.path().join(f), "x").unwrap();
