@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../downloads.dart';
+import '../plain.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'player.dart';
@@ -31,7 +32,9 @@ Future<bool> _confirmRemove(BuildContext context, Download d) async =>
     true;
 
 Future<bool> _confirmSize(BuildContext context, String title, int size) async {
-  final free = await Downloads.instance.freeSpace();
+  final store = Downloads.instance;
+  final free = await store.freeSpace();
+  final others = store.othersBytes, left = store.leftBytes;
   if (!context.mounted) return false;
   if (size > 0 && free != null && size > free - 500e6) {
     await showDialog<void>(
@@ -40,8 +43,22 @@ Future<bool> _confirmSize(BuildContext context, String title, int size) async {
         backgroundColor: const Color(0xFF141418),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
         title: const Text('Not enough room'),
-        content: Text('$title is ${gigabytes(size)}, and the phone has ${gigabytes(free)} free.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK'))],
+        content: Text([
+          '$title is ${gigabytes(size)}, and the phone has ${gigabytes(free)} free.',
+          if (others > 0) 'Other people’s downloads on this phone take ${gigabytes(others)}.',
+        ].join(' ')),
+        actions: [
+          // Only of people who no longer use the phone, and not for children.
+          if (left > 0 && !SessionScope.read(context).isKid && !SessionScope.read(context).looking)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                store.removeLeft();
+              },
+              child: Text('Remove those of people signed out here (${gigabytes(left)})', style: const TextStyle(color: Pal.ember)),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
+        ],
       ),
     );
     return false;
@@ -65,9 +82,9 @@ class FilmDownloadButton extends StatelessWidget {
         if (d == null || d.failed) {
           return OutlinedButton.icon(
             onPressed: () async {
-              if (d != null) await store.remove(d);
-              if (!context.mounted || !await _confirmSize(context, film.title, film.sizeBytes)) return;
-              if (context.mounted) await store.film(SessionScope.read(context), film);
+              if (d != null) await orSay(context, () => store.remove(d));
+              if (!context.mounted || (!store.has('movie', film.id) && !await _confirmSize(context, film.title, film.sizeBytes))) return;
+              if (context.mounted) await orSay(context, () => store.film(SessionScope.read(context), film));
             },
             icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded),
             label: Text(d?.failed == true
@@ -80,7 +97,7 @@ class FilmDownloadButton extends StatelessWidget {
         if (d.done) {
           return OutlinedButton.icon(
             onPressed: () async {
-              if (await _confirmRemove(context, d)) await store.remove(d);
+              if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
             },
             icon: const Icon(Icons.download_done_rounded),
             label: const Text('On this phone'),
@@ -89,7 +106,7 @@ class FilmDownloadButton extends StatelessWidget {
         final p = d.progress;
         return OutlinedButton.icon(
           onPressed: () async {
-            if (await _confirmRemove(context, d)) await store.remove(d);
+            if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
           },
           icon: SizedBox(
             width: 18,
@@ -120,8 +137,8 @@ class EpisodeDownloadIcon extends StatelessWidget {
           return IconButton(
             tooltip: 'Download',
             onPressed: () async {
-              if (d != null) await store.remove(d);
-              if (context.mounted) await store.episode(SessionScope.read(context), episode);
+              if (d != null) await orSay(context, () => store.remove(d));
+              if (context.mounted) await orSay(context, () => store.episode(SessionScope.read(context), episode));
             },
             icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded, color: Pal.quiet),
           );
@@ -129,7 +146,7 @@ class EpisodeDownloadIcon extends StatelessWidget {
         return IconButton(
           tooltip: d.done ? 'On this phone' : 'Downloading',
           onPressed: () async {
-            if (await _confirmRemove(context, d)) await store.remove(d);
+            if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
           },
           icon: d.done
               ? const Icon(Icons.download_done_rounded, color: Colors.white)
@@ -175,7 +192,7 @@ class DownloadsRow extends StatelessWidget {
                 return Semantics(container: true, button: d.done, onLongPressHint: 'remove it', child: GestureDetector(
                   onTap: d.done ? () => playDownload(context, d) : null,
                   onLongPress: () async {
-                    if (await _confirmRemove(context, d)) await store.remove(d);
+                    if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
                   },
                   child: SizedBox(
                     width: 220,
@@ -252,11 +269,11 @@ class SeasonDownloadButton extends StatelessWidget {
               ? null
               : () async {
                   final s = SessionScope.read(context);
-                  for (final e in missing) {
-                    final d = store.of('episode', e.id);
-                    if (d != null) await store.remove(d);
-                    await store.episode(s, e);
-                  }
+                  await orSay(context, () async {
+                    for (final e in missing) {
+                      await store.episode(s, e);
+                    }
+                  });
                 },
           icon: Icon(missing.isEmpty && busy == 0 ? Icons.download_done_rounded : Icons.download_rounded),
           label: Text(missing.isEmpty

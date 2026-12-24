@@ -237,11 +237,8 @@ class _HomePageState extends State<HomePage> {
         if (mounted) _load();
       });
     }
-    if (_offline) {
-      unawaited(Downloads.instance.load());
-      return;
-    }
-    unawaited(Downloads.instance.load());
+    unawaited(Downloads.instance.load(s));
+    if (_offline) return;
     try {
       final arrived = await s.arrived();
       if (mounted) setState(() => _arrived = arrived);

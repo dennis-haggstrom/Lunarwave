@@ -21,6 +21,8 @@ class Download {
   final int systemId;
   final int sizeBytes;
   final int savedAt;
+  /// Whose it is (user ids). The same film for two people is one file.
+  final Set<int> owners;
   // From Android's download manager, refreshed while it runs.
   String status;
   int bytes;
@@ -38,6 +40,7 @@ class Download {
     required this.systemId,
     this.sizeBytes = 0,
     required this.savedAt,
+    required this.owners,
     this.status = 'waiting',
     this.bytes = 0,
     this.total = 0,
@@ -61,6 +64,7 @@ class Download {
         'system': systemId,
         'size': sizeBytes,
         'at': savedAt,
+        'owners': owners.toList(),
         'status': status,
         'bytes': bytes,
         'total': total,
@@ -78,6 +82,7 @@ class Download {
         systemId: j['system'] as int,
         sizeBytes: (j['size'] as int?) ?? 0,
         savedAt: (j['at'] as int?) ?? 0,
+        owners: {...?(j['owners'] as List?)?.cast<int>()},
         status: (j['status'] as String?) ?? 'waiting',
         bytes: (j['bytes'] as int?) ?? 0,
         total: (j['total'] as int?) ?? 0,
@@ -88,6 +93,7 @@ class Download {
 /// Films and episodes downloaded to watch without the server, on Android
 /// phones. Android's download manager does the work (it carries on with
 /// the app closed); this keeps the list and asks it how far along it is.
+/// Everyone who uses the phone sees only their own.
 class Downloads extends ChangeNotifier {
   Downloads._();
   static final Downloads instance = Downloads._();
@@ -98,15 +104,57 @@ class Downloads extends ChangeNotifier {
   static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android && !Device.isTv;
 
   final Map<String, Download> _items = {};
+  Session? _session;
   bool _loaded = false;
   Timer? _poll;
 
-  List<Download> get all => _items.values.toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
-  List<Download> get ready => all.where((d) => d.done).toList();
-  Download? of(String kind, int id) => _items['$kind-$id'];
+  int? get _me => _session?.user?.id;
+  bool _mine(Download d) => d.owners.contains(_me);
 
-  Future<void> load() async {
-    if (_loaded || !supported) return;
+  /// The ones of whoever is watching now.
+  List<Download> get all => _items.values.where(_mine).toList()..sort((a, b) => b.savedAt.compareTo(a.savedAt));
+  List<Download> get ready => all.where((d) => d.done).toList();
+  Download? of(String kind, int id) {
+    final d = _items['$kind-$id'];
+    return d != null && _mine(d) ? d : null;
+  }
+
+  /// The file is here already, whoever has it: no room needed for it.
+  bool has(String kind, int id) => _items['$kind-$id']?.failed == false;
+
+  static int _room(Iterable<Download> l) => l.fold(0, (a, d) => a + (d.total > 0 ? d.total : d.sizeBytes));
+
+  /// What other people's downloads take up. Never which ones they are.
+  int get othersBytes => _room(_items.values.where((d) => !_mine(d)));
+
+  /// Those of people who are no longer signed in on this phone.
+  List<Download> get _left {
+    final here = {_me, for (final p in _session?.profiles ?? const <Map<String, dynamic>>[]) p['id'] as int?};
+    return _items.values.where((d) => !d.owners.any(here.contains)).toList();
+  }
+
+  int get leftBytes => _room(_left);
+
+  Future<void> removeLeft() async {
+    for (final d in _left) {
+      await _delete(d);
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  /// Downloads from before they were kept per person: nobody knows whose
+  /// they are, so they go to the grown-ups on this phone. A child only gets
+  /// them when nobody else uses it.
+  static Set<int> firstOwners(List<Map<String, dynamic>> profiles, int? me) {
+    final adults = {for (final p in profiles) if (p['kid'] != true) p['id'] as int};
+    return adults.isNotEmpty ? adults : {for (final p in profiles) p['id'] as int, ?me};
+  }
+
+  Future<void> load(Session s) async {
+    _session = s;
+    if (_loaded) return notifyListeners();
+    if (!supported) return;
     _loaded = true;
     final prefs = await SharedPreferences.getInstance();
     final pos = prefs.getString('download_positions');
@@ -117,6 +165,11 @@ class Downloads extends ChangeNotifier {
     if (raw != null) {
       for (final j in (jsonDecode(raw) as List).cast<Map<String, Object?>>()) {
         final d = Download.fromJson(j);
+        if (!j.containsKey('owners')) {
+          d.owners.addAll(firstOwners(s.profiles, s.user?.id));
+          final at = _positions.remove(d.key);
+          if (at != null) _positions.addAll({for (final o in d.owners) '$o:${d.key}': at});
+        }
         _items[d.key] = d;
       }
     }
@@ -163,11 +216,23 @@ class Downloads extends ChangeNotifier {
   }
 
   Future<void> _start(Session s, Download Function(int systemId) make, MediaKind kind, int id, String title) async {
+    if (s.looking) throw Exception(Session.onlyLooking);
+    _session = s;
+    final key = '${kind == MediaKind.movie ? 'movie' : 'episode'}-$id';
+    final there = _items[key];
+    if (there != null && !there.failed) {
+      // Someone else here has it: the same file, now for both.
+      there.owners.add(_me!);
+      await _save();
+      return notifyListeners();
+    }
+    if (there != null) await _delete(there);
     final url = s.playUrl(kind, id);
     final name = '${kind == MediaKind.movie ? 'film' : 'episode'}-$id-${DateTime.now().millisecondsSinceEpoch}.mkv';
     final sys = await _channel.invokeMethod<int>('download', {'url': url, 'title': title, 'name': name});
     if (sys == null) return;
     final d = make(sys);
+    d.owners.addAll(there?.owners ?? const {});
     _items[d.key] = d;
     await _save();
     notifyListeners();
@@ -187,6 +252,7 @@ class Downloads extends ChangeNotifier {
           systemId: sys,
           sizeBytes: f.sizeBytes,
           savedAt: DateTime.now().millisecondsSinceEpoch,
+          owners: {s.user!.id},
         ),
         MediaKind.movie,
         f.id,
@@ -205,6 +271,7 @@ class Downloads extends ChangeNotifier {
           lengthSecs: e.durationSecs ?? (e.runtimeMin == null ? null : e.runtimeMin! * 60.0),
           systemId: sys,
           savedAt: DateTime.now().millisecondsSinceEpoch,
+          owners: {s.user!.id},
         ),
         MediaKind.episode,
         e.id,
@@ -215,21 +282,30 @@ class Downloads extends ChangeNotifier {
 
   /// Where the person stopped in a downloaded copy (kept on the phone, so
   /// it also works without the server).
-  double positionOf(Download d) => _positions[d.key] ?? 0;
+  double positionOf(Download d) => _positions['$_me:${d.key}'] ?? 0;
 
   Future<void> setPosition(String kind, int id, double secs) async {
-    _positions['$kind-$id'] = secs;
+    if (_session?.looking ?? false) return;
+    _positions['$_me:$kind-$id'] = secs;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('download_positions', jsonEncode(_positions));
   }
 
+  /// Off this person's list; the file goes when nobody else has it.
   Future<void> remove(Download d) async {
+    if (_session?.looking ?? false) throw Exception(Session.onlyLooking);
+    d.owners.remove(_me);
+    if (d.owners.isEmpty) await _delete(d);
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> _delete(Download d) async {
     try {
       await _channel.invokeMethod('removeDownload', {'id': d.systemId});
     } catch (_) {}
     _items.remove(d.key);
-    await _save();
-    notifyListeners();
+    _positions.removeWhere((k, _) => k.endsWith(':${d.key}'));
   }
 }
 
