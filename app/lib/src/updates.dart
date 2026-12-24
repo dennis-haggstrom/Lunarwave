@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'device.dart';
+import 'fetch.dart';
 import 'session.dart';
 import 'signed.dart';
 import 'ui/theme.dart';
@@ -86,38 +87,32 @@ Future<AppUpdate?> checkForUpdate(Session s) async {
   }
 }
 
-Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(double) progress) async {
+/// Fetches the update into [dir], carrying on with what an earlier try left
+/// there. Anything else in it (older updates) is cleared away.
+Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(double) progress, void Function(bool)? lost) async {
   await dir.create(recursive: true);
-  final file = File('${dir.path}${Platform.pathSeparator}${u.name}');
-  final c = _client();
-  try {
-    final req = await c.getUrl(Uri.parse('${s.serverUrl}/api/app/download/${Uri.encodeComponent(u.name)}'));
-    req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${s.token}');
-    final res = await req.close();
-    if (res.statusCode != 200) throw 'The server answered ${res.statusCode}.';
-    final total = res.contentLength > 0 ? res.contentLength : u.size;
-    final sink = file.openWrite();
-    var got = 0;
-    await for (final chunk in res) {
-      sink.add(chunk);
-      got += chunk.length;
-      if (total > 0) progress(got / total);
-    }
-    await sink.close();
-    return file;
-  } finally {
-    c.close(force: true);
+  final name = '${u.build}-${u.name}';
+  await for (final f in dir.list()) {
+    final n = f.uri.pathSegments.lastWhere((p) => p.isNotEmpty);
+    if (n != '$name.part' && n != '$name.from') await f.delete(recursive: true);
   }
+  return fetchFile(
+    Uri.parse('${s.serverUrl}/api/app/download/${Uri.encodeComponent(u.name)}'),
+    File('${dir.path}${Platform.pathSeparator}$name'),
+    headers: {HttpHeaders.authorizationHeader: 'Bearer ${s.token}'},
+    size: u.size,
+    progress: progress,
+    lost: lost,
+  );
 }
 
 /// Downloads the update and starts installing it. Returns a message to show,
 /// or null when the installer (Android) or the restart (Windows) took over.
-Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) progress) async {
+Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) progress, {void Function(bool)? lost}) async {
   if (Platform.isAndroid) {
     final cache = await _channel.invokeMethod<String>('cacheDir');
     final dir = Directory('$cache/updates');
-    if (await dir.exists()) await dir.delete(recursive: true);
-    final apk = await _download(s, u, dir, progress);
+    final apk = await _download(s, u, dir, progress, lost);
     final r = await _channel.invokeMethod<String>('install', {'path': apk.path});
     if (r == 'permission') {
       return 'Android needs to allow Palantíri to install apps. Turn it on in the page that opened '
@@ -127,8 +122,7 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
   }
   if (Platform.isWindows) {
     final dir = Directory('${Directory.systemTemp.path}\\palantiri-update');
-    if (await dir.exists()) await dir.delete(recursive: true);
-    final zip = await _download(s, u, dir, progress);
+    final zip = await _download(s, u, dir, progress, lost);
     // Before anything of it is unpacked or run. (Android checks APKs itself.)
     if (!await isOurs(zip, u.build, u.signature)) {
       await dir.delete(recursive: true);
@@ -258,6 +252,7 @@ class _UpdateDialog extends StatefulWidget {
 
 class _UpdateDialogState extends State<_UpdateDialog> {
   double? _progress;
+  bool _lost = false;
   String? _message = lastWindowsUpdateFailure() == null
       ? null
       : 'The last update couldn’t copy its files:\n${lastWindowsUpdateFailure()}\n\n'
@@ -266,11 +261,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Future<void> _go() async {
     setState(() {
       _progress = 0;
+      _lost = false;
       _message = null;
     });
     try {
       final m = await installUpdate(widget.session, widget.update, (p) {
         if (mounted) setState(() => _progress = p);
+      }, lost: (l) {
+        if (mounted && l != _lost) setState(() => _lost = l);
       });
       if (!mounted) return;
       if (m == null) {
@@ -285,7 +283,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _message = 'The update didn’t download: $e';
+          _message = 'The update didn’t download: $e\nChoose Update to carry on from where it stopped.';
         });
       }
     }
@@ -295,7 +293,9 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   Widget build(BuildContext context) {
     final mb = widget.update.size > 0 ? ' (${(widget.update.size / 1e6).round()} MB)' : '';
     final p = _progress;
-    return AlertDialog(
+    // Not closed by a tap beside it while it downloads: it would go on unseen,
+    // and a second one could start next to it.
+    return PopScope(canPop: p == null, child: AlertDialog(
       title: const Text('A new Palantíri is ready'),
       content: SizedBox(
         width: 420,
@@ -306,7 +306,12 @@ class _UpdateDialogState extends State<_UpdateDialog> {
             const SizedBox(height: 18),
             ClipRRect(borderRadius: BorderRadius.circular(9), child: LinearProgressIndicator(value: p, minHeight: 8)),
             const SizedBox(height: 8),
-            Text('Downloading… ${(p * 100).round()}%', style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+            Text(
+              _lost
+                  ? 'The connection was lost. Carrying on from ${(p * 100).round()}%…'
+                  : 'Downloading… ${(p * 100).round()}%',
+              style: const TextStyle(color: Pal.quiet, fontSize: 13),
+            ),
           ],
           if (_message != null) ...[
             const SizedBox(height: 14),
@@ -320,7 +325,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
               TextButton(onPressed: () => Navigator.pop(context), child: const Text('Later')),
               FilledButton(autofocus: true, onPressed: _go, child: const Text('Update')),
             ],
-    );
+    ));
   }
 }
 
