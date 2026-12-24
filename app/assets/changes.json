@@ -1,5 +1,15 @@
 [
   {
+    "id": 28,
+    "date": "2026-12-24",
+    "title": "Security",
+    "items": [
+      "Your PIN is now a real lock: on a shared TV, nothing of yours opens until it's typed. Changing it needs the old PIN or your password.",
+      "The age limit on kids profiles is now also enforced by the server.",
+      "New passwords need at least 10 characters. Devices not used for 90 days are signed out."
+    ]
+  },
+  {
     "id": 27,
     "date": "2026-12-24",
     "title": "Night mode",
@@ -207,17 +217,6 @@
       "While connected, Play sends the film or episode to the TV, with your subtitles.",
       "The phone becomes the remote: pause, skip back 10 s or forward 30 s, drag to any point, change subtitles, stop.",
       "Progress is saved as it plays, so you can carry on anywhere."
-    ]
-  },
-  {
-    "id": 8,
-    "date": "2026-12-21",
-    "title": "TV fixes",
-    "items": [
-      "Racing through rows and the channel list no longer closes the app on the Google TV Streamer.",
-      "The stone sits level with the tabs on TV.",
-      "Channel logos use less memory.",
-      "If the app crashes or freezes, it tells the server why, so it can be fixed."
     ]
   }
 ]
