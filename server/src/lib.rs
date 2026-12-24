@@ -10,6 +10,8 @@ pub mod app_updates;
 pub mod arr;
 pub mod auth;
 pub mod backup;
+pub mod bugs;
+pub mod cleanup;
 pub mod config;
 pub mod countries;
 pub mod details;

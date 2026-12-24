@@ -50,6 +50,8 @@ dependencies:
   cast: ^2.1.0 # only its Cast v2 protobuf (its discovery is for an old bonsoir)
   bonsoir: ^7.1.6
   path_provider: ^2.1.5
+  # Pictures for bug reports (Debugging).
+  image_picker: ^1.2.0
 
 dev_dependencies:
   flutter_test:
