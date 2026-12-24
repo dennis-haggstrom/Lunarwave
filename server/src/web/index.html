@@ -459,13 +459,17 @@ const said = async res => {
     : `Something went wrong on the server (error ${res.status}). Try again in a moment.` };
 };
 async function api(path, opts = {}) {
+  const body = opts.body ? JSON.stringify(opts.body) : undefined;
   const res = await fetch(path, {
     method: opts.method || 'GET',
     headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
-    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    body,
+    // A change is sent to the end even if the page is closed right after
+    // (browsers allow that for small ones).
+    keepalive: !!opts.method && (body || '').length < 20000,
   }).catch(() => { throw new Error(NO_ANSWER); });
   if (res.status === 401) { signOut(false); throw new Error('Sign in again.'); }
-  if (!res.ok) { const { msg, twoStep } = await said(res); throw Object.assign(new Error(msg), { twoStep: !!twoStep }); }
+  if (!res.ok) { const { msg, twoStep } = await said(res); throw Object.assign(new Error(msg), { twoStep: !!twoStep, status: res.status }); }
   return res.status === 204 || res.status === 202 ? null : res.json();
 }
 
@@ -477,6 +481,8 @@ function sayChosen(root) {
 new MutationObserver(() => { clearTimeout(sayChosen.h); sayChosen.h = setTimeout(sayChosen, 50, document); })
   .observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
 
+// A button whose press failed says why, instead of nothing at all.
+window.addEventListener('unhandledrejection', e => { if (e.reason && e.reason.constructor === Error && e.reason.message) toast(e.reason.message); });
 function toast(msg, undo) {
   const t = $('#toast');
   t.innerHTML = esc(msg) + (undo ? '<button class="undo">Undo</button>' : '');
@@ -557,7 +563,14 @@ const pages = {
 };
 async function start() {
   if (!token) return showSignIn();
-  try { me = await api('/api/me'); } catch { return showSignIn(); }
+  try { me = await api('/api/me'); } catch (e) {
+    if (!token || (e.status && e.status < 500)) return showSignIn();
+    // The server is away (an update, a restart): still signed in, so wait for it.
+    if (!$('#away')) { const w = document.createElement('div'); w.id = 'away'; w.className = 'empty'; w.style.cssText = 'position:fixed;inset:0;display:grid;place-content:center;padding:24px'; w.setAttribute('role', 'status'); document.body.append(w); }
+    $('#away').textContent = e.message;
+    return void setTimeout(start, 5000);
+  }
+  $('#away')?.remove();
   await freshLinks();
   $('#signin').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
@@ -1166,9 +1179,12 @@ async function playItem(kind, it, startAt) {
   let saved = 0;
   const save = async (force) => { const p = now(); if (!force && Math.abs(p - saved) < 10) return; saved = p;
     try { await api(base + '/progress', { method: 'PUT', body: { position_secs: p, duration_secs: dur || null } }); } catch {} };
+  // The tab closed in the middle of the film.
+  const left = () => save(true);
+  window.addEventListener('pagehide', left);
   const timer = setInterval(() => save(false), 15000);
-  const close = () => { save(true); link.stop(); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
-    document.removeEventListener('keydown', keys, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); route(true); };
+  const close = () => { const kept = save(true); window.removeEventListener('pagehide', left); link.stop(); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
+    document.removeEventListener('keydown', keys, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); kept.then(() => route(true)); };
   let seekTimer;
   const jump = d => { clearTimeout(seekTimer); seek.value = Math.round((+seek.dataset.to || now()) + d); seek.dataset.to = seek.value; box.querySelector('[data-t]').textContent = hms(+seek.value);
     seekTimer = setTimeout(() => { delete seek.dataset.to; link.fresh(); load(+seek.value); }, 600); };
@@ -1211,7 +1227,8 @@ async function playItem(kind, it, startAt) {
   };
   seek.oninput = () => { dragging = true; box.querySelector('[data-t]').textContent = hms(+seek.value); };
   seek.onchange = () => { dragging = false; link.fresh(); load(+seek.value); };
-  box.querySelector('[data-sub]').onchange = e => pickSub(e.target.value);
+  // Let go of the menu, or it keeps the keys (Space, arrows, Esc).
+  box.querySelector('[data-sub]').onchange = e => { e.target.blur(); pickSub(e.target.value); };
   load(startAt); if (wanted && wanted.burn == null) pickSub(String(wanted.index)); wake();
 }
 const hms = s => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };

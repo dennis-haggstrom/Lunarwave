@@ -625,18 +625,30 @@ fn clean_base(base_url: &str) -> String {
         .unwrap_or_else(|_| raw.to_string())
 }
 
+/// For what the server fetches from elsewhere first (channels and guide).
+const LONG: std::time::Duration = std::time::Duration::from_secs(600);
+
 impl Client {
     pub fn new(base_url: &str) -> Self {
-        let http = reqwest::Client::builder()
-            .user_agent(concat!("Palantiri-App/", env!("CARGO_PKG_VERSION")))
-            .connect_timeout(std::time::Duration::from_secs(10))
-            .redirect(redirects())
-            .build()
-            .expect("http client");
+        // One for the whole app: its open connections are used again, so a
+        // page doesn't shake hands with the server for every call.
+        static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+            let secs = std::time::Duration::from_secs;
+            reqwest::Client::builder()
+                .user_agent(concat!("Palantiri-App/", env!("CARGO_PKG_VERSION")))
+                .connect_timeout(secs(10))
+                // A connection that died without a word must not leave a page
+                // loading for ever.
+                .timeout(secs(60))
+                .pool_idle_timeout(secs(20))
+                .redirect(redirects())
+                .build()
+                .expect("http client")
+        });
         Self {
             base: clean_base(base_url),
             token: None,
-            http,
+            http: HTTP.clone(),
         }
     }
 
@@ -1289,6 +1301,7 @@ impl Client {
     pub async fn save_livetv_settings(&self, body: &serde_json::Value) -> Result<LiveTvSettings> {
         let res = self
             .req(reqwest::Method::PUT, "/api/livetv/settings")
+            .timeout(LONG)
             .json(body)
             .send()
             .await?;
@@ -1298,6 +1311,7 @@ impl Client {
     pub async fn refresh_livetv(&self) -> Result<LiveTvSettings> {
         let res = self
             .req(reqwest::Method::POST, "/api/livetv/refresh")
+            .timeout(LONG)
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)
