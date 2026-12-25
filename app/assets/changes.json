@@ -1,5 +1,21 @@
 [
   {
+    "id": 37,
+    "date": "2026-12-25",
+    "title": "The side menu is back",
+    "items": [
+      "On computers and tablets the menu is down the left side again",
+      "Continue watching shows a line for how far you got, instead of the moon"
+    ],
+    "sv": {
+      "title": "Sidomenyn är tillbaka",
+      "items": [
+        "På datorer och surfplattor ligger menyn till vänster igen",
+        "Fortsätt titta visar en linje för hur långt du kommit, i stället för månen"
+      ]
+    }
+  },
+  {
     "id": 36,
     "date": "2026-12-25",
     "title": "Palantíri is now Lunarwave",
@@ -235,19 +251,6 @@
       "Search by voice on Android phones and TVs: the microphone next to the search box.",
       "Download a whole season at once on the phone.",
       "The big film on Home plays a short silent clip on computers. Phones can turn it on under Account."
-    ]
-  },
-  {
-    "id": 17,
-    "date": "2026-12-23",
-    "title": "Smoother player on computers",
-    "items": [
-      "Subtitles move up above the bar and the chapter pictures instead of hiding behind them.",
-      "The chapter pictures follow when you jump while paused.",
-      "Escape goes back a page on Windows and Linux, and long films' times no longer touch the bar.",
-      "Posters further down the Films list start loading before you reach them.",
-      "Windows: Palantíri now has its own Start menu entry.",
-      "Watching a film again picks up where you stopped, and it shows in Continue watching."
     ]
   }
 ]
