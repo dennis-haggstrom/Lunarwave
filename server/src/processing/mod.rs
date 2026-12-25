@@ -328,25 +328,68 @@ pub(crate) async fn finish_imports(s: &AppState) {
                     None => false,
                 };
             }
-            if !ready {
+            if ready && import_held(s, client, name, &h).await {
+                let mut asked = ASKED.lock().unwrap();
+                asked.insert(h.download_id.clone());
+                asked.extend(h.paths().map(str::to_string));
+            }
+        }
+        for path in left_behind(&s.db, &libs, arr).await {
+            if ASKED.lock().unwrap().contains(&path) {
                 continue;
             }
-            let file = h.paths().next().and_then(|p| Path::new(p).file_name()).unwrap_or_default().to_string_lossy().to_string();
-            match client.import_held(&h).await {
-                Ok(()) => {
-                    ASKED.lock().unwrap().insert(h.download_id.clone());
-                    crate::activity::log(&s.db, "convert", format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")).await;
-                    // Moved in a moment: then the library looks for it.
-                    let rescan = s.rescan.clone();
-                    tokio::spawn(async move {
-                        tokio::time::sleep(std::time::Duration::from_secs(90)).await;
-                        rescan.notify_one();
-                    });
+            match client.held_file(arr == "radarr", &path).await {
+                Ok(Some(h)) => {
+                    if import_held(s, client, name, &h).await {
+                        ASKED.lock().unwrap().insert(path);
+                    }
                 }
-                Err(e) => tracing::warn!("processing: {arr} did not import {file}: {e:#}"),
+                Ok(None) => {}
+                Err(e) => tracing::debug!("processing: {arr} about {path}: {e:#}"),
             }
         }
     }
+}
+
+/// Presses Import in Radarr/Sonarr. Whether it took the order.
+async fn import_held(s: &AppState, client: &crate::arr::ArrClient, name: &str, h: &crate::arr::Held) -> bool {
+    let file = h.paths().next().and_then(|p| Path::new(p).file_name()).unwrap_or_default().to_string_lossy().to_string();
+    if let Err(e) = client.import_held(h).await {
+        tracing::warn!("processing: {name} did not import {file}: {e:#}");
+        return false;
+    }
+    crate::activity::log(&s.db, "convert", format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")).await;
+    // Moved in a moment: then the library looks for it.
+    let rescan = s.rescan.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_secs(90)).await;
+        rescan.notify_one();
+    });
+    true
+}
+
+/// Files Radarr/Sonarr was asked to import the last few days that are still
+/// among the downloads, as it sees them. The newest get a moment to move.
+async fn left_behind(db: &sqlx::SqlitePool, libs: &[&Library], arr: &str) -> Vec<String> {
+    let files: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT COALESCE(output, path) FROM jobs WHERE status = 'done' AND note LIKE '%sent to ' || ? || '%' \
+         AND datetime(finished_at) BETWEEN datetime('now', '-3 days') AND datetime('now', '-3 minutes')",
+    )
+    .bind(arr)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    let mut out = Vec::new();
+    for f in files {
+        let seen = libs.iter().find_map(|l| Some(Path::new(l.arr_path.as_deref()?).join(Path::new(&f).strip_prefix(&l.path).ok()?)));
+        if let Some(p) = seen
+            && is_converted(db, &f).await
+            && tokio::fs::try_exists(&f).await.unwrap_or(false)
+        {
+            out.push(p.to_string_lossy().to_string());
+        }
+    }
+    out
 }
 
 /// Where this server sees a file that Radarr/Sonarr sees at `path`.

@@ -139,6 +139,67 @@ async fn held_back_downloads_are_imported() {
     assert_eq!(asked[0]["files"][0]["downloadId"], "held-a");
 }
 
+/// With Sonarr's own import off, its queue is empty: the file is still there
+/// after it was asked, and its history says what it was picked for.
+#[tokio::test]
+async fn files_left_behind_are_imported() {
+    use axum::{Json, Router, extract::State, http::{Method, Uri}};
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    type Asked = Arc<Mutex<Vec<Value>>>;
+    async fn answer(State(asked): State<Asked>, m: Method, uri: Uri, body: String) -> Json<Value> {
+        let body: Value = serde_json::from_str(&body).unwrap_or_default();
+        Json(match (m, uri.path()) {
+            (Method::GET, "/api/v3/queue") => json!({ "records": [] }),
+            (Method::GET, "/api/v3/manualimport") => json!([{ "path": "/downloads/tv/rock.s01e01/rock.s01e01.mkv", "episodes": [], "releaseGroup": "g",
+                "quality": { "quality": { "id": 3 } }, "languages": [{ "id": 0 }], "releaseType": "unknown", "rejections": [{ "reason": "Unknown Series", "type": "permanent" }] }]),
+            (Method::GET, "/api/v3/history") => json!({ "records": [{ "eventType": "grabbed", "sourceTitle": "rock.s01e01", "seriesId": 4, "episodeId": 40 }] }),
+            (Method::POST, "/api/v3/manualimport") => {
+                let mut f = body[0].clone();
+                assert_eq!(f["seriesId"], 4);
+                f["episodes"] = json!([{ "id": 40 }]);
+                f["languages"] = json!([{ "id": 1 }]);
+                f["rejections"] = json!([]);
+                json!([f])
+            }
+            (Method::POST, "/api/v3/command") => {
+                asked.lock().unwrap().push(body);
+                json!({})
+            }
+            _ => json!([]),
+        })
+    }
+    let asked = Asked::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let app = Router::new().fallback(answer).with_state(asked.clone());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let (mut s, dir) = state().await;
+    s.sonarr = Some(crate::arr::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None }));
+    let lib = dir.path().join("dl");
+    let file = lib.join("rock.s01e01/rock.s01e01.mkv");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, b"x").unwrap();
+    sql(&s, "DELETE FROM libraries").await;
+    sqlx::query("INSERT INTO libraries (name, path, enabled, arr, arr_path, updated_at) VALUES ('d', ?, 1, 'sonarr', '/downloads/tv', '')").bind(lib.to_str().unwrap()).execute(&s.db).await.unwrap();
+    crate::processing::queue(&s.db, None, None, "flow", file.to_str().unwrap()).await.unwrap();
+
+    // Just asked: Sonarr may still be moving it.
+    sqlx::query("UPDATE jobs SET status = 'done', note = 'x; sent to sonarr', finished_at = ?").bind(crate::now()).execute(&s.db).await.unwrap();
+    crate::processing::finish_imports(&s).await;
+    assert!(asked.lock().unwrap().is_empty());
+
+    sql(&s, "UPDATE jobs SET finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").await;
+    crate::processing::finish_imports(&s).await;
+    crate::processing::finish_imports(&s).await;
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["name"], "ManualImport");
+    assert_eq!(asked[0]["files"][0]["path"], "/downloads/tv/rock.s01e01/rock.s01e01.mkv");
+    assert_eq!(asked[0]["files"][0]["seriesId"], 4);
+    assert_eq!(asked[0]["files"][0]["episodeIds"], json!([40]));
+}
+
 /// The same file is never in the queue twice.
 #[tokio::test]
 async fn a_file_is_queued_once() {

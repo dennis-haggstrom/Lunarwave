@@ -372,11 +372,44 @@ impl ArrClient {
             let found = self
                 .get("manualimport", &[("downloadId", id.to_string()), ("filterExistingFiles", "true".into())])
                 .await?;
-            if let Some(files) = import_files(&found, films, id) {
+            if let Some(files) = import_files(&found, films, Some(id)) {
                 out.push(Held { download_id: id.to_string(), files });
             }
         }
         Ok(out)
+    }
+
+    /// The same for a finished download that is no longer in the queue:
+    /// Radarr/Sonarr forget them there when their own "Completed Download
+    /// Handling" is off. `path` is the file as they see it. Their history
+    /// says which film or episodes it was picked for.
+    pub async fn held_file(&self, films: bool, path: &str) -> Result<Option<Held>> {
+        let found = self.get("manualimport", &[("folder", path.to_string()), ("filterExistingFiles", "true".into())]).await?;
+        let Some(file) = found.as_array().filter(|a| a.len() == 1).map(|a| &a[0]).filter(|f| is_unknown_title(f)) else { return Ok(None) };
+        let history = self
+            .get(
+                "history",
+                &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
+            )
+            .await?;
+        let Some((id, episodes)) = grabbed_for(&history, films, path) else { return Ok(None) };
+        let mut ask = json!({ "path": file["path"], "quality": file["quality"], "languages": file["languages"] });
+        for k in ["releaseGroup", "indexerFlags", "releaseType"] {
+            if !file[k].is_null() {
+                ask[k] = file[k].clone();
+            }
+        }
+        ask[if films { "movieId" } else { "seriesId" }] = json!(id);
+        // Now that it knows the title, does it want the file?
+        let mut answer = self.post("manualimport", &json!([ask])).await?;
+        for f in answer.as_array_mut().into_iter().flatten() {
+            f[if films { "movie" } else { "series" }] = json!({ "id": id });
+            let same = films || f["episodes"].as_array().into_iter().flatten().all(|e| e["id"].as_i64().is_some_and(|e| episodes.contains(&e)));
+            if !same {
+                return Ok(None);
+            }
+        }
+        Ok(import_files(&answer, films, None).map(|files| Held { download_id: path.to_string(), files }))
     }
 
     /// Does what the Import button in Radarr/Sonarr does.
@@ -422,15 +455,45 @@ fn is_held_by_name(r: &Value) -> bool {
         })
 }
 
+/// The one thing wrong with the file is that its name fits no title.
+fn is_unknown_title(f: &Value) -> bool {
+    let why: Vec<&Value> = f["rejections"].as_array().into_iter().flatten().collect();
+    !why.is_empty() && why.iter().all(|r| r["reason"].as_str().is_some_and(|r| ["unknown series", "unknown movie"].contains(&r.to_lowercase().as_str())))
+}
+
+/// The film, or the show and its episodes, that the newest download with
+/// this file's or its folder's name was picked for.
+fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
+    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+    let p = std::path::Path::new(path);
+    let names = [p.file_stem(), p.parent().and_then(|d| d.file_name())].map(|n| plain(&n.unwrap_or_default().to_string_lossy()));
+    let grabs: Vec<&Value> = history["records"]
+        .as_array()?
+        .iter()
+        .filter(|r| r["eventType"] == "grabbed")
+        .filter(|r| r["sourceTitle"].as_str().map(plain).is_some_and(|t| !t.is_empty() && names.contains(&t)))
+        .collect();
+    let title = if films { "movieId" } else { "seriesId" };
+    let id = grabs.first()?[title].as_i64()?;
+    // Picked for two different titles: no guessing.
+    if grabs.iter().any(|r| r[title].as_i64() != Some(id)) {
+        return None;
+    }
+    Some((id, grabs.iter().filter_map(|r| r["episodeId"].as_i64()).collect()))
+}
+
 /// The files to import, or None if one of them isn't certain: no film or
 /// episode, or a reason against it ("Not an upgrade").
-fn import_files(found: &Value, films: bool, download_id: &str) -> Option<Vec<Value>> {
+fn import_files(found: &Value, films: bool, download_id: Option<&str>) -> Option<Vec<Value>> {
     let mut out = Vec::new();
     for f in found.as_array()? {
         if !f["rejections"].as_array().is_none_or(Vec::is_empty) {
             return None;
         }
-        let mut file = json!({ "path": f["path"].as_str()?, "quality": f["quality"], "languages": f["languages"], "downloadId": download_id });
+        let mut file = json!({ "path": f["path"].as_str()?, "quality": f["quality"], "languages": f["languages"] });
+        if let Some(id) = download_id {
+            file["downloadId"] = json!(id);
+        }
         for k in ["folderName", "releaseGroup", "indexerFlags", "releaseType"] {
             if !f[k].is_null() {
                 file[k] = f[k].clone();
@@ -513,13 +576,28 @@ mod tests {
         let file = |rejections: serde_json::Value, episodes: serde_json::Value| json!([{ "path": "/downloads/tv/a/a.mkv", "series": { "id": 4 }, "episodes": episodes,
             "quality": { "quality": { "id": 3 } }, "languages": [{ "id": 1 }], "releaseGroup": "g", "rejections": rejections }]);
         assert_eq!(
-            super::import_files(&file(json!([]), json!([{ "id": 40 }])), false, "SAB1"),
+            super::import_files(&file(json!([]), json!([{ "id": 40 }])), false, Some("SAB1")),
             Some(vec![json!({ "path": "/downloads/tv/a/a.mkv", "seriesId": 4, "episodeIds": [40], "quality": { "quality": { "id": 3 } },
                 "languages": [{ "id": 1 }], "releaseGroup": "g", "downloadId": "SAB1" })])
         );
-        assert_eq!(super::import_files(&file(json!([{ "reason": "Not an upgrade" }]), json!([{ "id": 40 }])), false, "SAB1"), None);
-        assert_eq!(super::import_files(&file(json!([]), json!([])), false, "SAB1"), None);
-        assert_eq!(super::import_files(&json!([]), false, "SAB1"), None);
+        assert_eq!(super::import_files(&file(json!([{ "reason": "Not an upgrade" }]), json!([{ "id": 40 }])), false, Some("SAB1")), None);
+        assert_eq!(super::import_files(&file(json!([]), json!([])), false, Some("SAB1")), None);
+        assert_eq!(super::import_files(&json!([]), false, Some("SAB1")), None);
+    }
+
+    #[test]
+    fn history_says_what_a_file_is() {
+        use serde_json::json;
+        let grab = |title: &str, series: i64, episode: i64| json!({ "eventType": "grabbed", "sourceTitle": title, "seriesId": series, "episodeId": episode });
+        let path = "/downloads/tv/stone.s01e01.web-g/abc.mkv";
+        let h = json!({ "records": [grab("Other.S01E01", 7, 70), grab("Stone S01E01 WEB-G", 4, 40), { "eventType": "downloadFailed", "sourceTitle": "stone.s01e01.web-g", "seriesId": 9 }] });
+        assert_eq!(super::grabbed_for(&h, false, path), Some((4, vec![40])));
+        assert_eq!(super::grabbed_for(&h, false, "/downloads/tv/x/x.mkv"), None);
+        let two = json!({ "records": [grab("stone.s01e01.web-g", 4, 40), grab("stone.s01e01.web-g", 5, 50)] });
+        assert_eq!(super::grabbed_for(&two, false, path), None);
+        let why = |r: &[&str]| super::is_unknown_title(&json!({ "rejections": r.iter().map(|r| json!({ "reason": r })).collect::<Vec<_>>() }));
+        assert!(why(&["Unknown Series"]) && why(&["Unknown Movie"]));
+        assert!(!why(&[]) && !why(&["Sample"]) && !why(&["Unknown Series", "Sample"]));
     }
 
     /// A film or show Radarr/Sonarr has without a file is watched over and
