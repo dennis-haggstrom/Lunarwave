@@ -116,13 +116,13 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
         if (!popped && me != null && _busy == null) _pick(me);
       },
       child: Scaffold(
-      backgroundColor: const Color(0xFF060607),
+      backgroundColor: const Color(0xFF08090D),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(28),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(tr("Who's watching?"), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
+              Text(tr("Who's watching?"), style: TextStyle(fontFamily: 'Outfit', fontSize: 34, fontWeight: FontWeight.w600, letterSpacing: -0.8)),
               const SizedBox(height: 36),
               if (people == null)
                 const SizedBox(height: size2, child: Center(child: CircularProgressIndicator()))
@@ -148,7 +148,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: 24),
-                Text(_error!, style: const TextStyle(color: Pal.ember)),
+                Text(_error!, style: const TextStyle(color: Pal.amber)),
               ],
               const SizedBox(height: 36),
               Row(mainAxisSize: MainAxisSize.min, children: [

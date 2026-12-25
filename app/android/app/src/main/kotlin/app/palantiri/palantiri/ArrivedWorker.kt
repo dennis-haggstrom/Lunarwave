@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit
  * Asks the server every 15 minutes or so (Android decides exactly when)
  * whether something this person asked for has arrived, and tells them
  * with a notification, also while the app is closed. No Google services:
- * the phone asks the Palantíri server itself.
+ * the phone asks the Lunarwave server itself.
  */
 class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -91,7 +91,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
                 val id = a.getLong("id")
                 if (id > newest) newest = id
                 // The first time only learns where the log is; old alerts stay quiet.
-                if (last >= 0) notify(applicationContext, (id % 100000).toInt() + 500000, say("Palantíri server", "Palantíri-servern"), a.optString("text"), ALERTS)
+                if (last >= 0) notify(applicationContext, (id % 100000).toInt() + 500000, say("Lunarwave server", "Lunarwave-servern"), a.optString("text"), ALERTS)
             }
             if (last < 0 && list.length() == 0) newest = 0
             if (newest != last) prefs.edit().putLong("alert", newest).apply()

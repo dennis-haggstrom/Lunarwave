@@ -847,6 +847,8 @@ pub struct VideoInfo {
     /// Dolby Vision profile and its fallback (0 = none: DV-only).
     pub dv_profile: Option<i64>,
     pub dv_compat: Option<i64>,
+    /// How big the file is, in bytes.
+    pub size: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -896,6 +898,7 @@ pub async fn video_info(path: &str) -> VideoInfo {
         dv_compat: dovi.and_then(|d| d["dv_bl_signal_compatibility_id"].as_i64()),
         primaries: v.color_primaries,
         pix_fmt: v.pix_fmt,
+        size: tokio::fs::metadata(path).await.ok().map(|m| m.len()),
     }
 }
 

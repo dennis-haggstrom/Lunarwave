@@ -32,14 +32,14 @@ Future<void> showWhatsNewOnce(BuildContext context) async {
   await showDialog<void>(
     context: context,
     builder: (ctx) => Dialog(
-      backgroundColor: const Color(0xF2141418),
+      backgroundColor: const Color(0xFA12141D),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 560, maxHeight: MediaQuery.sizeOf(ctx).height * 0.85),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(28, 26, 28, 18),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr("What's new"), style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+            Text(tr("What's new"), style: TextStyle(fontFamily: 'Outfit', fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
             const SizedBox(height: 14),
             Flexible(
               child: SingleChildScrollView(

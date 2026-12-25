@@ -1,5 +1,5 @@
 name: palantiri
-description: "Palantíri: films, shows, requests and live TV."
+description: "Lunarwave: films, shows, requests and live TV."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -74,8 +74,6 @@ flutter:
   uses-material-design: true
   assets:
     - assets/changes.json
-  shaders:
-    - shaders/palantir.frag
   fonts:
     - family: Inter
       fonts:
@@ -87,9 +85,10 @@ flutter:
           weight: 600
         - asset: assets/fonts/inter/Inter-Bold.otf
           weight: 700
-    - family: Marcellus
+    - family: Outfit
       fonts:
-        - asset: assets/fonts/marcellus/Marcellus-Regular.ttf
+        - asset: assets/fonts/outfit/Outfit-SemiBold.ttf
+          weight: 600
 
 dependency_overrides:
   # 14.x needs compileSdk 37 (not on the CI Android SDK yet).

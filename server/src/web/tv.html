@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=1920, initial-scale=1">
-<title>Palantíri</title>
+<title>Lunarwave</title>
 <style>
-/* Palantíri for Samsung TVs (Tizen 5+, Chromium 63): plain ES2017, no
+/* Lunarwave for Samsung TVs (Tizen 5+, Chromium 63): plain ES2017, no
    build step. Everything is sized in rem, and 1rem = 1/96 of the screen
    width, so it looks the same at 1280, 1920 or 3840 wide. */
 @font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; }
@@ -274,7 +274,7 @@ function signOut() { token = ''; linkKey = ''; localStorage.removeItem('pal.tv.t
 function showSignIn() {
   onBack = null; setBg(null); scope = null;
   var app = $('#app');
-  app.innerHTML = '<div class="signin"><div class="orb"></div><h1>Palantíri</h1>' +
+  app.innerHTML = '<div class="signin"><div class="orb"></div><h1>Lunarwave</h1>' +
     '<input class="f" id="nm" placeholder="' + tr('Name') + '" autocomplete="username">' +
     '<input class="f" id="pw" type="password" placeholder="' + tr('Password') + '" autocomplete="current-password">' +
     '<input class="f" id="cd" placeholder="' + tr('Code from your phone') + '" autocomplete="off" style="display:none">' +
@@ -356,7 +356,7 @@ function showDetail(m, show) {
 var tab = 'home';
 function frame(active) {
   var app = $('#app');
-  app.innerHTML = '<div class="top"><div class="brand"><div class="orb"></div>Palantíri</div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
+  app.innerHTML = '<div class="top"><div class="brand"><div class="orb"></div>Lunarwave</div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
   var top = $('.top');
   [['home', tr('Home')], ['films', tr('Films')], ['shows', tr('Shows')], ['live', tr('Live TV')], ['discover', tr('Discover')]].forEach(function (t) {
     if (t[0] === 'films' && me && !me.can_films) return;

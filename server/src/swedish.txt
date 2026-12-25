@@ -107,7 +107,7 @@ A request⇒Ett önskemål
 Database backed up ({0}).⇒Databasen säkerhetskopierad ({0}).
 The nightly database backup failed: {0}⇒Nattens säkerhetskopiering av databasen misslyckades: {0}
 {0} reported a problem: {1}⇒{0} rapporterade ett fel: {1}
-{0} looked at Palantíri as {1}.⇒{0} tittade på Palantíri som {1}.
+{0} looked at Lunarwave as {1}.⇒{0} tittade på Lunarwave som {1}.
 {0} sign-in not used for {1} days ran out.⇒{0} inloggning som inte använts på {1} dagar har gått ut.
 {0} sign-ins not used for {1} days ran out.⇒{0} inloggningar som inte använts på {1} dagar har gått ut.
 The server still runs with full rights (root): {0}.⇒Servern körs fortfarande med fulla rättigheter (root): {0}.

@@ -8,7 +8,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'film_page.dart' show CastCard;
 import 'livetv.dart' show TvPlayerPage;
-import 'stone.dart' show Backdrop;
+import 'backdrop.dart' show Backdrop;
 import 'theme.dart';
 import 'discover.dart';
 import 'widgets.dart';
@@ -184,7 +184,7 @@ class _SearchPageState extends State<SearchPage> {
 
     Widget heading(String t) => Padding(
           padding: EdgeInsets.fromLTRB(pad, 26, pad, 12),
-          child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          child: Text(t, style: TextStyle(fontFamily: 'Outfit', fontSize: Device.isTv ? 18 : 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         );
     Widget row(double height, int count, IndexedWidgetBuilder b) =>
         SideRow(height: height, pad: pad, itemCount: count, itemBuilder: b);
@@ -263,7 +263,7 @@ class _SearchPageState extends State<SearchPage> {
                 child: Padding(
                   padding: EdgeInsets.fromLTRB(pad, 20, pad, 0),
                   child: Row(children: [
-                    Text(p.name, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                    Text(p.name, style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600)),
                     const SizedBox(width: 12),
                     TextButton.icon(
                       onPressed: () => setState(() => _person = null),

@@ -56,3 +56,12 @@ String flagFor({String? language, String? title}) {
   }
   return '';
 }
+
+/// The language a track's tag stands for ("swe"), in the app's language.
+String trackLanguage(String? tag) {
+  if (tag == null || tag.isEmpty || tag == 'und') return tr('Unknown language');
+  for (final l in subtitleLanguages) {
+    if (isLanguage(l.code, language: tag)) return l.name;
+  }
+  return tag.toUpperCase();
+}

@@ -183,7 +183,7 @@ class _PinDialogState extends State<_PinDialog> {
             child: OutlinedButton(
               autofocus: d == '1',
               onPressed: () => _add(d),
-              child: Text(d, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+              child: Text(d, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
             ),
           ),
         );
@@ -217,7 +217,7 @@ class _PinDialogState extends State<_PinDialog> {
           ])),
           ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 22, maxWidth: 260),
-              child: Semantics(liveRegion: true, child: Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Pal.ember)))),
+              child: Semantics(liveRegion: true, child: Text(_error ?? '', textAlign: TextAlign.center, style: const TextStyle(color: Pal.amber)))),
           for (final row in const [
             ['1', '2', '3'],
             ['4', '5', '6'],

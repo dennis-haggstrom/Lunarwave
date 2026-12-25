@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cast.dart';
 import '../device.dart';
+import '../film_facts.dart';
+import '../languages.dart';
 
 import '../rust/api/palantiri.dart';
 import '../plain.dart';
@@ -13,7 +15,8 @@ import '../downloads.dart';
 import '../mine.dart';
 import 'downloads_ui.dart';
 import 'player.dart';
-import 'stone.dart';
+import 'backdrop.dart';
+import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -56,6 +59,7 @@ class _FilmPageState extends State<FilmPage> {
   }
 
   Timer? _load;
+  bool _asked = false;
 
   /// Opens the film in the background, once the page has settled (or the
   /// player it came back from has closed), so Play starts at once.
@@ -70,6 +74,10 @@ class _FilmPageState extends State<FilmPage> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_more == null) _loadMore();
+    if (!_asked) {
+      _asked = true;
+      _loadFile();
+    }
     if (_load == null) _loadFilm();
   }
 
@@ -128,11 +136,11 @@ class _FilmPageState extends State<FilmPage> {
             title: f.title,
             maxWidth: tv ? 340 : (wide ? 460 : 300),
             height: tv ? 64 : (wide ? 120 : 96),
-            style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
+            style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
           )
         else
           Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+              style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
         // The facts as small chips, like on Home.
         Wrap(spacing: 8, runSpacing: 6, children: [
@@ -144,8 +152,8 @@ class _FilmPageState extends State<FilmPage> {
               if (f.genres != null) ...f.genres!.split(', ').map(genreName),
             ])
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
                 child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
               ),
           ]),
@@ -162,6 +170,15 @@ class _FilmPageState extends State<FilmPage> {
                 overflow: wide ? TextOverflow.ellipsis : null,
                 style: TextStyle(fontSize: tv ? 14.5 : 16, height: 1.5, color: const Color(0xFFD5D5DB))),
           ),
+        ],
+        // How far it has been watched, as the moon.
+        if (resume && !tv && (f.durationSecs ?? 0) > f.positionSecs) ...[
+          const SizedBox(height: 16),
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            Moon(watchedPart(f), size: 26),
+            const SizedBox(width: 12),
+            Text(tr('{0} min left', [((f.durationSecs! - f.positionSecs) / 60).ceil()]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
+          ]),
         ],
         SizedBox(height: tv ? 20 : 28),
         // TV: back on the buttons = back at the top, the whole header in view.
@@ -242,7 +259,7 @@ class _FilmPageState extends State<FilmPage> {
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      colors: [Color(0xCC060607), Color(0x66060607), Color(0x22060607)],
+                      colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x2208090D)],
                       stops: [0, 0.55, 1],
                     ),
                   ),
@@ -254,10 +271,11 @@ class _FilmPageState extends State<FilmPage> {
               child: IgnorePointer(
                 child: ValueListenableBuilder<double>(
                   valueListenable: _dim,
-                  builder: (_, v, _) => ColoredBox(color: Color.fromRGBO(6, 6, 7, v * 0.85)),
+                  builder: (_, v, _) => ColoredBox(color: Color.fromRGBO(8, 9, 13, v * 0.85)),
                 ),
               ),
             ),
+          if (!tv) ArtTint(f.backdropUrl ?? f.posterUrl),
           SafeArea(
             child: SingleChildScrollView(
               controller: _scroll,
@@ -274,20 +292,22 @@ class _FilmPageState extends State<FilmPage> {
                   const Spacer(),
                   const CastButton(filled: true),
                 ]),
-                // TV and wide windows: everything on one screen, the cast
-                // beside the details and more like this below them.
-                SizedBox(height: tv ? size.height * 0.06 : (wide ? (size.height * 0.12).clamp(24.0, 140.0) : size.height * 0.26)),
+                // TV: everything on one screen, the cast beside the details
+                // and more like this below them. Elsewhere the picture gets
+                // the top of the page, and the boxes come below.
+                SizedBox(height: tv ? size.height * 0.06 : size.height * (wide ? 0.24 : 0.26)),
                 Reveal(
                   index: 0,
-                  child: wide && !_castBelow(size, tv) && (_more?.cast.isNotEmpty ?? false)
+                  child: tv && wide && (_more?.cast.isNotEmpty ?? false)
                       ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Expanded(flex: 6, child: info),
-                          SizedBox(width: tv ? 28 : 40),
-                          Expanded(flex: 4, child: _castGrid(tv)),
+                          const SizedBox(width: 28),
+                          Expanded(flex: 4, child: _castGrid()),
                         ])
                       : info,
                 ),
-                ..._extras(wide, castBelow: _castBelow(size, tv)),
+                if (!tv) ..._boxes(wide),
+                ..._extras(wide),
               ]),
             ),
           ),
@@ -296,21 +316,147 @@ class _FilmPageState extends State<FilmPage> {
     );
   }
 
-  /// A tall window (a big monitor) has room for the cast in its own row
-  /// at the bottom, with bigger photos, instead of beside the details.
-  bool _castBelow(Size size, bool tv) => !tv && size.width >= 900 && size.height >= 1180;
+  /// What the file on the server is; null while asking.
+  ({int height, int width, bool hdr, bool dolby, int bytes})? _file;
+  List<AudioInfo> _sounds = const [];
+  List<SubtitleInfo> _subs = const [];
 
-  /// The cast in a small grid beside the details (TV and wide windows).
-  Widget _castGrid(bool tv) {
-    final cast = _more!.cast.take(tv ? 6 : 8).toList();
-    final face = tv ? 52.0 : 68.0;
+  Future<void> _loadFile() async {
+    final s = SessionScope.read(context);
+    if (Device.isTv || s.token == null) return;
+    // Each on its own: the server looks into the file for them, which can
+    // take a moment for a film nobody opened before.
+    unawaited(FilmFacts.file(s, MediaKind.movie, _film.id).then((v) {
+      if (mounted && v != null) setState(() => _file = v);
+    }));
+    unawaited(audioStreams(baseUrl: s.serverUrl, token: s.token!, kind: MediaKind.movie, id: _film.id).then((v) {
+      if (mounted) setState(() => _sounds = v);
+    }, onError: (_) {}));
+    unawaited(subtitles(baseUrl: s.serverUrl, token: s.token!, kind: MediaKind.movie, id: _film.id).then((v) {
+      if (mounted) setState(() => _subs = v);
+    }, onError: (_) {}));
+  }
+
+  /// Phones and computers: the cast, and what is on the server.
+  List<Widget> _boxes(bool wide) {
+    final cast = _more?.cast ?? const <CastInfo>[];
+    final facts = _serverFacts();
+    Widget box(String title, Widget child) => Container(
+          width: double.infinity,
+          padding: EdgeInsets.all(wide ? 28 : 22),
+          decoration: BoxDecoration(color: const Color(0xE612141D), borderRadius: BorderRadius.circular(30)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            const SizedBox(height: 18),
+            child,
+          ]),
+        );
+    final people = cast.isEmpty ? null : box(tr('Cast'), _castBox(cast, wide));
+    final server = facts.isEmpty
+        ? null
+        : box(
+            tr('On your server'),
+            Column(children: [
+              for (final (i, (name, value)) in facts.indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 11),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(name, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+                    const SizedBox(width: 24),
+                    Expanded(child: Text(value, textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+                  ]),
+                ),
+            ]),
+          );
+    if (people == null && server == null) return const [];
+    return [
+      SizedBox(height: wide ? 56 : 36),
+      if (wide && people != null && server != null)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: people),
+          const SizedBox(width: 20),
+          Expanded(flex: 2, child: server),
+        ])
+      else ...[
+        ?people,
+        if (people != null && server != null) const SizedBox(height: 14),
+        if (server != null) wide ? SizedBox(width: 460, child: server) : server,
+      ],
+    ];
+  }
+
+  Widget _castBox(List<CastInfo> cast, bool wide) => LayoutBuilder(builder: (context, c) {
+        final columns = (c.maxWidth / 230).floor().clamp(1, 4);
+        final w = (c.maxWidth - (columns - 1) * 20) / columns;
+        return Wrap(spacing: 20, runSpacing: 16, children: [
+          for (final p in cast.take(wide ? columns * 3 : 6))
+            SizedBox(
+              width: w,
+              child: Row(children: [
+                ClipOval(
+                  child: SizedBox(
+                    width: 54,
+                    height: 54,
+                    child: p.photoUrl == null
+                        ? Container(
+                            color: Pal.panelHigh,
+                            alignment: Alignment.center,
+                            child: Text(p.name.isEmpty ? '' : p.name[0], style: const TextStyle(fontWeight: FontWeight.w600, color: Pal.soft)),
+                          )
+                        : netImage(p.photoUrl!, width: 200, fallback: Container(color: Pal.panelHigh)),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+                    if (p.character != null)
+                      Text(p.character!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, color: Pal.quiet)),
+                  ]),
+                ),
+              ]),
+            ),
+        ]);
+      });
+
+  List<(String, String)> _serverFacts() {
+    final f = _file;
+    String sound(AudioInfo a) {
+      final ch = a.channels;
+      return [
+        trackLanguage(a.language),
+        if (ch != null) ch >= 8 ? '7.1' : (ch >= 6 ? '5.1' : (ch == 2 ? 'stereo' : (ch == 1 ? 'mono' : '$ch ch'))),
+      ].join(' ');
+    }
+
+    final langs = {for (final s in _subs) trackLanguage(s.language)};
+    return [
+      if (f != null && f.height > 0)
+        (
+          tr('Picture'),
+          [
+            // By the width too: a wide film in 4K is not 2160 lines high.
+            f.width > 3000 || f.height > 1600 ? '4K' : (f.width > 1700 || f.height > 900 ? '1080p' : (f.width > 1100 || f.height > 600 ? '720p' : '${f.height}p')),
+            if (f.dolby) 'Dolby Vision' else if (f.hdr) 'HDR',
+          ].join(' '),
+        ),
+      if (_sounds.isNotEmpty) (tr('Sound'), {for (final a in _sounds) sound(a)}.take(4).join(', ')),
+      if (langs.isNotEmpty) (tr('Subtitles'), langs.take(5).join(', ')),
+      if (f != null && f.bytes > 0) (tr('Size'), gigabytes(f.bytes)),
+    ];
+  }
+
+  /// The cast in a small grid beside the details (TV).
+  Widget _castGrid() {
+    final cast = _more!.cast.take(6).toList();
+    const face = 52.0;
     return ExcludeFocus(
       // The remote goes from the buttons straight down to more like this.
-      excluding: tv,
+      excluding: true,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('Cast'), style: TextStyle(fontSize: tv ? 16 : 19, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-        SizedBox(height: tv ? 8 : 12),
-        Wrap(spacing: tv ? 10 : 14, runSpacing: tv ? 8 : 14, children: [
+        Text(tr('Cast'), style: TextStyle(fontFamily: 'Outfit', fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 8, children: [
           for (final p in cast)
             SizedBox(
               width: face + 26,
@@ -326,10 +472,10 @@ class _FilmPageState extends State<FilmPage> {
                 ),
                 const SizedBox(height: 5),
                 Text(p.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: tv ? 11.5 : 12.5, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
                 if (p.character != null)
                   Text(p.character!, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: tv ? 10.5 : 11.5, color: Pal.quiet)),
+                      style: TextStyle(fontSize: 10.5, color: Pal.quiet)),
               ]),
             ),
         ]),
@@ -337,15 +483,14 @@ class _FilmPageState extends State<FilmPage> {
     );
   }
 
-  /// Below the details: chapters, the cast, and more like this.
-  List<Widget> _extras(bool wide, {bool castBelow = false}) {
+  /// Below: chapters, and more like this.
+  List<Widget> _extras(bool wide) {
     final m = _more;
     if (m == null) return const [];
     Widget heading(String t) => Padding(
           padding: wide ? EdgeInsets.fromLTRB(0, Device.isTv ? 14 : 28, 0, Device.isTv ? 8 : 12) : const EdgeInsets.fromLTRB(0, 36, 0, 14),
-          child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          child: Text(t, style: TextStyle(fontFamily: 'Outfit', fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         );
-    final castInline = wide && !castBelow && m.cast.isNotEmpty;
     final similar = <Widget>[
       if (m.similar.isNotEmpty) ...[
         heading(tr('More like this')),
@@ -378,7 +523,7 @@ class _FilmPageState extends State<FilmPage> {
               child: Container(
                 width: 210,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                color: Pal.glass,
+                color: const Color(0xE612141D),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                   Text('${i + 1}  ·  ${_clock(c.start)}', style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
                   Text(c.title ?? tr('Chapter {0}', [i + 1]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -386,16 +531,6 @@ class _FilmPageState extends State<FilmPage> {
               ),
             );
           },
-        ),
-      ],
-      if (m.cast.isNotEmpty && !castInline) ...[
-        heading(tr('Cast')),
-        SideRow(
-          height: 170,
-          pad: 0,
-          gap: 16,
-          itemCount: m.cast.length,
-          itemBuilder: (_, i) => CastCard(person: m.cast[i]),
         ),
       ],
       if (m.similar.isNotEmpty && !wide) ...[
@@ -425,7 +560,7 @@ class CastCard extends StatelessWidget {
     final face = Container(
       color: Pal.glassHigh,
       alignment: Alignment.center,
-      child: Text(initials, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: Pal.quiet)),
+      child: Text(initials, style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600, color: Pal.quiet)),
     );
     return SizedBox(
       width: 104,
@@ -457,9 +592,3 @@ String _clock(double secs) {
   return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}' : '$m:${s.toString().padLeft(2, '0')}';
 }
 
-/// Shown while a page waits for the server.
-class StoneLoader extends StatelessWidget {
-  const StoneLoader({super.key});
-  @override
-  Widget build(BuildContext context) => const Center(child: PalantirStone(size: 90));
-}

@@ -27,6 +27,7 @@ import '../session.dart';
 import '../together.dart';
 import 'player_controls.dart';
 import 'theme.dart';
+import 'wave.dart';
 import 'trickplay.dart';
 import 'tv.dart';
 import '../words.dart';
@@ -676,7 +677,7 @@ class _PlayerPageState extends State<PlayerPage> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(tr('Others open Account › Join a watch party and type this code:')),
           const SizedBox(height: 16),
-          Text(p!.code, style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 10)),
+          Text(p!.code, style: const TextStyle(fontFamily: 'Outfit', fontSize: 44, fontWeight: FontWeight.w600, letterSpacing: 10)),
           const SizedBox(height: 12),
           Text(st == null ? tr('Play, pause and jumps happen for everyone in the party.') : tr('Started. Play, pause and jumps happen for everyone.'),
               style: const TextStyle(color: Pal.quiet)),
@@ -1673,12 +1674,12 @@ class _PlayerPageState extends State<PlayerPage> {
                                     onHorizontalDragUpdate: (d) => _scrub(d.localPosition.dx / c.maxWidth * len),
                                     onHorizontalDragEnd: (_) => _scrubEnd(),
                                     onHorizontalDragCancel: _scrubEnd,
-                                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _tvBar(pos, len, focused: paused && _row < 0)),
+                                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: _tvBar(pos, len, focused: paused && _row < 0, shown: show)),
                                   ),
                                   ),
                                 ),
                               )
-                            : _tvBar(pos, len, focused: paused && _row < 0),
+                            : _tvBar(pos, len, focused: paused && _row < 0, shown: show),
                       ),
                       SizedBox(
                         width: 72,
@@ -1769,37 +1770,19 @@ class _PlayerPageState extends State<PlayerPage> {
           return FittedBox(fit: BoxFit.fill, child: SizedBox(width: c.maxWidth / k, height: c.maxHeight / k, child: child));
         });
 
-  Widget _tvBar(double pos, double? len, {required bool focused}) {
-    final v = len == null || len <= 0 ? 0.0 : (pos / len).clamp(0.0, 1.0);
-    return SizedBox(
-      height: 14,
-      child: LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth;
-        final knob = focused ? 14.0 : 10.0;
-        return Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-          Container(height: 3, decoration: BoxDecoration(color: const Color(0x38FFFFFF), borderRadius: BorderRadius.circular(3))),
-          Container(width: w * v, height: 3, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(3))),
+  Widget _tvBar(double pos, double? len, {required bool focused, required bool shown}) => WaveLine(
+        value: len == null || len <= 0 ? 0 : pos / len,
+        moving: shown && _player.state.playing && _seekTarget == null,
+        height: 22,
+        thick: 4.5,
+        knob: focused ? 8 : 6.5,
+        focused: focused,
+        marks: [
           if (len != null && len > 0)
             for (final ch in _chapters)
-              if (ch.start > 1 && ch.start < len - 1)
-                Positioned(left: w * ch.start / len - 0.5, child: Container(width: 1, height: 7, color: const Color(0x8C000000))),
-          Positioned(
-            left: w * v - knob / 2,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: knob,
-              height: knob,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: focused ? const [BoxShadow(color: Color(0x66FFFFFF), blurRadius: 0, spreadRadius: 4)] : null,
-              ),
-            ),
-          ),
-        ]);
-      }),
-    );
-  }
+              if (ch.start > 1 && ch.start < len - 1) ch.start / len,
+        ],
+      );
 
   Widget _tvPausedInfo(double pos) {
     final item = widget.item;
@@ -1808,7 +1791,7 @@ class _PlayerPageState extends State<PlayerPage> {
       Text([tr('Paused'), ?chapter].join(' · ').toUpperCase(),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: Color(0xFFC9A35A))),
+          style: const TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: Color(0xFF9DB4FF))),
       const SizedBox(height: 6),
       Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
       if (item.subtitle != null && item.kind == MediaKind.episode)
@@ -1822,7 +1805,7 @@ class _PlayerPageState extends State<PlayerPage> {
           for (final f in _facts)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(5)),
+              decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(12)),
               child: Text(f, style: const TextStyle(fontSize: 10, color: Colors.white)),
             ),
         ]),
@@ -1851,7 +1834,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _tvButton(IconData icon, String label, bool on) => AnimatedContainer(
         duration: const Duration(milliseconds: 150),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(color: on ? Colors.white : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(8)),
+        decoration: BoxDecoration(color: on ? Colors.white : const Color(0x00FFFFFF), borderRadius: BorderRadius.circular(20)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (on || icon == Icons.play_arrow_rounded) ...[Icon(icon, size: 16, color: on ? const Color(0xFF111111) : Colors.white), const SizedBox(width: 6)],
           Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: on ? const Color(0xFF111111) : Colors.white)),
@@ -1886,12 +1869,12 @@ class _PlayerPageState extends State<PlayerPage> {
                 duration: const Duration(milliseconds: 150),
                 height: 84,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: on ? Colors.white : const Color(0x00FFFFFF), width: 2),
                 ),
                 padding: const EdgeInsets.all(2),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(11),
                   child: Opacity(opacity: on ? 1 : 0.75, child: TrickThumb(trick: _trick, secs: c.start + 8)),
                 ),
               ),
@@ -2197,7 +2180,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!side) {
       await showModalBottomSheet<void>(
         context: context,
-        backgroundColor: const Color(0xF2141418),
+        backgroundColor: const Color(0xFA12141D),
         shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         builder: sheet,
       );
@@ -2212,7 +2195,7 @@ class _PlayerPageState extends State<PlayerPage> {
       pageBuilder: (context, _, _) => Align(
         alignment: Alignment.centerRight,
         child: Material(
-          color: const Color(0xF2141418),
+          color: const Color(0xFA12141D),
           borderRadius: const BorderRadius.horizontal(left: Radius.circular(28)),
           child: SizedBox(width: 400, height: double.infinity, child: sheet(context)),
         ),

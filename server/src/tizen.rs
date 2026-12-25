@@ -1,4 +1,4 @@
-//! Palantíri on Samsung TVs (Tizen). The TV app is a web page the server
+//! Lunarwave on Samsung TVs (Tizen). The TV app is a web page the server
 //! serves at `/tv`, so it updates with the server. `/tv/palantiri.wgt` is
 //! the small Tizen package that opens it: install it once with
 //! Apps2Samsung (it signs the package for the TV) with the TV in
@@ -67,7 +67,7 @@ fn package(server: &str) -> Vec<u8> {
   <content src="index.html"/>
   <feature name="http://tizen.org/feature/screen.size.normal.1080.1920"/>
   <icon src="icon.png"/>
-  <name>Palantíri</name>
+  <name>Lunarwave</name>
   <access origin="*" subdomains="true"/>
   <tizen:allow-navigation>*</tizen:allow-navigation>
   <tizen:privilege name="http://tizen.org/privilege/internet"/>
@@ -83,7 +83,7 @@ fn package(server: &str) -> Vec<u8> {
 html,body{{margin:0;background:#050506;color:#9a9aa3;font:28px sans-serif;height:100%}}
 .c{{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:1100px}}
 input{{font:inherit;width:100%;padding:18px 24px;border-radius:16px;border:0;background:#1b1c21;color:#fff;margin:24px 0}}
-b{{color:#f2f2f4}}</style></head><body><div class="c" id="c">Opening Palantíri…</div><script>
+b{{color:#f2f2f4}}</style></head><body><div class="c" id="c">Opening Lunarwave…</div><script>
 var KEYS=['MediaPlayPause','MediaPlay','MediaPause','MediaStop','MediaFastForward','MediaRewind'];
 try{{KEYS.forEach(function(k){{try{{tizen.tvinputdevice.registerKey(k)}}catch(e){{}}}})}}catch(e){{}}
 var dflt={json};

@@ -1,25 +1,42 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Black, white and grey, rounded and soft.
+/// The night sky: almost black with a touch of blue, white for what matters,
+/// and the logo's colours for what moves.
 class Pal {
-  static const black = Color(0xFF050506);
-  static const ink = Color(0xFF0D0D10);
+  static const black = Color(0xFF08090D);
+  static const ink = Color(0xFF12141D);
+  /// Boxes on the page, and boxes that need to stand out a little more.
+  static const panel = Color(0xFF12141D);
+  static const panelHigh = Color(0xFF1B1E2A);
+  /// The floating menu and round buttons, over pictures.
+  static const float = Color(0xF01A1D28);
   static const glass = Color(0x14FFFFFF);
   static const glassHigh = Color(0x24FFFFFF);
   static const line = Color(0x1FFFFFFF);
-  static const text = Color(0xFFF2F2F4);
-  static const quiet = Color(0xFF9A9AA3);
-  static const faint = Color(0xFF5C5C66);
-  static const ember = Color(0xFFF25C0F);
-  static const radius = 20.0;
+  static const text = Color(0xFFF4F6FB);
+  static const soft = Color(0xFFCDD2DF);
+  static const quiet = Color(0xFF9AA1B3);
+  static const faint = Color(0xFF5E6579);
+  static const blue = Color(0xFF5B7CFF);
+  /// Something needs a look (not the same as an error).
+  static const amber = Color(0xFFFFB259);
+  static const waveColors = [Color(0xFF2FE3FF), Color(0xFF5B7CFF), Color(0xFFB04DFF)];
+  static const wave = LinearGradient(colors: waveColors);
+  /// One per ray of the logo, top to bottom.
+  static const rayColors = [Color(0xFF2FE3FF), Color(0xFF46B0FF), Color(0xFF5B7CFF), Color(0xFF8565FF), Color(0xFFB04DFF)];
+  static const radius = 26.0;
 }
 
-ThemeData palantiriTheme() {
+ThemeData lunarwaveTheme() {
   const scheme = ColorScheme.dark(
     surface: Pal.black,
     primary: Colors.white,
     onPrimary: Colors.black,
-    secondary: Color(0xFFBDBDC6),
+    secondary: Color(0xFFBDC3D3),
+    surfaceContainerHigh: Pal.panel,
+    surfaceContainerHighest: Pal.panelHigh,
+    surfaceContainer: Pal.panel,
+    surfaceContainerLow: Pal.panel,
     onSurface: Pal.text,
     error: Color(0xFFFF8A80),
   );
@@ -33,17 +50,17 @@ ThemeData palantiriTheme() {
       fillColor: Pal.glass,
       labelStyle: const TextStyle(color: Pal.quiet),
       floatingLabelStyle: const TextStyle(color: Pal.text),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 19),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0x66FFFFFF), width: 1.2),
+        borderRadius: BorderRadius.circular(30),
+        borderSide: const BorderSide(color: Color(0xFF9DB4FF), width: 2.5),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        foregroundColor: Pal.black,
         minimumSize: const Size(0, 54),
         padding: const EdgeInsets.symmetric(horizontal: 28),
         shape: const StadiumBorder(),
@@ -73,28 +90,35 @@ ThemeData palantiriTheme() {
         (s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : const BorderSide(color: Pal.line),
       ),
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: Pal.panel,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+      titleTextStyle: const TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.w600, fontSize: 24, letterSpacing: -0.3, color: Pal.text),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: Pal.panelHigh,
+      contentTextStyle: const TextStyle(fontFamily: 'Inter', fontSize: 14.5, color: Pal.text),
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Pal.blue, linearTrackColor: Color(0x26FFFFFF)),
     pageTransitionsTheme: PageTransitionsTheme(
       builders: {for (final p in TargetPlatform.values) p: const _FadeScale()},
     ),
   );
 }
 
-/// The wordmark: Marcellus, wide-spaced, the way the website writes it.
+/// The name as it is written beside the logo.
 class Wordmark extends StatelessWidget {
   final double size;
   const Wordmark({this.size = 34, super.key});
 
   @override
-  Widget build(BuildContext context) => ShaderMask(
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.white, Color(0xFFB9BAC4)],
-        ).createShader(r),
-        child: Text(
-          'PALANTÍRI',
-          style: TextStyle(fontFamily: 'Marcellus', fontSize: size, letterSpacing: size * 0.32, color: Colors.white),
-        ),
+  Widget build(BuildContext context) => Text(
+        'Lunarwave',
+        maxLines: 1,
+        softWrap: false,
+        style: TextStyle(fontFamily: 'Outfit', fontWeight: FontWeight.w600, fontSize: size, height: 1.2, letterSpacing: -size * 0.02, color: Colors.white),
       );
 }
 

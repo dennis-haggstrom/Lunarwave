@@ -58,9 +58,9 @@ struct Suggestion {
     /// Sent back when removing, so an id that now means another film is refused.
     added_at: String,
     /// How long the film has been here (Radarr knows about the time before
-    /// Palantíri).
+    /// Lunarwave).
     here_since: String,
-    /// None: never, as far as Palantíri knows.
+    /// None: never, as far as Lunarwave knows.
     last_watched: Option<String>,
     last_by: Option<String>,
 }
@@ -210,7 +210,7 @@ async fn unkeep(State(s): State<AppState>, _: AdminUser, Path(id): Path<i64>) ->
 }
 
 /// When Radarr got each film's file, by TMDB id. Kept for ten minutes; an
-/// empty list when Radarr isn't there (then Palantíri's own dates count).
+/// empty list when Radarr isn't there (then Lunarwave's own dates count).
 async fn radarr_dates(s: &AppState) -> HashMap<i64, String> {
     static CACHE: LazyLock<Mutex<Option<(Instant, HashMap<i64, String>)>>> = LazyLock::new(Default::default);
     let Some(radarr) = &s.radarr else { return HashMap::new() };

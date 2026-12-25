@@ -10,6 +10,7 @@ import 'livetv.dart' show showLiveTvSettings;
 import 'server_parts.dart';
 import 'server_work.dart';
 import 'theme.dart';
+import 'wave.dart';
 import '../words.dart';
 
 /// The Keeper's server from the phone: how it is doing, who is watching,
@@ -311,22 +312,38 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Quiet(name),
             const SizedBox(height: 2),
-            Text(share == null ? '–' : '${(share * 100).round()}%', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+            Text(share == null ? '–' : '${(share * 100).round()}%', style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Bar(share ?? 0),
           ]),
         );
-    return Glass(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Container(width: 10, height: 10, decoration: BoxDecoration(shape: BoxShape.circle, color: failed > 0 ? Pal.ember : good)),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(failed > 0 ? tr('{0} failed in the last day', [count(failed, 'conversion')]) : tr('Everything is running'),
-                style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
+    return Column(children: [
+      // All is calm: the sea. Something failed: the same, with what.
+      Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(Pal.radius),
+          child: SizedBox(
+            height: 200,
+            child: Stack(fit: StackFit.expand, children: [
+              const MoonSea(moon: Alignment(.62, -.42), radius: 40, horizon: .7),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xB308090D), Color(0x0008090D)], stops: [0, .75]))),
+              Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(failed > 0 ? tr('Needs a look') : tr('All is calm'),
+                      style: const TextStyle(fontFamily: 'Outfit', fontSize: 34, fontWeight: FontWeight.w600, letterSpacing: -0.6)),
+                  const SizedBox(height: 4),
+                  Text(failed > 0 ? tr('{0} failed in the last day', [count(failed, 'conversion')]) : tr('Everything is running'),
+                      style: TextStyle(color: failed > 0 ? Pal.amber : Pal.soft, fontSize: 15, fontWeight: FontWeight.w500)),
+                ]),
+              ),
+            ]),
           ),
-        ]),
-        const SizedBox(height: 6),
+        ),
+      ),
+      Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Quiet(tr('Up {0}{1}', [spanText(o['uptime_secs'] as num), _version?['image'] != null ? tr(' · version {0}', [_version!['image']]) : ''])),
         if (off.isNotEmpty) Text(tr('{0} not set up', [off.join(', ')]), style: const TextStyle(color: warm, fontSize: 13.5, height: 1.4)),
         const SizedBox(height: 18),
@@ -343,10 +360,11 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           ]),
           const SizedBox(height: 8),
           Bar((d['total_bytes'] as num) == 0 ? 0 : 1 - (d['free_bytes'] as num) / (d['total_bytes'] as num),
-              color: (d['free_bytes'] as num) < 10e9 ? Pal.ember : Colors.white),
+              color: (d['free_bytes'] as num) < 10e9 ? Pal.amber : null),
         ],
       ]),
-    );
+      ),
+    ]);
   }
 
   Widget _playing(Map<String, dynamic> o) {
@@ -369,7 +387,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
             const SizedBox(width: 12),
             // Below 1.0 it can't keep up with playing.
             Text(x['speed'] == null ? '…' : '${(x['speed'] as num).toStringAsFixed(1)}×',
-                style: TextStyle(fontWeight: FontWeight.w600, color: x['speed'] != null && (x['speed'] as num) < 1.05 ? Pal.ember : Colors.white)),
+                style: TextStyle(fontWeight: FontWeight.w600, color: x['speed'] != null && (x['speed'] as num) < 1.05 ? Pal.amber : Colors.white)),
           ]),
         ],
       ]),
@@ -391,7 +409,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
             Text('${(j['percent'] as num).round()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
           ]),
           const SizedBox(height: 8),
-          Bar((j['percent'] as num) / 100, color: Pal.ember),
+          Bar((j['percent'] as num) / 100),
           const SizedBox(height: 14),
         ],
         Quiet([

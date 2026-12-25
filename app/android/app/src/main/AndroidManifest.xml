@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Updates come from the Palantíri server and are installed by Android's own installer. -->
+    <!-- Updates come from the Lunarwave server and are installed by Android's own installer. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Google Cast: the phone shows a "Casting" notification with controls. -->
@@ -14,7 +14,7 @@
          tell home addresses from others); the app itself only uses it there
          (Session.encrypted, at_home in core). -->
     <application
-        android:label="Palantíri"
+        android:label="Lunarwave"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"

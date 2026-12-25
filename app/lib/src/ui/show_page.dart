@@ -12,7 +12,8 @@ import '../session.dart';
 import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
 import 'player.dart';
-import 'stone.dart';
+import 'backdrop.dart';
+import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -77,7 +78,7 @@ class _ShowPageState extends State<ShowPage> {
     if (m == null || (m.cast.isEmpty && m.similar.isEmpty)) return const SliverToBoxAdapter(child: SizedBox.shrink());
     Widget heading(String t) => Padding(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 14),
-          child: Text(t, style: TextStyle(fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          child: Text(t, style: TextStyle(fontFamily: 'Outfit', fontSize: Device.isTv ? 18 : 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         );
     final w = Device.isTv ? 128.0 : 140.0;
     return SliverPadding(
@@ -176,6 +177,7 @@ class _ShowPageState extends State<ShowPage> {
                 child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover)),
               ),
             ),
+          if (!Device.isTv) ArtTint(show.backdropUrl ?? show.posterUrl),
           // Text stays readable on bright pictures.
           if (show.backdropUrl != null && !Device.isTv)
             const Positioned.fill(
@@ -183,7 +185,7 @@ class _ShowPageState extends State<ShowPage> {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [Color(0xCC060607), Color(0x55060607), Color(0x11060607)],
+                      colors: [Color(0xCC08090D), Color(0x5508090D), Color(0x1108090D)],
                       stops: [0, 0.55, 1],
                     ),
                   ),
@@ -225,8 +227,8 @@ class _ShowPageState extends State<ShowPage> {
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(20),
                                     child: show.posterUrl == null
-                                        ? const ColoredBox(color: Color(0xFF1A1A1F))
-                                        : netImage(show.posterUrl!, width: 360, fallback: const ColoredBox(color: Color(0xFF1A1A1F))),
+                                        ? const ColoredBox(color: Color(0xFF161925))
+                                        : netImage(show.posterUrl!, width: 360, fallback: const ColoredBox(color: Color(0xFF161925))),
                                   ),
                                 ),
                               ),
@@ -240,10 +242,10 @@ class _ShowPageState extends State<ShowPage> {
                                 title: show.title,
                                 maxWidth: wide ? 460 : 300,
                                 height: wide ? 140 : 96,
-                                style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
+                                style: TextStyle(fontFamily: 'Outfit', fontSize: wide ? 48 : 32, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
                               )
                             else
-                              Text(show.title, style: TextStyle(fontSize: wide ? 48 : 32, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05)),
+                              Text(show.title, style: TextStyle(fontFamily: 'Outfit', fontSize: wide ? 48 : 32, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
                             const SizedBox(height: 12),
                             if (Device.isTv)
                               Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -260,8 +262,8 @@ class _ShowPageState extends State<ShowPage> {
                                   if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
                                 ])
                                   Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                                    decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                                    decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
                                     child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
                                   ),
                               ]),
@@ -273,24 +275,16 @@ class _ShowPageState extends State<ShowPage> {
                               ),
                             ],
                             const SizedBox(height: 18),
-                            SizedBox(
-                              width: 320,
-                              child: Row(children: [
-                                Expanded(
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: TweenAnimationBuilder<double>(
-                                      tween: Tween(begin: 0, end: done),
-                                      duration: const Duration(milliseconds: 900),
-                                      curve: Curves.easeOutCubic,
-                                      builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 5, color: Colors.white, backgroundColor: const Color(0x26FFFFFF)),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.quiet, fontSize: 13)),
-                              ]),
-                            ),
+                            Row(mainAxisSize: MainAxisSize.min, children: [
+                              TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: done),
+                                duration: const Duration(milliseconds: 900),
+                                curve: Curves.easeOutCubic,
+                                builder: (_, v, _) => ExcludeSemantics(child: Moon(v, size: 28)),
+                              ),
+                              const SizedBox(width: 12),
+                              Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
+                            ]),
                             const SizedBox(height: 22),
                             Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
                               if (next != null)
@@ -363,7 +357,7 @@ class _ShowPageState extends State<ShowPage> {
                   ),
                 )
               else if (p == null)
-                const SliverFillRemaining(child: Center(child: PalantirStone(size: 80)))
+                const SliverFillRemaining(child: WaveLoader())
               else if (season != null)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(pad, 0, pad, 40),
@@ -431,37 +425,22 @@ class _EpisodeRow extends StatelessWidget {
         child: Stack(fit: StackFit.expand, children: [
           e.stillUrl == null
               ? const DecoratedBox(
-                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF26262C), Color(0xFF121216)])),
+                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF252A3C), Color(0xFF12141D)])),
                   child: Icon(Icons.tv_rounded, color: Color(0x33FFFFFF), size: 30),
                 )
-              : netImage(e.stillUrl!, width: 480, fallback: const ColoredBox(color: Color(0xFF1A1A1F))),
-          if (part > 0)
-            Positioned(
-              left: 10,
-              right: 10,
-              bottom: 8,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(value: part, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x40FFFFFF)),
-              ),
-            ),
-          if (e.watched)
-            Positioned(
-              top: 8,
-              right: 8,
-              child: CircleAvatar(radius: 11, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 15, color: Colors.black, semanticLabel: tr('Watched'))),
-            ),
+              : netImage(e.stillUrl!, width: 480, fallback: const ColoredBox(color: Color(0xFF161925))),
         ]),
       ),
     );
     return Lift(
       onTap: onPlay,
-      radius: 16,
+      radius: 28,
+      grow: 1.012,
       child: Container(
-        color: isNext ? Pal.glassHigh : Pal.glass,
-        padding: const EdgeInsets.all(12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ClipRRect(borderRadius: BorderRadius.circular(14), child: still),
+        color: isNext ? const Color(0xFF252A3C) : Pal.panel,
+        padding: const EdgeInsets.all(10),
+        child: Row(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(20), child: still),
           const SizedBox(width: 18),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -495,7 +474,7 @@ class _EpisodeRow extends StatelessWidget {
           IconButton(
             tooltip: e.watched ? tr('Mark unwatched') : tr('Mark watched'),
             onPressed: onToggle,
-            icon: Icon(e.watched ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded, color: e.watched ? Colors.white : Pal.quiet),
+            icon: Moon(e.watched && e.positionSecs <= 0 ? 1 : part, size: 28),
           ),
         ]),
       ),

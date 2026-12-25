@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// Checks that a Windows update was made by Palantíri's own build. Android
+/// Checks that a Windows update was made by Lunarwave's own build. Android
 /// does this by itself for the APKs; the Windows zip is signed with that same
 /// key (ci/sign-windows.sh), and this is the public half
 /// (app/release-key.pub.pem, 4096-bit RSA). It can't be changed without

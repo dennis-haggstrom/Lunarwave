@@ -19,7 +19,7 @@ class NeedCode implements Exception {
   const NeedCode(this.message);
 }
 
-/// Who is signed in to which Palantíri server. All server calls go
+/// Who is signed in to which Lunarwave server. All server calls go
 /// through the Rust core.
 class Session extends ChangeNotifier {
   final SharedPreferences _prefs;
@@ -118,6 +118,7 @@ class Session extends ChangeNotifier {
       notifyListeners();
       unawaited(_learnLanguage());
       if (look) return;
+      unawaited(_followMove(t));
       unawaited(Later.send(this));
       unawaited(_tellName(t));
     } catch (e) {
@@ -133,6 +134,36 @@ class Session extends ChangeNotifier {
   }
 
   bool _checking = false;
+
+  /// Addresses this server had before. Both reach the same server, so a
+  /// device signed in at an old one can go over to the new one by itself.
+  static const _oldHosts = {'media.palantíri.se', 'media.xn--palantri-h2a.se'};
+
+  /// Where a device saved at [saved] should go, when the app is built for
+  /// [target]; null when it should stay where it is.
+  static String? movedTo(String saved, String target) {
+    final from = Uri.tryParse(saved), to = Uri.tryParse(normalise(target));
+    if (from == null || to == null || to.scheme != 'https' || atHome(to.host)) return null;
+    // (A Uri writes the í of the old name as %C3%AD.)
+    String name(Uri u) => Uri.decodeComponent(u.host).toLowerCase();
+    if (!_oldHosts.contains(name(from)) || _oldHosts.contains(name(to))) return null;
+    return normalise(target);
+  }
+
+  /// Moves over once the new address really answers as this server, with
+  /// this very sign-in. Until then everything stays as it was.
+  Future<void> _followMove(String t) async {
+    final to = movedTo(serverUrl, defaultServer);
+    if (to == null) return;
+    try {
+      if ((await api.serverInfo(baseUrl: to)).name != 'Lunarwave') return;
+      final u = await api.whoami(baseUrl: to, token: t);
+      if (token != t || looking || u.id != user?.id) return;
+      serverUrl = to;
+      await _prefs.setString('server', to);
+      notifyListeners();
+    } catch (_) {} // not there yet: next time
+  }
 
   /// Closes the pages on top of Home before the sign-in page shows.
   VoidCallback? onSignedOut;

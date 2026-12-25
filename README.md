@@ -1,8 +1,8 @@
-# Palantíri
+# Lunarwave
 
 One self-hosted home for films, shows, requests and live TV.
 
-- `server/` is the Palantíri server, written in Rust. It runs as a Docker container on Unraid, reads the media folders (never changes them) and serves the apps.
+- `server/` is the Lunarwave server, written in Rust. It runs as a Docker container on Unraid, reads the media folders (never changes them) and serves the apps.
 - `core/` is the shared Rust code the apps use to talk to the server.
 - `app/` (coming) holds the Flutter apps for Android TV, Android, Windows and Linux, playing video with mpv.
 

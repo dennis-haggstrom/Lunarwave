@@ -4,12 +4,12 @@ import '../plain.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
-import 'stone.dart';
+import 'backdrop.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
 
-/// "Your year in Palantíri": hours, top films and shows, the actor seen
+/// "Your year in Lunarwave": hours, top films and shows, the actor seen
 /// most, the busiest month. From the server's watch log.
 class YearPage extends StatefulWidget {
   const YearPage({super.key});
@@ -63,7 +63,7 @@ class _YearPageState extends State<YearPage> {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(big, maxLines: 1, style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700, color: Color(0xFFE8CF95), letterSpacing: -1)),
+                child: Text(big, maxLines: 1, style: const TextStyle(fontFamily: 'Outfit', fontSize: 38, fontWeight: FontWeight.w600, color: Color(0xFFE8CF95), letterSpacing: -1)),
               ),
             ),
             const SizedBox(height: 4),
@@ -71,7 +71,7 @@ class _YearPageState extends State<YearPage> {
           ]),
         );
     Widget tops(String title, List items) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+          Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
           const SizedBox(height: 12),
           SizedBox(
             height: 230,
@@ -114,11 +114,11 @@ class _YearPageState extends State<YearPage> {
               IconButton(autofocus: true, tooltip: tr('Back'), onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_rounded)),
             ]),
             const SizedBox(height: 10),
-            Text(tr('Your {0} in Palantíri', [y?['year'] ?? DateTime.now().year]),
-                style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
+            Text(tr('Your {0} in Lunarwave', [y?['year'] ?? DateTime.now().year]),
+                style: const TextStyle(fontFamily: 'Outfit', fontSize: 34, fontWeight: FontWeight.w600, letterSpacing: -0.8)),
             const SizedBox(height: 24),
             if (_error != null)
-              Text(_error!, style: const TextStyle(color: Pal.ember))
+              Text(_error!, style: const TextStyle(color: Pal.amber))
             else if (y == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
             else if ((y['hours'] as num) < 0.2)
@@ -155,7 +155,7 @@ class _YearPageState extends State<YearPage> {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(tr('Seen the most'), style: TextStyle(color: Pal.quiet)),
-                      Text('${a['name']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                      Text('${a['name']}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                       Text(tr('in {0} of your films', [a['films']]), style: const TextStyle(color: Pal.quiet)),
                     ]),
                   ),

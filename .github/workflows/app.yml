@@ -1,6 +1,6 @@
 name: App
 
-# Builds the Palantíri app for Android (phones and Android TV), Windows and
+# Builds the Lunarwave app for Android (phones and Android TV), Windows and
 # Linux. Files appear under each run's "Artifacts". A tag like v0.1.0 also
 # publishes a GitHub release.
 #
@@ -55,7 +55,7 @@ jobs:
           cache: true
       - run: flutter pub get
       # The release key (repository secrets, the same four as the other
-      # Palantíri app). Every build must be signed with the same key, or
+      # Lunarwave app). Every build must be signed with the same key, or
       # Android won't install an update over the app already there.
       - name: Android signing key
         env:

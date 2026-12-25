@@ -111,7 +111,7 @@ pub const DROP_AUDIO: &[&str] = &[
     "vorbis",
 ];
 
-/// Dennis's FileFlows setup, as Palantíri flows. `ids` are the ids the
+/// Dennis's FileFlows setup, as Lunarwave flows. `ids` are the ids the
 /// three flows get (router, UHD, FHD).
 pub fn defaults(ids: [i64; 3]) -> Vec<Flow> {
     let convert = |id: i64, name: &str, kbps: u32| Flow {

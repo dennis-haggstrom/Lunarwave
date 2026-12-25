@@ -17,13 +17,15 @@ import '../session.dart';
 import '../updates.dart';
 import 'account.dart';
 import 'discover.dart';
+import 'server_page.dart';
 import 'downloads_ui.dart';
 import 'collection_page.dart';
 import 'film_page.dart';
 import 'livetv.dart';
 import 'player.dart';
 import 'show_page.dart';
-import 'stone.dart';
+import 'backdrop.dart';
+import 'wave.dart';
 import 'theme.dart';
 import 'tv.dart';
 import 'widgets.dart';
@@ -118,6 +120,7 @@ class _HomePageState extends State<HomePage> {
       if (!u.canShows) 2,
       if (!u.canLivetv) 3,
       if (!u.canFilms && !u.canShows) 4,
+      if (!u.isAdmin || s.looking || Device.isTv) _serverTab,
     };
   }
 
@@ -156,6 +159,7 @@ class _HomePageState extends State<HomePage> {
     _home = home;
     _all = all;
     _shows = shows;
+    homeReady.value = true;
     // Continue watching plays straight from here: have a player ready.
     if (!Device.isTv) WarmPlayer.warm();
     screensaverArt
@@ -239,6 +243,7 @@ class _HomePageState extends State<HomePage> {
           _error = plain(e);
         }
       });
+      homeReady.value = true;
       // Try again quietly now and then; home Wi-Fi may come back.
       _retry = Timer(const Duration(seconds: 30), () {
         if (mounted) _load();
@@ -369,9 +374,9 @@ class _HomePageState extends State<HomePage> {
       );
 
   Widget _heading(String title, int? count, double pad, Widget? trailing) => Padding(
-        padding: EdgeInsets.fromLTRB(pad, 22, pad, 16),
+        padding: EdgeInsets.fromLTRB(pad, 22, pad, 20),
         child: Row(children: [
-          Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
           if (count != null) Text('$count', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
           const Spacer(),
@@ -605,6 +610,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _selectSection(int i) {
+    if (i == _serverTab) {
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerPage()));
+      return;
+    }
     setTvFocus(null);
     if (i == _section && _scroll.hasClients) {
       _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic);
@@ -646,10 +655,10 @@ class _HomePageState extends State<HomePage> {
     final tv = Device.isTv;
     final ready = home != null && _error == null;
     final wide = width >= 600;
-    // The rail lies over the left edge; the rows start clear of it while
-    // the big picture runs underneath.
-    final rail = !tv && ready && wide;
-    final pad = (width > 900 ? 56.0 : 22.0) + (rail ? 84.0 : 0);
+    // Wide windows: the menu floats over the top of the page; the big
+    // picture runs underneath it and other pages start below it.
+    final floats = !tv && ready && wide;
+    final pad = width > 900 ? 56.0 : 22.0;
 
     final topBar = _TopBar(
         name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600,
@@ -664,15 +673,15 @@ class _HomePageState extends State<HomePage> {
           );
     final shownNow = _shownSection(session);
     // Phones: on Home the bar floats over the big picture; elsewhere it
-    // scrolls with the page. Wide windows have the rail instead.
+    // scrolls with the page. Wide windows have the floating menu instead.
     final floatBar = !tv && ready && !wide && shownNow == 0 && spotlight.isNotEmpty;
     final list = CustomScrollView(
       controller: _scroll,
       // Computers and phones: posters a screen or two ahead start loading early.
       scrollCacheExtent: Device.isTv ? null : const ScrollCacheExtent.viewport(1.5),
       slivers: [
-        if (!tv && !rail && !floatBar) SliverToBoxAdapter(child: topBar),
-        if (rail && !(shownNow == 0 && spotlight.isNotEmpty)) const SliverToBoxAdapter(child: SizedBox(height: 22)),
+        if (!tv && !floats && !floatBar) SliverToBoxAdapter(child: topBar),
+        if (floats && !(shownNow == 0 && spotlight.isNotEmpty)) SliverToBoxAdapter(child: SizedBox(height: _TopPill.height + MediaQuery.paddingOf(context).top)),
         if (_error != null)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -701,6 +710,8 @@ class _HomePageState extends State<HomePage> {
             _ => _homeSlivers(home, spotlight, pad),
           },
           if (tv) const SliverToBoxAdapter(child: SizedBox(height: 240)),
+          // Phones: the last row clears the menu that floats at the bottom.
+          if (!tv && !wide) SliverToBoxAdapter(child: SizedBox(height: 70 + MediaQuery.paddingOf(context).bottom)),
         ],
       ],
     );
@@ -728,6 +739,7 @@ class _HomePageState extends State<HomePage> {
         }
       },
       child: Scaffold(
+      extendBody: true,
       body: Backdrop(
         child: tv
             // TV: like Jellyfin, the top bar and the tabs stay put and only
@@ -736,14 +748,14 @@ class _HomePageState extends State<HomePage> {
             ? Stack(fit: StackFit.expand, children: [
                 if (hero) TvBackdrop(fallback: first),
                 Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // One bar: the stone, the tabs and the account button.
+                  // One bar: the logo, the tabs and the account button.
                   SafeArea(
                     bottom: false,
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(pad, 12, pad, 4),
                       child: Row(children: [
-                        const PalantirStone(size: 48, float: false, ground: false),
-                        const SizedBox(width: 4),
+                        const WaveLogo(size: 38),
+                        const SizedBox(width: 10),
                         Expanded(child: sections ?? const SizedBox(height: 56)),
                         _SearchButton(onTap: _openSearch),
                         const SizedBox(width: 10),
@@ -780,8 +792,10 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ]),
                 ),
-                if (rail)
-                  Positioned(left: 0, top: 0, bottom: 0, child: _Rail(
+                if (floats)
+                  Positioned(left: 0, top: 0, right: 0, child: _TopPill(
+                    pad: pad,
+                    scroll: _scroll,
                     selected: shownNow,
                     hidden: _hiddenSections(session),
                     name: session.user?.name ?? '',
@@ -815,9 +829,9 @@ class _TopBar extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 6),
           child: Row(children: [
-            const PalantirStone(size: 34, float: false, ground: false, tapEye: true),
+            const WaveLogo(size: 32),
             const SizedBox(width: 12),
-            const Wordmark(size: 18),
+            const Wordmark(size: 25),
             const Spacer(),
             // Wide windows have it on the tabs line instead.
             if (account) const CastButton(),
@@ -836,13 +850,13 @@ class _SearchButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: tr('Search'),
         child: Material(
-          color: Pal.glassHigh,
+          color: Pal.float,
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             focusColor: const Color(0x55FFFFFF),
-            child: const SizedBox(width: 40, height: 40, child: Icon(Icons.search_rounded, size: 22, color: Colors.white)),
+            child: const SizedBox(width: 44, height: 44, child: Icon(Icons.search_rounded, size: 22, color: Colors.white)),
           ),
         ),
       );
@@ -856,20 +870,23 @@ class _AccountButton extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
         message: tr('Your account'),
         child: Material(
-          color: Pal.glassHigh,
+          color: Pal.float,
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
-          child: InkWell(
+          child: Ink(
+            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Pal.waveColors)),
+            child: InkWell(
             onTap: () => AccountPage.open(context),
-            focusColor: const Color(0x55FFFFFF),
+            focusColor: const Color(0x99FFFFFF),
             child: SizedBox(
-              width: 40,
-              height: 40,
+              width: 44,
+              height: 44,
               child: Center(
                 child: Text(name.isEmpty ? '?' : name[0].toUpperCase(),
-                    style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white)),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: Pal.black)),
               ),
             ),
+          ),
           ),
         ),
       );
@@ -888,8 +905,8 @@ class _Greeting extends StatelessWidget {
     final toFinish = home.continueWatching.length;
     final line = [
       home.showCount > 0
-          ? tr('{0} {1} and {2} {3} in the stone', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films'), home.showCount, tr(home.showCount == 1 ? 'show' : 'shows')])
-          : tr('{0} {1} in the stone', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films')]),
+          ? tr('{0} {1} and {2} {3} on your server', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films'), home.showCount, tr(home.showCount == 1 ? 'show' : 'shows')])
+          : tr('{0} {1} on your server', [home.filmCount, tr(home.filmCount == 1 ? 'film' : 'films')]),
       if (toFinish > 0) tr('{0} to finish', [toFinish]),
       if (home.nextUp.isNotEmpty) tr('{0} {1} up next', [home.nextUp.length, tr(home.nextUp.length == 1 ? 'episode' : 'episodes')]),
       if (home.recentlyAdded.isNotEmpty) tr('newest: {0}', [home.recentlyAdded.first.title]),
@@ -899,7 +916,7 @@ class _Greeting extends StatelessWidget {
       child: Reveal(
         index: 0,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('$part, $name', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8)),
+          Text('$part, $name', style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8)),
           const SizedBox(height: 6),
           Text(line, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
         ]),
@@ -993,8 +1010,8 @@ class _SpotlightState extends State<_Spotlight> {
                           child: Poster(film, wide: true, label: false, imageWidth: screenImageWidth(context)),
                         )
                       : Stack(fit: StackFit.expand, children: [
-                          const ColoredBox(color: Color(0xFF0E0E12)),
-                          Positioned(right: h * 0.12, top: h * 0.1, child: PalantirStone(size: h * 0.66)),
+                          const ColoredBox(color: Color(0xFF0E1018)),
+                          Positioned(right: h * 0.12, top: h * 0.2, child: WaveLogo(size: h * 0.5)),
                         ]),
                 ),
               ),
@@ -1022,8 +1039,8 @@ class _SpotlightState extends State<_Spotlight> {
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: phone
-                        ? const [Color(0x99050506), Colors.transparent]
-                        : const [Color(0xF0050506), Color(0x99050506), Colors.transparent],
+                        ? const [Color(0x9908090D), Colors.transparent]
+                        : const [Color(0xF008090D), Color(0x9908090D), Colors.transparent],
                     stops: phone ? const [0, 0.7] : const [0, 0.38, 0.72],
                   ),
                 ),
@@ -1033,7 +1050,7 @@ class _SpotlightState extends State<_Spotlight> {
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x66050506), Colors.transparent, Color(0xCC050506), Color(0xFF050506)],
+                    colors: [Color(0x6608090D), Colors.transparent, Color(0xCC08090D), Color(0xFF08090D)],
                     stops: [0, 0.22, 0.78, 1],
                   ),
                 ),
@@ -1055,8 +1072,8 @@ class _SpotlightState extends State<_Spotlight> {
                     key: ValueKey(film.id),
                     constraints: const BoxConstraints(maxWidth: 560),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(resume ? tr('CONTINUE WATCHING') : tr('TONIGHT IN THE STONE'),
-                          style: const TextStyle(color: Pal.quiet, fontSize: 12.5, letterSpacing: 2.2, fontWeight: FontWeight.w600)),
+                      Text(resume ? tr('Continue watching') : tr('For tonight'),
+                          style: const TextStyle(color: Pal.soft, fontSize: 15.5, fontWeight: FontWeight.w500)),
                       const SizedBox(height: 10),
                       if (film.logoUrl != null)
                         TitleArt(
@@ -1064,10 +1081,10 @@ class _SpotlightState extends State<_Spotlight> {
                           title: film.title,
                           maxWidth: phone ? 300 : 520,
                           height: phone ? 100 : 150,
-                          style: TextStyle(fontSize: phone ? 36 : 56, fontWeight: FontWeight.w700, letterSpacing: -1.2, height: 1.05),
+                          style: TextStyle(fontFamily: 'Outfit', fontSize: phone ? 36 : 56, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
                         )
                       else
-                        Text(film.title, maxLines: 2, style: TextStyle(fontSize: phone ? 36 : 56, fontWeight: FontWeight.w700, letterSpacing: -1.4, height: 1.05)),
+                        Text(film.title, maxLines: 2, style: TextStyle(fontFamily: 'Outfit', fontSize: phone ? 36 : 56, fontWeight: FontWeight.w600, letterSpacing: -1.4, height: 1.05)),
                       const SizedBox(height: 10),
                       Wrap(spacing: 8, runSpacing: 6, children: [
                         for (final m in [
@@ -1078,9 +1095,9 @@ class _SpotlightState extends State<_Spotlight> {
                           if (film.genres != null) ...film.genres!.split(', ').map(genreName).take(phone ? 1 : 2),
                         ])
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                            decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
-                            child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                            decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
+                            child: Text(m, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: Pal.text)),
                           ),
                       ]),
                       if (film.overview != null) ...[
@@ -1099,24 +1116,19 @@ class _SpotlightState extends State<_Spotlight> {
               ),
               if (widget.top != null) Positioned(left: 0, right: 0, top: 0, child: widget.top!),
               if (widget.films.length > 1)
-                // On a phone the dots sit at the top, clear of the buttons.
+                // On a phone the moons sit below, clear of the buttons.
                 Positioned(
                   right: left,
-                  bottom: phone ? 12 : 70,
+                  bottom: phone ? 6 : 66,
                   child: Row(children: [
                     for (var j = 0; j < widget.films.length; j++)
                       Semantics(container: true, button: true, selected: j == _i, label: tr('Picture {0} of {1}', [j + 1, widget.films.length]), child: GestureDetector(
                         onTap: () => _go(j),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 400),
-                          curve: Curves.easeOutCubic,
-                          margin: const EdgeInsets.symmetric(horizontal: 4),
-                          width: j == _i ? 28 : 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: j == _i ? Colors.white : const Color(0x55FFFFFF),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                        behavior: HitTestBehavior.opaque,
+                        // The moon of the picture on show grows full while it is up.
+                        child: Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: j == _i ? _PhaseDot(key: ValueKey('$j ${film.id}'), run: !_moving) : const Moon(0, size: 12),
                         ),
                       )),
                   ]),
@@ -1127,6 +1139,21 @@ class _SpotlightState extends State<_Spotlight> {
       ),
     );
   }
+}
+
+/// The moon that fills up while a picture is on show (8 seconds).
+class _PhaseDot extends StatelessWidget {
+  final bool run;
+  const _PhaseDot({required this.run, super.key});
+
+  @override
+  Widget build(BuildContext context) => Device.lite || !run
+      ? const Moon(1, size: 18)
+      : TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(seconds: 8),
+          builder: (_, v, _) => Moon((v * 24).round() / 24, size: 18),
+        );
 }
 
 class _Row extends StatelessWidget {
@@ -1141,7 +1168,7 @@ class _Row extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 14, pad, 6) : EdgeInsets.fromLTRB(pad, 28, pad, 14),
-            child: Text(title, style: TextStyle(fontSize: Device.isTv ? 18 : 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            child: Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: Device.isTv ? 18 : 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           ),
           SideRow(height: height, pad: pad, itemCount: children.length, itemBuilder: (_, i) => children[i]),
         ]),
@@ -1163,12 +1190,15 @@ class _Sections extends StatelessWidget {
     // One row that scrolls sideways on a phone, instead of wrapping.
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.fromLTRB(pad, 8, pad, 4),
-      child: Row(children: [
+      padding: EdgeInsets.fromLTRB(pad, 6, pad, 4),
+      child: Container(
+        padding: const EdgeInsets.all(5),
+        decoration: BoxDecoration(color: Pal.float, borderRadius: BorderRadius.circular(30)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
         for (final (i, label) in labels.indexed)
           if (!hidden.contains(i))
             Padding(
-              padding: EdgeInsets.only(right: narrow ? 8 : 10),
+              padding: EdgeInsets.only(right: i == labels.length - 1 ? 0 : 2),
               child: _SectionPill(
                 label: label,
                 selected: i == selected,
@@ -1176,7 +1206,7 @@ class _Sections extends StatelessWidget {
                 onTap: () => onSelect(i),
               ),
             ),
-      ]),
+      ])),
     );
   }
 }
@@ -1201,24 +1231,25 @@ class _SectionPillState extends State<_SectionPill> {
   Widget build(BuildContext context) {
     final selected = widget.selected, compact = widget.compact, label = widget.label;
     if (Device.isTv) {
-      // TV: icon and name like the side menu on computers; the place you
-      // are is lit, the remote's place has the white ring.
+      // TV: icon and name in the pill; the place you are is white, the
+      // remote's place has the ring.
       final icon = _sectionIcons.where((e) => e.$2 == label).firstOrNull?.$1;
-      final c = selected || _focus ? Colors.white : const Color(0x99FFFFFF);
+      final c = selected ? Pal.black : (_focus ? Colors.white : Pal.soft);
       return Material(
         color: Colors.transparent,
         child: Semantics(container: true, button: true, selected: selected, child: InkWell(
           onTap: widget.onTap,
           onFocusChange: (f) => setState(() => _focus = f),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(24),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: selected ? const Color(0x24FFFFFF) : (_focus ? const Color(0x14FFFFFF) : Colors.transparent),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
+              color: selected ? Colors.white : (_focus ? const Color(0x29FFFFFF) : Colors.transparent),
+              borderRadius: BorderRadius.circular(24),
+              // On the white pill the ring would not show, so it is blue there.
+              border: Border.all(color: _focus ? (selected ? Pal.blue : Colors.white) : Colors.transparent, width: 2.5),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[Icon(icon, size: 20, color: c), const SizedBox(width: 8)],
@@ -1338,92 +1369,193 @@ List<(IconData, String)> get _sectionIcons => [
   (Icons.tv_rounded, tr('Shows')),
   (Icons.live_tv_rounded, tr('Live TV')),
   (Icons.explore_rounded, tr('Discover')),
+  (Icons.dns_rounded, tr('Server')),
 ];
 
-/// Wide windows: a slim menu down the left, the stone on top and search,
-/// Cast and the account at the bottom.
-class _Rail extends StatelessWidget {
+/// Only Keepers have it; it opens the server's own page.
+const _serverTab = 5;
+
+/// The menu's items with the white pill that slides to the chosen one.
+class _SlidingPill extends StatefulWidget {
   final int selected;
   final Set<int> hidden;
-  final String name;
-  final VoidCallback onSearch;
   final ValueChanged<int> onSelect;
-  const _Rail({required this.selected, required this.hidden, required this.name, required this.onSearch, required this.onSelect});
+  /// Phones: an icon above a small name, sharing the whole width.
+  final bool phone;
+  /// Narrow windows: icons only, with a name on the chosen one.
+  final bool short;
+  const _SlidingPill({required this.selected, required this.hidden, required this.onSelect, this.phone = false, this.short = false});
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 84,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(colors: [Color(0xE6050506), Color(0x00050506)]),
-        ),
-        child: SafeArea(
-          right: false,
-          // A phone on its side is lower than all of it: then it scrolls.
-          child: LayoutBuilder(builder: (_, box) => SingleChildScrollView(child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: box.maxHeight), child: IntrinsicHeight(child: Column(children: [
-            const SizedBox(height: 18),
-            const PalantirStone(size: 38, float: false, ground: false, tapEye: true),
-            const SizedBox(height: 26),
-            for (final (i, (icon, label)) in _sectionIcons.indexed)
-              if (!hidden.contains(i)) _RailItem(icon: icon, label: label, on: i == selected, onTap: () => onSelect(i)),
-            const Spacer(),
-            IconButton(tooltip: tr('Search'), onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
-            const CastButton(),
-            const SizedBox(height: 8),
-            _AccountButton(name: name),
-            const SizedBox(height: 18),
-          ]))))),
-        ),
-      );
+  State<_SlidingPill> createState() => _SlidingPillState();
 }
 
-class _RailItem extends StatefulWidget {
-  final IconData icon;
-  final String label;
-  final bool on;
-  final VoidCallback onTap;
-  const _RailItem({required this.icon, required this.label, required this.on, required this.onTap});
+class _SlidingPillState extends State<_SlidingPill> {
+  final _keys = [for (var i = 0; i < _sectionIcons.length; i++) GlobalKey()];
+  final _row = GlobalKey();
+  (double, double)? _at;
+  int? _hover;
 
-  @override
-  State<_RailItem> createState() => _RailItemState();
-}
-
-class _RailItemState extends State<_RailItem> {
-  bool _hover = false;
+  /// Where the chosen item is, known once it has been laid out.
+  void _measure() {
+    if (!mounted) return;
+    final row = _row.currentContext?.findRenderObject() as RenderBox?;
+    final item = _keys[widget.selected].currentContext?.findRenderObject() as RenderBox?;
+    if (row == null || item == null || !row.hasSize || !item.hasSize) return;
+    final at = (item.localToGlobal(Offset.zero, ancestor: row).dx, item.size.width);
+    if (at != _at) setState(() => _at = at);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = widget.on ? Colors.white : (_hover ? const Color(0xE6FFFFFF) : const Color(0x8CFFFFFF));
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: Semantics(container: true, button: true, selected: widget.on, child: GestureDetector(
-          onTap: widget.onTap,
-          behavior: HitTestBehavior.opaque,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: 64,
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            decoration: BoxDecoration(
-              color: widget.on ? const Color(0x1FFFFFFF) : (_hover ? const Color(0x0FFFFFFF) : Colors.transparent),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Column(children: [
-              Icon(widget.icon, size: 24, color: c),
-              const SizedBox(height: 4),
-              Text(widget.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+    final h = widget.phone ? 54.0 : 46.0;
+    final at = _at;
+    Widget item(int i, IconData icon, String label) {
+      final on = i == widget.selected;
+      // Before the first measuring the item brings its own white.
+      final c = on ? Pal.black : (_hover == i ? Colors.white : Pal.soft);
+      final Widget face;
+      if (widget.phone) {
+        face = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(icon, size: 22, color: c),
+          const SizedBox(height: 2),
+          Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
+        ]);
+      } else if (widget.short) {
+        face = Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 21, color: c),
+          if (on) ...[const SizedBox(width: 8), Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c))],
+        ]);
+      } else {
+        face = Center(widthFactor: 1, child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c)));
+      }
+      final button = Semantics(
+        container: true,
+        button: true,
+        selected: on,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: () => widget.onSelect(i),
+          onHover: (v) => setState(() => _hover = v ? i : null),
+          borderRadius: BorderRadius.circular(h / 2),
+          child: Container(
+            key: _keys[i],
+            height: h,
+            padding: EdgeInsets.symmetric(horizontal: widget.phone ? 2 : (widget.short ? 14 : 20)),
+            decoration: on && at == null ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2)) : null,
+            child: face,
+          ),
+        ),
+      );
+      return widget.phone ? Expanded(child: button) : button;
+    }
+
+    return Material(
+      color: Pal.float,
+      elevation: widget.phone ? 12 : 0,
+      shadowColor: Colors.black,
+      borderRadius: BorderRadius.circular(h),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: NotificationListener<SizeChangedLayoutNotification>(
+          onNotification: (_) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
+            return true;
+          },
+          child: SizeChangedLayoutNotifier(
+            child: Stack(key: _row, children: [
+              if (at != null)
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 420),
+                  curve: Curves.easeOutQuint,
+                  left: at.$1,
+                  width: at.$2,
+                  top: 0,
+                  height: h,
+                  child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2))),
+                ),
+              Row(mainAxisSize: widget.phone ? MainAxisSize.max : MainAxisSize.min, children: [
+                for (final (i, (icon, label)) in _sectionIcons.indexed)
+                  if (!widget.hidden.contains(i)) item(i, icon, label),
+              ]),
             ]),
           ),
-        )),
+        ),
       ),
     );
   }
 }
 
-/// Phones: the sections along the bottom, within reach of a thumb.
+/// Wide windows: the logo, the menu pill and search, Cast and the account,
+/// floating over the top of the page.
+class _TopPill extends StatelessWidget {
+  static const height = 92.0;
+  final double pad;
+  final ScrollController scroll;
+  final int selected;
+  final Set<int> hidden;
+  final String name;
+  final VoidCallback onSearch;
+  final ValueChanged<int> onSelect;
+  const _TopPill({required this.pad, required this.scroll, required this.selected, required this.hidden, required this.name, required this.onSearch, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    return Stack(children: [
+      // Darker behind it once the page has moved, so posters don't clash.
+      Positioned.fill(
+        child: IgnorePointer(
+          child: ListenableBuilder(
+            listenable: scroll,
+            builder: (_, _) => AnimatedOpacity(
+              opacity: scroll.hasClients && scroll.positions.length == 1 && scroll.offset > 30 ? 1 : 0,
+              duration: const Duration(milliseconds: 300),
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Pal.black, Color(0xCC08090D), Color(0x0008090D)],
+                    stops: [0, .55, 1],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(pad, 18, pad, 26),
+          child: Row(children: [
+            Expanded(
+              child: Row(children: [
+                const WaveLogo(size: 38),
+                if (w >= 1180) ...[const SizedBox(width: 14), const Flexible(child: Wordmark(size: 28))],
+              ]),
+            ),
+            _SlidingPill(selected: selected, hidden: hidden, onSelect: onSelect, short: w < 1000),
+            Expanded(
+              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                const CastButton(),
+                const SizedBox(width: 4),
+                _SearchButton(onTap: onSearch),
+                const SizedBox(width: 10),
+                _AccountButton(name: name),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+}
+
+/// Phones: the same pill along the bottom, within reach of a thumb.
 class _BottomBar extends StatelessWidget {
   final int selected;
   final Set<int> hidden;
@@ -1431,42 +1563,12 @@ class _BottomBar extends StatelessWidget {
   const _BottomBar({required this.selected, required this.hidden, required this.onSelect});
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xF20A0A0D),
-          border: Border(top: BorderSide(color: Color(0x14FFFFFF))),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(children: [
-              for (final (i, (icon, label)) in _sectionIcons.indexed)
-                if (!hidden.contains(i))
-                  Expanded(
-                    child: Semantics(container: true, button: true, selected: i == selected, child: InkWell(
-                      onTap: () => onSelect(i),
-                      borderRadius: BorderRadius.circular(14),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 220),
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: i == selected ? const Color(0x24FFFFFF) : Colors.transparent,
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Icon(icon, size: 23, color: i == selected ? Colors.white : const Color(0x99FFFFFF)),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: i == selected ? Colors.white : const Color(0x99FFFFFF))),
-                        ]),
-                      ),
-                    )),
-                  ),
-            ]),
-          ),
+  Widget build(BuildContext context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: _SlidingPill(selected: selected, hidden: hidden, onSelect: onSelect, phone: true),
         ),
       );
 }
@@ -1492,7 +1594,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
     super.dispose();
   }
 
-  Widget _box(double w, double h, [double r = 14]) => Container(
+  Widget _box(double w, double h, [double r = 22]) => Container(
         width: w,
         height: h,
         decoration: BoxDecoration(color: const Color(0x14FFFFFF), borderRadius: BorderRadius.circular(r)),
@@ -1507,7 +1609,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
     Widget row(double w, double h) => Padding(
           padding: EdgeInsets.fromLTRB(pad, 28, 0, 0),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _box(180, 18, 6),
+            _box(180, 18, 9),
             const SizedBox(height: 14),
             SizedBox(
               height: h,

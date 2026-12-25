@@ -26,7 +26,7 @@ Future<bool> _confirmRemove(BuildContext context, Download d) async =>
         content: Text(d.done ? tr('{0} will only play from the server again.', [d.title]) : tr('What has been downloaded of {0} is removed.', [d.title])),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep'))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.amber))),
         ],
       ),
     ) ==
@@ -56,7 +56,7 @@ Future<bool> _confirmSize(BuildContext context, String title, int size) async {
                 Navigator.pop(ctx);
                 store.removeLeft();
               },
-              child: Text(tr('Remove those of people signed out here ({0})', [gigabytes(left)]), style: const TextStyle(color: Pal.ember)),
+              child: Text(tr('Remove those of people signed out here ({0})', [gigabytes(left)]), style: const TextStyle(color: Pal.amber)),
             ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
         ],
@@ -178,7 +178,7 @@ class DownloadsRow extends StatelessWidget {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: EdgeInsets.fromLTRB(pad, 22, pad, 12),
-            child: Text(tr('On this phone'), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+            child: Text(tr('On this phone'), style: TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
           ),
           SizedBox(
             height: 150,

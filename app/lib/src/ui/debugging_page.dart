@@ -231,7 +231,7 @@ class _DebuggingPageState extends State<DebuggingPage> {
                 ),
               ]),
               const SizedBox(height: 12),
-              Text(tr('Debugging'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              Text(tr('Debugging'), style: TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
               const SizedBox(height: 4),
               Text(tr('Tell what went wrong, and it gets looked at.'), style: TextStyle(color: Pal.quiet, fontSize: 15)),
               const SizedBox(height: 22),
@@ -285,7 +285,7 @@ class _DebuggingPageState extends State<DebuggingPage> {
               FilledButton(onPressed: _busy ? null : _send, child: Text(_busy ? tr('Sending…') : tr('Send report'))),
               const SizedBox(height: 34),
               Text(s.user?.isAdmin ?? false ? tr('All reports') : tr('Your reports'),
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                  style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
               const SizedBox(height: 12),
               if (_listError != null)
                 Text(_listError!, style: const TextStyle(color: Pal.quiet))

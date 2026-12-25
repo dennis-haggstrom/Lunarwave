@@ -66,7 +66,7 @@ Future<void> showCatchUp(BuildContext context, ChannelInfo c) async {
             return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 22, 24, 4),
-                child: Text(tr('Watch again · {0}', [c.name]), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                child: Text(tr('Watch again · {0}', [c.name]), style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 10),

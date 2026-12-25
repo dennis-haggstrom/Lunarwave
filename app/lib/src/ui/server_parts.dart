@@ -221,7 +221,7 @@ class ServerShell extends StatelessWidget {
                     child: IconButton(tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
                   ),
                   const SizedBox(height: 12),
-                  Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                  Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
                   const SizedBox(height: 4),
                   Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15, height: 1.4)),
                   const SizedBox(height: 20),
@@ -255,7 +255,7 @@ class Glass extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
-          color: Pal.glass,
+          color: Pal.panel,
           borderRadius: BorderRadius.circular(Pal.radius),
           clipBehavior: Clip.antiAlias,
           child: InkWell(onTap: onTap, focusColor: Pal.glassHigh, child: Padding(padding: padding, child: child)),
@@ -285,7 +285,7 @@ class Heading extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(2, 18, 0, 12),
-        child: Text(text, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+        child: Text(text, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
       );
 }
 
@@ -300,8 +300,8 @@ class Quiet extends StatelessWidget {
 /// A rounded bar, 0 to 1, that glides to its new length.
 class Bar extends StatelessWidget {
   final double value;
-  final Color color;
-  const Bar(this.value, {this.color = Colors.white, super.key});
+  final Color? color;
+  const Bar(this.value, {this.color, super.key});
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -310,7 +310,23 @@ class Bar extends StatelessWidget {
           tween: Tween(begin: 0, end: value.isFinite ? value.clamp(0, 1) : 0),
           duration: const Duration(milliseconds: 600),
           curve: Curves.easeOutCubic,
-          builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 6, color: color, backgroundColor: Pal.glassHigh),
+          builder: (_, v, _) => Container(
+            height: 8,
+            color: const Color(0xFF2A2E3D),
+            alignment: Alignment.centerLeft,
+            // The logo's colours; another colour when it has something to say.
+            child: FractionallySizedBox(
+              widthFactor: v,
+              heightFactor: 1,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: color,
+                  gradient: color == null ? Pal.wave : null,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+          ),
         ),
       );
 }

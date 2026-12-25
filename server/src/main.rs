@@ -28,7 +28,7 @@ async fn main() -> anyhow::Result<()> {
     }
     palantiri_server::api_admin::mark_started();
     tracing::info!(
-        "Palantíri server {} starting; movies in {:?}, data in {}",
+        "Lunarwave server {} starting; movies in {:?}, data in {}",
         env!("CARGO_PKG_VERSION"),
         config.movie_dirs,
         config.data_dir.display()

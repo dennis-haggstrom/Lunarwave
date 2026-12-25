@@ -17,7 +17,7 @@ import 'src/updates.dart';
 import 'src/ui/home.dart';
 import 'src/ui/player.dart' show WarmPlayer;
 import 'src/ui/sign_in.dart';
-import 'src/ui/stone.dart';
+import 'src/ui/wave.dart';
 import 'src/ui/theme.dart';
 import 'src/ui/tv.dart';
 import 'src/words.dart';
@@ -28,19 +28,6 @@ Future<void> main(List<String> args) async {
     exit(0);
   }
   WidgetsFlutterBinding.ensureInitialized();
-  // Tool mode for making the app icon: draws only the bare stone.
-  if (const bool.fromEnvironment('PALANTIRI_RENDER_STONE')) {
-    // (PALANTIRI_EYE=0.0–1.0 shows the eye, for checking its look.)
-    const eyeArg = String.fromEnvironment('PALANTIRI_EYE');
-    Eye.level.value = double.tryParse(eyeArg) ?? 0;
-    if (eyeArg == 'anim') Eye.loopForPreview();
-    runApp(ColoredBox(
-      // (dark behind the eye previews; green for cutting out the icon)
-      color: eyeArg.isEmpty ? const Color(0xFF00FF00) : const Color(0xFF050506),
-      child: const Center(child: PalantirStone(size: 520, float: false, ground: false, glow: false)),
-    ));
-    return;
-  }
   MediaKit.ensureInitialized();
   await RustLib.init();
   // Saved copies of Home, Films and Shows: the app opens on them at once.
@@ -111,12 +98,12 @@ class PalantiriApp extends StatelessWidget {
       child: ValueListenableBuilder(
         valueListenable: language,
         builder: (context, speaks, child) => MaterialApp(
-          title: 'Palantíri',
+          title: 'Lunarwave',
           locale: Locale(speaks),
           supportedLocales: [for (final l in appLanguages.keys) Locale(l)],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
-          theme: palantiriTheme(),
+          theme: lunarwaveTheme(),
           builder: (context, child) => TvScreensaver(child: LookBar(session: session, child: Shortcuts(
             shortcuts: const {
               // Not on repeats: holding OK (for a menu) must not also press
@@ -132,9 +119,8 @@ class PalantiriApp extends StatelessWidget {
           navigatorKey: _nav,
           home: ListenableBuilder(
             listenable: session,
-            builder: (context, _) => AnimatedSwitcher(
-              duration: const Duration(milliseconds: 600),
-              switchInCurve: Curves.easeOutCubic,
+            builder: (context, _) => RayGate(
+              open: session.signedIn,
               child: session.signedIn ? HomePage(key: ValueKey('home-${session.user?.id}')) : const SignInPage(key: ValueKey('sign-in')),
             ),
           ),
@@ -159,7 +145,7 @@ class LookBar extends StatelessWidget {
         builder: (context, page) => Column(children: [
           if (session.looking)
             Material(
-              color: Pal.ember,
+              color: Pal.amber,
               child: SafeArea(
                 bottom: false,
                 child: Padding(

@@ -9,7 +9,7 @@ import '../device.dart';
 import '../rust/api/palantiri.dart' show SignInCodeView;
 
 import '../session.dart';
-import 'stone.dart';
+import 'wave.dart';
 import 'theme.dart';
 import '../words.dart';
 
@@ -191,10 +191,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(tr('Sign in with a code'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+        Text(tr('Sign in with a code'), style: TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         const SizedBox(height: 6),
         Text(
-          tr('On your phone or computer, open Palantíri, tap your name and choose "Sign in a TV". Then type this code.'),
+          tr('On your phone or computer, open Lunarwave, tap your name and choose "Sign in a TV". Then type this code.'),
           style: TextStyle(color: Pal.quiet, fontSize: 14, height: 1.4),
         ),
         const SizedBox(height: 26),
@@ -211,7 +211,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   child: Text(
                     c.code,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, letterSpacing: 8, fontFeatures: [FontFeature.tabularFigures()]),
+                    style: const TextStyle(fontFamily: 'Outfit', fontSize: 44, fontWeight: FontWeight.w600, letterSpacing: 8, fontFeatures: [FontFeature.tabularFigures()]),
                   ),
                 ),
         ),
@@ -232,7 +232,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(tr('One more step'), style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          Text(tr('One more step'), style: TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(height: 6),
           Text(
             tr('Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.'),
@@ -247,7 +247,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
             textAlign: TextAlign.center,
             textCapitalization: TextCapitalization.characters,
             autofillHints: const [AutofillHints.oneTimeCode],
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 3),
+            style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: 3),
             decoration: const InputDecoration(hintText: '123456', hintStyle: TextStyle(color: Pal.faint, fontWeight: FontWeight.w500)),
             onSubmitted: (_) => _submit(),
           ),
@@ -274,46 +274,38 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final wide = size.width > 900 && size.width / size.height > 1.2;
-    final stoneSize = wide ? (size.height * 0.42).clamp(180.0, 360.0) : math.min(size.shortestSide * 0.42, size.height * 0.18).clamp(110.0, 240.0);
+    // Wide: the form at the left, the moon at the right. Else the moon above.
+    final wide = size.width > 760 && size.width / size.height > 1.05;
+    final low = size.height < 640;
 
-    final stone = _rise(0, Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PalantirStone(size: stoneSize),
-        const SizedBox(height: 28),
-        Wordmark(size: wide ? 40 : 30),
-        const SizedBox(height: 10),
-        Text(tr('Films, shows and live TV'), style: TextStyle(color: Pal.quiet, fontSize: 15, letterSpacing: 0.4)),
-      ],
-    ));
+    final brand = _rise(0, Row(mainAxisSize: MainAxisSize.min, children: [
+      WaveLogo(size: low ? 50 : (wide ? 74 : 60), loading: _busy),
+      SizedBox(width: low ? 14 : 20),
+      Flexible(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Wordmark(size: low ? 38 : (wide ? 56 : 46)))),
+    ]));
 
-    final form = ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: Container(
-          width: 420,
-          padding: const EdgeInsets.fromLTRB(32, 32, 32, 28),
-          decoration: BoxDecoration(
-            color: const Color(0x0FFFFFFF),
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: _codeMode ? _codeCard() : _needCode ? _twoStepCard() : AutofillGroup(
+    final form = SizedBox(
+          width: 430,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            brand,
+            SizedBox(height: low ? 20 : 34),
+            SizedBox(width: double.infinity, child: _codeMode ? _codeCard() : _needCode ? _twoStepCard() : AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,
               children: [
                 _rise(0.25, Text(
-                  _firstRun ? tr('Create the Keeper account') : tr('Look into the stone'),
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
+                  _firstRun ? tr('Create the Keeper account') : tr('Good to see you'),
+                  style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                 )),
                 const SizedBox(height: 6),
                 _rise(0.3, Text(
                   _firstRun
                       ? tr('This server is new. The first account looks after it.')
-                      : tr('Sign in to your Palantíri server.'),
+                      : tr('Sign in to your Lunarwave server.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 14),
                 )),
-                const SizedBox(height: 26),
+                const SizedBox(height: 22),
                 _rise(0.35, Focus(
                   canRequestFocus: false,
                   skipTraversal: true,
@@ -370,39 +362,46 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                 ],
               ],
             ),
-          ),
-      ),
+          )),
+          ]),
     );
-
-    final content = wide
-        ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [stone, SizedBox(width: size.width * 0.08), form],
-          )
-        : Column(mainAxisSize: MainAxisSize.min, children: [stone, const SizedBox(height: 24), form]);
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return Scaffold(
-      body: Backdrop(
-        child: SafeArea(
-          child: LayoutBuilder(
-            // One layout for both cases, so the field you tap keeps its
-            // focus when the keyboard comes up. Without the keyboard the page
-            // stands still (it shrinks a little on a short screen); with it,
-            // it may scroll so the field stays above the keyboard.
-            builder: (context, box) => ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
-              child: SingleChildScrollView(
-                physics: keyboard ? const ClampingScrollPhysics() : const NeverScrollableScrollPhysics(),
-                child: SizedBox(
-                  height: keyboard ? null : box.maxHeight,
-                  width: box.maxWidth,
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: SizedBox(width: box.maxWidth - 48, child: content),
+      backgroundColor: const Color(0xFF05060C),
+      // The scene stands still behind the keyboard.
+      resizeToAvoidBottomInset: false,
+      body: Stack(fit: StackFit.expand, children: [
+        MoonSea(
+          moon: wide ? const Alignment(.44, -.28) : const Alignment(0, -.62),
+          radius: wide ? math.min(size.width * .11, size.height * .2) : math.min(size.width * .17, size.height * .09),
+          horizon: wide ? .64 : .36,
+          rays: wide ? 22 : 3,
+        ),
+        Padding(
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+          child: SafeArea(
+            child: LayoutBuilder(
+              // One layout for both cases, so the field you tap keeps its
+              // focus when the keyboard comes up. Without the keyboard the page
+              // stands still (it shrinks a little on a short screen); with it,
+              // it may scroll so the field stays above the keyboard.
+              builder: (context, box) => ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(overscroll: false),
+                child: SingleChildScrollView(
+                  physics: keyboard ? const ClampingScrollPhysics() : const NeverScrollableScrollPhysics(),
+                  child: SizedBox(
+                    height: keyboard ? null : box.maxHeight,
+                    width: box.maxWidth,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(wide ? (size.width * .09).clamp(24.0, 170.0) : 24, 20, 24, 20),
+                      child: Align(
+                        alignment: wide ? Alignment.centerLeft : Alignment.bottomCenter,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: wide ? Alignment.centerLeft : Alignment.bottomCenter,
+                          child: SizedBox(width: math.min(430, box.maxWidth - 48), child: form),
+                        ),
                       ),
                     ),
                   ),
@@ -411,7 +410,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
             ),
           ),
         ),
-      ),
+      ]),
     );
   }
 }

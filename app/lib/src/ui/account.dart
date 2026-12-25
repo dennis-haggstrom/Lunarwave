@@ -71,7 +71,7 @@ class AccountPage extends StatelessWidget {
                 const SizedBox(width: 18),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(u?.name ?? '', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+                    Text(u?.name ?? '', style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
                     const SizedBox(height: 4),
                     Text(keeper ? tr('Keeper of this server') : tr('Family'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
                   ]),
@@ -158,7 +158,7 @@ class AccountPage extends StatelessWidget {
               ),
               _Tile(
                 icon: Icons.auto_graph_rounded,
-                title: tr('Your {0} in Palantíri', [DateTime.now().year]),
+                title: tr('Your {0} in Lunarwave', [DateTime.now().year]),
                 text: tr('Hours watched, your top films and shows, and more.'),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const YearPage())),
               ),
@@ -396,7 +396,7 @@ class _Tile extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Material(
-          color: Pal.glass,
+          color: Pal.panel,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Pal.radius)),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -443,7 +443,7 @@ class _DialogShell extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(26, 26, 26, 20),
             child: SingleChildScrollView(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-                Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                 if (text != null) ...[
                   const SizedBox(height: 6),
                   Text(text!, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
@@ -494,7 +494,7 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
     });
     try {
       final device = await SessionScope.read(context).approveSignInCode(_code.text);
-      if (mounted) setState(() => _done = device == null ? tr('The TV is signing in.') : tr('{0} is signing in.', [device.replaceFirst('Palantíri for ', '')]));
+      if (mounted) setState(() => _done = device == null ? tr('The TV is signing in.') : tr('{0} is signing in.', [device.replaceFirst(RegExp('^(Palantíri|Lunarwave) for '), '')]));
     } catch (e) {
       if (mounted) setState(() => _error = plain(e));
     } finally {
@@ -521,7 +521,7 @@ class _ApproveCodeDialogState extends State<_ApproveCodeDialog> {
                   textAlign: TextAlign.center,
                   textCapitalization: TextCapitalization.characters,
                   inputFormatters: [_CodeFormatter()],
-                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: 6),
+                  style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: 6),
                   decoration: const InputDecoration(hintText: 'ABC-123'),
                   onSubmitted: (_) => _go(),
                 ),
@@ -710,8 +710,8 @@ class _PeoplePageState extends State<PeoplePage> {
           ),
           if (!me)
             ListTile(
-              leading: const Icon(Icons.person_remove_rounded, color: Pal.ember),
-              title: Text(tr('Remove'), style: TextStyle(color: Pal.ember)),
+              leading: const Icon(Icons.person_remove_rounded, color: Pal.amber),
+              title: Text(tr('Remove'), style: TextStyle(color: Pal.amber)),
               onTap: () => Navigator.pop(ctx, 'remove'),
             ),
           const SizedBox(height: 10),
@@ -765,7 +765,7 @@ class _PeoplePageState extends State<PeoplePage> {
             content: Text(tr('Their progress, favourites and requests go with them.')),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Keep'))),
-              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
+              TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Remove'), style: TextStyle(color: Pal.amber))),
             ],
           ),
         );
@@ -845,11 +845,11 @@ class _PeoplePageState extends State<PeoplePage> {
                 IconButton(autofocus: true, tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
               ]),
               const SizedBox(height: 12),
-              Text(tr('People'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              Text(tr('People'), style: TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
               const SizedBox(height: 4),
               Text(tr('Everyone who can sign in to this server.'), style: TextStyle(color: Pal.quiet, fontSize: 15)),
               const SizedBox(height: 22),
-              if (_error != null) Text(_error!, style: const TextStyle(color: Pal.ember)),
+              if (_error != null) Text(_error!, style: const TextStyle(color: Pal.amber)),
               if (people == null && _error == null) const Center(child: Padding(padding: EdgeInsets.all(40), child: CircularProgressIndicator())),
               for (final p in people ?? const <PersonInfo>[])
                 Padding(
@@ -1219,7 +1219,7 @@ Future<String?> _pickOne(BuildContext context, String title, Map<String, (String
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text(title),
-        backgroundColor: const Color(0xF2141418),
+        backgroundColor: const Color(0xFA12141D),
         children: [
           for (final e in options.entries)
             SimpleDialogOption(

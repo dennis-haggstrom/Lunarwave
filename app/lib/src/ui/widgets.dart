@@ -10,6 +10,7 @@ import '../rust/api/palantiri.dart';
 import '../device.dart';
 import '../session.dart';
 import 'theme.dart';
+import 'wave.dart';
 import '../words.dart';
 
 /// On a TV: the film, show or episode the remote is on. The home page
@@ -86,7 +87,7 @@ class Lift extends StatefulWidget {
   final bool? selected;
   /// Holding it does this (screen readers offer it as "more choices").
   final VoidCallback? onMore;
-  const Lift({required this.child, required this.onTap, this.radius = 16, this.autofocus = false, this.grow = 1.05, this.item, this.onRest, this.label, this.selected, this.onMore, super.key});
+  const Lift({required this.child, required this.onTap, this.radius = 22, this.autofocus = false, this.grow = 1.05, this.item, this.onRest, this.label, this.selected, this.onMore, super.key});
 
   @override
   State<Lift> createState() => _LiftState();
@@ -283,7 +284,7 @@ class Poster extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF2A2A31), Color(0xFF121216)],
+          colors: [Color(0xFF252A3C), Color(0xFF12141D)],
         ),
       ),
       padding: const EdgeInsets.all(14),
@@ -313,6 +314,16 @@ int screenImageWidth(BuildContext context, {double fraction = 1}) {
   return 2560;
 }
 
+/// How much of a film is watched, 0–1.
+double watchedPart(Film f) {
+  final total = f.durationSecs ?? ((f.runtimeMin ?? 0) * 60.0);
+  if (f.positionSecs > 0 && total > 0) return (f.positionSecs / total).clamp(0.0, 1.0);
+  return f.watched ? 1 : 0;
+}
+
+/// The big heading of a page like Films or Discover.
+double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (MediaQuery.sizeOf(context).width < 600 ? 32 : 40);
+
 class PosterCard extends StatelessWidget {
   final Film film;
   final VoidCallback onTap;
@@ -338,12 +349,7 @@ class PosterCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     if (hero != null && !Device.lite) Hero(tag: hero!, child: Poster(film, label: false)) else Poster(film, label: false),
-                    if (film.watched)
-                      const Positioned(
-                        top: 8,
-                        right: 8,
-                        child: CircleAvatar(radius: 12, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 16, color: Colors.black)),
-                      ),
+                    if (watchedPart(film) case final part when part > 0) Positioned(top: 9, right: 9, child: MoonBadge(part)),
                   ],
                 ),
               ),
@@ -402,7 +408,7 @@ class _HoldMenuState extends State<HoldMenu> {
       context: context,
       builder: (ctx) => SimpleDialog(
         title: Text(widget.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        backgroundColor: const Color(0xF2141418),
+        backgroundColor: const Color(0xFA12141D),
         children: [
           for (final (i, (icon, label, run)) in widget.actions.indexed)
             ListTile(
@@ -478,18 +484,16 @@ class ResumeCard extends StatelessWidget {
                 left: 14,
                 right: 14,
                 bottom: 12,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    if (left != null) Text(left < 1 ? tr('Less than a minute left') : tr('{0} min left', [left]), style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
-                    const SizedBox(height: 8),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(value: done, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
-                    ),
-                  ],
-                ),
+                child: Row(children: [
+                  Moon(done),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                      if (left != null) Text(left < 1 ? tr('Less than a minute left') : tr('{0} min left', [left]), style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
+                    ]),
+                  ),
+                ]),
               ),
             ],
           ),
@@ -529,7 +533,7 @@ class Art extends StatelessWidget {
   Widget build(BuildContext context) {
     final placeholder = Container(
       decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF2A2A31), Color(0xFF121216)]),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF252A3C), Color(0xFF12141D)]),
       ),
       padding: const EdgeInsets.all(14),
       alignment: label != null ? Alignment.bottomLeft : Alignment.center,
@@ -570,7 +574,7 @@ class CollectionCard extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                   decoration: BoxDecoration(
-                    color: done ? Colors.white : const Color(0xCC0B0B0E),
+                    color: done ? Colors.white : const Color(0xBF08090D),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -644,22 +648,7 @@ class ShowCard extends StatelessWidget {
             item: show,
             child: Stack(fit: StackFit.expand, children: [
               Art(show.posterUrl, icon: Icons.tv_rounded),
-              if (done)
-                const Positioned(
-                  top: 8,
-                  right: 8,
-                  child: CircleAvatar(radius: 12, backgroundColor: Colors.white, child: Icon(Icons.check_rounded, size: 16, color: Colors.black)),
-                )
-              else if (seen > 0)
-                Positioned(
-                  left: 10,
-                  right: 10,
-                  bottom: 10,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(value: seen / all, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x55000000)),
-                  ),
-                ),
+              if (seen > 0 && all > 0) Positioned(top: 9, right: 9, child: MoonBadge(done ? 1 : seen / all)),
             ]),
           ),
         ),
@@ -714,17 +703,16 @@ class EpisodeCard extends StatelessWidget {
               left: 14,
               right: 14,
               bottom: 12,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.showTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                Text(e.title == null ? code : '$code  ${e.title}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
-                if (done > 0) ...[
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(value: done, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
-                  ),
-                ],
+              child: Row(children: [
+                Moon(done),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(e.showTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                    Text(e.title == null ? code : '$code  ${e.title}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
+                  ]),
+                ),
               ]),
             ),
           ]),
@@ -811,7 +799,7 @@ class _TvFieldState extends State<TvField> {
 
   /// The phone-style editor (Android's own keyboard). Some TV sticks
   /// (Chromecast 4K) show that keyboard but never give it the remote, so the
-  /// TV gets Palantíri's own keyboard first, with this one behind a button.
+  /// TV gets Lunarwave's own keyboard first, with this one behind a button.
   Future<String?> _systemKeyboard(TextEditingController temp, String label) => showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -881,7 +869,7 @@ class _TvFieldState extends State<TvField> {
 }
 
 
-/// Palantíri's own keyboard for the TV remote: letters, digits and what a
+/// Lunarwave's own keyboard for the TV remote: letters, digits and what a
 /// server address or password needs, moved through with the arrows and typed
 /// with OK. A real keyboard (or a phone remote app) can type into it too.
 class TvKeyboard extends StatefulWidget {

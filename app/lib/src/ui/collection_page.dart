@@ -5,7 +5,8 @@ import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'film_page.dart';
-import 'stone.dart';
+import 'backdrop.dart';
+import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -86,7 +87,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   ),
                 SizedBox(height: Device.isTv ? size.height * 0.2 : (wide ? size.height * 0.18 : 28)),
                 Text(c?.name ?? widget.name,
-                    style: TextStyle(fontSize: wide ? 44 : 30, fontWeight: FontWeight.w700, letterSpacing: -1.1, height: 1.05)),
+                    style: TextStyle(fontFamily: 'Outfit', fontSize: wide ? 44 : 30, fontWeight: FontWeight.w600, letterSpacing: -1.1, height: 1.05)),
                 const SizedBox(height: 10),
                 if (c != null)
                   Text(
@@ -102,7 +103,7 @@ class _CollectionPageState extends State<CollectionPage> {
                 if (_error != null)
                   Text(_error!, style: const TextStyle(color: Pal.quiet))
                 else if (c == null)
-                  const SizedBox(height: 200, child: StoneLoader())
+                  const SizedBox(height: 200, child: WaveLoader())
                 else
                   Wrap(spacing: 18, runSpacing: 22, children: [
                     for (final (i, f) in c.films.indexed)

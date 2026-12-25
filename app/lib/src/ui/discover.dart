@@ -122,7 +122,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Discover'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            Text(tr('Discover'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
             const SizedBox(height: 4),
             Text(tr('Find any film or show. If it isn\u2019t here yet, ask for it and it will be fetched.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14.5)),
@@ -254,7 +254,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CircleAvatar(
         radius: 12,
-        backgroundColor: warn ? Pal.ember : Colors.white,
+        backgroundColor: warn ? Pal.amber : Colors.white,
         child: Icon(icon, size: 16, color: warn ? Colors.white : Colors.black),
       );
 }
@@ -328,7 +328,7 @@ class RequestCard extends StatelessWidget {
           r.mine ? statusLabel(r.status, r.isShow) : '${statusLabel(r.status, r.isShow)} \u00b7 ${r.requestedBy}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 12.5),
+          style: TextStyle(color: r.status == 'failed' ? Pal.amber : Pal.quiet, fontSize: 12.5),
         ),
         ])),
       ]),
@@ -389,7 +389,7 @@ class _PagedRowState extends State<_PagedRow> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: EdgeInsets.fromLTRB(widget.pad, 28, widget.pad, 14),
-          child: Text(widget.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          child: Text(widget.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
         ),
         SideRow(
           height: widget.height,
@@ -420,7 +420,7 @@ class _HRow extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: EdgeInsets.fromLTRB(pad, 28, pad, 14),
-            child: Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            child: Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           ),
           SideRow(height: height, pad: pad, itemCount: children.length, itemBuilder: (_, i) => children[i]),
         ]),
@@ -543,7 +543,7 @@ class _FoundSheetState extends State<_FoundSheet> {
         ],
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(item.title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1)),
+            Text(item.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.6, height: 1.1)),
             const SizedBox(height: 8),
             Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
             if (item.overview != null) ...[
@@ -564,7 +564,7 @@ class _FoundSheetState extends State<_FoundSheet> {
             ],
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+              Text(_error!, style: const TextStyle(color: Pal.amber, fontSize: 13)),
             ],
           ]),
         ),
@@ -644,10 +644,10 @@ Future<bool?> showRequestSheet(
             const SizedBox(width: 18),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(r.title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                Text(r.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 Text(tr('{0}  \u00b7  asked for by {1}', [statusLabel(r.status, r.isShow), r.mine ? tr('you') : r.requestedBy]),
-                    style: TextStyle(color: r.status == 'failed' ? Pal.ember : Pal.quiet, fontSize: 14)),
+                    style: TextStyle(color: r.status == 'failed' ? Pal.amber : Pal.quiet, fontSize: 14)),
                 if (r.error != null && r.status == 'failed') ...[
                   const SizedBox(height: 6),
                   Text(r.error!, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),

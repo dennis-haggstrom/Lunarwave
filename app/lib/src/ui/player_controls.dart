@@ -5,11 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'theme.dart';
+import 'wave.dart';
 import 'trickplay.dart';
 import 'widgets.dart';
 import '../words.dart';
 
-/// Palantíri's own controls for phones and computers (TVs have theirs):
+/// Lunarwave's own controls for phones and computers (TVs have theirs):
 /// a timeline that shows a picture of where you would land, big buttons
 /// away from the screen edges, double-tap to skip on phones, and the
 /// keyboard and mouse on computers.
@@ -275,8 +276,16 @@ class _PlayerControlsState extends State<PlayerControls> {
                 round(Icons.replay_10_rounded, () => widget.jump(-10), size: 36, tip: tr('Back 10 seconds')),
                 const SizedBox(width: 36),
                 Container(
-                  decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle),
-                  child: round(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, widget.player.playOrPause, size: 48, tip: playing ? tr('Pause') : tr('Play')),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: IconButton(
+                    tooltip: playing ? tr('Pause') : tr('Play'),
+                    onPressed: () {
+                      widget.player.playOrPause();
+                      _show();
+                    },
+                    iconSize: 48,
+                    icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Pal.black),
+                  ),
                 ),
                 const SizedBox(width: 36),
                 round(Icons.forward_30_rounded, () => widget.jump(30), size: 36, tip: tr('Forward 30 seconds')),
@@ -285,6 +294,7 @@ class _PlayerControlsState extends State<PlayerControls> {
             _Timeline(
               position: pos,
               length: len,
+              moving: playing && _visible,
               chapters: widget.chapters,
               onStep: (by) => widget.jump(by.toDouble()),
               drag: _drag,
@@ -369,6 +379,8 @@ class _PlayerControlsState extends State<PlayerControls> {
 class _Timeline extends StatelessWidget {
   final double position;
   final double? length;
+  /// It plays, and the controls are in view: the line waves.
+  final bool moving;
   final List<double> chapters;
   final double? drag;
   final double? hover;
@@ -383,6 +395,7 @@ class _Timeline extends StatelessWidget {
   const _Timeline({
     required this.position,
     required this.length,
+    required this.moving,
     this.chapters = const [],
     required this.onStep,
     required this.drag,
@@ -411,30 +424,23 @@ class _Timeline extends StatelessWidget {
           Positioned(
             left: side,
             right: side,
-            child: AnimatedContainer(
+            top: 0,
+            bottom: 0,
+            // Thicker under a finger or the mouse.
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: active ? 1 : (hover != null ? .5 : 0)),
               duration: const Duration(milliseconds: 150),
-              // Thin while it plays, thick under a finger or the mouse.
-              height: active ? 9 : (hover != null ? 7 : 4),
-              decoration: BoxDecoration(color: const Color(0x40FFFFFF), borderRadius: BorderRadius.circular(9)),
-              alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: shown,
-                child: Container(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(9))),
-              ),
-            ),
-          ),
-          if (len != null && len > 0)
-            Positioned(left: side, right: side, child: IgnorePointer(child: ChapterTicks(chapters: chapters, length: len, height: 9))),
-          Positioned(
-            left: side + w * shown - (active ? 11 : 8),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: active ? 22 : 16,
-              height: active ? 22 : 16,
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                boxShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
+              builder: (_, big, _) => WaveLine(
+                value: shown,
+                moving: moving && !active,
+                height: 44,
+                thick: 6 + 3 * big,
+                knob: 10 + 4 * big,
+                marks: [
+                  if (len != null && len > 0)
+                    for (final c in chapters)
+                      if (c > 1 && c < len - 1) c / len,
+                ],
               ),
             ),
           ),

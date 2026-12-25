@@ -1,4 +1,4 @@
-//! Processing: what FileFlows did, inside Palantíri. Libraries are
+//! Processing: what FileFlows did, inside Lunarwave. Libraries are
 //! watched folders; each new or changed video there becomes a job that
 //! runs the library's flow. One job runs at a time (it uses the GPU).
 //! The new file is written next to the original, checked, and only then
@@ -815,7 +815,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             }
         }
     }
-    // A file in the Palantíri library changed: scan.
+    // A file in the Lunarwave library changed: scan.
     let in_library = s
         .config
         .movie_dirs

@@ -6,7 +6,7 @@
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Overview>Palantíri: films, shows, requests and live TV in one self-hosted server.</Overview>
+  <Overview>Lunarwave: films, shows, requests and live TV in one self-hosted server.</Overview>
   <Category>MediaServer:Video</Category>
   <Icon>https://raw.githubusercontent.com/dennis-haggstrom/palantiri/claude/project-thread-uq2zzs/server/src/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Palantíri</title>
+<title>Lunarwave</title>
 <link rel="icon" href="/favicon.png">
 <style>
   @font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; font-display: swap; }
@@ -397,24 +397,24 @@
 
 <section id="signin" class="signin hidden">
   <div class="wrap">
-    <div class="brand"><div class="stone" id="stone" style="margin:0 auto"></div><div class="word">PALANTÍRI</div><div class="tag">Films, shows and live TV</div></div>
+    <div class="brand"><div class="stone" id="stone" style="margin:0 auto"></div><div class="word">Lunarwave</div><div class="tag">Films, shows and live TV</div></div>
     <form class="card" id="signin-form">
       <h2 id="signin-title">Look into the stone</h2>
-      <p id="signin-text">Sign in to this Palantíri server.</p>
+      <p id="signin-text">Sign in to this Lunarwave server.</p>
       <label class="field"><input type="text" name="name" aria-label="Name" placeholder="Name" autocomplete="username" required></label>
       <label class="field"><input aria-label="Password" type="password" name="password" placeholder="Password" autocomplete="current-password" required></label>
       <label class="field hidden" id="signin-code"><input aria-label="Code" type="text" name="code" class="code long" placeholder="123456" maxlength="16" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false"></label>
       <div class="err" id="signin-err"></div>
       <button class="btn primary wide" id="signin-btn">Sign in</button>
       <button type="button" class="btn wide hidden" id="signin-back" style="margin-top:10px">Back</button>
-      <p class="small" style="margin:18px 0 0;text-align:center">Watch in the Palantíri app on your TV, phone or computer.</p>
+      <p class="small" style="margin:18px 0 0;text-align:center">Watch in the Lunarwave app on your TV, phone or computer.</p>
     </form>
   </div>
 </section>
 
 <section id="app" class="hidden">
   <aside class="side">
-    <div class="logo" id="logo" title="Palantíri"></div>
+    <div class="logo" id="logo" title="Lunarwave"></div>
     <nav id="nav" aria-label="Pages"></nav>
     <div class="me"><button aria-label="Keyboard shortcuts (?)" class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Account" style="text-decoration:none"></a></div>
   </aside>
@@ -472,7 +472,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && li
 const lq = () => 'token=' + encodeURIComponent(linkKey || '');
 
 // What went wrong when there is no answer, or none in words.
-const NO_ANSWER = tr('Can’t reach the server. Check your connection and that Palantíri is running, then try again.');
+const NO_ANSWER = tr('Can’t reach the server. Check your connection and that Lunarwave is running, then try again.');
 const said = async res => {
   try { const j = await res.json(); const m = j.error || j.message; if (m) return { msg: m.charAt(0).toUpperCase() + m.slice(1), twoStep: !!j.two_step }; } catch {}
   return { msg: res.status === 413 ? tr('That file is too big.') : [502, 503, 504].includes(res.status) ? tr('The server isn’t answering right now. It may be restarting: try again in a minute.')
@@ -539,7 +539,7 @@ async function showSignIn() {
   $('#app').classList.add('hidden'); $('#signin').classList.remove('hidden');
   try { const h = await api('/api/health'); setupNeeded = h.setup_needed; } catch {}
   $('#signin-title').textContent = setupNeeded ? tr('Create the Keeper account') : tr('Look into the stone');
-  $('#signin-text').textContent = setupNeeded ? tr('This server is new. The first account looks after it.') : tr('Sign in to this Palantíri server.');
+  $('#signin-text').textContent = setupNeeded ? tr('This server is new. The first account looks after it.') : tr('Sign in to this Lunarwave server.');
   $('#signin-btn').textContent = setupNeeded ? tr('Create and sign in') : tr('Sign in');
   $('#signin-form [name=name]').focus();
 }
@@ -882,7 +882,7 @@ const day = t => new Date(t).toLocaleDateString(LOCALE, { day: 'numeric', month:
 async function cleanup(main) {
   const r = await api('/api/admin/cleanup?months=' + cleanMonths);
   const span = n => n === 12 ? tr('a year') : n === 24 ? tr('two years') : tr('{0} months', [n]);
-  // Palantíri can't know about films watched before it kept track.
+  // Lunarwave can't know about films watched before it kept track.
   const young = r.tracking_since && Date.now() - new Date(r.tracking_since) < r.months * 30.4 * 86400e3;
   const seen = f => f.last_watched ? tr('Last watched {0}{1}', [day(f.last_watched), f.last_by ? tr(' by {0}', [esc(f.last_by)]) : '']) : tr('Not watched here');
   const pic = f => `<div class="poster" ${f.poster_url ? `style="background-image:url('${esc(img(f.poster_url, 120))}')"` : ''}></div>
@@ -890,7 +890,7 @@ async function cleanup(main) {
       <div class="muted small">${tr('{0} · here since {1}', [seen(f), day(f.here_since)])}</div></div><b style="white-space:nowrap">${bytes(f.size_bytes)}</b>`;
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Clean up')}</h1><span class="sub">${tr('Films nobody has watched in {0}, biggest first', [span(r.months)])}</span>
       <div class="actions"><div class="seg">${[3, 6, 12, 24].map(n => `<button data-m="${n}" class="${n === r.months ? 'on' : ''}">${n < 12 ? tr('{0} months', [n]) : n === 12 ? tr('1 year') : tr('2 years')}</button>`).join('')}</div></div></div>
-    ${young ? `<div class="panel" style="margin-bottom:14px"><b>${tr('Look before you remove.')}</b> <span class="muted">${tr('Palantíri has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.', [day(r.tracking_since)])}</span></div>` : ''}
+    ${young ? `<div class="panel" style="margin-bottom:14px"><b>${tr('Look before you remove.')}</b> <span class="muted">${tr('Lunarwave has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.', [day(r.tracking_since)])}</span></div>` : ''}
     ${r.films.length ? `<div class="panel" style="margin-bottom:14px;position:sticky;top:10px;z-index:3;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#17171c">
         <label style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" id="call"> ${tr('Select all shown')}</label>
         <span class="muted" id="csum" style="margin-left:auto"></span><button class="btn primary" id="cgo" disabled>${tr('Remove')}</button></div>
@@ -1331,7 +1331,7 @@ async function people(main) {
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
       <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">' + tr('Keeper') + '</span>' : ''}${p.two_step ? ' <span class="pill">' + tr('Two-step') + '</span>' : ''}</div>
       <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? count(p.devices, 'device') : tr('Not signed in anywhere')}${p.last_watched ? tr(' · last watched {0}, {1}', [esc(p.last_watched), ago(p.last_watched_at)]) : ''}</div></div>
-      ${p.is_admin ? '' : `<button class="btn small" data-look="${p.id}" aria-label="${tr('See Palantíri as {0}', [esc(p.name)])}">${tr('See it as {0}', [esc(p.name)])}</button>`}
+      ${p.is_admin ? '' : `<button class="btn small" data-look="${p.id}" aria-label="${tr('See Lunarwave as {0}', [esc(p.name)])}">${tr('See it as {0}', [esc(p.name)])}</button>`}
       <button class="btn small" data-edit="${p.id}" aria-label="${tr('Change {0}', [esc(p.name)])}">${tr('Change')}</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>${tr('Add someone')}</h2><p class="muted small">${tr('They sign in with this name and password, or with a code on a TV.')}</p>
       <label class="field"><span>${tr('Name')}</span><input type="text" name="name" required></label>
@@ -1395,8 +1395,8 @@ async function requests(main) {
   if (hook) {
     // The address this page was opened with: it is known to work, https and port included.
     const url = location.origin + hook.path;
-    main.querySelector('.page').insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:14px"><h3>${tr('Tell Palantíri when Radarr and Sonarr import')}</h3>
-      <p class="muted small" style="margin-top:-6px">${tr('In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.')}</p>
+    main.querySelector('.page').insertAdjacentHTML('beforeend', `<div class="panel" style="margin-top:14px"><h3>${tr('Tell Lunarwave when Radarr and Sonarr import')}</h3>
+      <p class="muted small" style="margin-top:-6px">${tr('In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Lunarwave then scans straight away, marks the request as here and checks the subtitles.')}</p>
       <div class="row" style="border:0;gap:10px"><input type="text" readonly value="${esc(url)}" id="hook-url" aria-label="${tr('Webhook address')}" style="flex:1"><button class="btn small" id="hook-copy">${tr('Copy')}</button></div>
       ${location.protocol === 'https:' ? '<div class="muted small" style="margin-bottom:6px">' + tr('If Radarr or Sonarr can’t reach that address from inside your network, open this page with the server’s home address (like http://192.168.1.10:8420) and copy the one shown there.') + '</div>' : ''}
       <div class="muted small">${hook.last ? (([at, ...rest]) => tr('Last heard {0} from {1}', [esc(ago(at)), esc(rest.join(' · '))]))(hook.last.split(' · ')) : tr('Nothing heard yet. Press Test in Radarr or Sonarr to check.')}</div></div>`);
@@ -1569,7 +1569,7 @@ async function processing(main) {
     const [libs, flows] = await Promise.all([api('/api/admin/libraries'), api('/api/admin/flows')]);
     const flowName = id => (flows.find(f => f.id === id) || {}).name || tr('No flow');
     main.innerHTML = `<div class="page">${head('<button class="btn small primary" id="ladd">' + tr('New library') + '</button>')}
-      <p class="muted small" style="margin-top:-4px">${tr('A library is a folder Palantíri watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.')}</p>
+      <p class="muted small" style="margin-top:-4px">${tr('A library is a folder Lunarwave watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.')}</p>
       <div class="list">${libs.map(l => `<div class="item"><div style="flex:1;min-width:0"><b>${esc(l.name)}</b>
         <div class="muted small">${esc(l.path)} · ${esc(flowName(l.flow_id))}${l.arr ? tr(' · then {0} imports from {1}', [l.arr === 'radarr' ? 'Radarr' : 'Sonarr', esc(l.arr_path)]) : ''}</div></div>
         <span class="pill"><i class="dot ${l.enabled ? '' : 'off'}"></i>${l.enabled ? tr('On') : tr('Off')}</span><button class="btn small" data-edit="${l.id}">${tr('Change')}</button></div>`).join('')}</div></div>`;
@@ -1636,7 +1636,7 @@ async function processing(main) {
   const n = k => a.counts[k] || 0;
   const checked = Object.values(a.counts).reduce((x, y) => x + y, 0);
   main.innerHTML = `<div class="page">${head(`<button class="btn small" id="arun">${a.running ? tr('Checking…') : tr('Check new files')}</button><button class="btn small" id="aall">${tr('Check everything again')}</button>`)}
-    <p class="muted small" style="margin-top:-4px">${tr('Compares each file\'s surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Palantíri can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.')}</p>
+    <p class="muted small" style="margin-top:-4px">${tr('Compares each file\'s surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Lunarwave can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.')}</p>
     <div class="grid tiles">${[[tr('Match'), n('ok')], [tr('Don\'t match'), n('mismatch')], [tr('One kind only'), n('single')], [tr('Not checked'), Math.max(0, a.total - checked)]].map(([t, v]) => `<div class="tile"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
     <h3 style="margin:22px 0 8px">${tr('Don\'t match')}</h3>
     ${a.items.length ? `<div class="list">${a.items.map(x => `<div class="item" style="align-items:flex-start"><div style="flex:1;min-width:0"><b>${esc(x.title)}</b>
@@ -1956,7 +1956,7 @@ function showRecovery(codes, done) {
   dialog(`<h2>${tr('Your recovery codes')}</h2><p class="muted small">${tr('If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.')}</p>
     <pre id="rec" style="font-size:16px;line-height:1.8;columns:2;text-align:center;user-select:all;margin:0 0 14px">${codes.map(esc).join('\n')}</pre>
     <div class="btns"><button type="button" class="btn" id="rec-copy">${tr('Copy')}</button><button type="button" class="btn" id="rec-save" style="margin-right:auto">${tr('Save as file')}</button><button class="btn primary" value="ok">${tr('I saved them')}</button></div>`, async () => { done(); });
-  const text = 'Palantíri recovery codes for ' + me.name + '\nEach works once.\n\n' + codes.join('\n') + '\n';
+  const text = 'Lunarwave recovery codes for ' + me.name + '\nEach works once.\n\n' + codes.join('\n') + '\n';
   $('#rec-copy').onclick = async () => {
     try { await navigator.clipboard.writeText(text); } catch { getSelection().selectAllChildren($('#rec')); document.execCommand('copy'); }
     toast(tr('Copied'));
@@ -1972,7 +1972,7 @@ async function twoStepPanel() {
     ? `<p class="small"><span class="pill"><i class="dot"></i>${tr('On')}</span> <span class="muted" ${t.codes_left < 4 ? 'style="color:var(--ember)"' : ''}>${tr('{0} left', [count(t.codes_left, tr('recovery code'))])}</span></p>
        <button class="btn small" id="two-codes">${tr('New recovery codes')}</button> <button class="btn small danger" id="two-off">${tr('Turn off')}</button>`
     : '<button class="btn primary wide" id="two-on">' + tr('Turn on') + '</button>';
-  if (!t.on) $('#two-on').onclick = () => dialog(`<h2>${tr('Turn on two-step sign-in')}</h2><p class="muted small">${tr('You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.')}</p>
+  if (!t.on) $('#two-on').onclick = () => dialog(`<h2>${tr('Turn on two-step sign-in')}</h2><p class="muted small">${tr('You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Lunarwave password.')}</p>
       <label class="field"><span>${tr('Your password')}</span><input type="password" name="password" autocomplete="current-password" required></label>
       <div class="btns"><button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button><button class="btn primary" value="ok">${tr('Next')}</button></div>`, async f => {
     const r = await api('/api/me/two-step/start', { method: 'POST', body: { password: f.get('password') } });
@@ -1999,7 +1999,7 @@ async function twoStepPanel() {
   }
 }
 let devEveryone = false;
-const devName = d => (d.device || tr('A device')).replace('Palantíri for ', '').replace(/^(android|windows|linux|macOS|iOS)$/, n => ({ android: 'Android', windows: 'Windows PC', linux: 'Linux computer' }[n] || n));
+const devName = d => (d.device || tr('A device')).replace(/^(Palantíri|Lunarwave) for /, '').replace(/^(android|windows|linux|macOS|iOS)$/, n => ({ android: 'Android', windows: 'Windows PC', linux: 'Linux computer' }[n] || n));
 async function devicesPanel() {
   const box = $('#devs'); if (!box) return;
   let list; try { list = await api('/api/devices' + (devEveryone ? '?everyone=true' : '')); } catch { box.textContent = tr('Couldn’t ask the server.'); return; }
@@ -2070,7 +2070,7 @@ async function account(main) {
   code.oninput = () => { let v = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); code.value = v.length > 3 ? v.slice(0, 3) + '-' + v.slice(3) : v; };
   $('#tvf').onsubmit = async e => {
     e.preventDefault(); $('#tv-err').textContent = '';
-    try { const r = await api('/api/auth/code/approve', { method: 'POST', body: { code: code.value } }); code.value = ''; toast(tr('{0} is signing in', [r && r.device ? r.device.replace('Palantíri for ', '') : tr('The TV')])); }
+    try { const r = await api('/api/auth/code/approve', { method: 'POST', body: { code: code.value } }); code.value = ''; toast(tr('{0} is signing in', [r && r.device ? r.device.replace(/^(Palantíri|Lunarwave) for /, '') : tr('The TV')])); }
     catch (err) { $('#tv-err').textContent = err.message; }
   };
   $('#subf').onsubmit = async e => {

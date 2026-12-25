@@ -28,7 +28,7 @@ import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
 /**
- * Android's own player (ExoPlayer) for the Palantíri player on Google TV.
+ * Android's own player (ExoPlayer) for the Lunarwave player on Google TV.
  *
  * The picture is drawn on a SurfaceView that sits behind the app (the app's
  * surface is see-through where the player page draws nothing), so Flutter

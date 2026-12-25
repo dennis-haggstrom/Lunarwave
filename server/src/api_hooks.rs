@@ -1,5 +1,5 @@
-//! Radarr and Sonarr tell Palantíri when they import, upgrade, rename or
-//! delete a file (Settings › Connect › Webhook). Palantíri then scans
+//! Radarr and Sonarr tell Lunarwave when they import, upgrade, rename or
+//! delete a file (Settings › Connect › Webhook). Lunarwave then scans
 //! right away instead of waiting for the next timed scan: requests are
 //! marked as here, the family is told, and the subtitles are checked.
 

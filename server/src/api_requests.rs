@@ -549,7 +549,7 @@ fn valid_image(size: &str, file: &str) -> bool {
 }
 
 /// TMDB art for search results, cached on the server so the apps only
-/// ever talk to Palantíri.
+/// ever talk to Lunarwave.
 async fn image(
     State(s): State<AppState>,
     Path((seal, size, file)): Path<(String, String, String)>,

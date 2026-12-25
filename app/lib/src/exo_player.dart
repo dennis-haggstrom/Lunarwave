@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 /// media_kit's Player on top of Android's own player (ExoEngine.kt), for
-/// Google TV. The Palantíri player page keeps all of its controls; only the
+/// Google TV. The Lunarwave player page keeps all of its controls; only the
 /// decoding and the picture move to Android: HDR10 reaches the TV, odd
 /// picture sizes are cropped right, and Blu-ray subtitles are drawn
 /// natively. The picture sits behind the app, so the player page leaves

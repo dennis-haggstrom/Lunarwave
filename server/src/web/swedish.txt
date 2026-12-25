@@ -30,7 +30,7 @@
 A Keeper can always use everything.⇒En väktare kan alltid använda allt.
 A conversion must stay above 1.0× or playback stutters.⇒En konvertering måste ligga över 1,0×, annars hackar uppspelningen.
 A device⇒En enhet
-A library is a folder Palantíri watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.⇒Ett bibliotek är en mapp som Palantíri bevakar. Nya eller ändrade videor där går genom dess flöde. Mappen måste vara kopplad till containern med skrivrättigheter.
+A library is a folder Lunarwave watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.⇒Ett bibliotek är en mapp som Lunarwave bevakar. Nya eller ändrade videor där går genom dess flöde. Mappen måste vara kopplad till containern med skrivrättigheter.
 A name you recognise, like “Kitchen TV”.⇒Ett namn du känner igen, som ”Tv:n i köket”.
 A picture can be up to 15 MB.⇒En bild får vara högst 15 MB.
 A sound is set ({0} KB).⇒Ett ljud är valt ({0} KB).
@@ -82,7 +82,7 @@ CAN USE⇒KAN ANVÄNDA
 Can add people and set up Live TV⇒Kan lägga till personer och ställa in live-tv
 Can't reach the server. Check the TV's connection and that the server is on.⇒Det går inte att nå servern. Kontrollera tv:ns anslutning och att servern är på.
 Cancel⇒Avbryt
-Can’t reach the server. Check your connection and that Palantíri is running, then try again.⇒Det går inte att nå servern. Kontrollera din anslutning och att Palantíri är igång och försök igen.
+Can’t reach the server. Check your connection and that Lunarwave is running, then try again.⇒Det går inte att nå servern. Kontrollera din anslutning och att Lunarwave är igång och försök igen.
 Can’t scan it? Type this key in the app:⇒Går det inte att skanna? Skriv den här nyckeln i appen:
 Change⇒Byt
 Change password⇒Byt lösenord
@@ -121,7 +121,7 @@ Comedy|genre⇒Komedi
 Coming soon⇒Kommer snart
 Commentary check⇒Kommentarspår
 Commentary fix⇒Rättat kommentarspår
-Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Palantíri can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.⇒Jämför varje fils surround- och stereospår på sex ställen. Ett kommentarspår pratar på där filmen är tyst, så Palantíri kan avgöra vilket spår det är. När stereospåret är kommentaren görs det om från surrounden av sig självt (se Bearbetning). När surrounden är kommentaren visas filmen här så att du kan rätta den.
+Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Lunarwave can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.⇒Jämför varje fils surround- och stereospår på sex ställen. Ett kommentarspår pratar på där filmen är tyst, så Lunarwave kan avgöra vilket spår det är. När stereospåret är kommentaren görs det om från surrounden av sig självt (se Bearbetning). När surrounden är kommentaren visas filmen här så att du kan rätta den.
 Connected⇒Ansluten
 Continue watching⇒Fortsätt titta
 Conversions⇒Konverteringar
@@ -254,7 +254,7 @@ I saved them⇒Jag har sparat dem
 If Radarr or Sonarr can’t reach that address from inside your network, open this page with the server’s home address (like http://192.168.1.10:8420) and copy the one shown there.⇒Om Radarr eller Sonarr inte når adressen inifrån ditt nätverk, öppna sidan med serverns hemadress (som http://192.168.1.10:8420) och kopiera adressen som visas där.
 If they lost their phone and recovery codes⇒Om hen har tappat bort telefonen och återställningskoderna
 If you lose your phone, each of these signs you in once. Save them somewhere other than that phone. They are not shown again.⇒Om du tappar bort telefonen loggar var och en av dessa in dig en gång. Spara dem någon annanstans än på telefonen. De visas inte igen.
-In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Palantíri then scans straight away, marks the request as here and checks the subtitles.⇒I Radarr och i Sonarr: Settings › Connect › + › Webhook. Kryssa i On File Import, On File Upgrade, On Rename och delete-händelserna, metod POST, och klistra in den här adressen. Palantíri söker då igenom direkt, markerar att önskemålet har kommit och kontrollerar undertexterna.
+In Radarr and in Sonarr: Settings › Connect › + › Webhook. Tick On File Import, On File Upgrade, On Rename and the delete events, method POST, and paste this URL. Lunarwave then scans straight away, marks the request as here and checks the subtitles.⇒I Radarr och i Sonarr: Settings › Connect › + › Webhook. Kryssa i On File Import, On File Upgrade, On Rename och delete-händelserna, metod POST, och klistra in den här adressen. Lunarwave söker då igenom direkt, markerar att önskemålet har kommit och kontrollerar undertexterna.
 In Unraid⇒I Unraid
 In the player⇒I spelaren
 In your library⇒I ditt bibliotek
@@ -404,7 +404,7 @@ Orb sound saved⇒Ljudet är sparat
 Originals go to {0}.⇒Originalen hamnar i {0}.
 Overview⇒Översikt
 Pages⇒Sidor
-Palantíri has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.⇒Palantíri har bara hållit reda på vad som setts sedan {0}. En film som du såg i Jellyfin före det står som ”Inte sedd här”.
+Lunarwave has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.⇒Lunarwave har bara hållit reda på vad som setts sedan {0}. En film som du såg i Jellyfin före det står som ”Inte sedd här”.
 Password⇒Lösenord
 Password changed⇒Lösenordet är bytt
 Path matches⇒Sökvägen matchar
@@ -495,7 +495,7 @@ Search⇒Sök
 Search or filter on this page⇒Sök eller filtrera på sidan
 Search to request…⇒Sök för att önska…
 Season {0}⇒Säsong {0}
-See Palantíri as {0}⇒Se Palantíri som {0}
+See Lunarwave as {0}⇒Se Lunarwave som {0}
 See it as {0}⇒Se det som {0}
 Select all shown⇒Välj alla som visas
 Send⇒Skicka
@@ -522,7 +522,7 @@ Sign in⇒Logga in
 Sign in a TV⇒Logga in en tv
 Sign in again to see which version is running.⇒Logga in igen för att se vilken version som körs.
 Sign in again.⇒Logga in igen.
-Sign in to this Palantíri server.⇒Logga in på den här Palantíri-servern.
+Sign in to this Lunarwave server.⇒Logga in på den här Lunarwave-servern.
 Sign it in⇒Logga in den
 Sign out⇒Logga ut
 Sign out all my other devices⇒Logga ut alla mina andra enheter
@@ -575,7 +575,7 @@ TV Movie|genre⇒Tv-film
 Taken off the queue⇒Borttagen från kön
 Talk|genre⇒Pratprogram
 Tap the stone in the top bar of the phone, Windows or Linux app and the eye opens in the smoke. This sound plays while it burns (MP3, M4A or OGG, up to 8 MB).⇒Tryck på stenen högst upp i telefon-, Windows- eller Linux-appen så öppnas ögat i röken. Det här ljudet spelas medan det brinner (MP3, M4A eller OGG, högst 8 MB).
-Tell Palantíri when Radarr and Sonarr import⇒Säg till Palantíri när Radarr och Sonarr importerar
+Tell Lunarwave when Radarr and Sonarr import⇒Säg till Lunarwave när Radarr och Sonarr importerar
 Tell more: which film, what you pressed, what happened⇒Berätta mer: vilken film, vad du tryckte på, vad som hände
 Test⇒Testa
 Test on a file⇒Testa på en fil
@@ -673,7 +673,7 @@ Waiting to be converted⇒Väntar på konvertering
 War & Politics|genre⇒Krig och politik
 War|genre⇒Krig
 Watch⇒Titta
-Watch in the Palantíri app on your TV, phone or computer.⇒Titta i Palantíri-appen på din tv, telefon eller dator.
+Watch in the Lunarwave app on your TV, phone or computer.⇒Titta i Lunarwave-appen på din tv, telefon eller dator.
 Watch time⇒Tittartid
 Watch time · 14 days⇒Tittartid · 14 dagar
 Webhook address⇒Webhook-adress
@@ -694,7 +694,7 @@ You⇒Du
 You are signed out. Sign in again.⇒Du är utloggad. Logga in igen.
 You have the newest version⇒Du har den nyaste versionen
 You have {0}.{1}⇒Du har {0}.{1}
-You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.⇒Du behöver en autentiseringsapp på telefonen, till exempel Google Authenticator, Aegis eller 1Password. Först ditt lösenord till Palantíri.
+You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Lunarwave password.⇒Du behöver en autentiseringsapp på telefonen, till exempel Google Authenticator, Aegis eller 1Password. Först ditt lösenord till Lunarwave.
 You see this page as <b>{0}</b>. Nothing you do is saved.⇒Du ser sidan som <b>{0}</b>. Inget du gör sparas.
 Your Android phone tells you when a new episode arrives⇒Din Android-telefon säger till när ett nytt avsnitt kommer
 Your password⇒Ditt lösenord

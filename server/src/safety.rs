@@ -1286,7 +1286,7 @@ mod tests {
         let t = T::new().await;
         let tok = token(&t, "Dennis", "ring").await;
         let (_, h) = t.call("GET", "/api/health", "", Value::Null).await;
-        assert_eq!(h, json!({"name": "Palantíri", "version": "", "setup_needed": false}));
+        assert_eq!(h, json!({"name": "Lunarwave", "version": "", "setup_needed": false}));
         let (_, h) = t.call("GET", "/api/health", &tok, Value::Null).await;
         assert!(h["film_count"] == 0 && h["converter"].is_string() && h["version"] != "", "{h}");
 

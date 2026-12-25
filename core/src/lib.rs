@@ -1,5 +1,5 @@
-//! Palantíri core: the shared Rust code the apps use to talk to a
-//! Palantíri server. The Flutter apps call it through flutter_rust_bridge.
+//! Lunarwave core: the shared Rust code the apps use to talk to a
+//! Lunarwave server. The Flutter apps call it through flutter_rust_bridge.
 
 use serde::{Deserialize, Serialize};
 
@@ -373,7 +373,7 @@ pub struct Home {
     pub collections: Vec<Collection>,
 }
 
-/// A connection to one Palantíri server.
+/// A connection to one Lunarwave server.
 /// A film or show from TMDB, for search and discover.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Found {

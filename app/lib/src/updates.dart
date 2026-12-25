@@ -26,7 +26,7 @@ class AppUpdate {
   final String name;
   final int size;
 
-  /// Windows: made with Palantíri's own key (signed.dart).
+  /// Windows: made with Lunarwave's own key (signed.dart).
   final String? signature;
   const AppUpdate(this.build, this.name, this.size, [this.signature]);
 }
@@ -129,8 +129,8 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     final apk = await _download(s, u, dir, progress, lost);
     final r = await _channel.invokeMethod<String>('install', {'path': apk.path});
     if (r == 'permission') {
-      return tr('Android needs to allow Palantíri to install apps. Turn it on in the page that opened '
-          '(on a TV: Settings > Apps > Security & restrictions > Unknown sources > Palantíri), then choose Update again.');
+      return tr('Android needs to allow Lunarwave to install apps. Turn it on in the page that opened '
+          '(on a TV: Settings > Apps > Security & restrictions > Unknown sources > Lunarwave), then choose Update again.');
     }
     return null;
   }
@@ -140,7 +140,7 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     // Before anything of it is unpacked or run. (Android checks APKs itself.)
     if (!await isOurs(zip, u.build, u.signature)) {
       await dir.delete(recursive: true);
-      return tr('This update isn’t signed by Palantíri, so it wasn’t installed. Nothing was changed. '
+      return tr('This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
           'Try again later, and tell the Keeper if it keeps happening.');
     }
     // Unpack here, while the app still runs, so the script only has to copy.
@@ -316,7 +316,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
     // Not closed by a tap beside it while it downloads: it would go on unseen,
     // and a second one could start next to it.
     return PopScope(canPop: p == null, child: AlertDialog(
-      title: Text(tr('A new Palantíri is ready')),
+      title: Text(tr('A new Lunarwave is ready')),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -349,7 +349,7 @@ class _UpdateDialogState extends State<_UpdateDialog> {
   }
 }
 
-/// Windows: puts "Palantiri" in the Start menu once, so the app can be found
+/// Windows: puts "Lunarwave" in the Start menu once, so the app can be found
 /// by search (and by tools that only see Start menu apps). The app is only
 /// unpacked into %LOCALAPPDATA%\Programs, which adds no shortcut by itself.
 Future<void> ensureStartMenuShortcut() async {
@@ -357,7 +357,8 @@ Future<void> ensureStartMenuShortcut() async {
   try {
     final appData = Platform.environment['APPDATA'];
     if (appData == null) return;
-    final lnk = '$appData\\Microsoft\\Windows\\Start Menu\\Programs\\Palantiri.lnk';
+    final menu = '$appData\\Microsoft\\Windows\\Start Menu\\Programs';
+    final lnk = '$menu\\Lunarwave.lnk';
     if (File(lnk).existsSync()) return;
     final exe = Platform.resolvedExecutable;
     String q(String s) => "'${s.replaceAll("'", "''")}'";
@@ -370,5 +371,8 @@ Future<void> ensureStartMenuShortcut() async {
       bytes..add(u & 0xff)..add(u >> 8);
     }
     await Process.run('powershell', ['-NoProfile', '-NonInteractive', '-EncodedCommand', base64Encode(bytes)]);
+    // The one with the app's old name, once the new one is there.
+    final old = File('$menu\\Palantiri.lnk');
+    if (File(lnk).existsSync() && old.existsSync()) old.deleteSync();
   } catch (_) {}
 }

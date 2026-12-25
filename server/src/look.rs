@@ -103,7 +103,7 @@ async fn start(
         auth::stored(&token),
         Look { user_id: id, keeper, public_id: auth::new_token()[..24].to_string(), until: Instant::now() + LASTS },
     );
-    crate::activity::log(&s.db, "signin", format!("{} looked at Palantíri as {}.", me.name, user.name)).await;
+    crate::activity::log(&s.db, "signin", format!("{} looked at Lunarwave as {}.", me.name, user.name)).await;
     Ok(Json(Started { token, seconds: LASTS.as_secs(), user, kid }))
 }
 

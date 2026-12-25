@@ -141,7 +141,7 @@ class _RemotePageState extends State<RemotePage> {
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text('${p['name']}', style: const TextStyle(color: Pal.quiet)),
-                            Text('${p['title']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                            Text('${p['title']}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                             if (p['subtitle'] != null) Text('${p['subtitle']}', style: const TextStyle(color: Pal.quiet)),
                           ]),
                         ),

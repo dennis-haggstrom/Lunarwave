@@ -36,7 +36,7 @@ class _Page extends StatelessWidget {
                 IconButton(autofocus: back == null, tooltip: tr('Back'), onPressed: back ?? () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
               ]),
               const SizedBox(height: 12),
-              Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, letterSpacing: -0.4)),
+              Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
               const SizedBox(height: 6),
               Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15, height: 1.4)),
               const SizedBox(height: 22),
@@ -204,7 +204,7 @@ class _TwoStepPageState extends State<TwoStepPage> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(tr('On. {0} left.', [count(_left, 'recovery code')]),
-                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: _left < 4 ? Pal.ember : null)),
+                        style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: _left < 4 ? Pal.amber : null)),
                   ),
                 ]),
                 const SizedBox(height: 20),
@@ -220,7 +220,7 @@ class _TwoStepPageState extends State<TwoStepPage> {
             key: ValueKey(_step),
             back: () => _go(_Step.status),
             title: tr('Turn on two-step sign-in'),
-            text: tr('You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Palantíri password.'),
+            text: tr('You need an authenticator app on your phone, like Google Authenticator, Aegis or 1Password. First your Lunarwave password.'),
             children: [_passwordField(_start), _errorText(_error), _buttons(tr('Next'), _start)],
           ),
         _Step.scan => _Page(
@@ -278,7 +278,7 @@ class _TwoStepPageState extends State<TwoStepPage> {
               Row(mainAxisAlignment: MainAxisAlignment.end, children: [
                 if (!Device.isTv) ...[
                   OutlinedButton.icon(
-                    onPressed: () => _copy(tr('Palantíri recovery codes, each works once:\n{0}', [_codes.join('\n')])),
+                    onPressed: () => _copy(tr('Lunarwave recovery codes, each works once:\n{0}', [_codes.join('\n')])),
                     icon: const Icon(Icons.copy_rounded, size: 19),
                     label: Text(tr('Copy')),
                   ),
@@ -445,7 +445,7 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   static String _name(Map<String, dynamic> d) {
-    final n = ((d['device'] as String?) ?? tr('A device')).replaceFirst('Palantíri for ', '');
+    final n = ((d['device'] as String?) ?? tr('A device')).replaceFirst(RegExp('^(Palantíri|Lunarwave) for '), '');
     return switch (n) { 'android' => 'Android', 'windows' => 'Windows PC', 'linux' => 'Linux computer', _ => n };
   }
 

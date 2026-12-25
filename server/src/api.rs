@@ -1,4 +1,4 @@
-//! The HTTP API the Palantíri apps talk to.
+//! The HTTP API the Lunarwave apps talk to.
 
 use axum::extract::{Path, Query, Request, State};
 use axum::http::StatusCode;
@@ -302,7 +302,7 @@ async fn health(State(s): State<AppState>, who: Result<CurrentUser, ApiError>) -
         Err(_) => None,
     };
     Ok(Json(Health {
-        name: "Palantíri",
+        name: "Lunarwave",
         version: if inside.is_some() { env!("CARGO_PKG_VERSION") } else { "" },
         setup_needed: count == 0,
         inside,

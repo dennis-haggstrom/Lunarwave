@@ -109,7 +109,7 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
                 if (j['eta_secs'] != null) tr('{0} left', [spanText(j['eta_secs'] as num)]),
               ].join(' · ')),
               const SizedBox(height: 10),
-              Bar((j['percent'] as num) / 100, color: Pal.ember),
+              Bar((j['percent'] as num) / 100),
               Row(children: [
                 TextButton(onPressed: () => _log(j['job_id'] as Object), child: Text(tr('Log'))),
                 TextButton(onPressed: () => _stop(j), child: Text(tr('Stop'), style: TextStyle(color: warm))),
@@ -153,7 +153,7 @@ class _ConvertingPageState extends State<ConvertingPage> with ServerPolling {
     final status = j['status'] as String;
     final (name, colour) = switch (status) {
       'done' => (tr('Done'), good),
-      'failed' => (tr('Failed'), Pal.ember),
+      'failed' => (tr('Failed'), Pal.amber),
       'skipped' => (tr('Skipped'), Pal.quiet),
       'cancelled' => (tr('Stopped'), Pal.quiet),
       'queued' => (tr('Waiting'), Pal.quiet),
@@ -316,7 +316,7 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
                   'failed' => tr('Failed'),
                   final s => '$s',
                 },
-                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: f['status'] == 'done' ? good : f['status'] == 'failed' ? Pal.ember : Pal.quiet),
+                style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: f['status'] == 'done' ? good : f['status'] == 'failed' ? Pal.amber : Pal.quiet),
               ),
             ]),
           ),
@@ -442,7 +442,7 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
     final films = _films;
     final kept = ((r?['kept'] as List?) ?? const []).cast<Map>();
     final since = r?['tracking_since'] as String?;
-    // Palantíri can't know about films watched before it kept track.
+    // Lunarwave can't know about films watched before it kept track.
     final young = since != null && DateTime.now().difference(DateTime.tryParse(since) ?? DateTime(2000)).inDays < _months * 30.4;
     final picked = [for (final f in films) if (_picked.contains(f['id'])) f];
     final lists = (r?['on_lists'] as int?) ?? 0;
@@ -479,7 +479,7 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
         ),
         if (young)
           Glass(
-            child: Quiet(tr('Look before you remove. Palantíri has only kept track of watching since {0}. '
+            child: Quiet(tr('Look before you remove. Lunarwave has only kept track of watching since {0}. '
                 'A film you saw in Jellyfin before that says “Not watched here”.', [dayText(since)])),
           ),
         if (films.isEmpty)
@@ -677,7 +677,7 @@ class _ActivityPageState extends State<ActivityPage> with ServerPolling {
       onTap: lines.length > 1 ? () => showLog(context, lines.first, lines.skip(1).join('\n')) : null,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(alert ? Icons.error_outline_rounded : _icons[e['kind']] ?? Icons.circle_outlined, size: 20, color: alert ? Pal.ember : Pal.quiet),
+        Icon(alert ? Icons.error_outline_rounded : _icons[e['kind']] ?? Icons.circle_outlined, size: 20, color: alert ? Pal.amber : Pal.quiet),
         const SizedBox(width: 14),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

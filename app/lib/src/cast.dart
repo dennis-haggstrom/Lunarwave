@@ -97,7 +97,7 @@ class Cast {
         metadata: GoogleCastMovieMediaMetadata(
           title: title,
           subtitle: subtitle,
-          studio: 'Palantíri',
+          studio: 'Lunarwave',
           images: image == null ? null : [GoogleCastImage(url: Uri.parse(image))],
         ),
         tracks: subUrl == null
@@ -404,7 +404,7 @@ class CastButton extends StatelessWidget {
       valueListenable: Cast.changed,
       builder: (context, _, _) {
         final on = Cast.connected;
-        final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, color: on ? Pal.ember : Colors.white);
+        final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, color: on ? Pal.amber : Colors.white);
         return filled
             ? IconButton.filledTonal(
                 tooltip: tr('Cast'),
@@ -487,7 +487,7 @@ Future<void> showCastPicker(BuildContext context) async {
               ListTile(
                 leading: Icon(
                   current == d.id ? Icons.cast_connected_rounded : Icons.tv_rounded,
-                  color: current == d.id ? Pal.ember : Colors.white70,
+                  color: current == d.id ? Pal.amber : Colors.white70,
                 ),
                 title: Text(d.name),
                 subtitle: d.model == null ? null : Text(d.model!, style: const TextStyle(color: Colors.white54)),
@@ -685,7 +685,7 @@ class CastPlayerState extends State<PlayerPage> {
       builder: (sheet) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            leading: Icon(_sub == null ? Icons.check_rounded : null, color: Pal.ember),
+            leading: Icon(_sub == null ? Icons.check_rounded : null, color: Pal.amber),
             title: Text(tr('Off')),
             onTap: () {
               Navigator.of(sheet).pop();
@@ -694,7 +694,7 @@ class CastPlayerState extends State<PlayerPage> {
           ),
           for (final s in _subs)
             ListTile(
-              leading: Icon(_sub?.url == s.url ? Icons.check_rounded : null, color: Pal.ember),
+              leading: Icon(_sub?.url == s.url ? Icons.check_rounded : null, color: Pal.amber),
               title: Text('${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (Forced)') : ''}'.trim()),
               onTap: () {
                 Navigator.of(sheet).pop();
@@ -774,9 +774,9 @@ class CastPlayerState extends State<PlayerPage> {
                 ),
               const SizedBox(height: 12),
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const Icon(Icons.cast_connected_rounded, size: 18, color: Pal.ember),
+                const Icon(Icons.cast_connected_rounded, size: 18, color: Pal.amber),
                 const SizedBox(width: 8),
-                Flexible(child: Text(tr('Playing on {0}', [Cast.deviceName]), style: const TextStyle(color: Pal.ember))),
+                Flexible(child: Text(tr('Playing on {0}', [Cast.deviceName]), style: const TextStyle(color: Pal.amber))),
               ]),
               if (_error != null)
                 Padding(
@@ -788,7 +788,7 @@ class CastPlayerState extends State<PlayerPage> {
                 Slider(
                   value: _position.clamp(0, len).toDouble(),
                   max: len,
-                  activeColor: Pal.ember,
+                  activeColor: Pal.amber,
                   onChanged: _ready ? (v) => setState(() => _dragging = v) : null,
                   onChangeEnd: _ready ? _seekTo : null,
                 ),
@@ -830,7 +830,7 @@ class CastPlayerState extends State<PlayerPage> {
                   width: 72,
                   height: 72,
                   child: busy
-                      ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Pal.ember))
+                      ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 3, color: Pal.amber))
                       : IconButton.filled(
                           style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
                           tooltip: playing ? tr('Pause') : tr('Play'),

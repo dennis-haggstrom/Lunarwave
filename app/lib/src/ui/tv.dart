@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../rust/api/palantiri.dart';
-import 'stone.dart';
+import 'wave.dart';
 import 'widgets.dart';
 import '../words.dart';
 
@@ -101,7 +101,7 @@ class _TvBackdropState extends State<TvBackdrop> {
                 gradient: LinearGradient(
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
-                  colors: [Color(0xF0060607), Color(0x99060607), Color(0x00060607)],
+                  colors: [Color(0xF008090D), Color(0x9908090D), Color(0x0008090D)],
                   stops: [0, 0.42, 0.78],
                 ),
               ),
@@ -118,7 +118,7 @@ class _TvBackdropState extends State<TvBackdrop> {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x99060607), Color(0x00060607), Color(0xCC060607), Color(0xFF060607)],
+                  colors: [Color(0x9908090D), Color(0x0008090D), Color(0xCC08090D), Color(0xFF08090D)],
                   stops: [0, 0.25, 0.75, 1],
                 ),
               ),
@@ -215,7 +215,7 @@ class TvDetails extends StatelessWidget {
                           title: title,
                           maxWidth: 380,
                           height: height > 150 ? 88 : 60,
-                          style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1),
+                          style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1),
                         )
                       else
                         _titleText(title),
@@ -229,7 +229,7 @@ class TvDetails extends StatelessWidget {
                               for (final m in facts.expand((f) => f.contains(', ') ? f.split(', ') : [f]))
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(6)),
+                                  decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
                                   child: Text(m, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
                                 ),
                             ]),
@@ -255,7 +255,7 @@ class TvDetails extends StatelessWidget {
   static Widget _titleText(String title) => Text(title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w700, letterSpacing: -0.8, height: 1.1));
+      style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1));
 
   static String _runtime(int min) => min >= 60 ? '${min ~/ 60} h ${min % 60} min' : '$min min';
 }
@@ -268,7 +268,7 @@ final screensaverArt = <(String, String)>[];
 final screensaverHold = ValueNotifier<bool>(false);
 
 /// TV only: after a few idle minutes, film backdrops drift slowly across
-/// the screen with the stone and the time. Any button brings you back to
+/// the screen with the logo and the time. Any button brings you back to
 /// where you were (that press does nothing else).
 class TvScreensaver extends StatefulWidget {
   final Widget child;
@@ -455,7 +455,7 @@ class _SaverState extends State<_Saver> {
           bottom: 40,
           right: 48,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            const PalantirStone(size: 54),
+            const WaveLogo(size: 46),
             const SizedBox(width: 18),
             Expanded(
               child: AnimatedSwitcher(
@@ -466,7 +466,7 @@ class _SaverState extends State<_Saver> {
                     key: ValueKey(_i),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: Color(0xE6FFFFFF))),
+                    style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600, color: Color(0xE6FFFFFF))),
               ),
             ),
           ]),

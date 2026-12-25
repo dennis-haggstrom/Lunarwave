@@ -1,6 +1,6 @@
 //! Things each person keeps for themselves: My list, followed shows (and
 //! their new episodes), thumbs up/down, a profile picture, a PIN for
-//! switching to them on shared devices, and their year in Palantíri.
+//! switching to them on shared devices, and their year in Lunarwave.
 
 use std::collections::HashMap;
 
@@ -341,7 +341,7 @@ async fn check_pin(State(s): State<AppState>, CurrentUser(u, token): CurrentUser
     Ok(StatusCode::NO_CONTENT)
 }
 
-// ---------- the year in Palantíri ----------
+// ---------- the year in Lunarwave ----------
 
 #[derive(Deserialize)]
 struct YearQ {

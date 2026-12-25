@@ -135,7 +135,7 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Google TV (not the Chromecast 4K, which gets converted streams): the
-     * Palantíri player uses Android's own player (ExoEngine), whose picture
+     * Lunarwave player uses Android's own player (ExoEngine), whose picture
      * sits behind the app, so the app's surface is see-through.
      */
     private val exoTv: Boolean by lazy {
@@ -231,7 +231,7 @@ class MainActivity : FlutterActivity() {
         val dm = getSystemService(Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
         val req = android.app.DownloadManager.Request(Uri.parse(url))
             .setTitle(title)
-            .setDescription("Palantíri")
+            .setDescription("Lunarwave")
             .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_MOVIES, name)
             .setAllowedOverMetered(true)
@@ -309,7 +309,7 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Hands a downloaded APK to Android's installer. The first time, Android
-     * wants Palantíri to be allowed to install apps: then its settings page
+     * wants Lunarwave to be allowed to install apps: then its settings page
      * opens instead and this answers "permission".
      */
     private fun install(path: String): String {

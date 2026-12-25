@@ -16,6 +16,7 @@ import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'catchup.dart';
 import 'theme.dart';
+import 'wave.dart';
 import 'tv.dart' show screensaverHold;
 import 'widgets.dart';
 import '../words.dart';
@@ -61,6 +62,8 @@ class _LiveTvSectionState extends State<LiveTvSection> {
   String _country = '';
   String _group = '';
   bool _guideMode = false;
+  /// The channel shown big on top (its id), once the mouse has been on one.
+  int? _peek;
   Timer? _tick;
 
   @override
@@ -235,7 +238,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
         child: Row(children: [
-          Text(tr('Live TV'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+          Text(tr('Live TV'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
           if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
           const Spacer(),
@@ -428,10 +431,26 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       ]),
     );
 
+    // On top: what the mouse is on, or the first channel that shows something.
+    // (Not on a TV, where the rows need the height.)
+    final peek = shown.where((c) => c.id == _peek).firstOrNull ?? shown.where((c) => c.now != null).firstOrNull;
+    final now = Device.isTv || peek == null || peek.now == null
+        ? const SliverToBoxAdapter()
+        : SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(pad, 14, pad, 10),
+              child: _NowPanel(channel: peek, onWatch: () => _play(shown, shown.indexOf(peek))),
+            ),
+          );
+    void look(int i) {
+      if (i < shown.length && shown[i].now != null && _peek != shown[i].id) setState(() => _peek = shown[i].id);
+    }
+
     if (_guideMode) {
       return SliverMainAxisGroup(slivers: [
         header,
         pills,
+        now,
         SliverToBoxAdapter(
           child: _guide == null
               ? const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white)))
@@ -440,6 +459,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                   channels: shown.take(200).toList(),
                   pad: pad,
                   onPlay: (i) => _play(shown, i),
+                  onHover: look,
                 ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 48)),
@@ -449,6 +469,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     return SliverMainAxisGroup(slivers: [
       header,
       pills,
+      now,
       if (shown.isEmpty)
         _note(pad, Device.isTv ? tr('No channels here yet. Hold OK on a channel to add it to your favourites.') : tr('No channels here yet. Tap the star on a channel to add it to your favourites.'))
       else
@@ -457,11 +478,14 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           sliver: SliverList.separated(
             itemCount: shown.length,
             separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (_, i) => ChannelRow(
-              channel: shown[i],
-              autofocus: i == 0,
-              onTap: () => _play(shown, i),
-              onFavourite: () => _toggleFav(shown[i]),
+            itemBuilder: (_, i) => MouseRegion(
+              onEnter: (_) => look(i),
+              child: ChannelRow(
+                channel: shown[i],
+                autofocus: i == 0,
+                onTap: () => _play(shown, i),
+                onFavourite: () => _toggleFav(shown[i]),
+              ),
             ),
           ),
         ),
@@ -474,6 +498,65 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           child: Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
         ),
       );
+}
+
+/// What is on, big, under the moon: the top of the Live TV page.
+class _NowPanel extends StatelessWidget {
+  final ChannelInfo channel;
+  final VoidCallback onWatch;
+  const _NowPanel({required this.channel, required this.onWatch});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = channel.now!;
+    final t = _nowSecs();
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(32),
+      child: SizedBox(
+        height: narrow ? 230 : 280,
+        child: Stack(fit: StackFit.expand, children: [
+          MoonSea(moon: Alignment(narrow ? .72 : .6, -.4), radius: narrow ? 34 : 62, horizon: .72),
+          const DecoratedBox(
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x0008090D)], stops: [0, .5, .8])),
+          ),
+          Padding(
+            padding: EdgeInsets.all(narrow ? 22 : 32),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              layoutBuilder: (now, old) => Stack(alignment: Alignment.bottomLeft, children: [...old, ?now]),
+              child: Align(
+                key: ValueKey('${channel.id} ${p.start}'),
+                alignment: Alignment.bottomLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 620),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(channel.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.soft, fontSize: 15, fontWeight: FontWeight.w500)),
+                    const SizedBox(height: 4),
+                    Text(p.title,
+                        maxLines: narrow ? 2 : 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontFamily: 'Outfit', fontSize: narrow ? 28 : 42, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1)),
+                    const SizedBox(height: 10),
+                    Row(children: [
+                      Moon(((t - p.start) / (p.stop - p.start)).clamp(0.0, 1.0), size: 18),
+                      const SizedBox(width: 10),
+                      Flexible(
+                        child: Text('${_clock(p.start)} \u2013 ${_clock(p.stop)}   ${tr('{0} min left', [((p.stop - t) / 60).ceil().clamp(0, 9999)])}',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w600)),
+                      ),
+                    ]),
+                    SizedBox(height: narrow ? 14 : 20),
+                    FilledButton.icon(onPressed: onWatch, icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(tr('Watch'))),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 
 class ChannelLogo extends StatelessWidget {
@@ -489,7 +572,7 @@ class ChannelLogo extends StatelessWidget {
     return Container(
       width: size * 1.5,
       height: size,
-      decoration: BoxDecoration(color: const Color(0xFF1A1A1F), borderRadius: BorderRadius.circular(14)),
+      decoration: BoxDecoration(color: const Color(0xFF161925), borderRadius: BorderRadius.circular(14)),
       padding: const EdgeInsets.all(8),
       child: channel.logo == null
           ? fallback
@@ -559,7 +642,7 @@ class _ChannelRowState extends State<ChannelRow> {
     final pick = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        backgroundColor: const Color(0xFF141418),
+        backgroundColor: Pal.panel,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(c.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         children: [
@@ -611,9 +694,9 @@ class _ChannelRowState extends State<ChannelRow> {
       onMore: _menu,
       autofocus: autofocus,
       grow: 1.012,
-      radius: 16,
+      radius: 24,
       child: Container(
-        color: Pal.glass,
+        color: Pal.panel,
         padding: const EdgeInsets.all(12),
         child: Row(children: [
           ChannelLogo(c),
@@ -631,14 +714,8 @@ class _ChannelRowState extends State<ChannelRow> {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontSize: 13.5)),
                 const SizedBox(height: 6),
                 Row(children: [
-                  SizedBox(
-                    width: 140,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: LinearProgressIndicator(value: done, minHeight: 3, color: Colors.white, backgroundColor: const Color(0x26FFFFFF)),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
+                  Moon(done!, size: 14),
+                  const SizedBox(width: 8),
                   Text(tr('{0} min left', [((now.stop - t) / 60).ceil()]), style: const TextStyle(color: Pal.quiet, fontSize: 12)),
                 ]),
               ] else
@@ -678,13 +755,14 @@ class GuideGrid extends StatelessWidget {
   final List<ChannelInfo> channels;
   final double pad;
   final void Function(int index) onPlay;
-  const GuideGrid({required this.guide, required this.channels, required this.pad, required this.onPlay, super.key});
+  final void Function(int index)? onHover;
+  const GuideGrid({required this.guide, required this.channels, required this.pad, required this.onPlay, this.onHover, super.key});
 
   /// Where the guide opens: half an hour before now.
   double get _startX => (((_nowSecs() - 1800) - guide.from) / 60 * _pxPerMin).clamp(0, double.infinity).toDouble();
 
   static const _pxPerMin = 5.0;
-  static const _rowH = 64.0;
+  static const _rowH = 72.0;
   static const _side = 210.0;
 
   @override
@@ -712,7 +790,9 @@ class GuideGrid extends StatelessWidget {
             ]),
           ),
           for (final (i, c) in channels.indexed)
-            SizedBox(
+            MouseRegion(
+              onEnter: (_) => onHover?.call(i),
+              child: SizedBox(
               height: _rowH,
               child: Stack(children: [
                 for (final p in rows[c.id] ?? const <ProgrammeInfo>[])
@@ -734,17 +814,28 @@ class GuideGrid extends StatelessWidget {
                   Positioned.fill(
                     child: Container(
                       margin: const EdgeInsets.fromLTRB(0, 4, 4, 4),
-                      decoration: BoxDecoration(color: const Color(0x0AFFFFFF), borderRadius: BorderRadius.circular(12)),
+                      decoration: BoxDecoration(color: Pal.panel, borderRadius: BorderRadius.circular(22)),
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.only(left: 14),
                       child: Text(c.name, style: const TextStyle(color: Pal.faint, fontSize: 13)),
                     ),
                   ),
               ]),
-            ),
+            )),
         ]),
         if (nowX > 0 && nowX < width)
-          Positioned(left: nowX, top: 26, bottom: 0, child: Container(width: 2, color: Pal.ember)),
+          Positioned(
+            left: nowX - 1.5,
+            top: 28,
+            bottom: 0,
+            child: Container(
+              width: 3,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(2),
+                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: Pal.waveColors),
+              ),
+            ),
+          ),
       ]),
     );
 
@@ -762,9 +853,9 @@ class GuideGrid extends StatelessWidget {
                   padding: const EdgeInsets.only(right: 10, top: 4, bottom: 4),
                   child: Lift(
                     onTap: () => onPlay(i),
-                    radius: 12,
+                    radius: 20,
                     child: Container(
-                      color: Pal.glass,
+                      color: Pal.panel,
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(children: [
                         ChannelLogo(c, size: 36),
@@ -832,13 +923,13 @@ class _ProgBlock extends StatelessWidget {
         message: p.descr ?? p.title,
         waitDuration: const Duration(milliseconds: 600),
         child: Material(
-          color: live ? Pal.glassHigh : const Color(0x0FFFFFFF),
-          borderRadius: BorderRadius.circular(12),
+          color: live ? const Color(0xFF252A3C) : Pal.panel,
+          borderRadius: BorderRadius.circular(22),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text(p.title,
                     maxLines: 1,
@@ -1203,7 +1294,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                           const SizedBox(width: 20),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                              Text('${c.number}  ${c.name}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                              Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               if (now != null) ...[
                                 Text('${_clock(now.start)} \u2013 ${_clock(now.stop)}  ${now.title}',
@@ -1435,14 +1526,14 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
   Widget build(BuildContext context) {
     final s = _s;
     return Dialog(
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: Pal.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(28),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(tr('Live TV provider'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Live TV provider'), style: TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             Text(tr('Saved on your server. The apps never see the login.'), style: TextStyle(color: Pal.quiet, fontSize: 14)),
             const SizedBox(height: 20),
@@ -1486,12 +1577,12 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
               ),
               if (s.lastError != null) ...[
                 const SizedBox(height: 6),
-                Text(s.lastError!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+                Text(s.lastError!, style: const TextStyle(color: Pal.amber, fontSize: 13)),
               ],
             ],
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+              Text(_error!, style: const TextStyle(color: Pal.amber, fontSize: 13)),
             ],
             const SizedBox(height: 22),
             Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -1508,7 +1599,7 @@ class _LiveTvSettingsDialogState extends State<_LiveTvSettingsDialog> {
                   icon: const Icon(Icons.folder_open_rounded, size: 18),
                   label: Text(tr('Groups')),
                 ),
-                TextButton(onPressed: _busy ? null : _remove, child: Text(tr('Remove'), style: TextStyle(color: Pal.ember))),
+                TextButton(onPressed: _busy ? null : _remove, child: Text(tr('Remove'), style: TextStyle(color: Pal.amber))),
               ],
               TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(tr('Cancel'))),
             ]),
@@ -1555,14 +1646,14 @@ class _CountryPickerState extends State<_CountryPicker> {
   Widget build(BuildContext context) {
     final list = widget.countries.where((c) => _filter.isEmpty || c.name.toLowerCase().contains(_filter.toLowerCase())).toList();
     return Dialog(
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: Pal.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 480, maxHeight: MediaQuery.sizeOf(context).height * 0.85),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Countries'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Countries'), style: TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text(tr('Only channels from these countries show. Your favourites always do.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14)),
@@ -1709,14 +1800,14 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
                 _countryName(g.country ?? g.detectedCountry).toLowerCase().contains(_filter.toLowerCase()))
             .toList();
     return Dialog(
-      backgroundColor: const Color(0xFF141418),
+      backgroundColor: Pal.panel,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 640, maxHeight: MediaQuery.sizeOf(context).height * 0.88),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tr('Channel groups'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            Text(tr('Channel groups'), style: TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text(tr('Fix a group sorted under the wrong country, mark it as PPV, or hide it for everyone.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14)),
@@ -1734,7 +1825,7 @@ class _TvGroupsDialogState extends State<_TvGroupsDialog> {
             ),
             if (_error != null) ...[
               const SizedBox(height: 8),
-              Text(_error!, style: const TextStyle(color: Pal.ember, fontSize: 13)),
+              Text(_error!, style: const TextStyle(color: Pal.amber, fontSize: 13)),
             ],
             const SizedBox(height: 8),
             Flexible(
