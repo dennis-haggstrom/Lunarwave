@@ -11,6 +11,7 @@ use crate::{AppState, now};
 
 #[derive(Debug, Deserialize, Default)]
 pub struct MovieExtras {
+    pub backdrop_path: Option<String>,
     pub belongs_to_collection: Option<Collection>,
     #[serde(default)]
     pub videos: Videos,
@@ -49,6 +50,21 @@ pub struct Role {
 pub struct Images {
     #[serde(default)]
     pub logos: Vec<Logo>,
+    #[serde(default)]
+    pub backdrops: Vec<Backdrop>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Backdrop {
+    pub file_path: String,
+    #[serde(default)]
+    pub iso_639_1: Option<String>,
+    #[serde(default)]
+    pub width: i64,
+    #[serde(default)]
+    pub vote_average: f64,
+    #[serde(default)]
+    pub vote_count: i64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -61,7 +77,7 @@ pub struct Logo {
 }
 
 /// Bump to fetch every film and show's extras again (new things to fetch).
-const PASS: i64 = 3; // 3: title art must be see-through
+const PASS: i64 = 4; // 3: title art must be see-through, 4: bigger backdrops
 
 /// Saves the best title art that is see-through. Some on TMDB are JPEGs
 /// with a solid black background, which look like a black box on the page;
@@ -78,6 +94,23 @@ async fn save_logo(tmdb: &crate::tmdb::Tmdb, logos: &[Logo], images: &std::path:
         }
     }
     None
+}
+
+/// Some films' own backdrop at TMDB is only 1280 wide, which is soft on a big
+/// screen. Then the best liked one without words that is big enough.
+fn bigger_backdrop<'a>(own: Option<&str>, all: &'a [Backdrop]) -> Option<&'a str> {
+    let now = all.iter().find(|b| Some(b.file_path.as_str()) == own)?;
+    if now.width >= 1920 {
+        return None;
+    }
+    all.iter()
+        .filter(|b| b.width >= 1920 && b.iso_639_1.is_none())
+        .max_by(|a, b| (a.vote_count > 0).cmp(&(b.vote_count > 0)).then(a.vote_average.total_cmp(&b.vote_average)).then(a.width.cmp(&b.width)))
+        .map(|b| b.file_path.as_str())
+}
+
+async fn save_backdrop(tmdb: &crate::tmdb::Tmdb, own: Option<&str>, x: &Images, images: &std::path::Path) -> Option<String> {
+    tmdb.cache_image(bigger_backdrop(own, &x.backdrops)?, "w1280", images).await.ok()
 }
 
 /// Title art from best to worst: English, else Swedish, else one without
@@ -180,6 +213,7 @@ pub struct Release {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct ShowExtras {
+    pub backdrop_path: Option<String>,
     #[serde(default)]
     pub aggregate_credits: Credits,
     #[serde(default)]
@@ -314,10 +348,11 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
             }
         }
         let logo = save_logo(tmdb, &x.images.logos, &images).await;
+        let backdrop = save_backdrop(tmdb, x.backdrop_path.as_deref(), &x.images, &images).await;
         let cast = cast_json(tmdb, &x.credits.cast, &images).await;
         sqlx::query(
             "UPDATE movies SET collection_id = ?, collection_name = ?, collection_poster = ?, collection_backdrop = ?, \
-             trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ? WHERE id = ?",
+             trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop) WHERE id = ?",
         )
         .bind(x.belongs_to_collection.as_ref().map(|c| c.id))
         .bind(x.belongs_to_collection.as_ref().map(|c| c.name.clone()))
@@ -330,6 +365,7 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         .bind(logo)
         .bind(cast)
         .bind(PASS)
+        .bind(backdrop)
         .bind(id)
         .execute(&s.db)
         .await?;
@@ -361,9 +397,10 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
             .collect();
         let rating = pick_rating(&ratings);
         let logo = save_logo(tmdb, &x.images.logos, &images).await;
+        let backdrop = save_backdrop(tmdb, x.backdrop_path.as_deref(), &x.images, &images).await;
         let cast = cast_json(tmdb, &x.aggregate_credits.cast, &images).await;
         sqlx::query(
-            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ? WHERE id = ?",
+            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop) WHERE id = ?",
         )
         .bind(pick_trailer(&x.videos))
         .bind(rating.as_ref().map(|r| r.0.clone()))
@@ -372,6 +409,7 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         .bind(logo)
         .bind(cast)
         .bind(PASS)
+        .bind(backdrop)
         .bind(id)
         .execute(&s.db)
         .await?;
@@ -406,6 +444,18 @@ pub async fn run_forever(s: AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn small_backdrops_are_swapped() {
+        let b = |f: &str, width: i64, lang: Option<&str>, votes: f64| super::Backdrop {
+            file_path: f.into(), iso_639_1: lang.map(str::to_string), width, vote_average: votes, vote_count: 1,
+        };
+        let all = [b("/own", 1280, None, 6.0), b("/words", 3840, Some("en"), 9.0), b("/good", 1920, None, 5.5), b("/worse", 3840, None, 5.0)];
+        assert_eq!(super::bigger_backdrop(Some("/own"), &all), Some("/good"));
+        assert_eq!(super::bigger_backdrop(Some("/worse"), &all), None);
+        assert_eq!(super::bigger_backdrop(None, &all), None);
+        assert_eq!(super::bigger_backdrop(Some("/own"), &all[..2]), None);
+    }
 
     #[test]
     fn ages() {

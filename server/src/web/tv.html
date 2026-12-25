@@ -162,7 +162,7 @@ var me = null;
 document.addEventListener('load', function (e) { if (e.target.tagName === 'IMG' && e.target.classList.contains('logo')) e.target.classList.add('on'); }, true);
 var $ = function (s, el) { return (el || document).querySelector(s); };
 var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-var img = function (u, w) { return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'w=' + w + '&v=2' : ''; };
+var img = function (u, w) { return u ? u + (u.indexOf('?') < 0 ? '?' : '&') + 'w=' + w + '&v=3' : ''; };
 // Video addresses carry this key instead of the sign-in: it only plays, and
 // only for a day.
 var linkKey = '', linkTimer;
@@ -198,7 +198,7 @@ function hms(s) { s = Math.max(0, Math.floor(s)); var h = Math.floor(s / 3600), 
 function setBg(u) {
   var bg = $('#bg');
   if (!u) { bg.classList.remove('on'); bg.dataset.u = ''; return; }
-  var want = img(u, 1280);
+  var want = img(u, 1920);
   if (bg.dataset.u === want) return;
   bg.dataset.u = want;
   var i = new Image();

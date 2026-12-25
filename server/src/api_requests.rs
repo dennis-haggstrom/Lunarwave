@@ -81,7 +81,7 @@ async fn annotate(s: &AppState, found: Vec<Found>) -> Result<Vec<Item>, sqlx::Er
         out.push(Item {
             kind: f.kind,
             tmdb_id: f.tmdb_id,
-            poster_url: image_url(&f.poster_path, "w500"),
+            poster_url: image_url(&f.poster_path, "w780"),
             backdrop_url: image_url(&f.backdrop_path, "w1280"),
             title: f.title,
             year: f.year,
@@ -246,7 +246,7 @@ const REQUEST_SELECT: &str = "SELECT r.id, r.kind, r.tmdb_id, r.title, r.year, r
     FROM requests r JOIN users u ON u.id = r.user_id";
 
 async fn finish(s: &AppState, me: i64, mut r: Request) -> Result<Request, sqlx::Error> {
-    r.poster_url = image_url(&r.poster_path, "w500");
+    r.poster_url = image_url(&r.poster_path, "w780");
     r.backdrop_url = image_url(&r.backdrop_path, "w1280");
     r.mine = r.user_id == me;
     r.library_id = library_id(s, &r.kind, r.tmdb_id).await?;

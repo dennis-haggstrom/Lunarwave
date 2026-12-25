@@ -105,7 +105,7 @@ pub async fn sized_images(State(state): State<AppState>, mut req: Request, next:
     }
 }
 
-/// Backdrops are kept 1280 wide and posters 500; a big screen asking for more
+/// Backdrops are kept 1280 wide, posters 500, episode pictures 300, faces 185; a big screen asking for more
 /// gets a bigger one from TMDB (fetched once, kept beside it). Without TMDB,
 /// or if that fails, the one that is there.
 async fn bigger_source(state: &AppState, images: &Path, rel: PathBuf, w: u32) -> PathBuf {
@@ -128,8 +128,20 @@ fn bigger_size(name: &str, w: u32) -> Option<(&str, &'static str)> {
     if let Some(rest) = name.strip_prefix("w1280-") {
         return (w > 1280).then_some((rest, "original"));
     }
+    // Episode pictures: TMDB has nothing between 300 and the full size.
+    if let Some(rest) = name.strip_prefix("w300-") {
+        return (w > 300).then_some((rest, "original"));
+    }
+    // Faces: 421 wide.
+    if let Some(rest) = name.strip_prefix("w185-") {
+        return (w > 185).then_some((rest, "h632"));
+    }
     let rest = name.strip_prefix("w500-")?;
-    (w > 500).then_some((rest, "w780"))
+    match w {
+        0..=500 => None,
+        501..=780 => Some((rest, "w780")),
+        _ => Some((rest, "original")),
+    }
 }
 
 fn percent_decode(s: &str) -> String {
@@ -318,8 +330,12 @@ mod tests {
     fn big_screens_get_bigger_pictures() {
         assert_eq!(bigger_size("w500-a.jpg", 480), None);
         assert_eq!(bigger_size("w500-a.jpg", 600), Some(("a.jpg", "w780")));
+        assert_eq!(bigger_size("w500-a.jpg", 960), Some(("a.jpg", "original")));
         assert_eq!(bigger_size("w1280-a.jpg", 1280), None);
         assert_eq!(bigger_size("w1280-a.jpg", 1920), Some(("a.jpg", "original")));
+        assert_eq!(bigger_size("w300-a.jpg", 300), None);
+        assert_eq!(bigger_size("w300-a.jpg", 480), Some(("a.jpg", "original")));
+        assert_eq!(bigger_size("w185-a.jpg", 240), Some(("a.jpg", "h632")));
         assert_eq!(bigger_size("still.jpg", 1920), None);
     }
 

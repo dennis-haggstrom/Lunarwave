@@ -70,7 +70,7 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
     sqlx::query("DELETE FROM movies WHERE id = ?").bind(id).execute(&s.db).await?;
     // Its number may be given to the next film that comes in.
     let data = &s.config.data_dir;
-    let _ = tokio::fs::remove_file(data.join("previews").join(format!("{id}.mp4"))).await;
+    let _ = tokio::fs::remove_file(data.join("previews").join(crate::preview::name(id))).await;
     let _ = tokio::fs::remove_dir_all(data.join("thumbs").join(format!("movie-{id}"))).await;
     if let Some(t) = tmdb_id {
         let _ = sqlx::query("DELETE FROM requests WHERE kind = 'movie' AND tmdb_id = ?")

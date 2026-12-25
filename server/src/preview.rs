@@ -1,5 +1,5 @@
 //! The moving Home picture: a short, silent clip from the film itself
-//! (720p H.264, from a fifth of the way in), made once in the background
+//! (up to 1440p H.264, from a fifth of the way in), made once in the background
 //! and kept in data/previews.
 
 use std::collections::HashSet;
@@ -31,7 +31,13 @@ static FAILED: LazyLock<Mutex<HashSet<i64>>> = LazyLock::new(Default::default);
 static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn file(s: &AppState, id: i64) -> PathBuf {
-    s.config.data_dir.join("previews").join(format!("{id}.mp4"))
+    s.config.data_dir.join("previews").join(name(id))
+}
+
+/// "b": sharper than the first clips (720p, squeezed hard), which are cleared
+/// away as these are made.
+pub fn name(id: i64) -> String {
+    format!("{id}b.mp4")
 }
 
 /// The clip, or 202 while it is being made (ask again later).
@@ -66,6 +72,7 @@ async fn preview(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path
                 tracing::warn!("preview for film {id}: {e:#}");
                 FAILED.lock().unwrap().insert(id);
             }
+            let _ = tokio::fs::remove_file(out.with_file_name(format!("{id}.mp4"))).await;
             MAKING.lock().unwrap().remove(&id);
         });
     }
@@ -75,9 +82,12 @@ async fn preview(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path
 async fn make(s: &AppState, path: &str, start: f64, out: &std::path::Path) -> anyhow::Result<()> {
     tokio::fs::create_dir_all(out.parent().unwrap_or(out)).await?;
     let tmp = out.with_extension("part");
-    let hdr = crate::media::video_info(path).await.hdr;
+    let info = crate::media::video_info(path).await;
+    let hdr = info.hdr;
+    // Never bigger than the film. By its width: many have no bars in the file.
+    let height = if info.width.is_some_and(|w| w > 1920) { 1440.min(info.height.unwrap_or(1440)) } else { 1080.min(info.height.unwrap_or(1080)) };
     let q = crate::media::ConvertQuery {
-        height: Some(720),
+        height: Some(height),
         start: Some(start),
         audio: None,
         channels: None,
@@ -90,7 +100,7 @@ async fn make(s: &AppState, path: &str, start: f64, out: &std::path::Path) -> an
     let hw = crate::media::hardware(&s.config);
     for tonemap in if hdr { vec![true, false] } else { vec![false] } {
         let f = std::fs::File::create(&tmp)?;
-        let mut cmd = crate::media::convert_cmd(&s.config, path, &q, 720, "2500k", hw, tonemap);
+        let mut cmd = crate::media::convert_cmd(&s.config, path, &q, height, "20000k", hw, tonemap);
         cmd.stdout(Stdio::from(f)).stderr(Stdio::null()).kill_on_drop(true);
         let st = tokio::time::timeout(std::time::Duration::from_secs(180), cmd.status()).await??;
         let size = tokio::fs::metadata(&tmp).await.map(|m| m.len()).unwrap_or(0);
@@ -117,8 +127,8 @@ async fn finish(tmp: &std::path::Path, out: &std::path::Path) -> anyhow::Result<
     let mut cmd = Command::new("ffmpeg");
     cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i"]).arg(tmp).arg("-an");
     match crop {
-        Some(c) => cmd.args(["-vf", &c, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p"]),
-        None => cmd.args(["-c:v", "copy"]),
+        Some(c) => cmd.args(["-vf", &c, "-c:v", "libx264", "-preset", "faster", "-crf", "21", "-maxrate", "14000k", "-bufsize", "14000k", "-pix_fmt", "yuv420p"]),
+        None => cmd.args(["-c:v", "libx264", "-preset", "faster", "-crf", "21", "-maxrate", "14000k", "-bufsize", "14000k", "-pix_fmt", "yuv420p"]),
     };
     cmd.args(["-movflags", "+faststart", "-f", "mp4"]).arg(&done).kill_on_drop(true);
     let ok = cmd.status().await?.success();

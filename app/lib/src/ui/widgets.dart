@@ -186,7 +186,7 @@ class _LiftState extends State<Lift> {
 /// a TV poster is a few KB instead of a full-size JPEG. Older servers just
 /// ignore it. `v` goes up when the server makes them better, so devices
 /// don't go on showing the copies they kept.
-String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width&v=2' : url;
+String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width&v=3' : url;
 
 /// The widths the server makes (sized.rs).
 const _widths = [240, 300, 360, 480, 600, 720, 960, 1280, 1920, 2560, 3840];
@@ -206,12 +206,20 @@ int pictureWidth(int wanted, double drawn) {
 
 int get _widest => Device.lite ? 1280 : (Device.isTv ? 2560 : 3840);
 
+/// How wide the whole picture gets when it fills [box]: a wide one in an
+/// upright card is cut off at the sides, and wider than the card.
+double coverWidth(String url, int wanted, BoxConstraints box) {
+  final w = box.hasBoundedWidth ? box.maxWidth : 0.0;
+  if (wanted >= 720 || !box.hasBoundedHeight || !(url.contains('/w1280-') || url.contains('/w300-'))) return w;
+  return math.max(w, box.maxHeight * 16 / 9);
+}
+
 /// A server picture, at least [width] pixels wide and more where it is drawn
 /// bigger (a poster on a 4K monitor). While it loads, a 32-pixel copy (a few
 /// hundred bytes) is stretched over the card, which looks like a blurred
 /// preview of it.
 Widget netImage(String url, {required int width, required Widget fallback, BoxFit fit = BoxFit.cover}) => LayoutBuilder(builder: (context, box) {
-      final w = pictureWidth(width, box.hasBoundedWidth ? box.maxWidth * MediaQuery.devicePixelRatioOf(context) : 0);
+      final w = pictureWidth(width, coverWidth(url, width, box) * MediaQuery.devicePixelRatioOf(context));
       final tiny = sized(url, 32);
       return CachedNetworkImage(
         imageUrl: sized(url, w),

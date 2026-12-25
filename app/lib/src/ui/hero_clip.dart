@@ -150,7 +150,7 @@ class _HeroClipState extends State<HeroClip> with WidgetsBindingObserver {
     try {
       final dir = Directory('${(await getTemporaryDirectory()).path}/palantiri-clips');
       await dir.create(recursive: true);
-      final file = File('${dir.path}/$id.mp4');
+      final file = File('${dir.path}/${id}b.mp4');
       if (await file.exists()) return file;
       final req = await c.getUrl(Uri.parse('${serverBase(baseUrl: s.serverUrl)}/api/movies/$id/preview'));
       req.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${s.token}');
@@ -171,12 +171,12 @@ class _HeroClipState extends State<HeroClip> with WidgetsBindingObserver {
     }
   }
 
-  /// Keeps the newest 30 clips (about 100 MB).
+  /// Keeps the newest 15 clips (about 250 MB).
   static Future<void> _prune(Directory dir) async {
     final files = await dir.list().where((e) => e is File).cast<File>().toList();
-    if (files.length <= 30) return;
+    if (files.length <= 15) return;
     final dated = [for (final f in files) (f, (await f.stat()).modified)]..sort((a, b) => b.$2.compareTo(a.$2));
-    for (final (f, _) in dated.skip(30)) {
+    for (final (f, _) in dated.skip(15)) {
       try {
         await f.delete();
       } catch (_) {}
