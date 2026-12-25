@@ -1,5 +1,19 @@
 [
   {
+    "id": 40,
+    "date": "2026-12-25",
+    "title": "Subtitles that were missing on Chromecast",
+    "items": [
+      "Films with only Blu-ray picture subtitles now show them on Chromecast and when you cast"
+    ],
+    "sv": {
+      "title": "Undertexter som saknades på Chromecast",
+      "items": [
+        "Filmer som bara har bildundertexter från Blu-ray visar dem nu på Chromecast och när du castar"
+      ]
+    }
+  },
+  {
     "id": 39,
     "date": "2026-12-25",
     "title": "New menu on TV",
@@ -245,15 +259,6 @@
       "Computers keep more of the film in memory, so short jumps don't have to ask the server again.",
       "Requests say Requested until a download really runs, then Downloading.",
       "Playback info shows how long the last start and jump took."
-    ]
-  },
-  {
-    "id": 20,
-    "date": "2026-12-24",
-    "title": "Jumps start at once",
-    "items": [
-      "The first press jumps right away instead of waiting to see if you press again.",
-      "Short jumps are as quick as long ones: they land on the nearest spot that shows at once, a few seconds either side."
     ]
   }
 ]
