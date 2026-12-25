@@ -112,3 +112,10 @@ jobs:
           last=$(jq -r '.[0].Layers[-1]' manifest.json)
           tar -tf "$last" | tee names
           grep -qx 'opt/palantiri/release/palantiri-server' names
+      # The same image under the app's new name, for new containers. The old
+      # name has to stay: servers out there look for updates by it.
+      - name: Also as lunarwave-server
+        if: github.event_name != 'pull_request' && env.BRANCH == github.event.repository.default_branch
+        continue-on-error: true
+        run: |
+          docker buildx imagetools create -t "ghcr.io/${GITHUB_REPOSITORY_OWNER}/lunarwave-server:latest" "ghcr.io/${GITHUB_REPOSITORY_OWNER}/palantiri-server:latest"

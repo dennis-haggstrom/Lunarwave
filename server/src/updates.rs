@@ -338,8 +338,8 @@ mod tests {
         let l = layer(&[
             ("opt/palantiri/release/palantiri-server", "bin"),
             ("opt/palantiri/release/apps/version.json", "{}"),
-            ("opt/palantiri/release/apps/Palantiri-windows.zip", "zip"),
-            ("opt/palantiri/release/apps/Palantiri-windows.zip.sig", "sig"),
+            ("opt/palantiri/release/apps/Lunarwave-windows.zip", "zip"),
+            ("opt/palantiri/release/apps/Lunarwave-windows.zip.sig", "sig"),
             ("opt/palantiri/release/apps/../../evil.apk", "no"),
             ("opt/palantiri/release/apps/../../arm64.apk", "no"),
             ("etc/passwd", "no"),

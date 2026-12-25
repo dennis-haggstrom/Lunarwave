@@ -60,7 +60,7 @@ impl MovieDetails {
 impl Tmdb {
     pub fn new(key: String, api: String, images: String) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("Palantiri/0.1")
+            .user_agent("Lunarwave/0.1")
             .timeout(std::time::Duration::from_secs(20))
             .build()
             .expect("http client");

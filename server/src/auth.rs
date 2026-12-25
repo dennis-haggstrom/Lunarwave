@@ -272,10 +272,10 @@ pub async fn who(s: &AppState, token: &str, method: &Method, path: &str) -> Resu
 
 // ---------- the read-only key ----------
 
-/// PALANTIRI_READONLY_TOKEN, at least 24 characters: sees what the Keeper
+/// LUNARWAVE_READONLY_TOKEN, at least 24 characters: sees what the Keeper
 /// sees, but only looks (GET) and never plays.
 pub fn is_read_only(token: &str) -> bool {
-    std::env::var("PALANTIRI_READONLY_TOKEN").is_ok_and(|ro| {
+    crate::config::own("READONLY_TOKEN").is_some_and(|ro| {
         let ro = ro.trim();
         ro.len() >= 24 && same(ro.as_bytes(), token.as_bytes())
     })

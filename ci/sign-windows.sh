@@ -2,9 +2,9 @@
 # Signs the Windows app with the key the Android apps are signed with, so an
 # app that updates itself can tell it is ours (app/lib/src/signed.dart).
 #
-#   ci/sign-windows.sh Palantiri-windows.zip <build number>
+#   ci/sign-windows.sh Lunarwave-windows.zip <build number>
 #
-# Writes Palantiri-windows.zip.sig next to it. The key comes from the same
+# Writes Lunarwave-windows.zip.sig next to it. The key comes from the same
 # four secrets as the Android build.
 set -euo pipefail
 zip=$1 build=$2

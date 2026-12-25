@@ -188,6 +188,13 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
   return tr('Updates aren’t available on this device.');
 }
 
+/// lunarwave.exe in [folder], if it is there. palantiri.exe, the same program
+/// under its old name, stays beside it for old shortcuts and updates.
+String? _newName(String folder) {
+  final f = File('$folder\\lunarwave.exe');
+  return f.existsSync() ? f.path : null;
+}
+
 /// Run by the NEW app from the download folder: wait for the old app (pid)
 /// to close, copy every file over the old folder, start the old folder's app.
 Future<void> finishWindowsUpdate(List<String> args) async {
@@ -224,7 +231,7 @@ Future<void> finishWindowsUpdate(List<String> args) async {
     say('DONE (${files.length} files)');
   }
   try {
-    await Process.start('$home\\$name', const [], mode: ProcessStartMode.detached, workingDirectory: home);
+    await Process.start(_newName(home) ?? '$home\\$name', const [], mode: ProcessStartMode.detached, workingDirectory: home);
   } catch (e) {
     say('FAILED to start: $e');
   }
@@ -359,8 +366,14 @@ Future<void> ensureStartMenuShortcut() async {
     if (appData == null) return;
     final menu = '$appData\\Microsoft\\Windows\\Start Menu\\Programs';
     final lnk = '$menu\\Lunarwave.lnk';
-    if (File(lnk).existsSync()) return;
-    final exe = Platform.resolvedExecutable;
+    final exe = _newName(File(Platform.resolvedExecutable).parent.path) ?? Platform.resolvedExecutable;
+    // Made already, for this program? (One from before may still point at
+    // palantiri.exe. The path is in the file as plain text.)
+    final there = File(lnk);
+    if (there.existsSync() &&
+        latin1.decode(there.readAsBytesSync().where((b) => b != 0).toList()).toLowerCase().contains(File(exe).uri.pathSegments.last.toLowerCase())) {
+      return;
+    }
     String q(String s) => "'${s.replaceAll("'", "''")}'";
     final script = '\$s = (New-Object -ComObject WScript.Shell).CreateShortcut(${q(lnk)}); '
         '\$s.TargetPath = ${q(exe)}; \$s.WorkingDirectory = ${q(File(exe).parent.path)}; '

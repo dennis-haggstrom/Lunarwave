@@ -15,7 +15,7 @@ pub struct ArrClient {
 impl ArrClient {
     pub fn new(cfg: Arr) -> Self {
         let http = reqwest::Client::builder()
-            .user_agent("Palantiri/0.1")
+            .user_agent("Lunarwave/0.1")
             .timeout(std::time::Duration::from_secs(30))
             .build()
             .expect("http client");

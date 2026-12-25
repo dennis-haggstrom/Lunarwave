@@ -150,7 +150,7 @@ impl AppState {
         Ok(state)
     }
 
-    /// Creates the first admin from PALANTIRI_ADMIN_USER / _PASSWORD
+    /// Creates the first admin from LUNARWAVE_ADMIN_USER / _PASSWORD
     /// when the server has no users yet.
     async fn ensure_admin(&self) -> anyhow::Result<()> {
         let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")

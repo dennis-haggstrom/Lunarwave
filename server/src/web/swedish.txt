@@ -342,7 +342,7 @@ No groups.⇒Inga grupper.
 No limit⇒Ingen gräns
 No log yet.⇒Ingen logg än.
 No new files⇒Inga nya filer
-No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.⇒Ingen papperskorg inställd (PALANTIRI_RECYCLE): originalen raderas när den nya filen är kontrollerad.
+No recycle bin set (LUNARWAVE_RECYCLE): originals are deleted once the new file checks out.⇒Ingen papperskorg inställd (LUNARWAVE_RECYCLE): originalen raderas när den nya filen är kontrollerad.
 No scan since the server started.⇒Ingen genomsökning sedan servern startade.
 No subtitles at all⇒Inga undertexter alls
 Nobody is watching right now.⇒Ingen tittar just nu.

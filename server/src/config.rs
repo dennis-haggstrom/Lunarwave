@@ -59,10 +59,16 @@ fn var(name: &str) -> Option<String> {
     std::env::var(name).ok().filter(|v| !v.trim().is_empty())
 }
 
+/// Our own settings: LUNARWAVE_<name>, or PALANTIRI_<name> as they were called
+/// before the app changed its name (containers out there still have those).
+pub fn own(name: &str) -> Option<String> {
+    var(&format!("LUNARWAVE_{name}")).or_else(|| var(&format!("PALANTIRI_{name}")))
+}
+
 impl Config {
     pub fn from_env() -> Self {
         let dirs = |name: &str, default: &str| -> Vec<PathBuf> {
-            var(name)
+            own(name)
                 .map(|v| {
                     v.split([':', ';'])
                         .filter(|s| !s.trim().is_empty())
@@ -71,9 +77,11 @@ impl Config {
                 })
                 .unwrap_or_else(|| vec![PathBuf::from(default)])
         };
-        let movie_dirs = dirs("PALANTIRI_MOVIES", "/media/movies");
-        let show_dirs = dirs("PALANTIRI_SHOWS", "/media/tv");
+        let movie_dirs = dirs("MOVIES", "/media/movies");
+        let show_dirs = dirs("SHOWS", "/media/tv");
         Self {
+            // These two only by the name the image itself sets: the launcher in an
+            // older image has to find the same folder and address.
             listen: var("PALANTIRI_LISTEN").unwrap_or_else(|| "0.0.0.0:8420".into()),
             data_dir: PathBuf::from(var("PALANTIRI_DATA").unwrap_or_else(|| "/data".into())),
             movie_dirs,
@@ -82,23 +90,37 @@ impl Config {
             tmdb_api: var("TMDB_API_URL").unwrap_or_else(|| "https://api.themoviedb.org/3".into()),
             tmdb_images: var("TMDB_IMAGE_URL")
                 .unwrap_or_else(|| "https://image.tmdb.org/t/p".into()),
-            admin_user: var("PALANTIRI_ADMIN_USER"),
-            admin_password: var("PALANTIRI_ADMIN_PASSWORD"),
-            scan_interval_min: var("PALANTIRI_SCAN_INTERVAL_MIN")
+            admin_user: own("ADMIN_USER"),
+            admin_password: own("ADMIN_PASSWORD"),
+            scan_interval_min: own("SCAN_INTERVAL_MIN")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(60),
-            hwaccel: var("PALANTIRI_HWACCEL")
+            hwaccel: own("HWACCEL")
                 .unwrap_or_else(|| "auto".into())
                 .to_lowercase(),
-            render_device: var("PALANTIRI_RENDER_DEVICE")
+            render_device: own("RENDER_DEVICE")
                 .unwrap_or_else(|| "/dev/dri/renderD128".into()),
             radarr: Arr::from_env("RADARR"),
             sonarr: Arr::from_env("SONARR"),
-            recycle_dir: var("PALANTIRI_RECYCLE").map(PathBuf::from),
+            recycle_dir: own("RECYCLE").map(PathBuf::from),
         }
     }
 
     pub fn images_dir(&self) -> PathBuf {
         self.data_dir.join("images")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn settings_by_both_names() {
+        // Names no other test reads. SAFETY: nothing else changes these.
+        unsafe { std::env::set_var("PALANTIRI_NAME_TEST", "old") };
+        assert_eq!(super::own("NAME_TEST").as_deref(), Some("old"));
+        unsafe { std::env::set_var("LUNARWAVE_NAME_TEST", " ") };
+        assert_eq!(super::own("NAME_TEST").as_deref(), Some("old"), "an empty one doesn't count");
+        unsafe { std::env::set_var("LUNARWAVE_NAME_TEST", "new") };
+        assert_eq!(super::own("NAME_TEST").as_deref(), Some("new"));
     }
 }

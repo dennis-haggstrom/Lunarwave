@@ -1685,7 +1685,7 @@ async function processing(main) {
       ${o.queued.length ? `<div class="list">${o.queued.map(row).join('')}</div>${o.queued_count > o.queued.length ? `<div class="muted small">${tr('and {0} more', [o.queued_count - o.queued.length])}</div>` : ''}` : '<div class="empty">' + tr('Nothing waiting. Turn on a library under Libraries, and new files show up here.') + '</div>'}`
       : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">${tr('History')}</h3><button class="btn small" id="pclear" style="margin-left:auto">${tr('Clear')}</button></div>
       ${o.history.length ? `<div class="list" id="hist">${o.history.map(row).join('')}</div>` : '<div class="empty">' + tr('Nothing yet.') + '</div>'}`}
-      <div class="muted small" style="margin-top:14px">${o.recycle_bin ? tr('Originals go to {0}.', [esc(o.recycle_bin)]) : tr('No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.')}</div></div>`;
+      <div class="muted small" style="margin-top:14px">${o.recycle_bin ? tr('Originals go to {0}.', [esc(o.recycle_bin)]) : tr('No recycle bin set (LUNARWAVE_RECYCLE): originals are deleted once the new file checks out.')}</div></div>`;
     wire();
     $('#pscan').onclick = async () => { const r = await api('/api/admin/processing/scan', { method: 'POST' }); toast(r.queued ? tr('{0} files queued', [r.queued]) : tr('No new files')); route(); };
     $('#ppause').onclick = async () => { await api('/api/admin/processing/pause', { method: 'POST', body: { paused: !o.paused } }); route(); };

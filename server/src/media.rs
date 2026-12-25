@@ -52,7 +52,7 @@ pub fn hardware(config: &crate::Config) -> Hw {
     })
 }
 
-/// Tries the GPU with a one-second test encode. PALANTIRI_HWACCEL:
+/// Tries the GPU with a one-second test encode. LUNARWAVE_HWACCEL:
 /// "auto" (default) uses VA-API when the render device is there,
 /// "vaapi"/"qsv"/"nvenc" force one, "none" always uses the CPU.
 pub async fn detect_hardware(config: &crate::Config) -> Hw {
@@ -66,7 +66,7 @@ pub async fn detect_hardware(config: &crate::Config) -> Hw {
             if !dev.exists() {
                 if want == "vaapi" {
                     tracing::warn!(
-                        "PALANTIRI_HWACCEL=vaapi but {} is missing: pass the GPU to the container (--device=/dev/dri)",
+                        "LUNARWAVE_HWACCEL=vaapi but {} is missing: pass the GPU to the container (--device=/dev/dri)",
                         config.render_device
                     );
                 }

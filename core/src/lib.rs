@@ -639,7 +639,7 @@ impl Client {
         static HTTP: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
             let secs = std::time::Duration::from_secs;
             reqwest::Client::builder()
-                .user_agent(concat!("Palantiri-App/", env!("CARGO_PKG_VERSION")))
+                .user_agent(concat!("Lunarwave-App/", env!("CARGO_PKG_VERSION")))
                 .connect_timeout(secs(10))
                 // A connection that died without a word must not leave a page
                 // loading for ever.
