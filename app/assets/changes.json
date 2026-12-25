@@ -1,5 +1,19 @@
 [
  {
+  "id": 46,
+  "date": "2026-12-25",
+  "title": "Centred app icon",
+  "items": [
+   "The app icon on Android is centred"
+  ],
+  "sv": {
+   "title": "Centrerad appikon",
+   "items": [
+    "Appikonen på Android är centrerad"
+   ]
+  }
+ },
+ {
   "id": 45,
   "date": "2026-12-25",
   "title": "Sharper pictures on Home",
@@ -279,16 +293,6 @@
   "items": [
    "Night mode makes bangs quieter and voices clearer, for late evenings. Turn it on in the player under Audio and subtitles, or on the Account page. It stays on for that device until you turn it off.",
    "It also works in the web player (the moon button), on the Samsung TV (arrow up) and while casting."
-  ]
- },
- {
-  "id": 26,
-  "date": "2026-12-24",
-  "title": "Update the server from the web page",
-  "items": [
-   "The Overview has an Update button when a new version is ready, so Force update in Unraid is rarely needed.",
-   "If a new version doesn't start, the old one comes back by itself, with its database.",
-   "Go back, under Health on the Overview, returns to the version before."
   ]
  }
 ]
