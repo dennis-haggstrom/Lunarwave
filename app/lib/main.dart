@@ -466,7 +466,7 @@ void _spareThePhone() {
 /// 110 ms, and pictures in memory are kept to a size a TV can hold.
 void _calmTheRemote() {
   final cache = PaintingBinding.instance.imageCache;
-  cache.maximumSizeBytes = (Device.lite ? 40 : 56) << 20;
+  cache.maximumSizeBytes = (Device.lite ? 48 : 80) << 20;
   cache.maximumSize = Device.lite ? 300 : 400;
   var last = Duration.zero;
   final arrows = {

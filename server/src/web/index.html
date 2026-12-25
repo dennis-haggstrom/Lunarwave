@@ -1174,7 +1174,8 @@ document.addEventListener('keydown', e => {
 /* ---------- watch in the browser ---------- */
 let watchTab = 'films', watchQ = '', watchCache = null;
 const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const img = (u, w) => u ? u + (u.includes('?') ? '&' : '?') + 'w=' + w : '';
+// Bigger pictures where the page is drawn bigger (4K monitors, phones).
+const img = (u, w) => u ? u + (u.includes('?') ? '&' : '?') + 'w=' + Math.round(w * Math.max(1, (devicePixelRatio || 1) * (document.documentElement.currentCSSZoom || 1) / 1.5)) : '';
 async function watch(main) {
   const [films, shows, saved, follows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : [], api('/api/mylist').catch(() => []), api('/api/follows').catch(() => [])]);
   mine = { list: saved, follows: new Set(follows) };

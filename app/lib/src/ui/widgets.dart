@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -186,33 +187,42 @@ class _LiftState extends State<Lift> {
 /// ignore it.
 String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width' : url;
 
-/// A server picture at [width] pixels. While it loads, a 32-pixel copy
-/// (a few hundred bytes) is stretched over the card, which looks like a
-/// blurred preview of it.
-Widget netImage(String url, {required int width, required Widget fallback, BoxFit fit = BoxFit.cover}) {
-  final tiny = sized(url, 32);
-  return CachedNetworkImage(
-    imageUrl: sized(url, width),
-    fit: fit,
-    // Decode at card size, not the full picture: fast scrolling on a TV
-    // otherwise fills its memory with big images.
-    memCacheWidth: width,
-    fadeInDuration: const Duration(milliseconds: 300),
-    placeholder: (_, _) => tiny == url
-        ? fallback
-        : Stack(fit: StackFit.expand, children: [
-            fallback,
-            CachedNetworkImage(
-              imageUrl: tiny,
-              fit: fit,
-              filterQuality: FilterQuality.medium,
-              fadeInDuration: const Duration(milliseconds: 120),
-              errorWidget: (_, _, _) => const SizedBox(),
-            ),
-          ]),
-    errorWidget: (_, _, _) => fallback,
-  );
-}
+/// The widths the server makes (sized.rs).
+const _widths = [240, 300, 360, 480, 600, 720, 960, 1280, 1920, 2560, 3840];
+
+int _roundUp(double px) => _widths.firstWhere((w) => w >= px, orElse: () => _widths.last);
+
+/// A server picture, at least [width] pixels wide and more where it is drawn
+/// bigger (a poster on a 4K monitor). While it loads, a 32-pixel copy (a few
+/// hundred bytes) is stretched over the card, which looks like a blurred
+/// preview of it.
+Widget netImage(String url, {required int width, required Widget fallback, BoxFit fit = BoxFit.cover}) => LayoutBuilder(builder: (context, box) {
+      // A little extra: cards grow when they are pointed at.
+      final drawn = box.hasBoundedWidth ? box.maxWidth * MediaQuery.devicePixelRatioOf(context) * 1.05 : 0.0;
+      final w = drawn > width ? _roundUp(drawn) : width;
+      final tiny = sized(url, 32);
+      return CachedNetworkImage(
+        imageUrl: sized(url, w),
+        fit: fit,
+        // Decode at card size, not the full picture: fast scrolling on a TV
+        // otherwise fills its memory with big images.
+        memCacheWidth: w,
+        fadeInDuration: const Duration(milliseconds: 300),
+        placeholder: (_, _) => tiny == url
+            ? fallback
+            : Stack(fit: StackFit.expand, children: [
+                fallback,
+                CachedNetworkImage(
+                  imageUrl: tiny,
+                  fit: fit,
+                  filterQuality: FilterQuality.medium,
+                  fadeInDuration: const Duration(milliseconds: 120),
+                  errorWidget: (_, _, _) => const SizedBox(),
+                ),
+              ]),
+        errorWidget: (_, _, _) => fallback,
+      );
+    });
 
 /// The title as art (TMDB logo, e.g. "1917"), in a box of fixed size so
 /// nothing moves when it arrives. While it loads the box stays empty; the
@@ -307,11 +317,9 @@ class Poster extends StatelessWidget {
 int screenImageWidth(BuildContext context, {double fraction = 1}) {
   final mq = MediaQuery.of(context);
   final px = mq.size.width * fraction * mq.devicePixelRatio;
-  if (Device.lite) return 960;
-  for (final w in const [720, 960, 1280, 1920, 2560]) {
-    if (px <= w) return w;
-  }
-  return 2560;
+  if (Device.lite) return 1280;
+  // A TV holds a few of these at once, so there it stops at 2560.
+  return math.max(720, _roundUp(Device.isTv ? math.min(px, 2560) : px));
 }
 
 /// How much of a film is watched, 0–1.

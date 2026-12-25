@@ -45,10 +45,10 @@ pub fn url(name: &str) -> String {
 
 /// The sizes made. A wish is rounded up to the next one, so a handful of
 /// copies cover every screen.
-const WIDTHS: [u32; 10] = [32, 160, 240, 360, 480, 720, 960, 1280, 1920, 2560];
+const WIDTHS: [u32; 13] = [32, 160, 240, 300, 360, 480, 600, 720, 960, 1280, 1920, 2560, 3840];
 
 pub fn bucket(w: u32) -> u32 {
-    WIDTHS.iter().copied().find(|&b| b >= w).unwrap_or(2560)
+    WIDTHS.iter().copied().find(|&b| b >= w).unwrap_or(3840)
 }
 
 fn wanted_width(query: Option<&str>) -> Option<u32> {
@@ -105,24 +105,31 @@ pub async fn sized_images(State(state): State<AppState>, mut req: Request, next:
     }
 }
 
-/// Backdrops are kept 1280 wide; a big screen asking for more gets TMDB's
-/// full-size picture (fetched once, kept beside it). Without TMDB, or if
-/// that fails, the 1280 one.
+/// Backdrops are kept 1280 wide and posters 500; a big screen asking for more
+/// gets a bigger one from TMDB (fetched once, kept beside it). Without TMDB,
+/// or if that fails, the one that is there.
 async fn bigger_source(state: &AppState, images: &Path, rel: PathBuf, w: u32) -> PathBuf {
-    if w <= 1280 {
-        return rel;
-    }
     let Some(tmdb) = state.tmdb.as_ref() else { return rel };
-    let Some(rest) = rel.to_str().and_then(|n| n.strip_prefix("w1280-")).map(str::to_string) else {
+    let Some((rest, size)) = rel.to_str().and_then(|n| bigger_size(n, w)).map(|(r, s)| (r.to_string(), s)) else {
         return rel;
     };
     if rest.contains('/') {
         return rel;
     }
-    match tmdb.cache_image(&format!("/{rest}"), "original", images).await {
+    match tmdb.cache_image(&format!("/{rest}"), size, images).await {
         Ok(name) => PathBuf::from(name),
         Err(_) => rel,
     }
+}
+
+/// The picture's name at TMDB and the size to fetch, if the kept copy is
+/// smaller than `w`.
+fn bigger_size(name: &str, w: u32) -> Option<(&str, &'static str)> {
+    if let Some(rest) = name.strip_prefix("w1280-") {
+        return (w > 1280).then_some((rest, "original"));
+    }
+    let rest = name.strip_prefix("w500-")?;
+    (w > 500).then_some((rest, "w780"))
 }
 
 fn percent_decode(s: &str) -> String {
@@ -165,7 +172,9 @@ async fn make(images: &Path, rel: &Path, w: u32) -> Option<(Vec<u8>, &'static st
     let (webp, other, other_kind) = if clear {
         (dir.join(rel).with_extension("a.webp"), dir.join(rel).with_extension("a.png"), "image/png")
     } else {
-        (dir.join(rel).with_extension("webp"), dir.join(rel).with_extension("jpg"), "image/jpeg")
+        // "b": made with less compression than the first copies, which are
+        // cleared away as these are made.
+        (dir.join(rel).with_extension("b.webp"), dir.join(rel).with_extension("b.jpg"), "image/jpeg")
     };
     // Made before (and not older than the original).
     let src_time = tokio::fs::metadata(&src).await.ok()?.modified().ok();
@@ -190,6 +199,11 @@ async fn make(images: &Path, rel: &Path, w: u32) -> Option<(Vec<u8>, &'static st
         return Some(r);
     }
     tokio::fs::create_dir_all(webp.parent()?).await.ok()?;
+    if !clear {
+        for old in ["webp", "jpg"] {
+            let _ = tokio::fs::remove_file(dir.join(rel).with_extension(old)).await;
+        }
+    }
     let use_webp = !NO_WEBP.load(std::sync::atomic::Ordering::Relaxed);
     if use_webp {
         if let Some(b) = run(&src, &webp, w, Out::Webp { alpha: clear }).await {
@@ -259,14 +273,14 @@ async fn run(src: &Path, out: &Path, w: u32, kind: Out) -> Option<Vec<u8>> {
         Out::Webp { alpha } => {
             // The tiny blur copy can be rough; the rest stays sharp.
             // Title art (see-through) gets more: its sharp edges show it.
-            let q = if w <= 32 { "40" } else if alpha { "92" } else { "78" };
+            let q = if w <= 32 { "40" } else if alpha { "92" } else { "88" };
             cmd.args(["-c:v", "libwebp", "-quality", q, "-compression_level", "4"]);
             if alpha {
                 cmd.args(["-pix_fmt", "yuva420p"]);
             }
         }
         Out::Jpeg => {
-            cmd.args(["-c:v", "mjpeg", "-q:v", if w <= 32 { "8" } else { "4" }]);
+            cmd.args(["-c:v", "mjpeg", "-q:v", if w <= 32 { "8" } else { "3" }]);
         }
         Out::Png => {
             cmd.args(["-c:v", "png", "-pix_fmt", "rgba"]);
@@ -295,9 +309,18 @@ mod tests {
     #[test]
     fn sizes_round_up() {
         assert_eq!(bucket(1), 32);
-        assert_eq!(bucket(300), 360);
+        assert_eq!(bucket(310), 360);
         assert_eq!(bucket(360), 360);
-        assert_eq!(bucket(5000), 2560);
+        assert_eq!(bucket(5000), 3840);
+    }
+
+    #[test]
+    fn big_screens_get_bigger_pictures() {
+        assert_eq!(bigger_size("w500-a.jpg", 480), None);
+        assert_eq!(bigger_size("w500-a.jpg", 600), Some(("a.jpg", "w780")));
+        assert_eq!(bigger_size("w1280-a.jpg", 1280), None);
+        assert_eq!(bigger_size("w1280-a.jpg", 1920), Some(("a.jpg", "original")));
+        assert_eq!(bigger_size("still.jpg", 1920), None);
     }
 
     #[test]
