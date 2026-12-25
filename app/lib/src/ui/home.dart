@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../plain.dart';
 import '../cast.dart';
 import '../device.dart';
+import 'screen_scale.dart';
 import 'whats_new.dart';
 import 'profiles.dart';
 import 'search.dart';
@@ -1005,7 +1006,7 @@ class _SpotlightState extends State<_Spotlight> {
                           tween: Tween(begin: 1.0, end: 1.07),
                           duration: const Duration(seconds: 9),
                           builder: (context, z, c) => Transform.scale(scale: z, child: c),
-                          child: Poster(film, wide: true, label: false, imageWidth: screenImageWidth(context)),
+                          child: WideArt(child: Poster(film, wide: true, label: false, imageWidth: screenImageWidth(context))),
                         )
                       : Stack(fit: StackFit.expand, children: [
                           const ColoredBox(color: Color(0xFF0E1018)),
@@ -1014,7 +1015,7 @@ class _SpotlightState extends State<_Spotlight> {
                 ),
               ),
               if (SessionScope.of(context).movingHome)
-                HeroClip(
+                WideArt(child: HeroClip(
                   key: ValueKey('clip${film.id}'),
                   filmId: film.id,
                   onPlaying: (on) {
@@ -1030,7 +1031,7 @@ class _SpotlightState extends State<_Spotlight> {
                       }
                     });
                   },
-                ),
+                )),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(

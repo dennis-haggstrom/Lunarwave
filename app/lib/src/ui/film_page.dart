@@ -16,6 +16,7 @@ import '../mine.dart';
 import 'downloads_ui.dart';
 import 'player.dart';
 import 'backdrop.dart';
+import 'screen_scale.dart';
 import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -245,7 +246,7 @@ class _FilmPageState extends State<FilmPage> {
                 blendMode: BlendMode.dstIn,
                 child: Opacity(
                   opacity: tv ? 0.6 : 0.9,
-                  child: netImage(f.backdropUrl!, width: screenImageWidth(context), fallback: const SizedBox.expand()),
+                  child: WideArt(child: netImage(f.backdropUrl!, width: screenImageWidth(context), fallback: const SizedBox.expand())),
                 ),
               ),
             ),

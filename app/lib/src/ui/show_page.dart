@@ -13,6 +13,7 @@ import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
 import 'player.dart';
 import 'backdrop.dart';
+import 'screen_scale.dart';
 import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -174,7 +175,7 @@ class _ShowPageState extends State<ShowPage> {
                   stops: [0.4, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
-                child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover)),
+                child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: WideArt(child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover))),
               ),
             ),
           if (!Device.isTv) ArtTint(show.backdropUrl ?? show.posterUrl),
@@ -361,10 +362,11 @@ class _ShowPageState extends State<ShowPage> {
               else if (season != null)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(pad, 0, pad, 40),
-                  sliver: SliverList.separated(
-                    itemCount: season.episodes.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 14),
-                    itemBuilder: (_, i) {
+                  sliver: sliverRows(
+                    context,
+                    count: season.episodes.length,
+                    gap: 14,
+                    row: (i) {
                       final e = season.episodes[i];
                       return Reveal(
                         key: ValueKey('${_season}_${e.id}'),

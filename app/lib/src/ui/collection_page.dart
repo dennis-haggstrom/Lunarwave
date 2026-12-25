@@ -7,6 +7,7 @@ import '../session.dart';
 import 'film_page.dart';
 import 'backdrop.dart';
 import 'wave.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -71,7 +72,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   stops: [0.3, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
-                child: Opacity(opacity: 0.5, child: Art(backdrop)),
+                child: Opacity(opacity: 0.5, child: WideArt(child: Art(backdrop))),
               ),
             ),
           SafeArea(

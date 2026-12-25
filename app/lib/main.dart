@@ -16,6 +16,7 @@ import 'src/session.dart';
 import 'src/updates.dart';
 import 'src/ui/home.dart';
 import 'src/ui/player.dart' show WarmPlayer;
+import 'src/ui/screen_scale.dart';
 import 'src/ui/sign_in.dart';
 import 'src/ui/wave.dart';
 import 'src/ui/theme.dart';
@@ -29,7 +30,7 @@ Future<void> main(List<String> args) async {
   }
   WidgetsFlutterBinding.ensureInitialized();
   // The logo waves from the first picture on, while the rest gets ready.
-  runApp(const StartCurtain());
+  runApp(const ScreenScale(child: StartCurtain()));
   // (Not for long: started in the background there may be no picture yet.)
   await WidgetsBinding.instance.endOfFrame.timeout(const Duration(milliseconds: 500), onTimeout: () {});
   MediaKit.ensureInitialized();
@@ -108,7 +109,7 @@ class PalantiriApp extends StatelessWidget {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
           theme: lunarwaveTheme(),
-          builder: (context, child) => StartCurtain(waitForHome: session.signedIn, child: TvScreensaver(child: LookBar(session: session, child: Shortcuts(
+          builder: (context, child) => ScreenScale(child: StartCurtain(waitForHome: session.signedIn, child: TvScreensaver(child: LookBar(session: session, child: Shortcuts(
             shortcuts: const {
               // Not on repeats: holding OK (for a menu) must not also press
               // whatever the menu puts the focus on.
@@ -119,7 +120,7 @@ class PalantiriApp extends StatelessWidget {
               policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
               child: RemoteFocus(child: _escapeGoesBack(child!)),
             ),
-          )))),
+          ))))),
           navigatorKey: _nav,
           home: ListenableBuilder(
             listenable: session,

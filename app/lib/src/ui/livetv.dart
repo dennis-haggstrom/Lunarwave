@@ -15,6 +15,7 @@ import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'catchup.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 import 'wave.dart';
 import 'tv.dart' show screensaverHold;
@@ -475,10 +476,11 @@ class _LiveTvSectionState extends State<LiveTvSection> {
       else
         SliverPadding(
           padding: EdgeInsets.fromLTRB(pad, 6, pad, 48),
-          sliver: SliverList.separated(
-            itemCount: shown.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 8),
-            itemBuilder: (_, i) => MouseRegion(
+          sliver: sliverRows(
+            context,
+            count: shown.length,
+            gap: 8,
+            row: (i) => MouseRegion(
               onEnter: (_) => look(i),
               child: ChannelRow(
                 channel: shown[i],
