@@ -1,5 +1,19 @@
 [
   {
+    "id": 44,
+    "date": "2026-12-25",
+    "title": "Downloads no longer get stuck because of their name",
+    "items": [
+      "When Sonarr or Radarr is unsure about a file's name, Lunarwave finishes the import"
+    ],
+    "sv": {
+      "title": "Nedladdningar fastnar inte längre på grund av namnet",
+      "items": [
+        "När Sonarr eller Radarr är osäker på ett filnamn slutför Lunarwave importen"
+      ]
+    }
+  },
+  {
     "id": 43,
     "date": "2026-12-25",
     "title": "Sharper pictures",
@@ -267,17 +281,6 @@
       "Two-step sign-in for the Keeper: a new sign-in also asks for a code from your phone. Turn it on under Account, and save the recovery codes.",
       "Signed-in devices under Account: see where you are signed in and sign out what you no longer use. The Keeper sees everyone's.",
       "Too many wrong passwords from one place now have to wait ten minutes."
-    ]
-  },
-  {
-    "id": 24,
-    "date": "2026-12-24",
-    "title": "Clean up and My list everywhere",
-    "items": [
-      "Clean up, a new page for Keepers on the web: big films nobody has watched in a long time. Pick the ones to remove, or press Keep and they are never suggested again.",
-      "My list and Follow are on the web page and the Samsung TV too.",
-      "A better copy of an episode you already have no longer counts as a new episode.",
-      "Removed films and shows now really reach the recycle bin when it is on another disk."
     ]
   }
 ]
