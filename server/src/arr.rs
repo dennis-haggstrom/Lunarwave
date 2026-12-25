@@ -357,6 +357,33 @@ impl ArrClient {
         Ok(queue_progress(&q, films))
     }
 
+    /// Finished downloads that Radarr/Sonarr picked for the right film or
+    /// show but won't import by itself, because the file's name says
+    /// something else ("Harry Potter and the Philosopher's Stone" for the
+    /// show "Harry Potter"). Anything else it holds back is left to it.
+    pub async fn held_by_name(&self, films: bool) -> Result<Vec<Held>> {
+        let q = self.get("queue", &[("page", "1".into()), ("pageSize", "500".into())]).await?;
+        let mut out: Vec<Held> = Vec::new();
+        // A season in one download has a line for every episode.
+        let mut ids: Vec<&str> = q["records"].as_array().into_iter().flatten().filter(|r| is_held_by_name(r)).filter_map(|r| r["downloadId"].as_str()).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        for id in ids {
+            let found = self
+                .get("manualimport", &[("downloadId", id.to_string()), ("filterExistingFiles", "true".into())])
+                .await?;
+            if let Some(files) = import_files(&found, films, id) {
+                out.push(Held { download_id: id.to_string(), files });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Does what the Import button in Radarr/Sonarr does.
+    pub async fn import_held(&self, held: &Held) -> Result<()> {
+        self.post("command", &json!({ "name": "ManualImport", "importMode": "move", "files": held.files })).await.map(|_| ())
+    }
+
     /// Whether Sonarr has at least one episode of the show.
     pub async fn show_has_files(&self, tvdb_id: i64) -> Result<bool> {
         let list = self
@@ -368,6 +395,60 @@ impl ArrClient {
             .and_then(|s| s["statistics"]["episodeFileCount"].as_i64())
             .is_some_and(|n| n > 0))
     }
+}
+
+/// A download waiting for someone to press Import.
+#[derive(Debug, Clone)]
+pub struct Held {
+    pub download_id: String,
+    /// As the ManualImport command wants them.
+    files: Vec<Value>,
+}
+
+impl Held {
+    /// The files, as Radarr/Sonarr see them.
+    pub fn paths(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().filter_map(|f| f["path"].as_str())
+    }
+}
+
+/// "Found matching series via grab history, but release was matched to series
+/// by ID." is the one reason that only needs a yes.
+fn is_held_by_name(r: &Value) -> bool {
+    r["status"].as_str().is_some_and(|s| s.eq_ignore_ascii_case("completed"))
+        && r["statusMessages"].as_array().into_iter().flatten().flat_map(|m| m["messages"].as_array().into_iter().flatten()).any(|m| {
+            let m = m.as_str().unwrap_or_default().to_lowercase();
+            m.contains("matched to series by id") || m.contains("matched to movie by id")
+        })
+}
+
+/// The files to import, or None if one of them isn't certain: no film or
+/// episode, or a reason against it ("Not an upgrade").
+fn import_files(found: &Value, films: bool, download_id: &str) -> Option<Vec<Value>> {
+    let mut out = Vec::new();
+    for f in found.as_array()? {
+        if !f["rejections"].as_array().is_none_or(Vec::is_empty) {
+            return None;
+        }
+        let mut file = json!({ "path": f["path"].as_str()?, "quality": f["quality"], "languages": f["languages"], "downloadId": download_id });
+        for k in ["folderName", "releaseGroup", "indexerFlags", "releaseType"] {
+            if !f[k].is_null() {
+                file[k] = f[k].clone();
+            }
+        }
+        if films {
+            file["movieId"] = json!(f["movie"]["id"].as_i64()?);
+        } else {
+            file["seriesId"] = json!(f["series"]["id"].as_i64()?);
+            let episodes: Vec<i64> = f["episodes"].as_array()?.iter().filter_map(|e| e["id"].as_i64()).collect();
+            if episodes.is_empty() {
+                return None;
+            }
+            file["episodeIds"] = json!(episodes);
+        }
+        out.push(file);
+    }
+    (!out.is_empty()).then_some(out)
 }
 
 /// Radarr and Sonarr answer errors as a list of {errorMessage}.
@@ -417,6 +498,28 @@ mod tests {
         ]});
         assert_eq!(super::queue_progress(&q, true), [(5, 0.75)].into());
         assert_eq!(super::queue_progress(&q, false), [(9, 0.5)].into());
+    }
+
+    #[test]
+    fn only_name_trouble_is_imported() {
+        use serde_json::json;
+        let held = |status: &str, why: &str| super::is_held_by_name(&json!({ "status": status, "statusMessages": [{ "title": "x", "messages": [why] }] }));
+        let by_id = "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible. See the FAQ for details.";
+        assert!(held("completed", by_id));
+        assert!(held("completed", "Found matching movie via grab history, but release was matched to movie by ID. Manual Import required."));
+        assert!(!held("downloading", by_id));
+        assert!(!held("completed", "Not an upgrade for existing episode file(s)"));
+
+        let file = |rejections: serde_json::Value, episodes: serde_json::Value| json!([{ "path": "/downloads/tv/a/a.mkv", "series": { "id": 4 }, "episodes": episodes,
+            "quality": { "quality": { "id": 3 } }, "languages": [{ "id": 1 }], "releaseGroup": "g", "rejections": rejections }]);
+        assert_eq!(
+            super::import_files(&file(json!([]), json!([{ "id": 40 }])), false, "SAB1"),
+            Some(vec![json!({ "path": "/downloads/tv/a/a.mkv", "seriesId": 4, "episodeIds": [40], "quality": { "quality": { "id": 3 } },
+                "languages": [{ "id": 1 }], "releaseGroup": "g", "downloadId": "SAB1" })])
+        );
+        assert_eq!(super::import_files(&file(json!([{ "reason": "Not an upgrade" }]), json!([{ "id": 40 }])), false, "SAB1"), None);
+        assert_eq!(super::import_files(&file(json!([]), json!([])), false, "SAB1"), None);
+        assert_eq!(super::import_files(&json!([]), false, "SAB1"), None);
     }
 
     /// A film or show Radarr/Sonarr has without a file is watched over and

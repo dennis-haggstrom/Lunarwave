@@ -301,6 +301,71 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
     Ok(added)
 }
 
+/// Presses Import on downloads that Radarr/Sonarr only holds back because of
+/// their name, once this server is done converting them.
+pub(crate) async fn finish_imports(s: &AppState) {
+    // Asked once each; a new try comes after a restart.
+    static ASKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+    let Ok(libs) = libraries(&s.db).await else { return };
+    for (client, arr, name) in [(&s.radarr, "radarr", "Radarr"), (&s.sonarr, "sonarr", "Sonarr")] {
+        let libs: Vec<&Library> = libs.iter().filter(|l| l.enabled && l.arr.as_deref() == Some(arr)).collect();
+        let Some(client) = client.as_ref().filter(|_| !libs.is_empty()) else { continue };
+        let held = match client.held_by_name(arr == "radarr").await {
+            Ok(h) => h,
+            Err(e) => {
+                tracing::debug!("processing: {arr}'s waiting imports: {e:#}");
+                continue;
+            }
+        };
+        for h in held {
+            if ASKED.lock().unwrap().contains(&h.download_id) {
+                continue;
+            }
+            let mut ready = true;
+            for p in h.paths() {
+                ready &= match libs.iter().find_map(|l| local_path(l, p)) {
+                    Some(local) => is_converted(&s.db, &local).await,
+                    None => false,
+                };
+            }
+            if !ready {
+                continue;
+            }
+            let file = h.paths().next().and_then(|p| Path::new(p).file_name()).unwrap_or_default().to_string_lossy().to_string();
+            match client.import_held(&h).await {
+                Ok(()) => {
+                    ASKED.lock().unwrap().insert(h.download_id.clone());
+                    crate::activity::log(&s.db, "convert", format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")).await;
+                    // Moved in a moment: then the library looks for it.
+                    let rescan = s.rescan.clone();
+                    tokio::spawn(async move {
+                        tokio::time::sleep(std::time::Duration::from_secs(90)).await;
+                        rescan.notify_one();
+                    });
+                }
+                Err(e) => tracing::warn!("processing: {arr} did not import {file}: {e:#}"),
+            }
+        }
+    }
+}
+
+/// Where this server sees a file that Radarr/Sonarr sees at `path`.
+fn local_path(l: &Library, path: &str) -> Option<String> {
+    let rel = Path::new(path).strip_prefix(l.arr_path.as_deref()?).ok()?;
+    Some(Path::new(&l.path).join(rel).to_string_lossy().to_string())
+}
+
+/// The file went through its flow, and nothing more is waiting for it.
+async fn is_converted(db: &sqlx::SqlitePool, path: &str) -> bool {
+    sqlx::query_as::<_, (i64, i64)>(
+        "SELECT COALESCE(SUM(status IN ('done', 'skipped')), 0), COALESCE(SUM(status IN ('queued', 'running')), 0) FROM jobs WHERE path = ?1 OR output = ?1",
+    )
+    .bind(path)
+    .fetch_one(db)
+    .await
+    .is_ok_and(|(done, waiting)| done > 0 && waiting == 0)
+}
+
 pub async fn mark_processed(s: &AppState, path: &str) {
     if let Ok(meta) = tokio::fs::metadata(path).await {
         let _ = sqlx::query(
@@ -360,6 +425,7 @@ pub async fn run_forever(s: AppState) {
                 tracing::warn!("processing: looking for work failed: {e:#}");
                 library_changed();
             }
+            finish_imports(&finder).await;
             tokio::time::sleep(std::time::Duration::from_secs(5 * 60)).await;
         }
     });

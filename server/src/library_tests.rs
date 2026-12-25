@@ -89,6 +89,56 @@ async fn next_up_follows_the_last_thing_watched() {
     assert_eq!(n.episode, 1);
 }
 
+/// A download Sonarr holds back because of its name is imported once this
+/// server has converted it, and only asked for once.
+#[tokio::test]
+async fn held_back_downloads_are_imported() {
+    use axum::{Json, Router, extract::State, http::{Method, Uri}};
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    type Asked = Arc<Mutex<Vec<Value>>>;
+    async fn answer(State(asked): State<Asked>, m: Method, uri: Uri, body: String) -> Json<Value> {
+        if m == Method::POST {
+            asked.lock().unwrap().push(serde_json::from_str(&body).unwrap());
+        }
+        let record = |id: &str, why: &str| json!({ "downloadId": id, "status": "completed", "trackedDownloadState": "importPending", "statusMessages": [{ "title": "x", "messages": [why] }] });
+        Json(match (uri.path(), uri.query().unwrap_or("")) {
+            ("/api/v3/queue", _) => json!({ "records": [
+                record("held-a", "Found matching series via grab history, but release was matched to series by ID. Automatic import is not possible."),
+                record("other", "Not an upgrade for existing episode file(s)"),
+            ] }),
+            ("/api/v3/manualimport", q) if q.contains("downloadId=held-a") => json!([{ "path": "/downloads/tv/stone.s01e01/stone.s01e01.mkv", "folderName": "stone.s01e01",
+                "series": { "id": 4 }, "episodes": [{ "id": 40 }], "quality": { "quality": { "id": 3 } }, "languages": [{ "id": 1 }], "rejections": [] }]),
+            _ => json!([]),
+        })
+    }
+    let asked = Asked::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let app = Router::new().fallback(answer).with_state(asked.clone());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let (mut s, _dir) = state().await;
+    s.sonarr = Some(crate::arr::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None }));
+    sql(&s, "DELETE FROM libraries").await;
+    sql(&s, "INSERT INTO libraries (name, path, enabled, arr, arr_path, updated_at) VALUES ('d', '/media/downloads/tv', 1, 'sonarr', '/downloads/tv', '')").await;
+
+    // Still being converted: hands off.
+    crate::processing::queue(&s.db, None, None, "flow", "/media/downloads/tv/stone.s01e01/stone.s01e01.mkv").await.unwrap();
+    crate::processing::finish_imports(&s).await;
+    assert!(asked.lock().unwrap().is_empty());
+
+    sql(&s, "UPDATE jobs SET status = 'done'").await;
+    crate::processing::finish_imports(&s).await;
+    crate::processing::finish_imports(&s).await;
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["name"], "ManualImport");
+    assert_eq!(asked[0]["importMode"], "move");
+    assert_eq!(asked[0]["files"][0]["seriesId"], 4);
+    assert_eq!(asked[0]["files"][0]["episodeIds"], json!([40]));
+    assert_eq!(asked[0]["files"][0]["downloadId"], "held-a");
+}
+
 /// The same file is never in the queue twice.
 #[tokio::test]
 async fn a_file_is_queued_once() {
