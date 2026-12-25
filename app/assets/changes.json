@@ -1,5 +1,21 @@
 [
   {
+    "id": 43,
+    "date": "2026-12-25",
+    "title": "Sharper pictures",
+    "items": [
+      "Posters and backgrounds are sharper on TVs and big screens",
+      "The first time you browse, pictures may take a moment longer to appear"
+    ],
+    "sv": {
+      "title": "Skarpare bilder",
+      "items": [
+        "Affischer och bakgrunder är skarpare på TV och stora skärmar",
+        "Första gången du bläddrar kan bilderna ta lite längre tid att dyka upp"
+      ]
+    }
+  },
+  {
     "id": 42,
     "date": "2026-12-25",
     "title": "No more moons on posters",
@@ -262,15 +278,6 @@
       "My list and Follow are on the web page and the Samsung TV too.",
       "A better copy of an episode you already have no longer counts as a new episode.",
       "Removed films and shows now really reach the recycle bin when it is on another disk."
-    ]
-  },
-  {
-    "id": 23,
-    "date": "2026-12-24",
-    "title": "Report a problem",
-    "items": [
-      "New: Debugging, on your account page and in the web page's menu. Describe what went wrong and add pictures.",
-      "The same place shows your reports and tells you when they are fixed. Press Still broken if they aren't."
     ]
   }
 ]

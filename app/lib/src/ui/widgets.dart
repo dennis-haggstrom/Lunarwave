@@ -193,14 +193,25 @@ const _widths = [240, 300, 360, 480, 600, 720, 960, 1280, 1920, 2560, 3840];
 
 int _roundUp(double px) => _widths.firstWhere((w) => w >= px, orElse: () => _widths.last);
 
+/// The width to ask for: [wanted], or more when it is [drawn] bigger.
+int pictureWidth(int wanted, double drawn) {
+  // A little extra for cards, which grow when they are pointed at. Not for
+  // pictures as wide as the screen: those are fetched ahead at exactly
+  // [wanted], and would be loaded a second time.
+  final px = wanted < 720 ? drawn * 1.05 : drawn;
+  if (px <= wanted) return wanted;
+  // TVs have little memory for pictures.
+  return math.max(wanted, math.min(_roundUp(px), _widest));
+}
+
+int get _widest => Device.lite ? 1280 : (Device.isTv ? 2560 : 3840);
+
 /// A server picture, at least [width] pixels wide and more where it is drawn
 /// bigger (a poster on a 4K monitor). While it loads, a 32-pixel copy (a few
 /// hundred bytes) is stretched over the card, which looks like a blurred
 /// preview of it.
 Widget netImage(String url, {required int width, required Widget fallback, BoxFit fit = BoxFit.cover}) => LayoutBuilder(builder: (context, box) {
-      // A little extra: cards grow when they are pointed at.
-      final drawn = box.hasBoundedWidth ? box.maxWidth * MediaQuery.devicePixelRatioOf(context) * 1.05 : 0.0;
-      final w = drawn > width ? _roundUp(drawn) : width;
+      final w = pictureWidth(width, box.hasBoundedWidth ? box.maxWidth * MediaQuery.devicePixelRatioOf(context) : 0);
       final tiny = sized(url, 32);
       return CachedNetworkImage(
         imageUrl: sized(url, w),
