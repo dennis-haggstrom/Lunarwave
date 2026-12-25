@@ -1115,7 +1115,7 @@ class _SpotlightState extends State<_Spotlight> {
               ),
               if (widget.top != null) Positioned(left: 0, right: 0, top: 0, child: widget.top!),
               if (widget.films.length > 1)
-                // On a phone the moons sit below, clear of the buttons.
+                // On a phone the dots sit below, clear of the buttons.
                 Positioned(
                   right: left,
                   bottom: phone ? 6 : 66,
@@ -1124,10 +1124,10 @@ class _SpotlightState extends State<_Spotlight> {
                       Semantics(container: true, button: true, selected: j == _i, label: tr('Picture {0} of {1}', [j + 1, widget.films.length]), child: GestureDetector(
                         onTap: () => _go(j),
                         behavior: HitTestBehavior.opaque,
-                        // The moon of the picture on show grows full while it is up.
+                        // The ring of the picture on show closes while it is up.
                         child: Padding(
                           padding: const EdgeInsets.all(8),
-                          child: j == _i ? _PhaseDot(key: ValueKey('$j ${film.id}'), run: !_moving) : const Moon(0, size: 12),
+                          child: j == _i ? _PhaseDot(key: ValueKey('$j ${film.id}'), run: !_moving) : const SeenRing(0, size: 12, check: false),
                         ),
                       )),
                   ]),
@@ -1140,18 +1140,18 @@ class _SpotlightState extends State<_Spotlight> {
   }
 }
 
-/// The moon that fills up while a picture is on show (8 seconds).
+/// The ring that closes while a picture is on show (8 seconds).
 class _PhaseDot extends StatelessWidget {
   final bool run;
   const _PhaseDot({required this.run, super.key});
 
   @override
   Widget build(BuildContext context) => Device.lite || !run
-      ? const Moon(1, size: 18)
+      ? const SeenRing(1, size: 18, check: false)
       : TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
           duration: const Duration(seconds: 8),
-          builder: (_, v, _) => Moon((v * 24).round() / 24, size: 18),
+          builder: (_, v, _) => SeenRing((v * 48).round() / 48, size: 18, check: false),
         );
 }
 

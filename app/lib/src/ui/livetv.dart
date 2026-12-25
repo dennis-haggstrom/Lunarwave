@@ -541,7 +541,7 @@ class _NowPanel extends StatelessWidget {
                         style: TextStyle(fontFamily: 'Outfit', fontSize: narrow ? 28 : 42, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1)),
                     const SizedBox(height: 10),
                     Row(children: [
-                      Moon(((t - p.start) / (p.stop - p.start)).clamp(0.0, 1.0), size: 18),
+                      SeenRing(((t - p.start) / (p.stop - p.start)).clamp(0.0, 1.0), size: 18, check: false),
                       const SizedBox(width: 10),
                       Flexible(
                         child: Text('${_clock(p.start)} \u2013 ${_clock(p.stop)}   ${tr('{0} min left', [((p.stop - t) / 60).ceil().clamp(0, 9999)])}',
@@ -716,7 +716,7 @@ class _ChannelRowState extends State<ChannelRow> {
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontSize: 13.5)),
                 const SizedBox(height: 6),
                 Row(children: [
-                  Moon(done!, size: 14),
+                  SeenRing(done!, size: 14, check: false),
                   const SizedBox(width: 8),
                   Text(tr('{0} min left', [((now.stop - t) / 60).ceil()]), style: const TextStyle(color: Pal.quiet, fontSize: 12)),
                 ]),

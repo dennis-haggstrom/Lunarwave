@@ -146,64 +146,91 @@ class WaveLoader extends StatelessWidget {
   Widget build(BuildContext context) => Center(child: WaveLogo(size: size, loading: true));
 }
 
-/// How much is watched, as the moon: dark = not started, full = finished.
-class Moon extends StatelessWidget {
+/// How far something has come: a thin ring that closes, with a check mark
+/// when it has all been seen.
+class SeenRing extends StatelessWidget {
   final double part;
   final double size;
-  final Color light;
-  const Moon(this.part, {this.size = 24, this.light = Colors.white, super.key});
+  /// Off where a full ring doesn't mean "watched" (live programmes, dots).
+  final bool check;
+  const SeenRing(this.part, {this.size = 24, this.check = true, super.key});
 
   @override
   Widget build(BuildContext context) => Semantics(
-        label: part >= 1 ? tr('Watched') : (part > 0 ? tr('{0}% watched', [(part * 100).round()]) : tr('Not watched')),
-        child: CustomPaint(size: Size.square(size), painter: _MoonPainter(part, light)),
+        label: !check ? null : part >= 1 ? tr('Watched') : (part > 0 ? tr('{0}% watched', [(part * 100).round()]) : tr('Not watched')),
+        child: CustomPaint(size: Size.square(size), painter: _RingPainter(part, check)),
       );
 }
 
-/// The moon on a dark round plate, for the corner of a picture.
-class MoonBadge extends StatelessWidget {
+/// On a poster: a check mark in the corner when it has been watched, a thin
+/// line along the bottom when it has been started. Fills its Stack.
+class SeenMark extends StatelessWidget {
   final double part;
-  final double size;
-  const MoonBadge(this.part, {this.size = 20, super.key});
+  const SeenMark(this.part, {super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(5),
-        decoration: const BoxDecoration(color: Color(0xBF08090D), shape: BoxShape.circle),
-        child: Moon(part, size: size),
-      );
+  Widget build(BuildContext context) => part >= 1
+      ? Align(
+          alignment: Alignment.topRight,
+          child: Container(
+            margin: const EdgeInsets.all(9),
+            padding: const EdgeInsets.all(4),
+            decoration: const BoxDecoration(color: Color(0xBF08090D), shape: BoxShape.circle),
+            child: Icon(Icons.check_rounded, size: 17, color: Colors.white, semanticLabel: tr('Watched')),
+          ),
+        )
+      : Align(
+          alignment: Alignment.bottomCenter,
+          child: Semantics(
+            label: tr('{0}% watched', [(part * 100).round()]),
+            child: Container(
+              height: 4,
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              alignment: Alignment.centerLeft,
+              decoration: BoxDecoration(color: const Color(0x66FFFFFF), borderRadius: BorderRadius.circular(4)),
+              child: FractionallySizedBox(
+                widthFactor: part.clamp(.04, 1),
+                child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(4)), child: const SizedBox.expand()),
+              ),
+            ),
+          ),
+        );
 }
 
-class _MoonPainter extends CustomPainter {
+class _RingPainter extends CustomPainter {
   final double part;
-  final Color light;
-  const _MoonPainter(this.part, this.light);
+  final bool check;
+  const _RingPainter(this.part, this.check);
 
   @override
   void paint(Canvas canvas, Size size) {
-    final r = size.shortestSide / 2;
+    final d = size.shortestSide, w = math.max(1.6, d * .1), r = d / 2 - w / 2;
     final c = size.center(Offset.zero);
-    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF3B4157));
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawCircle(c, r, p..color = const Color(0x4DFFFFFF));
     if (part <= 0) return;
-    final p = Paint()..color = light;
-    if (part >= 1) {
-      canvas.drawCircle(c, r, p);
+    p.color = Colors.white;
+    if (part < 1) {
+      canvas.drawArc(Rect.fromCircle(center: c, radius: r), -math.pi / 2, math.pi * 2 * math.max(.04, part), false, p);
       return;
     }
-    // Never so thin that it looks untouched, or so full that it looks done.
-    final f = part.clamp(.08, .92);
+    canvas.drawCircle(c, r, p);
+    if (!check) return;
     canvas.drawPath(
       Path()
-        ..moveTo(c.dx, c.dy - r)
-        ..arcToPoint(Offset(c.dx, c.dy + r), radius: Radius.circular(r))
-        ..arcToPoint(Offset(c.dx, c.dy - r), radius: Radius.elliptical(math.max(.01, (1 - 2 * f).abs() * r), r), clockwise: f > .5)
-        ..close(),
+        ..moveTo(c.dx - d * .2, c.dy + d * .01)
+        ..lineTo(c.dx - d * .05, c.dy + d * .16)
+        ..lineTo(c.dx + d * .21, c.dy - d * .14),
       p,
     );
   }
 
   @override
-  bool shouldRepaint(_MoonPainter old) => old.part != part || old.light != light;
+  bool shouldRepaint(_RingPainter old) => old.part != part || old.check != check;
 }
 
 /// The small moon that is dragged along the player's line.

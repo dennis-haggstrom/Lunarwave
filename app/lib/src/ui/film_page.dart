@@ -172,11 +172,11 @@ class _FilmPageState extends State<FilmPage> {
                 style: TextStyle(fontSize: tv ? 14.5 : 16, height: 1.5, color: const Color(0xFFD5D5DB))),
           ),
         ],
-        // How far it has been watched, as the moon.
+        // How far it has been watched.
         if (resume && !tv && (f.durationSecs ?? 0) > f.positionSecs) ...[
           const SizedBox(height: 16),
           Row(mainAxisSize: MainAxisSize.min, children: [
-            Moon(watchedPart(f), size: 26),
+            SeenRing(watchedPart(f), size: 24),
             const SizedBox(width: 12),
             Text(tr('{0} min left', [((f.durationSecs! - f.positionSecs) / 60).ceil()]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
           ]),

@@ -281,7 +281,7 @@ class _ShowPageState extends State<ShowPage> {
                                 tween: Tween(begin: 0, end: done),
                                 duration: const Duration(milliseconds: 900),
                                 curve: Curves.easeOutCubic,
-                                builder: (_, v, _) => ExcludeSemantics(child: Moon(v, size: 28)),
+                                builder: (_, v, _) => ExcludeSemantics(child: SeenRing(v, size: 26)),
                               ),
                               const SizedBox(width: 12),
                               Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
@@ -476,7 +476,7 @@ class _EpisodeRow extends StatelessWidget {
           IconButton(
             tooltip: e.watched ? tr('Mark unwatched') : tr('Mark watched'),
             onPressed: onToggle,
-            icon: Moon(e.watched && e.positionSecs <= 0 ? 1 : part, size: 28),
+            icon: SeenRing(e.watched && e.positionSecs <= 0 ? 1 : part, size: 26),
           ),
         ]),
       ),

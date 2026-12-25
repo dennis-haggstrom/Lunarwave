@@ -349,7 +349,7 @@ class PosterCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     if (hero != null && !Device.lite) Hero(tag: hero!, child: Poster(film, label: false)) else Poster(film, label: false),
-                    if (watchedPart(film) case final part when part > 0) Positioned(top: 9, right: 9, child: MoonBadge(part)),
+                    if (watchedPart(film) case final part when part > 0) SeenMark(part),
                   ],
                 ),
               ),
@@ -647,7 +647,7 @@ class ShowCard extends StatelessWidget {
             item: show,
             child: Stack(fit: StackFit.expand, children: [
               Art(show.posterUrl, icon: Icons.tv_rounded),
-              if (seen > 0 && all > 0) Positioned(top: 9, right: 9, child: MoonBadge(done ? 1 : seen / all)),
+              if (seen > 0 && all > 0) SeenMark(done ? 1 : seen / all),
             ]),
           ),
         ),

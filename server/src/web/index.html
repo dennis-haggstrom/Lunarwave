@@ -191,7 +191,7 @@
   .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; margin-bottom: 26px; }
   .wcard { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; font: inherit; }
   .wposter { aspect-ratio: 2/3; border-radius: 14px; overflow: hidden; background: var(--glass2); position: relative; margin-bottom: 6px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; display: grid; place-items: center; }
-  .wposter > span:not(.wmoon) { padding: 10px; text-align: center; color: var(--quiet); font-size: 13px; }
+  .wposter > span:not(.wseen) { padding: 10px; text-align: center; color: var(--quiet); font-size: 13px; }
   .wposter img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .wcard:hover .wposter, .wcard:focus-visible .wposter { transform: translateY(-4px) scale(1.03); box-shadow: 0 14px 40px rgba(0,0,0,.6); }
   .wcard:focus-visible { outline: none; } .wcard:focus-visible .wposter { box-shadow: 0 0 0 3px #fff; }
@@ -386,7 +386,6 @@
   .rays i:nth-child(5) { --w: .354; top: .8354em; background-position: 0 -.8354em; animation-delay: -.98s; }
   .loading .rays i { animation-duration: 1.4s; }
   @keyframes wave { 50% { width: calc(var(--w) * .45em); } }
-  .moon { display: block; flex: none; }
   canvas.sea { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 
   .signin { position: relative; place-items: center start; padding: 32px clamp(20px, 9vw, 170px); background: #05060c; overflow: hidden; }
@@ -466,8 +465,8 @@
   .wposter { border-radius: 22px; background: #1b1e2a; }
   .wcard:hover .wposter, .wcard:focus-visible .wposter { transform: translateY(-6px) scale(1.03); box-shadow: 0 18px 46px rgba(91,124,255,.32); }
   .wcard:focus-visible .wposter { box-shadow: 0 0 0 3px #fff, 0 18px 46px rgba(91,124,255,.32); }
-  .wmoon { position: absolute; top: 10px; right: 10px; padding: 5px; border-radius: 50%; background: rgba(8,9,13,.78); }
-  /* Continue watching has a line instead of the moon. */
+  .wseen { position: absolute; top: 10px; right: 10px; padding: 4px; line-height: 0; border-radius: 50%; background: rgba(8,9,13,.78); }
+  /* A line for what has been started, a check mark for what has been watched. */
   .wprog { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden; }
   .wprog i { display: block; height: 100%; background: #fff; }
   .whero { border-radius: 32px 32px 0 0; }
@@ -1218,13 +1217,10 @@ function bindMine(kind, id) {
     } catch (e) { b.disabled = false; toast(e.message); }
   });
 }
-// The moon fills up as you watch.
-const moon = (f, s = 22) => `<svg class="moon" width="${s}" height="${s}" viewBox="-12 -12 24 24" role="img" aria-label="${f >= 1 ? tr('Watched') : tr('{0}% watched', [Math.round(f * 100)])}"><circle r="10" fill="#3b4157"/>${f >= 1 ? '<circle r="10" fill="#fff"/>'
-  : `<path fill="#fff" d="M0-10A10 10 0 010 10A${(Math.abs(1 - 2 * f) * 10).toFixed(2)} 10 0 0${f > .5 ? 1 : 0} 0-10"/>`}</svg>`;
 function card(x, kind, line) {
   const p = x.position_secs > 0 && x.duration_secs ? Math.min(100, x.position_secs / x.duration_secs * 100) : 0;
   return `<button class="wcard" data-open="${kind}:${x.id}"><div class="wposter">${x.poster_url ? `<img loading="lazy" src="${esc(img(x.poster_url, 240))}" alt="">` : `<span>${esc(x.title)}</span>`}
-    ${line ? `<div class="wprog"><i style="width:${p}%"></i></div>` : x.watched || p ? `<span class="wmoon">${moon(x.watched ? 1 : p / 100)}</span>` : ''}</div>
+    ${line || (p && !x.watched) ? `<div class="wprog"><i style="width:${p}%"></i></div>` : x.watched ? `<span class="wseen" role="img" aria-label="${tr('Watched')}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>` : ''}</div>
     <b class="ellipsis">${esc(x.title)}</b><span class="muted small">${x.year ?? ''}</span></button>`;
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#12141d),url('${esc(img(x.backdrop_url, 960))}')` : ''}">

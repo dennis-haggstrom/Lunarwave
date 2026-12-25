@@ -33,7 +33,6 @@ body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-
 @keyframes ray1 { 50% { width: .165em; } }
 @keyframes ray2 { 50% { width: .302em; } }
 @keyframes ray3 { 50% { width: .413em; } }
-.moon { display: block; }
 #sea { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
 #rays { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; visibility: hidden; }
 #rays > i { position: absolute; left: -50%; width: 200%; height: 20.3%; border-radius: 6rem; transform: translateX(-78%); }
@@ -72,7 +71,7 @@ body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-
 .card.wide .bar { bottom: 2.6rem; }
 .card .bar i { display: block; height: 100%; border-radius: .2rem; background: #fff; }
 .card .seen { position: absolute; top: .6rem; right: .6rem; padding: .35rem; border-radius: 50%; background: rgba(8,9,13,.78); }
-.card .seen svg { width: 1.5rem; height: 1.5rem; }
+.card .seen svg { display: block; width: 1.5rem; height: 1.5rem; }
 .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem .8rem .7rem; font-size: .95rem; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.f.focus { transform: scale(1.07); box-shadow: 0 0 0 .22rem #fff, 0 1rem 2rem rgba(0,0,0,.6); }
 .btns { display: flex; gap: 1rem; margin-top: 1.6rem; flex-wrap: wrap; }
@@ -302,16 +301,12 @@ document.addEventListener('mouseover', function (e) { var f = e.target.closest('
 function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 function act(node, fn) { node.classList.add('f'); node.onclick2 = fn; return node; }
 
-// ---- the look: waving logo, moons, moonlit sea ----
+// ---- the look: waving logo, moonlit sea ----
 var RAYS = '<span class="rays"><i></i><i></i><i></i><i></i><i></i></span>';
-// Continue watching: a line along the bottom instead of the moon.
+// Started: a line along the bottom. Watched: a check mark in the corner (percent).
 function watchLine(p) { return p > 1 ? '<div class="bar"><i style="width:' + p + '%"></i></div>' : ''; }
-// The moon fills up as you watch (percent).
-function moonBadge(p) {
-  if (!(p > 1)) return '';
-  var f = p / 100;
-  return '<div class="seen"><svg class="moon" viewBox="-12 -12 24 24"><circle r="10" fill="#3b4157"/>' + (f >= 1 ? '<circle r="10" fill="#fff"/>'
-    : '<path fill="#fff" d="M0-10A10 10 0 0 1 0 10A' + (Math.abs(1 - 2 * f) * 10).toFixed(2) + ' 10 0 0 ' + (f > .5 ? 1 : 0) + ' 0-10"/>') + '</svg></div>';
+function seenMark(p) {
+  return p >= 100 ? '<div class="seen"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>' : watchLine(p);
 }
 // Five rays cover the sign-in, and open again on the page behind it.
 function openWithRays(ready) {
@@ -389,13 +384,13 @@ function showSignIn() {
 function filmCard(m, line) {
   var p = m.duration_secs && m.position_secs ? Math.min(100, m.position_secs / m.duration_secs * 100) : 0;
   var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(m.poster_url, 342)) + '\')">' + (m.poster_url ? '' : esc(m.title)) + '</div>' +
-    (line === true ? watchLine(p) : moonBadge(m.watched ? 100 : p)) + '</div>');
+    (line === true ? watchLine(p) : seenMark(m.watched ? 100 : p)) + '</div>');
   c.onfocus2 = function () { showDetail(m, false); };
   return act(c, function () { openFilm(m.id); });
 }
 function showCard(s) {
   var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(s.poster_url, 342)) + '\')">' + (s.poster_url ? '' : esc(s.title)) + '</div>' +
-    moonBadge(s.episode_count ? Math.min(100, 100 * (s.watched_count || 0) / s.episode_count) : 0) + '</div>');
+    seenMark(s.episode_count ? Math.min(100, 100 * (s.watched_count || 0) / s.episode_count) : 0) + '</div>');
   c.onfocus2 = function () { showDetail(s, true); };
   return act(c, function () { openShow(s.id); });
 }
@@ -404,7 +399,7 @@ function epCard(e, onFocus) {
   var pic = e.still_url || e.backdrop_url;
   var c = el('<div class="card wide"><div class="pic" style="background-image:url(\'' + esc(img(pic, 500)) + '\')"></div>' +
     '<div class="cap">' + (e.show_title && !onFocus ? esc(e.show_title) + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + esc(e.title) : '') + '</div>' +
-    (onFocus ? moonBadge(e.watched ? 100 : p) : watchLine(p)) + '</div>');
+    (onFocus ? seenMark(e.watched ? 100 : p) : watchLine(p)) + '</div>');
   c.onfocus2 = onFocus || function () { showDetail({ title: e.show_title, overview: e.overview, backdrop_url: e.backdrop_url || e.still_url, sub: 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : '') }, true); };
   return act(c, function () { play({ kind: 'episodes', id: e.id, title: (e.show_title ? e.show_title + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : ''), pos: e.position_secs || 0, dur: e.duration_secs || (e.runtime_min ? e.runtime_min * 60 : 0) }); });
 }
