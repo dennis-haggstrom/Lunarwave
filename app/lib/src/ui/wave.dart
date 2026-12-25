@@ -273,7 +273,8 @@ class _LinePainter extends CustomPainter {
       }
     }
     line.lineTo(x, y);
-    canvas.drawPath(line, stroke..shader = ui.Gradient.linear(Offset.zero, Offset(w, 0), Pal.waveColors, const [0, .5, 1]));
+    // (The see-through white of the rest would thin the colours too.)
+    canvas.drawPath(line, stroke..color = Colors.white..shader = ui.Gradient.linear(Offset.zero, Offset(w, 0), Pal.waveColors, const [0, .5, 1]));
     final tick = Paint()..color = const Color(0x8C000000);
     for (final m in marks) {
       canvas.drawRect(Rect.fromCenter(center: Offset(w * m, y), width: 1.5, height: thick + 2), tick);

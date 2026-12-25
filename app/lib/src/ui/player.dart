@@ -1627,7 +1627,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 bottom: paused && _chapters.length > 1 ? 22 : 30,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   if (!paused) ...[
-                    Text(widget.item.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.white)),
+                    Text(widget.item.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white)),
                     if (_chapterAt(pos) ?? widget.item.subtitle case final sub?)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
@@ -1793,7 +1793,7 @@ class _PlayerPageState extends State<PlayerPage> {
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 9.5, letterSpacing: 1.6, fontWeight: FontWeight.w600, color: Color(0xFF9DB4FF))),
       const SizedBox(height: 6),
-      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 26, height: 1.1, fontWeight: FontWeight.w700, color: Colors.white)),
+      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, height: 1.1, fontWeight: FontWeight.w600, letterSpacing: -0.4, color: Colors.white)),
       if (item.subtitle != null && item.kind == MediaKind.episode)
         Padding(
           padding: const EdgeInsets.only(top: 4),

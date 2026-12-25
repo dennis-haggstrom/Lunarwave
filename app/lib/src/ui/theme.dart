@@ -114,6 +114,11 @@ class PillBorder extends OutlineInputBorder {
   @override
   bool get isOutline => false;
 
+  /// (No gap in the line for the label: it isn't on the line.)
+  @override
+  void paint(Canvas canvas, Rect rect, {double? gapStart, double gapExtent = 0, double gapPercentage = 0, TextDirection? textDirection}) =>
+      super.paint(canvas, rect, textDirection: textDirection);
+
   @override
   PillBorder copyWith({BorderSide? borderSide, BorderRadius? borderRadius, double? gapPadding}) =>
       PillBorder(borderSide: borderSide ?? this.borderSide, borderRadius: borderRadius ?? this.borderRadius);

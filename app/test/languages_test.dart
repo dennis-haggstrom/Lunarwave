@@ -23,4 +23,18 @@ void main() {
     expect(Session.normalise('http://192.168.1.10:8420'), 'http://192.168.1.10:8420');
     expect(Session.normalise('tower'), 'http://tower:8420');
   });
+
+  test('a device follows the server to its new address', () {
+    const old = 'https://media.palantíri.se', now = 'https://lunarwave.se';
+    expect(Session.movedTo(old, now), now);
+    expect(Session.movedTo('https://media.xn--palantri-h2a.se', now), now);
+    expect(Session.movedTo(old, 'lunarwave.se'), now);
+    // Only from the old address, only to a new one, and never to plain http.
+    expect(Session.movedTo('http://192.168.1.10:8420', now), isNull);
+    expect(Session.movedTo('https://someone.example', now), isNull);
+    expect(Session.movedTo(now, now), isNull);
+    expect(Session.movedTo(old, old), isNull);
+    expect(Session.movedTo(old, 'http://192.168.1.10:8420'), isNull);
+    expect(Session.movedTo(old, ''), isNull);
+  });
 }
