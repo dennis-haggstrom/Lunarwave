@@ -9,9 +9,9 @@ One self-hosted home for films, shows, requests and live TV.
 ## Run the server locally
 
 ```sh
-PALANTIRI_DATA=./data LUNARWAVE_MOVIES=/path/to/movies \
+LUNARWAVE_DATA=./data LUNARWAVE_MOVIES=/path/to/movies \
 LUNARWAVE_ADMIN_USER=Admin LUNARWAVE_ADMIN_PASSWORD=change-me \
-TMDB_API_KEY=your-key cargo run -p palantiri-server
+TMDB_API_KEY=your-key cargo run --manifest-path server/Cargo.toml
 ```
 
 The server listens on port 8420.
@@ -19,13 +19,11 @@ The server listens on port 8420.
 | Setting | Meaning | Default |
 | --- | --- | --- |
 | `LUNARWAVE_MOVIES` | Movie folders, separated by `:` | `/media/movies` |
-| `PALANTIRI_DATA` | Database and artwork | `/data` |
+| `LUNARWAVE_DATA` | Database and artwork | `/data` |
 | `TMDB_API_KEY` | TMDB key for posters and details (free at themoviedb.org) | none |
 | `LUNARWAVE_ADMIN_USER` / `LUNARWAVE_ADMIN_PASSWORD` | First Keeper (admin) account | none, set up from the app |
 | `LUNARWAVE_SCAN_INTERVAL_MIN` | Rescan every N minutes, 0 = only on start | 60 |
-| `PALANTIRI_LISTEN` | Address and port | `0.0.0.0:8420` |
-
-The `LUNARWAVE_` settings also work by their old names, `PALANTIRI_…`.
+| `LUNARWAVE_LISTEN` | Address and port | `0.0.0.0:8420` |
 
 ## Two-step sign-in
 

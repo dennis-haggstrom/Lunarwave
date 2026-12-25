@@ -65,6 +65,13 @@ pub fn own(name: &str) -> Option<String> {
     var(&format!("LUNARWAVE_{name}")).or_else(|| var(&format!("PALANTIRI_{name}")))
 }
 
+/// The folder and the address, by either name, but the old one first: the
+/// image sets it, and a launcher from an older image only knows that one. Both
+/// have to find the same database.
+fn fixed(name: &str) -> Option<String> {
+    var(&format!("PALANTIRI_{name}")).or_else(|| var(&format!("LUNARWAVE_{name}")))
+}
+
 impl Config {
     pub fn from_env() -> Self {
         let dirs = |name: &str, default: &str| -> Vec<PathBuf> {
@@ -80,10 +87,8 @@ impl Config {
         let movie_dirs = dirs("MOVIES", "/media/movies");
         let show_dirs = dirs("SHOWS", "/media/tv");
         Self {
-            // These two only by the name the image itself sets: the launcher in an
-            // older image has to find the same folder and address.
-            listen: var("PALANTIRI_LISTEN").unwrap_or_else(|| "0.0.0.0:8420".into()),
-            data_dir: PathBuf::from(var("PALANTIRI_DATA").unwrap_or_else(|| "/data".into())),
+            listen: fixed("LISTEN").unwrap_or_else(|| "0.0.0.0:8420".into()),
+            data_dir: PathBuf::from(fixed("DATA").unwrap_or_else(|| "/data".into())),
             movie_dirs,
             show_dirs,
             tmdb_key: var("TMDB_API_KEY"),
@@ -122,5 +127,8 @@ mod tests {
         assert_eq!(super::own("NAME_TEST").as_deref(), Some("old"), "an empty one doesn't count");
         unsafe { std::env::set_var("LUNARWAVE_NAME_TEST", "new") };
         assert_eq!(super::own("NAME_TEST").as_deref(), Some("new"));
+        assert_eq!(super::fixed("NAME_TEST").as_deref(), Some("old"), "what the image sets wins");
+        unsafe { std::env::remove_var("PALANTIRI_NAME_TEST") };
+        assert_eq!(super::fixed("NAME_TEST").as_deref(), Some("new"));
     }
 }
