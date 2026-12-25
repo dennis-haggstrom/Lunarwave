@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import '../cast.dart';
 import '../plain.dart';
 import '../device.dart';
 import '../night_sound.dart';
@@ -1083,7 +1084,47 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       _worked = true;
       _reconnect.fine();
     }));
+    _casting = Cast.connected;
+    Cast.changed.addListener(_castChanged);
+    _subs.add(Cast.state.listen(_castState));
     _open();
+  }
+
+  // ---- on a Chromecast or Google TV ----
+
+  /// The channel plays there; this page only picks channels.
+  bool _casting = false;
+  bool _castFailed = false;
+  Timer? _castGaveUp;
+
+  Future<void> _castIt() async {
+    if (!await showCastPicker(context, playing: true) || !mounted) return;
+    if (_casting) return;
+    _casting = true;
+    // Some providers allow one connection: let go of ours first.
+    await _player.stop();
+    if (mounted) _open();
+  }
+
+  /// The TV went away or casting was stopped: the channel plays here again.
+  void _castChanged() {
+    if (!mounted || !_casting || Cast.connected) return;
+    _castGaveUp?.cancel();
+    _casting = false;
+    _open();
+  }
+
+  void _castState(CastPlay s) {
+    if (!mounted || !_casting) return;
+    _castGaveUp?.cancel();
+    if (s != CastPlay.idle && s != CastPlay.finished) {
+      if (_castFailed) setState(() => _castFailed = false);
+      return;
+    }
+    // Between two channels it is idle for a moment too.
+    _castGaveUp = Timer(const Duration(seconds: 4), () {
+      if (mounted && _casting) setState(() => _castFailed = true);
+    });
   }
 
   // ---- a lost connection ----
@@ -1096,7 +1137,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   bool _worked = false;
 
   void _lost(String why) {
-    if (!mounted || (_zap?.isActive ?? false)) return;
+    if (!mounted || _casting || (_zap?.isActive ?? false)) return;
     _trouble.add('${_channel.name}: $why');
     _reconnect.lost();
     // Not a word about reconnecting to something that never was there.
@@ -1109,8 +1150,26 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     if (!mounted) return;
     _asked++;
     _stall.reset();
+    final url = SessionScope.read(context).channelUrl(_channel.id);
+    if (_casting) {
+      _castGaveUp?.cancel();
+      setState(() {
+        _buffering = false;
+        _castFailed = false;
+      });
+      final logo = _channel.logo;
+      Cast.load(
+        url: '$url&format=mp4',
+        title: _channel.name,
+        image: logo != null && logo.startsWith('http') ? logo : null,
+        live: true,
+      ).catchError((_) {
+        if (mounted) setState(() => _castFailed = true);
+      });
+      return;
+    }
     setState(() => _buffering = true);
-    _player.open(Media(SessionScope.read(context).channelUrl(_channel.id)));
+    _player.open(Media(url));
   }
 
   void _open() {
@@ -1121,8 +1180,10 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   }
 
   void _showInfo() {
-    setState(() => _info = true);
+    if (!_info) setState(() => _info = true);
     _hide?.cancel();
+    // Nothing to see behind them while it plays on the TV.
+    if (_casting) return;
     // A screen reader needs time to find the buttons, so there they stay.
     if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
     _hide = Timer(const Duration(seconds: 5), () {
@@ -1143,6 +1204,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
 
   @override
   void dispose() {
+    Cast.changed.removeListener(_castChanged);
+    _castGaveUp?.cancel();
     _hide?.cancel();
     _zap?.cancel();
     _guideHide?.cancel();
@@ -1225,6 +1288,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
         // touch and mouse) never take the focus.
         child: ExcludeFocus(
           excluding: Device.isTv,
+          // A mouse that moves brings the buttons back, and the pointer goes
+          // away together with them.
+          child: MouseRegion(
+          cursor: _info || _guide ? MouseCursor.defer : SystemMouseCursors.none,
+          onHover: (_) => _guide ? _keepGuide() : _showInfo(),
           child: GestureDetector(
           onTap: () => _guide ? setState(() => _guide = false) : _showInfo(),
           onVerticalDragEnd: (d) {
@@ -1233,6 +1301,23 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
           },
           child: Stack(fit: StackFit.expand, children: [
             Video(controller: _video, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles),
+            if (_casting)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.cast_connected_rounded, size: 44, color: _castFailed ? Pal.quiet : Pal.amber),
+                    const SizedBox(height: 14),
+                    Text(
+                      _castFailed ? tr('This channel can’t be played on {0}.', [Cast.deviceName]) : tr('Playing on {0}', [Cast.deviceName]),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 18),
+                    OutlinedButton(onPressed: Cast.stopCasting, child: Text(tr('Stop casting'))),
+                  ]),
+                ),
+              ),
             if (_guide) Positioned(left: 0, top: 0, bottom: 0, child: _MiniGuide(channels: widget.channels, cursor: _cursor, playing: _index, onPick: _jumpTo)),
             if (_digits.isNotEmpty || _digitNote != null)
               Positioned(
@@ -1263,6 +1348,20 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       onPressed: () => Navigator.of(context).maybePop(),
                       icon: const Icon(Icons.arrow_back_rounded),
                     ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SafeArea(
+                child: IgnorePointer(
+                  ignoring: !_info,
+                  child: AnimatedOpacity(
+                    opacity: _info ? 1 : 0,
+                    duration: const Duration(milliseconds: 300),
+                    child: Padding(padding: const EdgeInsets.all(16), child: CastButton(filled: true, onPressed: _castIt)),
                   ),
                 ),
               ),
@@ -1337,6 +1436,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
               ),
             ),
           ]),
+        ),
         ),
         ),
       ),

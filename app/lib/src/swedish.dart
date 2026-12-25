@@ -15,6 +15,8 @@ const swedish = <String, String>{
   'Connected to {0}. Press Play on a film or episode.': 'Ansluten till {0}. Tryck på Spela på en film eller ett avsnitt.',
   'Couldn’t connect to {0}. Check that it is on and on the same Wi-Fi, then try again.': 'Det gick inte att ansluta till {0}. Se till att den är på och använder samma wifi och försök igen.',
   'Stop casting': 'Sluta casta',
+  'Connecting to {0}…': 'Ansluter till {0}…',
+  'This channel can’t be played on {0}.': 'Den här kanalen kan inte spelas på {0}.',
   'Couldn’t start casting. {0}': 'Det gick inte att casta. {0}',
   ' (Forced)': ' (tvingande)',
   'Subtitle': 'Undertext',

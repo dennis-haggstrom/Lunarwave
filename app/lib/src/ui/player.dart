@@ -671,6 +671,22 @@ class _PlayerPageState extends State<PlayerPage> {
     } catch (_) {}
   }
 
+  /// Picks a Chromecast or Google TV; the film goes on there from here.
+  Future<void> _castIt() async {
+    final yes = await showCastPicker(context, playing: true);
+    if (!mounted) return;
+    if (!yes) {
+      if (_big) _keys.requestFocus();
+      return;
+    }
+    final at = _reconnect.busy && !_stall.played ? _goOn : _position;
+    _player.pause();
+    await _save();
+    if (!mounted) return;
+    // The same page, which now shows the controls for the TV.
+    Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => PlayerPage(item: widget.item, resume: false, startAt: at)));
+  }
+
   Future<void> _partyMenu() async {
     var p = Party.active.value;
     PartyState? st;
@@ -1822,6 +1838,7 @@ class _PlayerPageState extends State<PlayerPage> {
     return Row(children: [
       b(Icons.arrow_back_rounded, tr('Back'), () => Navigator.of(context).maybePop()),
       const Spacer(),
+      if (widget.item.localFile == null) CastButton(onPressed: _castIt, size: 20),
       if (widget.item.localFile == null)
         b(Party.active.value == null ? Icons.group_add_rounded : Icons.groups_rounded, tr('Watch together'), _partyMenu),
       b(Icons.subtitles_outlined, tr('Audio and subtitles'), () => _tracks().then((_) => _keys.requestFocus())),
@@ -1882,7 +1899,7 @@ class _PlayerPageState extends State<PlayerPage> {
         Text(_story!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, height: 1.45, color: Pal.quiet)),
       ],
       if (_sleepLabel() case final z?)
-        Padding(padding: const EdgeInsets.only(top: 8), child: Text('☾  $z', style: const TextStyle(fontSize: 11.5, color: Pal.quiet))),
+        Padding(padding: const EdgeInsets.only(top: 8), child: Text(z, style: const TextStyle(fontSize: 11.5, color: Pal.quiet))),
       const SizedBox(height: 14),
       Wrap(spacing: 4, runSpacing: 6, children: [
         for (var i = 0; i < _buttons.length; i++)
@@ -2447,6 +2464,7 @@ class _PlayerPageState extends State<PlayerPage> {
             seekTo: _seekTo,
             jump: _jump,
             buttons: buttons,
+            corner: widget.item.localFile == null ? CastButton(onPressed: _castIt) : null,
             trick: _trick,
             chapters: [for (final c in _chapters) c.start],
             onBack: () => Navigator.of(context).maybePop(),
@@ -2455,9 +2473,9 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         ),
         Positioned.fill(child: ReconnectNote(_reconnect)),
-        // Which way it plays, shown for a few seconds.
+        // Which way it plays, shown for a few seconds, under the Cast button.
         Positioned(
-          top: 18,
+          top: 68,
           right: 18,
           child: IgnorePointer(
             child: AnimatedOpacity(

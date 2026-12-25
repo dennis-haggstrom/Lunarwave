@@ -31,6 +31,8 @@ class PlayerControls extends StatefulWidget {
 
   /// Audio/subtitles, next episode, small window…
   final List<Widget> buttons;
+  /// At the top right.
+  final Widget? corner;
   final Trickplay? trick;
   final VoidCallback onBack;
   /// Where chapters start (seconds), marked on the bar.
@@ -51,6 +53,7 @@ class PlayerControls extends StatefulWidget {
     required this.seekTo,
     required this.jump,
     required this.buttons,
+    this.corner,
     required this.trick,
     required this.onBack,
     required this.safe,
@@ -269,6 +272,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                     Text(widget.subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
                 ]),
               ),
+              ?widget.corner,
             ]),
             const Spacer(),
             if (!desktop)

@@ -85,16 +85,18 @@ class Cast {
     String? subUrl,
     String? subName,
     String? subLang,
+    // A TV channel: no length, and nothing to jump in.
+    bool live = false,
   }) async {
     if (_desktop) {
-      return _Desk.load(url: url, title: title, subtitle: subtitle, image: image, subUrl: subUrl, subName: subName, subLang: subLang);
+      return _Desk.load(url: url, title: title, subtitle: subtitle, image: image, subUrl: subUrl, subName: subName, subLang: subLang, live: live);
     }
     _plainSubtitles(subUrl != null && defaultTargetPlatform == TargetPlatform.android);
     await GoogleCastRemoteMediaClient.instance.loadMedia(
       GoogleCastMediaInformationAndroid(
         contentId: url,
         contentUrl: Uri.parse(url),
-        streamType: CastMediaStreamType.buffered,
+        streamType: live ? CastMediaStreamType.live : CastMediaStreamType.buffered,
         contentType: 'video/mp4',
         metadata: GoogleCastMovieMediaMetadata(
           title: title,
@@ -296,6 +298,7 @@ class _Desk {
     String? subUrl,
     String? subName,
     String? subLang,
+    bool live = false,
   }) async {
     final t = _transport;
     if (t == null) throw Exception(tr('Not connected to a TV'));
@@ -309,7 +312,7 @@ class _Desk {
       'media': {
         'contentId': url,
         'contentUrl': url,
-        'streamType': 'BUFFERED',
+        'streamType': live ? 'LIVE' : 'BUFFERED',
         'contentType': 'video/mp4',
         'metadata': {
           'metadataType': 1,
@@ -423,7 +426,10 @@ class _Desk {
 /// stops casting. Shows nothing where casting isn't possible.
 class CastButton extends StatelessWidget {
   final bool filled;
-  const CastButton({this.filled = false, super.key});
+  /// In a player: pick a device and send what plays there.
+  final VoidCallback? onPressed;
+  final double size;
+  const CastButton({this.filled = false, this.onPressed, this.size = 24, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -432,15 +438,15 @@ class CastButton extends StatelessWidget {
       valueListenable: Cast.changed,
       builder: (context, _, _) {
         final on = Cast.connected;
-        final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, color: on ? Pal.amber : Colors.white);
+        final icon = Icon(on ? Icons.cast_connected_rounded : Icons.cast_rounded, size: size, color: on ? Pal.amber : Colors.white);
         return filled
             ? IconButton.filledTonal(
                 tooltip: tr('Cast'),
-                onPressed: () => showCastPicker(context),
+                onPressed: onPressed ?? () => showCastPicker(context),
                 style: IconButton.styleFrom(backgroundColor: Pal.glassHigh),
                 icon: icon,
               )
-            : IconButton(tooltip: tr('Cast'), onPressed: () => showCastPicker(context), icon: icon);
+            : IconButton(tooltip: tr('Cast'), onPressed: onPressed ?? () => showCastPicker(context), icon: icon);
       },
     );
   }
@@ -466,6 +472,11 @@ Future<void> _connect(CastTarget t) async {
   if (Cast._desktop) return _Desk.connect(t);
   if (Cast.connected) await GoogleCastSessionManager.instance.endSession();
   await GoogleCastSessionManager.instance.startSessionWithDevice(t.raw as GoogleCastDevice);
+  // Google's SDK answers before the device has.
+  for (var i = 0; i < 60 && !Cast.connected; i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+  if (!Cast.connected) throw Exception(tr('{0} did not answer', [t.name]));
 }
 
 String? get _currentId => !Cast.connected
@@ -474,12 +485,15 @@ String? get _currentId => !Cast.connected
         ? _Desk.id
         : GoogleCastSessionManager.instance.currentSession?.device?.deviceID;
 
-Future<void> showCastPicker(BuildContext context) async {
+/// Lists the devices and connects to the one picked. [playing]: something
+/// plays here and goes there. True when it can: the device is connected.
+Future<bool> showCastPicker(BuildContext context, {bool playing = false}) async {
   await Cast.init();
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
+  final messenger = ScaffoldMessenger.of(context);
   final stream = _targets().asBroadcastStream();
   var searching = true;
-  await showModalBottomSheet<void>(
+  final picked = await showModalBottomSheet<CastTarget>(
     context: context,
     backgroundColor: const Color(0xF0141416),
     showDragHandle: true,
@@ -519,17 +533,7 @@ Future<void> showCastPicker(BuildContext context) async {
                 ),
                 title: Text(d.name),
                 subtitle: d.model == null ? null : Text(d.model!, style: const TextStyle(color: Colors.white54)),
-                onTap: () async {
-                  Navigator.of(sheet).pop();
-                  if (current == d.id) return;
-                  final messenger = ScaffoldMessenger.of(context);
-                  try {
-                    await _connect(d);
-                    messenger.showSnackBar(SnackBar(content: Text(tr('Connected to {0}. Press Play on a film or episode.', [d.name]))));
-                  } catch (e) {
-                    messenger.showSnackBar(SnackBar(content: Text(tr('Couldn’t connect to {0}. Check that it is on and on the same Wi-Fi, then try again.', [d.name]))));
-                  }
-                },
+                onTap: () => Navigator.of(sheet).pop(d),
               ),
             if (Cast.connected)
               ListTile(
@@ -546,6 +550,19 @@ Future<void> showCastPicker(BuildContext context) async {
       ),
     ),
   );
+  if (picked == null) return false;
+  if (picked.id == _currentId) return true;
+  if (playing) messenger.showSnackBar(SnackBar(content: Text(tr('Connecting to {0}…', [picked.name]))));
+  try {
+    await _connect(picked);
+    messenger.hideCurrentSnackBar();
+    if (!playing) messenger.showSnackBar(SnackBar(content: Text(tr('Connected to {0}. Press Play on a film or episode.', [picked.name]))));
+    return true;
+  } catch (_) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(tr('Couldn’t connect to {0}. Check that it is on and on the same Wi-Fi, then try again.', [picked.name]))));
+    return false;
+  }
 }
 
 /// What the phone shows while a film plays on the TV: the poster, where it
@@ -846,7 +863,7 @@ class CastPlayerState extends State<PlayerPage> {
                           _seekTo(_position);
                         }
                       : null,
-                  icon: Icon(Icons.nightlight_round, color: _session.nightMode ? Colors.white : Colors.white54),
+                  icon: Icon(Icons.volume_down_rounded, color: _session.nightMode ? Colors.white : Colors.white54),
                 ),
                 IconButton(
                   tooltip: tr('Back 10 seconds'),

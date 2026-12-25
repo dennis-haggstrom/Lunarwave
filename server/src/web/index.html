@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lunarwave</title>
-<link rel="icon" href="/favicon.png">
+<link rel="icon" href="/favicon.png?v=2">
 <style>
   @font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; font-display: swap; }
   @font-face { font-family: Inter; src: url(/web/fonts/Inter-SemiBold.otf); font-weight: 600 700; font-display: swap; }
@@ -101,7 +101,7 @@
   .small { font-size: 13px; }
   .row { display: flex; align-items: center; gap: 14px; padding: 12px 4px; border-top: 1px solid var(--line); }
   .row:first-of-type { border-top: 0; }
-  .row .grow { flex: 1; min-width: 0; }
+  .row .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .row .name { font-weight: 600; }
   .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .list .item { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; background: var(--glass); margin-bottom: 8px; transition: background .2s, transform .2s; }
