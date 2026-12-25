@@ -1,5 +1,25 @@
 [
  {
+  "id": 48,
+  "date": "2026-12-25",
+  "title": "Fits every TV, and a new Settings page",
+  "items": [
+   "On TVs the text about a film no longer runs into the row below, whatever the size of the screen",
+   "A Settings button on phones, computers and TVs",
+   "Settings are sorted into groups, with switches for what is on or off",
+   "Signing out asks first"
+  ],
+  "sv": {
+   "title": "Passar alla tv-apparater, och nya inställningar",
+   "items": [
+    "På TV krockar texten om en film inte längre med raden under, oavsett skärmens storlek",
+    "En knapp för inställningar på telefon, dator och TV",
+    "Inställningarna är sorterade i grupper, med reglage för det som är på eller av",
+    "Appen frågar innan du loggas ut"
+   ]
+  }
+ },
+ {
   "id": 47,
   "date": "2026-12-25",
   "title": "No black box behind subtitles",
@@ -286,20 +306,6 @@
    "The app uses less memory on phones.",
    "Film lists, Live TV and Discover open faster.",
    "The Keeper's phone no longer gets an alert when someone just swipes the app away."
-  ]
- },
- {
-  "id": 28,
-  "date": "2026-12-24",
-  "title": "Security",
-  "items": [
-   "Your PIN is now a real lock: on a shared TV, nothing of yours opens until it's typed. Changing it needs the old PIN or your password.",
-   "The age limit on kids profiles is now also enforced by the server.",
-   "New passwords need at least 10 characters. Devices not used for 90 days are signed out.",
-   "Kids profiles only find, request and watch what suits their age, also in Discover and Live TV.",
-   "Your phone tells the Keeper when someone signs in from a new device or place.",
-   "Links to films stop working after a day, and app updates for Windows are checked before they are installed.",
-   "Posters and server details are hidden from anyone who isn't signed in."
   ]
  }
 ]
