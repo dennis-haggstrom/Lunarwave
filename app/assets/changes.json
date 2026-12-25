@@ -1,286 +1,294 @@
 [
-  {
-    "id": 44,
-    "date": "2026-12-25",
-    "title": "Downloads no longer get stuck because of their name",
-    "items": [
-      "When Sonarr or Radarr is unsure about a file's name, Lunarwave finishes the import"
-    ],
-    "sv": {
-      "title": "Nedladdningar fastnar inte längre på grund av namnet",
-      "items": [
-        "När Sonarr eller Radarr är osäker på ett filnamn slutför Lunarwave importen"
-      ]
-    }
-  },
-  {
-    "id": 43,
-    "date": "2026-12-25",
-    "title": "Sharper pictures",
-    "items": [
-      "Posters and backgrounds are sharper on TVs and big screens",
-      "The first time you browse, pictures may take a moment longer to appear"
-    ],
-    "sv": {
-      "title": "Skarpare bilder",
-      "items": [
-        "Affischer och bakgrunder är skarpare på TV och stora skärmar",
-        "Första gången du bläddrar kan bilderna ta lite längre tid att dyka upp"
-      ]
-    }
-  },
-  {
-    "id": 42,
-    "date": "2026-12-25",
-    "title": "No more moons on posters",
-    "items": [
-      "A check mark shows what you have watched",
-      "A thin line shows how far you have come in what you have started"
-    ],
-    "sv": {
-      "title": "Inga fler månar på affischerna",
-      "items": [
-        "En bock visar vad du har sett",
-        "En tunn linje visar hur långt du har kommit i det du har börjat på"
-      ]
-    }
-  },
-  {
-    "id": 41,
-    "date": "2026-12-25",
-    "title": "Looks right on every screen",
-    "items": [
-      "On big and 4K monitors, text, posters and menus grow with the window",
-      "On ultrawide monitors, channels and episodes sit in two columns and film pictures are no longer cut to a strip",
-      "The web page grows on big monitors too"
-    ],
-    "sv": {
-      "title": "Ser bra ut på alla skärmar",
-      "items": [
-        "På stora skärmar och 4K-skärmar växer text, affischer och menyer med fönstret",
-        "På ultrabreda skärmar visas kanaler och avsnitt i två spalter, och filmbilderna beskärs inte längre till en remsa",
-        "Webbsidan växer också på stora skärmar"
-      ]
-    }
-  },
-  {
-    "id": 40,
-    "date": "2026-12-25",
-    "title": "Subtitles that were missing on Chromecast",
-    "items": [
-      "Films with only Blu-ray picture subtitles now show them on Chromecast and when you cast"
-    ],
-    "sv": {
-      "title": "Undertexter som saknades på Chromecast",
-      "items": [
-        "Filmer som bara har bildundertexter från Blu-ray visar dem nu på Chromecast och när du castar"
-      ]
-    }
-  },
-  {
-    "id": 39,
-    "date": "2026-12-25",
-    "title": "New menu on TV",
-    "items": [
-      "The menu on TVs has the same icons as the app on computers"
-    ],
-    "sv": {
-      "title": "Ny meny på TV",
-      "items": [
-        "Menyn på TV har samma ikoner som appen på datorn"
-      ]
-    }
-  },
-  {
-    "id": 38,
-    "date": "2026-12-25",
-    "title": "The logo waves when the app starts",
-    "items": [
-      "The app opens with the waving logo while it loads, then the coloured rays sweep away",
-      "The logo in the app icon is bigger, and on computers the dark square behind it is gone"
-    ],
-    "sv": {
-      "title": "Logotypen rör sig när appen startar",
-      "items": [
-        "Appen öppnas med logotypen som rör sig i vågor medan den laddar, sedan sveper de färgade strålarna bort",
-        "Logotypen i appikonen är större, och på datorer är den mörka rutan bakom borta"
-      ]
-    }
-  },
-  {
-    "id": 37,
-    "date": "2026-12-25",
-    "title": "The side menu is back",
-    "items": [
-      "On computers and tablets the menu is down the left side again",
-      "Continue watching shows a line for how far you got, instead of the moon"
-    ],
-    "sv": {
-      "title": "Sidomenyn är tillbaka",
-      "items": [
-        "På datorer och surfplattor ligger menyn till vänster igen",
-        "Fortsätt titta visar en linje för hur långt du kommit, i stället för månen"
-      ]
-    }
-  },
-  {
-    "id": 36,
-    "date": "2026-12-25",
-    "title": "Palantíri is now Lunarwave",
-    "items": [
-      "New name, new logo and a whole new look, in the apps, on the web page and on Samsung TVs",
-      "A small moon shows how much of a film or show you have watched",
-      "The line in the player waves while it plays and lies still when paused",
-      "Film pages show the cast and what the file on the server holds",
-      "The stone and its sound are gone"
-    ],
-    "sv": {
-      "title": "Palantíri heter nu Lunarwave",
-      "items": [
-        "Nytt namn, ny logotyp och ett helt nytt utseende, i apparna, på webbsidan och på Samsung-tv",
-        "En liten måne visar hur mycket du har sett av en film eller serie",
-        "Linjen i spelaren rör sig i vågor när det spelas och ligger still vid paus",
-        "Filmsidorna visar skådespelarna och vad filen på servern innehåller",
-        "Stenen och dess ljud är borta"
-      ]
-    }
-  },
-  {
-    "id": 35,
-    "date": "2026-12-25",
-    "title": "Many fixes",
-    "items": [
-      "Stuck requests are sent again by themselves.",
-      "A disk that isn't connected no longer empties the library.",
-      "Old Swedish subtitles keep å, ä and ö.",
-      "The TV screensaver stays away during live TV.",
-      "The sleep timer carries on into the next episode.",
-      "Menus scroll when the phone is sideways.",
-      "Converting never overwrites another film."
-    ],
-    "sv": {
-      "title": "Många rättningar",
-      "items": [
-        "Önskemål som fastnat skickas igen av sig själva.",
-        "En disk som inte är ansluten tömmer inte längre biblioteket.",
-        "Gamla svenska undertexter behåller å, ä och ö.",
-        "Tv:ns skärmsläckare håller sig borta under direktsänd tv.",
-        "Insomningstimern följer med till nästa avsnitt.",
-        "Menyer går att rulla när telefonen ligger ner.",
-        "Konvertering skriver aldrig över en annan film."
-      ]
-    }
-  },
-  {
-    "id": 34,
-    "date": "2026-12-24",
-    "title": "English and Swedish",
-    "items": [
-      "The app, the web page and the Samsung TV page now speak Swedish too.",
-      "Everyone picks their own language under Account, Language, and it follows them to all their devices.",
-      "Alerts and error messages come in your language as well."
-    ],
-    "sv": {
-      "title": "Engelska och svenska",
-      "items": [
-        "Appen, webbsidan och Samsung-tv-sidan finns nu också på svenska.",
-        "Alla väljer sitt eget språk under Konto, Språk, och det följer med till alla enheter.",
-        "Även aviseringar och felmeddelanden kommer på ditt språk."
-      ]
-    }
-  },
-  {
-    "id": 33,
-    "date": "2026-12-24",
-    "title": "Your own downloads",
-    "items": [
-      "Downloads belong to a person: everyone who uses the phone sees only their own. Older downloads stay with the grown-ups."
-    ]
-  },
-  {
-    "id": 32,
-    "date": "2026-12-24",
-    "title": "Clearer and easier to use",
-    "items": [
-      "Clear messages when something goes wrong, with what to do about it.",
-      "Screen readers (TalkBack, Narrator) now say what buttons and cards are.",
-      "Your devices have real names, like \"Dennis's Pixel\", and you can rename them under Signed-in devices.",
-      "Keepers: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
-      "Fixed: Enter in a box on the web page now saves instead of cancelling.",
-      "Fixed: the webhook address for Radarr and Sonarr is https when you open the page through https."
-    ]
-  },
-  {
-    "id": 31,
-    "date": "2026-12-24",
-    "title": "Your server on the phone",
-    "items": [
-      "Keepers find Your server under Account: how it is doing, who is watching and what it is converting.",
-      "Update the server or go back a version from the phone.",
-      "Pause and sort conversions, fix subtitles, clean up films and read the activity log."
-    ]
-  },
-  {
-    "id": 30,
-    "date": "2026-12-24",
-    "title": "App updates",
-    "items": [
-      "App updates carry on after a lost connection instead of starting over."
-    ]
-  },
-  {
-    "id": 29,
-    "date": "2026-12-24",
-    "title": "Steadier and faster",
-    "items": [
-      "Films and Live TV start again by themselves after a lost connection, where you were.",
-      "What you watch offline is remembered and sent when the server can be reached again.",
-      "The app uses less memory on phones.",
-      "Film lists, Live TV and Discover open faster.",
-      "The Keeper's phone no longer gets an alert when someone just swipes the app away."
-    ]
-  },
-  {
-    "id": 28,
-    "date": "2026-12-24",
-    "title": "Security",
-    "items": [
-      "Your PIN is now a real lock: on a shared TV, nothing of yours opens until it's typed. Changing it needs the old PIN or your password.",
-      "The age limit on kids profiles is now also enforced by the server.",
-      "New passwords need at least 10 characters. Devices not used for 90 days are signed out.",
-      "Kids profiles only find, request and watch what suits their age, also in Discover and Live TV.",
-      "Your phone tells the Keeper when someone signs in from a new device or place.",
-      "Links to films stop working after a day, and app updates for Windows are checked before they are installed.",
-      "Posters and server details are hidden from anyone who isn't signed in."
-    ]
-  },
-  {
-    "id": 27,
-    "date": "2026-12-24",
-    "title": "Night mode",
-    "items": [
-      "Night mode makes bangs quieter and voices clearer, for late evenings. Turn it on in the player under Audio and subtitles, or on the Account page. It stays on for that device until you turn it off.",
-      "It also works in the web player (the moon button), on the Samsung TV (arrow up) and while casting."
-    ]
-  },
-  {
-    "id": 26,
-    "date": "2026-12-24",
-    "title": "Update the server from the web page",
-    "items": [
-      "The Overview has an Update button when a new version is ready, so Force update in Unraid is rarely needed.",
-      "If a new version doesn't start, the old one comes back by itself, with its database.",
-      "Go back, under Health on the Overview, returns to the version before."
-    ]
-  },
-  {
-    "id": 25,
-    "date": "2026-12-24",
-    "title": "Safer sign-in",
-    "items": [
-      "Two-step sign-in for the Keeper: a new sign-in also asks for a code from your phone. Turn it on under Account, and save the recovery codes.",
-      "Signed-in devices under Account: see where you are signed in and sign out what you no longer use. The Keeper sees everyone's.",
-      "Too many wrong passwords from one place now have to wait ten minutes."
-    ]
+ {
+  "id": 45,
+  "date": "2026-12-25",
+  "title": "Sharper pictures on Home",
+  "items": [
+   "Next up and episode pictures are sharp",
+   "The moving picture on Home is much clearer",
+   "Films with a small background picture get a bigger one"
+  ],
+  "sv": {
+   "title": "Skarpare bilder på Hem",
+   "items": [
+    "Bilderna i Näst på tur och på avsnitt är skarpa",
+    "Den rörliga bilden på Hem är mycket tydligare",
+    "Filmer med en liten bakgrundsbild får en större"
+   ]
   }
+ },
+ {
+  "id": 44,
+  "date": "2026-12-25",
+  "title": "Downloads no longer get stuck because of their name",
+  "items": [
+   "When Sonarr or Radarr is unsure about a file's name, Lunarwave finishes the import"
+  ],
+  "sv": {
+   "title": "Nedladdningar fastnar inte längre på grund av namnet",
+   "items": [
+    "När Sonarr eller Radarr är osäker på ett filnamn slutför Lunarwave importen"
+   ]
+  }
+ },
+ {
+  "id": 43,
+  "date": "2026-12-25",
+  "title": "Sharper pictures",
+  "items": [
+   "Posters and backgrounds are sharper on TVs and big screens",
+   "The first time you browse, pictures may take a moment longer to appear"
+  ],
+  "sv": {
+   "title": "Skarpare bilder",
+   "items": [
+    "Affischer och bakgrunder är skarpare på TV och stora skärmar",
+    "Första gången du bläddrar kan bilderna ta lite längre tid att dyka upp"
+   ]
+  }
+ },
+ {
+  "id": 42,
+  "date": "2026-12-25",
+  "title": "No more moons on posters",
+  "items": [
+   "A check mark shows what you have watched",
+   "A thin line shows how far you have come in what you have started"
+  ],
+  "sv": {
+   "title": "Inga fler månar på affischerna",
+   "items": [
+    "En bock visar vad du har sett",
+    "En tunn linje visar hur långt du har kommit i det du har börjat på"
+   ]
+  }
+ },
+ {
+  "id": 41,
+  "date": "2026-12-25",
+  "title": "Looks right on every screen",
+  "items": [
+   "On big and 4K monitors, text, posters and menus grow with the window",
+   "On ultrawide monitors, channels and episodes sit in two columns and film pictures are no longer cut to a strip",
+   "The web page grows on big monitors too"
+  ],
+  "sv": {
+   "title": "Ser bra ut på alla skärmar",
+   "items": [
+    "På stora skärmar och 4K-skärmar växer text, affischer och menyer med fönstret",
+    "På ultrabreda skärmar visas kanaler och avsnitt i två spalter, och filmbilderna beskärs inte längre till en remsa",
+    "Webbsidan växer också på stora skärmar"
+   ]
+  }
+ },
+ {
+  "id": 40,
+  "date": "2026-12-25",
+  "title": "Subtitles that were missing on Chromecast",
+  "items": [
+   "Films with only Blu-ray picture subtitles now show them on Chromecast and when you cast"
+  ],
+  "sv": {
+   "title": "Undertexter som saknades på Chromecast",
+   "items": [
+    "Filmer som bara har bildundertexter från Blu-ray visar dem nu på Chromecast och när du castar"
+   ]
+  }
+ },
+ {
+  "id": 39,
+  "date": "2026-12-25",
+  "title": "New menu on TV",
+  "items": [
+   "The menu on TVs has the same icons as the app on computers"
+  ],
+  "sv": {
+   "title": "Ny meny på TV",
+   "items": [
+    "Menyn på TV har samma ikoner som appen på datorn"
+   ]
+  }
+ },
+ {
+  "id": 38,
+  "date": "2026-12-25",
+  "title": "The logo waves when the app starts",
+  "items": [
+   "The app opens with the waving logo while it loads, then the coloured rays sweep away",
+   "The logo in the app icon is bigger, and on computers the dark square behind it is gone"
+  ],
+  "sv": {
+   "title": "Logotypen rör sig när appen startar",
+   "items": [
+    "Appen öppnas med logotypen som rör sig i vågor medan den laddar, sedan sveper de färgade strålarna bort",
+    "Logotypen i appikonen är större, och på datorer är den mörka rutan bakom borta"
+   ]
+  }
+ },
+ {
+  "id": 37,
+  "date": "2026-12-25",
+  "title": "The side menu is back",
+  "items": [
+   "On computers and tablets the menu is down the left side again",
+   "Continue watching shows a line for how far you got, instead of the moon"
+  ],
+  "sv": {
+   "title": "Sidomenyn är tillbaka",
+   "items": [
+    "På datorer och surfplattor ligger menyn till vänster igen",
+    "Fortsätt titta visar en linje för hur långt du kommit, i stället för månen"
+   ]
+  }
+ },
+ {
+  "id": 36,
+  "date": "2026-12-25",
+  "title": "Palantíri is now Lunarwave",
+  "items": [
+   "New name, new logo and a whole new look, in the apps, on the web page and on Samsung TVs",
+   "A small moon shows how much of a film or show you have watched",
+   "The line in the player waves while it plays and lies still when paused",
+   "Film pages show the cast and what the file on the server holds",
+   "The stone and its sound are gone"
+  ],
+  "sv": {
+   "title": "Palantíri heter nu Lunarwave",
+   "items": [
+    "Nytt namn, ny logotyp och ett helt nytt utseende, i apparna, på webbsidan och på Samsung-tv",
+    "En liten måne visar hur mycket du har sett av en film eller serie",
+    "Linjen i spelaren rör sig i vågor när det spelas och ligger still vid paus",
+    "Filmsidorna visar skådespelarna och vad filen på servern innehåller",
+    "Stenen och dess ljud är borta"
+   ]
+  }
+ },
+ {
+  "id": 35,
+  "date": "2026-12-25",
+  "title": "Many fixes",
+  "items": [
+   "Stuck requests are sent again by themselves.",
+   "A disk that isn't connected no longer empties the library.",
+   "Old Swedish subtitles keep å, ä and ö.",
+   "The TV screensaver stays away during live TV.",
+   "The sleep timer carries on into the next episode.",
+   "Menus scroll when the phone is sideways.",
+   "Converting never overwrites another film."
+  ],
+  "sv": {
+   "title": "Många rättningar",
+   "items": [
+    "Önskemål som fastnat skickas igen av sig själva.",
+    "En disk som inte är ansluten tömmer inte längre biblioteket.",
+    "Gamla svenska undertexter behåller å, ä och ö.",
+    "Tv:ns skärmsläckare håller sig borta under direktsänd tv.",
+    "Insomningstimern följer med till nästa avsnitt.",
+    "Menyer går att rulla när telefonen ligger ner.",
+    "Konvertering skriver aldrig över en annan film."
+   ]
+  }
+ },
+ {
+  "id": 34,
+  "date": "2026-12-24",
+  "title": "English and Swedish",
+  "items": [
+   "The app, the web page and the Samsung TV page now speak Swedish too.",
+   "Everyone picks their own language under Account, Language, and it follows them to all their devices.",
+   "Alerts and error messages come in your language as well."
+  ],
+  "sv": {
+   "title": "Engelska och svenska",
+   "items": [
+    "Appen, webbsidan och Samsung-tv-sidan finns nu också på svenska.",
+    "Alla väljer sitt eget språk under Konto, Språk, och det följer med till alla enheter.",
+    "Även aviseringar och felmeddelanden kommer på ditt språk."
+   ]
+  }
+ },
+ {
+  "id": 33,
+  "date": "2026-12-24",
+  "title": "Your own downloads",
+  "items": [
+   "Downloads belong to a person: everyone who uses the phone sees only their own. Older downloads stay with the grown-ups."
+  ]
+ },
+ {
+  "id": 32,
+  "date": "2026-12-24",
+  "title": "Clearer and easier to use",
+  "items": [
+   "Clear messages when something goes wrong, with what to do about it.",
+   "Screen readers (TalkBack, Narrator) now say what buttons and cards are.",
+   "Your devices have real names, like \"Dennis's Pixel\", and you can rename them under Signed-in devices.",
+   "Keepers: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
+   "Fixed: Enter in a box on the web page now saves instead of cancelling.",
+   "Fixed: the webhook address for Radarr and Sonarr is https when you open the page through https."
+  ]
+ },
+ {
+  "id": 31,
+  "date": "2026-12-24",
+  "title": "Your server on the phone",
+  "items": [
+   "Keepers find Your server under Account: how it is doing, who is watching and what it is converting.",
+   "Update the server or go back a version from the phone.",
+   "Pause and sort conversions, fix subtitles, clean up films and read the activity log."
+  ]
+ },
+ {
+  "id": 30,
+  "date": "2026-12-24",
+  "title": "App updates",
+  "items": [
+   "App updates carry on after a lost connection instead of starting over."
+  ]
+ },
+ {
+  "id": 29,
+  "date": "2026-12-24",
+  "title": "Steadier and faster",
+  "items": [
+   "Films and Live TV start again by themselves after a lost connection, where you were.",
+   "What you watch offline is remembered and sent when the server can be reached again.",
+   "The app uses less memory on phones.",
+   "Film lists, Live TV and Discover open faster.",
+   "The Keeper's phone no longer gets an alert when someone just swipes the app away."
+  ]
+ },
+ {
+  "id": 28,
+  "date": "2026-12-24",
+  "title": "Security",
+  "items": [
+   "Your PIN is now a real lock: on a shared TV, nothing of yours opens until it's typed. Changing it needs the old PIN or your password.",
+   "The age limit on kids profiles is now also enforced by the server.",
+   "New passwords need at least 10 characters. Devices not used for 90 days are signed out.",
+   "Kids profiles only find, request and watch what suits their age, also in Discover and Live TV.",
+   "Your phone tells the Keeper when someone signs in from a new device or place.",
+   "Links to films stop working after a day, and app updates for Windows are checked before they are installed.",
+   "Posters and server details are hidden from anyone who isn't signed in."
+  ]
+ },
+ {
+  "id": 27,
+  "date": "2026-12-24",
+  "title": "Night mode",
+  "items": [
+   "Night mode makes bangs quieter and voices clearer, for late evenings. Turn it on in the player under Audio and subtitles, or on the Account page. It stays on for that device until you turn it off.",
+   "It also works in the web player (the moon button), on the Samsung TV (arrow up) and while casting."
+  ]
+ },
+ {
+  "id": 26,
+  "date": "2026-12-24",
+  "title": "Update the server from the web page",
+  "items": [
+   "The Overview has an Update button when a new version is ready, so Force update in Unraid is rarely needed.",
+   "If a new version doesn't start, the old one comes back by itself, with its database.",
+   "Go back, under Health on the Overview, returns to the version before."
+  ]
+ }
 ]
