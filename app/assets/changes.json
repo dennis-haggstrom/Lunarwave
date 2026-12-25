@@ -1,5 +1,19 @@
 [
  {
+  "id": 50,
+  "date": "2026-12-26",
+  "title": "Lunarwave everywhere",
+  "items": [
+   "The app's files and the Windows program are now called Lunarwave too"
+  ],
+  "sv": {
+   "title": "Lunarwave överallt",
+   "items": [
+    "Appens filer och Windows-programmet heter nu också Lunarwave"
+   ]
+  }
+ },
+ {
   "id": 49,
   "date": "2026-12-25",
   "title": "Cast from the player",
@@ -306,14 +320,6 @@
    "Keepers find Your server under Account: how it is doing, who is watching and what it is converting.",
    "Update the server or go back a version from the phone.",
    "Pause and sort conversions, fix subtitles, clean up films and read the activity log."
-  ]
- },
- {
-  "id": 30,
-  "date": "2026-12-24",
-  "title": "App updates",
-  "items": [
-   "App updates carry on after a lost connection instead of starting over."
   ]
  }
 ]

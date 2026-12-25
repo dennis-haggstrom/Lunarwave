@@ -342,7 +342,8 @@ impl Os {
             .unwrap_or_else(|| "https://api.opensubtitles.com/api/v1".into());
         Some(Os {
             http: reqwest::Client::builder()
-                .user_agent("Lunarwave v1.0")
+                // The name the key was made for at OpenSubtitles: not changed.
+                .user_agent("Palantiri v1.0")
                 .timeout(std::time::Duration::from_secs(40))
                 .build()
                 .ok()?,
