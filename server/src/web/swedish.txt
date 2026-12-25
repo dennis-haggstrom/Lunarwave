@@ -34,7 +34,6 @@ A library is a folder Lunarwave watches. New or changed videos there run through
 A name you recognise, like “Kitchen TV”.⇒Ett namn du känner igen, som ”Tv:n i köket”.
 A picture can be up to 15 MB.⇒En bild får vara högst 15 MB.
 Above 1.0× it keeps up with playback⇒Över 1,0× hinner den med uppspelningen
-Account⇒Konto
 Action & Adventure|genre⇒Action och äventyr
 Action|genre⇒Action
 Active now⇒Aktiv nu
@@ -501,6 +500,7 @@ Sent again⇒Skickat igen
 Server⇒Server
 Server data⇒Serverns data
 Set up⇒Ställ in
+Settings⇒Inställningar
 Shift + R⇒Skift + R
 Show⇒Serie
 Show all again⇒Visa alla igen
@@ -525,6 +525,7 @@ Sign out all your other devices?⇒Logga ut alla dina andra enheter?
 Sign out anything you don’t recognise or no longer use.⇒Logga ut allt du inte känner igen eller inte längre använder.
 Sign out {0}⇒Logga ut {0}
 Sign them out⇒Logga ut dem
+Sign-in and security⇒Inloggning och säkerhet
 Sign-ins⇒Inloggningar
 Signed out⇒Utloggad
 Signed-in devices⇒Inloggade enheter
@@ -566,6 +567,7 @@ Subtitles start off⇒Undertexter är av från början
 Suggest again⇒Föreslå igen
 Surround kbit/s⇒Surround kbit/s
 Swedish⇒Svenska
+TV and other devices⇒Tv och andra enheter
 TV Movie|genre⇒Tv-film
 Taken off the queue⇒Borttagen från kön
 Talk|genre⇒Pratprogram
@@ -682,6 +684,7 @@ Windows (zip, unpack over the old folder)⇒Windows (zip, packa upp över den ga
 Wire⇒Tråd
 Working on⇒Arbetar med
 Xtream login⇒Xtream-inloggning
+Your profile⇒Din profil
 You⇒Du
 You are signed out. Sign in again.⇒Du är utloggad. Logga in igen.
 You have the newest version⇒Du har den nyaste versionen

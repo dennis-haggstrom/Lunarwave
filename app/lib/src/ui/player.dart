@@ -690,7 +690,7 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (ctx) => AlertDialog(
         title: Text(tr('Watch together')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('Others open Account › Join a watch party and type this code:')),
+          Text(tr('Others open Settings › Join a watch party and type this code:')),
           const SizedBox(height: 16),
           Text(p!.code, style: const TextStyle(fontFamily: 'Outfit', fontSize: 44, fontWeight: FontWeight.w600, letterSpacing: 10)),
           const SizedBox(height: 12),

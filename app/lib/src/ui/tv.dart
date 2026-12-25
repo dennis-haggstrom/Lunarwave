@@ -205,7 +205,14 @@ class TvDetails extends StatelessWidget {
                   alignment: Alignment.bottomLeft,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: math.max(420, MediaQuery.sizeOf(context).width * 0.5)),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    child: LayoutBuilder(builder: (context, box) {
+                      final chips = MediaQuery.textScalerOf(context).scale(24);
+                      final fit = share(box.maxHeight,
+                          line: MediaQuery.textScalerOf(context).scale(14) * 1.4 + .5,
+                          facts: facts.isEmpty ? 0 : chips,
+                          story: story != null && story.isNotEmpty,
+                          art: logo != null);
+                      return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                       // The title as art when there is one (TMDB logo).
                       if (logo != null)
                         // Fixed box, empty until the art is there: no title in
@@ -214,16 +221,16 @@ class TvDetails extends StatelessWidget {
                           url: logo,
                           title: title,
                           maxWidth: 380,
-                          height: height > 150 ? 88 : 60,
+                          height: fit.title,
                           style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1),
                         )
                       else
-                        _titleText(title),
+                        SizedBox(height: fit.title, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.bottomLeft, child: _titleText(title, box.maxWidth))),
                       if (facts.isNotEmpty) ...[
                         const SizedBox(height: 8),
                         // The facts as small chips, as on phones and computers.
                         SizedBox(
-                          height: 24,
+                          height: chips,
                           child: ClipRect(
                             child: Wrap(spacing: 7, clipBehavior: Clip.hardEdge, children: [
                               for (final m in facts.expand((f) => f.contains(', ') ? f.split(', ') : [f]))
@@ -236,14 +243,15 @@ class TvDetails extends StatelessWidget {
                           ),
                         ),
                       ],
-                      if (story != null && story.isNotEmpty) ...[
+                      if (fit.lines > 0) ...[
                         const SizedBox(height: 8),
-                        Text(story,
-                            maxLines: height > 150 ? 3 : 2,
+                        Text(story!,
+                            maxLines: fit.lines,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: 14, height: 1.4, color: Color(0xFFD5D5DB))),
                       ],
-                    ]),
+                    ]);
+                    }),
                   ),
                 ),
               ),
@@ -252,10 +260,23 @@ class TvDetails extends StatelessWidget {
         ),
       );
 
-  static Widget _titleText(String title) => Text(title,
+  /// How the space is shared: lines of the story (0 to 3) and how high the
+  /// title is. A long story gives way before the title gets too small, and
+  /// nothing is ever drawn over the row below.
+  static ({int lines, double title}) share(double room, {required double line, required double facts, required bool story, required bool art}) {
+    final rest = room - (facts > 0 ? facts + 8 : 0);
+    final least = art ? 60.0 : 36.0, most = art ? 88.0 : 40.0;
+    for (var n = story ? 3 : 0; n > 0; n--) {
+      final title = rest - 8 - n * line;
+      if (title >= least) return (lines: n, title: math.min(title, most));
+    }
+    return (lines: 0, title: rest.clamp(0.0, most));
+  }
+
+  static Widget _titleText(String title, double width) => ConstrainedBox(constraints: BoxConstraints(maxWidth: width), child: Text(title,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1));
+      style: const TextStyle(fontFamily: 'Outfit', fontSize: 30, fontWeight: FontWeight.w600, letterSpacing: -0.8, height: 1.1)));
 
   static String _runtime(int min) => min >= 60 ? '${min ~/ 60} h ${min % 60} min' : '$min min';
 }

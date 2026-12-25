@@ -21,14 +21,51 @@ import 'theme.dart';
 import '../device.dart';
 import '../words.dart';
 
-/// Your account: sign in a TV, change your password, and (for the Keeper)
-/// the people who use this server.
-class AccountPage extends StatelessWidget {
-  const AccountPage({super.key});
+/// The groups of the settings page, in the order they are shown.
+enum SettingsGroup { you, playback, look, devices, security, server, help }
+
+extension on SettingsGroup {
+  IconData get icon => switch (this) {
+        SettingsGroup.you => Icons.person_rounded,
+        SettingsGroup.playback => Icons.play_circle_rounded,
+        SettingsGroup.look => Icons.auto_awesome_rounded,
+        SettingsGroup.devices => Icons.connected_tv_rounded,
+        SettingsGroup.security => Icons.lock_rounded,
+        SettingsGroup.server => Icons.dns_rounded,
+        SettingsGroup.help => Icons.help_rounded,
+      };
+
+  String get title => switch (this) {
+        SettingsGroup.you => tr('Your profile'),
+        SettingsGroup.playback => tr('Playback'),
+        SettingsGroup.look => tr('Look and feel'),
+        SettingsGroup.devices => tr('TV and other devices'),
+        SettingsGroup.security => tr('Sign-in and security'),
+        SettingsGroup.server => tr('Your server'),
+        SettingsGroup.help => tr('Help and updates'),
+      };
+
+  String get hint => switch (this) {
+        SettingsGroup.you => tr('Picture, language, who’s watching'),
+        SettingsGroup.playback => tr('Quality, sound, subtitles, next episode'),
+        SettingsGroup.look => tr('Seasonal touches and small effects'),
+        SettingsGroup.devices => tr('Sign in a TV, watch together'),
+        SettingsGroup.security => tr('Password, PIN, signed-in devices'),
+        SettingsGroup.server => tr('How it is doing, and who can use it'),
+        SettingsGroup.help => tr('Report a problem, newest version'),
+      };
+}
+
+/// Settings. Wide windows and TVs show the groups at the left and what is in
+/// the chosen one beside them; phones show the groups first and open one at
+/// a time.
+class SettingsPage extends StatefulWidget {
+  final SettingsGroup at;
+  const SettingsPage({this.at = SettingsGroup.you, super.key});
 
   static Future<void> open(BuildContext context) => Navigator.of(context).push(PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 280),
-        pageBuilder: (_, _, _) => const AccountPage(),
+        pageBuilder: (_, _, _) => const SettingsPage(),
         transitionsBuilder: (_, a, _, child) => FadeTransition(
           opacity: a,
           child: SlideTransition(
@@ -40,171 +77,233 @@ class AccountPage extends StatelessWidget {
       ));
 
   @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  late var _at = widget.at;
+  final _menu = {for (final g in SettingsGroup.values) g: FocusNode(debugLabel: g.name)};
+  final _pane = FocusNode(debugLabel: 'settings', canRequestFocus: false, skipTraversal: true);
+
+  @override
+  void dispose() {
+    for (final n in _menu.values) {
+      n.dispose();
+    }
+    _pane.dispose();
+    super.dispose();
+  }
+
+  void _into() => _pane.traversalDescendants.firstOrNull?.requestFocus();
+
+  /// The remote's right goes to the top of the group, and left comes back to
+  /// the group it belongs to, not to the one that happens to be level with it.
+  KeyEventResult _menuKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+    _into();
+    return KeyEventResult.handled;
+  }
+
+  KeyEventResult _paneKey(FocusNode _, KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.arrowLeft) return KeyEventResult.ignored;
+    _menu[_at]!.requestFocus();
+    return KeyEventResult.handled;
+  }
+
+  Future<void> _signOut() async {
+    final s = SessionScope.read(context);
+    if (!s.looking) {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('Sign out of this device?')),
+          content: Text(tr('Your other devices stay signed in.')),
+          actions: [
+            TextButton(autofocus: true, onPressed: () => Navigator.pop(ctx, false), child: Text(tr('Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('Sign out'))),
+          ],
+        ),
+      );
+      if (yes != true || !mounted) return;
+    }
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    await s.signOut();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
-    final u = s.user;
-    final keeper = u?.isAdmin ?? false;
-    final wide = MediaQuery.sizeOf(context).width > 760;
+    final keeper = s.user?.isAdmin ?? false;
+    final groups = [for (final g in SettingsGroup.values) if (g != SettingsGroup.server || keeper) g];
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = Device.isTv || width >= 760;
+    final out = _MenuItem(
+      icon: s.looking ? Icons.visibility_off_rounded : Icons.logout_rounded,
+      title: s.looking ? tr('Stop the preview') : tr('Sign out'),
+      hint: wide ? null : (s.looking ? tr('Back to your own profile.') : tr('Of this device only.')),
+      onTap: _signOut,
+    );
+
+    if (!wide) {
+      return Scaffold(
+        backgroundColor: Pal.black,
+        body: SafeArea(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 32), children: [
+            _Head(title: tr('Settings')),
+            const SizedBox(height: 14),
+            const _Who(big: true),
+            const SizedBox(height: 22),
+            _Box(children: [
+              for (final g in groups)
+                _MenuItem(
+                  icon: g.icon,
+                  title: g.title,
+                  hint: g.hint,
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _GroupPage(g))),
+                ),
+            ]),
+            const SizedBox(height: 14),
+            _Box(children: [out]),
+          ]),
+        ),
+      );
+    }
+
+    final tv = Device.isTv;
     return Scaffold(
       backgroundColor: Pal.black,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(padding: EdgeInsets.fromLTRB(wide ? 32 : 20, 16, wide ? 32 : 20, 32), children: [
-              Row(children: [
-                IconButton(
-                  autofocus: true,
-                  tooltip: tr('Back'),
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              Row(children: [
-                ListenableBuilder(
-                  listenable: Mine.instance,
-                  builder: (context, _) => Mine.instance.avatar == null
-                      ? _Avatar(name: u?.name ?? '?', size: 64)
-                      : Avatar(name: u?.name ?? '?', avatar: Mine.instance.avatar, size: 64),
-                ),
-                const SizedBox(width: 18),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(u?.name ?? '', style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
-                    const SizedBox(height: 4),
-                    Text(keeper ? tr('Keeper of this server') : tr('Family'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+            constraints: const BoxConstraints(maxWidth: 1180),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(
+                width: tv ? 316 : (width < 1000 ? 290 : 350),
+                child: SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(tv ? 48 : 24, tv ? 22 : 24, 8, 24),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _Head(title: tr('Settings')),
+                    SizedBox(height: tv ? 8 : 18),
+                    const _Who(),
+                    SizedBox(height: tv ? 8 : 18),
+                    for (final g in groups)
+                      _MenuItem(
+                        icon: g.icon,
+                        title: g.title,
+                        on: g == _at,
+                        node: _menu[g],
+                        autofocus: g == _at,
+                        onKey: _menuKey,
+                        // With a remote the group shows as soon as you are on it.
+                        onFocus: tv ? () => setState(() => _at = g) : null,
+                        onTap: () {
+                          setState(() => _at = g);
+                          if (tv) _into();
+                        },
+                      ),
+                    SizedBox(height: tv ? 4 : 14),
+                    out,
                   ]),
                 ),
-              ]),
-              const SizedBox(height: 28),
-              if (keeper && !Device.isTv)
-                _Tile(
-                  icon: Icons.dns_rounded,
-                  title: tr('Your server'),
-                  text: tr('See how it is doing, update it, and look after conversions, subtitles and disk space.'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ServerPage())),
+              ),
+              Expanded(
+                child: Focus(
+                  focusNode: _pane,
+                  canRequestFocus: false,
+                  skipTraversal: true,
+                  onKeyEvent: _paneKey,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    // Only the new one is there: the remote must never land
+                    // on a group that is fading away.
+                    layoutBuilder: (now, _) => now ?? const SizedBox.shrink(),
+                    transitionBuilder: (child, a) => FadeTransition(opacity: a, child: child),
+                    child: SingleChildScrollView(
+                      key: ValueKey(_at),
+                      padding: EdgeInsets.fromLTRB(tv ? 20 : 28, tv ? 30 : 34, tv ? 48 : 28, 32),
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: _Group(_at, title: true)),
+                      ),
+                    ),
+                  ),
                 ),
-              _Tile(
-                icon: Icons.tv_rounded,
-                title: tr('Sign in a TV'),
-                text: tr('Type the code the TV shows, and it signs in as you.'),
-                onTap: () => showDialog<void>(context: context, builder: (_) => const _ApproveCodeDialog()),
               ),
-              _Tile(
-                icon: Icons.key_rounded,
-                title: tr('Change your password'),
-                text: tr('Your other devices are signed out afterwards.'),
-                onTap: () => showDialog<void>(context: context, builder: (_) => const _PasswordDialog()),
-              ),
-              if (keeper)
-                _Tile(
-                  icon: Icons.verified_user_rounded,
-                  title: tr('Two-step sign-in'),
-                  text: tr('A new sign-in also needs a code from your phone.'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const TwoStepPage())),
-                ),
-              _Tile(
-                icon: Icons.devices_rounded,
-                title: tr('Signed-in devices'),
-                text: tr('See where you are signed in, and sign out what you no longer use.'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DevicesPage())),
-              ),
-              _Tile(
-                icon: Icons.translate_rounded,
-                title: tr('Language: {0}', [appLanguages[language.value]]),
-                text: tr('For you, on all your devices.'),
-                onTap: () async {
-                  final l = await _pickOne(context, tr('Language'), {for (final e in appLanguages.entries) e.key: (e.value, '')}, language.value);
-                  if (l == null || !context.mounted) return;
-                  await orSay(context, () => s.setLanguage(l));
-                },
-              ),
-              _Tile(
-                icon: Icons.subtitles_rounded,
-                title: tr('Subtitles'),
-                text: (u?.subLang ?? '').isEmpty
-                    ? tr('Off unless you turn them on in the player.')
-                    : tr('{0} subtitles start on whenever there are some.', [subLangName(u?.subLang)]),
-                onTap: () async {
-                  final l = await pickSubLang(context, u?.subLang, tr('Your subtitles'));
-                  if (l == null || !context.mounted) return;
-                  try {
-                    await s.setMySubLang(l);
-                  } catch (e) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
-                  }
-                },
-              ),
-              _Tile(
-                icon: Icons.face_rounded,
-                title: tr('Your picture'),
-                text: tr('Shown on Who’s watching and here.'),
-                onTap: () async {
-                  final v = await pickAvatar(context, u?.name ?? '', Mine.instance.avatar);
-                  if (v == null || !context.mounted) return;
-                  try {
-                    await Mine.instance.setAvatar(s, v);
-                  } catch (e) {
-                    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
-                  }
-                },
-              ),
-              _Tile(
-                icon: Icons.pin_rounded,
-                title: tr('PIN'),
-                text: tr('Asked before anyone switches to you on a shared device, like the TV.'),
-                onTap: () => showDialog<void>(context: context, builder: (_) => const _SetPinDialog()),
-              ),
-              _Tile(
-                icon: Icons.auto_graph_rounded,
-                title: tr('Your {0} in Lunarwave', [DateTime.now().year]),
-                text: tr('Hours watched, your top films and shows, and more.'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const YearPage())),
-              ),
-              if (!Device.isTv)
-                _Tile(
-                  icon: Icons.settings_remote_rounded,
-                  title: tr('Use as a remote'),
-                  text: tr('Pause, jump and change subtitles on a TV or computer that is playing.'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RemotePage())),
-                ),
-              const _PlaybackTiles(),
-              if (keeper)
-                _Tile(
-                  icon: Icons.group_rounded,
-                  title: tr('People'),
-                  text: tr('Add your family, reset a password, choose who is Keeper.'),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PeoplePage())),
-                ),
-              _Tile(
-                icon: Icons.bug_report_rounded,
-                title: tr('Debugging'),
-                text: tr('Something wrong? Describe it, add pictures, and see when it is fixed.'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DebuggingPage())),
-              ),
-              if (updatesSupported)
-                _Tile(
-                  icon: Icons.system_update_rounded,
-                  title: tr('Update the app'),
-                  text: tr('This is version {0}. Newer versions come from your server.', [appBuild]),
-                  onTap: () => checkNow(context, s),
-                ),
-              _Tile(
-                icon: s.looking ? Icons.visibility_off_rounded : Icons.logout_rounded,
-                title: s.looking ? tr('Stop the preview') : tr('Sign out'),
-                text: s.looking ? tr('Back to your own profile.') : tr('Of this device only.'),
-                onTap: () async {
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                  await s.signOut();
-                },
-              ),
-              const SizedBox(height: 18),
-              Text(s.serverUrl, style: const TextStyle(color: Pal.faint, fontSize: 13)),
             ]),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// One group on a page of its own (phones).
+class _GroupPage extends StatelessWidget {
+  final SettingsGroup group;
+  const _GroupPage(this.group);
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: Pal.black,
+        body: SafeArea(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 10, 16, 32), children: [
+            _Head(title: group.title),
+            const SizedBox(height: 18),
+            _Group(group),
+          ]),
+        ),
+      );
+}
+
+/// Back, and what this page is.
+class _Head extends StatelessWidget {
+  final String title;
+  const _Head({required this.title});
+
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        IconButton(tooltip: tr('Back'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontFamily: 'Outfit', fontSize: 26, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
+        ),
+      ]);
+}
+
+/// Your picture and name.
+class _Who extends StatelessWidget {
+  final bool big;
+  const _Who({this.big = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final u = SessionScope.of(context).user;
+    final size = big ? 64.0 : 44.0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Row(children: [
+        ListenableBuilder(
+          listenable: Mine.instance,
+          builder: (context, _) => Mine.instance.avatar == null
+              ? _Avatar(name: u?.name ?? '?', size: size)
+              : Avatar(name: u?.name ?? '?', avatar: Mine.instance.avatar, size: size),
+        ),
+        SizedBox(width: big ? 18 : 14),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(u?.name ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: 'Outfit', fontSize: big ? 24 : 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+            const SizedBox(height: 2),
+            Text(u?.isAdmin ?? false ? tr('Keeper of this server') : tr('Family'),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.quiet, fontSize: big ? 14.5 : 12.5)),
+          ]),
+        ),
+      ]),
     );
   }
 }
@@ -234,16 +333,17 @@ class _Avatar extends StatelessWidget {
       );
 }
 
-/// A rounded row that lifts on hover and rings when reached with a remote.
-/// This device's playback choices: picture quality, sound, next episode.
-class _PlaybackTiles extends StatefulWidget {
-  const _PlaybackTiles();
+/// Everything in one group. Most of it is about this device only.
+class _Group extends StatefulWidget {
+  final SettingsGroup group;
+  final bool title;
+  const _Group(this.group, {this.title = false});
 
   @override
-  State<_PlaybackTiles> createState() => _PlaybackTilesState();
+  State<_Group> createState() => _GroupState();
 }
 
-class _PlaybackTilesState extends State<_PlaybackTiles> {
+class _GroupState extends State<_Group> {
   Future<void> _joinParty() async {
     final s = SessionScope.of(context);
     final c = TextEditingController();
@@ -295,135 +395,455 @@ class _PlaybackTilesState extends State<_PlaybackTiles> {
     'stereo': (tr('Stereo'), tr('The stereo track (best for headphones and TV speakers).')),
   };
 
+  void _go(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _ask(Widget dialog) => showDialog<void>(context: context, builder: (_) => dialog);
+
+  List<Widget> _rows(Session s) {
+    final u = s.user;
+    final keeper = u?.isAdmin ?? false;
+    switch (widget.group) {
+      case SettingsGroup.you:
+        return [
+          _Row(
+            icon: Icons.face_rounded,
+            title: tr('Your picture'),
+            text: tr('Shown on Who’s watching and here.'),
+            onTap: () async {
+              final v = await pickAvatar(context, u?.name ?? '', Mine.instance.avatar);
+              if (v == null || !mounted) return;
+              await orSay(context, () => Mine.instance.setAvatar(s, v));
+            },
+          ),
+          _Row(
+            icon: Icons.translate_rounded,
+            title: tr('Language'),
+            text: tr('For you, on all your devices.'),
+            value: appLanguages[language.value],
+            onTap: () async {
+              final l = await _pickOne(context, tr('Language'), {for (final e in appLanguages.entries) e.key: (e.value, '')}, language.value);
+              if (l == null || !mounted) return;
+              await orSay(context, () => s.setLanguage(l));
+            },
+          ),
+          if (!s.looking)
+            _Row(
+              icon: Icons.people_alt_rounded,
+              title: tr("Who's watching?"),
+              text: s.profiles.length > 1
+                  ? tr('Switch to another person on this device ({0} here).', [s.profiles.length])
+                  : tr('Add the people who use this device and switch between them.'),
+              onTap: () => WhoIsWatching.open(context),
+            ),
+          _Row(
+            icon: Icons.auto_graph_rounded,
+            title: tr('Your {0} in Lunarwave', [DateTime.now().year]),
+            text: tr('Hours watched, your top films and shows, and more.'),
+            onTap: () => _go(const YearPage()),
+          ),
+        ];
+      case SettingsGroup.playback:
+        final q = _qualities[s.quality] ?? _qualities['auto']!;
+        final a = _sounds[s.audioChoice] ?? _sounds['auto']!;
+        final l = _langs[s.audioLang] ?? _langs['auto']!;
+        return [
+          _Row(
+            icon: Icons.high_quality_rounded,
+            title: tr('Picture quality'),
+            text: q.$2,
+            value: q.$1,
+            onTap: () async {
+              final v = await _pickOne(context, tr('Picture quality'), _qualities, s.quality);
+              if (v != null) setState(() => s.quality = v);
+            },
+          ),
+          _Row(
+            icon: Icons.surround_sound_rounded,
+            title: tr('Sound'),
+            text: a.$2,
+            value: a.$1,
+            onTap: () async {
+              final v = await _pickOne(context, tr('Sound'), _sounds, s.audioChoice);
+              if (v != null) setState(() => s.audioChoice = v);
+            },
+          ),
+          _Row(
+            icon: Icons.record_voice_over_rounded,
+            title: tr('Audio language'),
+            text: l.$2,
+            value: l.$1,
+            onTap: () async {
+              final v = await _pickOne(context, tr('Audio language'), _langs, s.audioLang);
+              if (v != null) setState(() => s.audioLang = v);
+            },
+          ),
+          _Row(
+            icon: Icons.subtitles_rounded,
+            title: tr('Subtitles'),
+            text: (u?.subLang ?? '').isEmpty
+                ? tr('Off unless you turn them on in the player.')
+                : tr('{0} subtitles start on whenever there are some.', [subLangName(u?.subLang)]),
+            value: subLangName(u?.subLang),
+            onTap: () async {
+              final v = await pickSubLang(context, u?.subLang, tr('Your subtitles'));
+              if (v == null || !mounted) return;
+              await orSay(context, () => s.setMySubLang(v));
+            },
+          ),
+          _Row(
+            icon: Icons.volume_down_rounded,
+            title: tr('Night mode'),
+            text: tr('Quieter bangs and clearer voices, for late evenings.'),
+            on: s.nightMode,
+            onTap: () => setState(() => s.nightMode = !s.nightMode),
+          ),
+          _Row(
+            icon: Icons.skip_next_rounded,
+            title: tr('Play the next episode by itself'),
+            text: s.autoplayNext ? tr('Starts 15 seconds into the credits unless you stop it.') : tr('The next episode card waits until you press it.'),
+            on: s.autoplayNext,
+            onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
+          ),
+        ];
+      case SettingsGroup.look:
+        return [
+          _Row(
+            icon: Icons.ac_unit_rounded,
+            title: tr('Seasonal touches'),
+            text: tr('Snow in December and other small surprises through the year.'),
+            on: s.seasonal,
+            onTap: () => setState(() => s.seasonal = !s.seasonal),
+          ),
+          if (!Device.isTv)
+            _Row(
+              icon: Icons.movie_filter_rounded,
+              title: tr('Moving picture on Home'),
+              text: tr('The big film on Home plays a short silent clip.{0}', [Device.isPhone ? tr(' Uses a few MB per film.') : '']),
+              on: s.movingHome,
+              onTap: () => setState(() => s.movingHome = !s.movingHome),
+            ),
+          if (Device.isTv)
+            _Row(
+              icon: Icons.volume_up_rounded,
+              title: tr('Click sound'),
+              text: tr('A soft click when you move around with the remote.'),
+              on: s.clicks,
+              onTap: () => setState(() => s.clicks = !s.clicks),
+            )
+          else if (Device.isPhone)
+            _Row(
+              icon: Icons.vibration_rounded,
+              title: tr('Vibration'),
+              text: tr('A light tap when you press posters and buttons.'),
+              on: s.haptics,
+              onTap: () => setState(() => s.haptics = !s.haptics),
+            ),
+        ];
+      case SettingsGroup.devices:
+        return [
+          _Row(
+            icon: Icons.tv_rounded,
+            title: tr('Sign in a TV'),
+            text: tr('Type the code the TV shows, and it signs in as you.'),
+            onTap: () => _ask(const _ApproveCodeDialog()),
+          ),
+          if (!Device.isTv)
+            _Row(
+              icon: Icons.settings_remote_rounded,
+              title: tr('Use as a remote'),
+              text: tr('Pause, jump and change subtitles on a TV or computer that is playing.'),
+              onTap: () => _go(const RemotePage()),
+            ),
+          _Row(
+            icon: Icons.groups_rounded,
+            title: tr('Join a watch party'),
+            text: tr('Type the code someone got from Watch together in their player. You watch the same thing, in step.'),
+            onTap: _joinParty,
+          ),
+        ];
+      case SettingsGroup.security:
+        return [
+          _Row(
+            icon: Icons.key_rounded,
+            title: tr('Change your password'),
+            text: tr('Your other devices are signed out afterwards.'),
+            onTap: () => _ask(const _PasswordDialog()),
+          ),
+          if (keeper)
+            _Row(
+              icon: Icons.verified_user_rounded,
+              title: tr('Two-step sign-in'),
+              text: tr('A new sign-in also needs a code from your phone.'),
+              onTap: () => _go(const TwoStepPage()),
+            ),
+          _Row(
+            icon: Icons.pin_rounded,
+            title: tr('PIN'),
+            text: tr('Asked before anyone switches to you on a shared device, like the TV.'),
+            onTap: () => _ask(const _SetPinDialog()),
+          ),
+          _Row(
+            icon: Icons.devices_rounded,
+            title: tr('Signed-in devices'),
+            text: tr('See where you are signed in, and sign out what you no longer use.'),
+            onTap: () => _go(const DevicesPage()),
+          ),
+        ];
+      case SettingsGroup.server:
+        return [
+          if (!Device.isTv)
+            _Row(
+              icon: Icons.monitor_heart_rounded,
+              title: tr('Status and upkeep'),
+              text: tr('See how it is doing, update it, and look after conversions, subtitles and disk space.'),
+              onTap: () => _go(const ServerPage()),
+            ),
+          _Row(
+            icon: Icons.group_rounded,
+            title: tr('People'),
+            text: tr('Add your family, reset a password, choose who is Keeper.'),
+            onTap: () => _go(const PeoplePage()),
+          ),
+        ];
+      case SettingsGroup.help:
+        return [
+          _Row(
+            icon: Icons.bug_report_rounded,
+            title: tr('Report a problem'),
+            text: tr('Something wrong? Describe it, add pictures, and see when it is fixed.'),
+            onTap: () => _go(const DebuggingPage()),
+          ),
+          if (updatesSupported)
+            _Row(
+              icon: Icons.system_update_rounded,
+              title: tr('Update the app'),
+              text: tr('This is version {0}. Newer versions come from your server.', [appBuild]),
+              onTap: () => checkNow(context, s),
+            ),
+        ];
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
-    final q = _qualities[s.quality] ?? _qualities['auto']!;
-    final a = _sounds[s.audioChoice] ?? _sounds['auto']!;
-    return Column(children: [
-      _Tile(
-        icon: Icons.high_quality_rounded,
-        title: tr('Picture on this device: {0}', [q.$1]),
-        text: q.$2,
-        onTap: () async {
-          final v = await _pickOne(context, tr('Picture quality'), _qualities, s.quality);
-          if (v != null) setState(() => s.quality = v);
-        },
-      ),
-      _Tile(
-        icon: Icons.surround_sound_rounded,
-        title: tr('Sound on this device: {0}', [a.$1]),
-        text: a.$2,
-        onTap: () async {
-          final v = await _pickOne(context, tr('Sound'), _sounds, s.audioChoice);
-          if (v != null) setState(() => s.audioChoice = v);
-        },
-      ),
-      _Tile(
-        icon: Icons.nightlight_round,
-        title: tr('Night mode: {0}', [s.nightMode ? tr('on') : tr('off')]),
-        text: tr('Quieter bangs and clearer voices on this device, for late evenings. Also in the player, under Audio and subtitles.'),
-        onTap: () => setState(() => s.nightMode = !s.nightMode),
-      ),
-      _Tile(
-        icon: Icons.translate_rounded,
-        title: tr('Your audio language: {0}', [(_langs[s.audioLang] ?? _langs['auto']!).$1]),
-        text: (_langs[s.audioLang] ?? _langs['auto']!).$2,
-        onTap: () async {
-          final v = await _pickOne(context, tr('Audio language'), _langs, s.audioLang);
-          if (v != null) setState(() => s.audioLang = v);
-        },
-      ),
-      _Tile(
-        icon: Icons.groups_rounded,
-        title: tr('Join a watch party'),
-        text: tr('Type the code someone got from Watch together in their player. You watch the same thing, in step.'),
-        onTap: _joinParty,
-      ),
-      _Tile(
-        icon: Icons.skip_next_rounded,
-        title: tr('Next episode: {0}', [s.autoplayNext ? tr('plays by itself') : tr('waits for you')]),
-        text: s.autoplayNext ? tr('Starts 15 seconds into the credits unless you stop it.') : tr('The next episode card waits until you press it.'),
-        onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
-      ),
-      if (!s.looking) _Tile(
-        icon: Icons.people_alt_rounded,
-        title: tr("Who's watching?"),
-        text: s.profiles.length > 1
-            ? tr('Switch to another person on this device ({0} here).', [s.profiles.length])
-            : tr('Add the people who use this device and switch between them.'),
-        onTap: () => WhoIsWatching.open(context),
-      ),
-      _Tile(
-        icon: Icons.ac_unit_rounded,
-        title: tr('Seasonal touches: {0}', [s.seasonal ? tr('on') : tr('off')]),
-        text: tr('Snow in December and other small surprises through the year.'),
-        onTap: () => setState(() => s.seasonal = !s.seasonal),
-      ),
-      if (!Device.isTv)
-        _Tile(
-          icon: Icons.movie_filter_rounded,
-          title: tr('Moving picture on Home: {0}', [s.movingHome ? tr('on') : tr('off')]),
-          text: tr('The big film on Home plays a short silent clip.{0}', [Device.isPhone ? tr(' Uses a few MB per film.') : '']),
-          onTap: () => setState(() => s.movingHome = !s.movingHome),
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (widget.title) ...[
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: Text(widget.group.title,
+              style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.4)),
         ),
-      if (Device.isTv)
-        _Tile(
-          icon: Icons.volume_up_rounded,
-          title: tr('Click sound: {0}', [s.clicks ? tr('on') : tr('off')]),
-          text: tr('A soft click when you move around with the remote.'),
-          onTap: () => setState(() => s.clicks = !s.clicks),
-        )
-      else if (Device.isPhone)
-        _Tile(
-          icon: Icons.vibration_rounded,
-          title: tr('Vibration: {0}', [s.haptics ? tr('on') : tr('off')]),
-          text: tr('A light tap when you press posters and buttons.'),
-          onTap: () => setState(() => s.haptics = !s.haptics),
+        const SizedBox(height: 14),
+      ],
+      _Box(children: _rows(s)),
+      if (widget.group == SettingsGroup.help) ...[
+        const SizedBox(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Text(s.serverUrl, style: const TextStyle(color: Pal.faint, fontSize: 13)),
         ),
+      ],
     ]);
   }
 }
 
-class _Tile extends StatelessWidget {
+/// Rows that belong together, on one rounded surface.
+class _Box extends StatelessWidget {
+  final List<Widget> children;
+  const _Box({required this.children});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(color: Pal.panel, borderRadius: BorderRadius.circular(Pal.radius)),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+        ),
+      );
+}
+
+/// Something to press that lights up when the mouse or the remote is on it.
+class _Press extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final bool on;
+  final bool autofocus;
+  final FocusNode? node;
+  final FocusOnKeyEventCallback? onKey;
+  final VoidCallback? onFocus;
+  const _Press({required this.child, required this.onTap, this.on = false, this.autofocus = false, this.node, this.onKey, this.onFocus});
+
+  @override
+  State<_Press> createState() => _PressState();
+}
+
+class _PressState extends State<_Press> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onKeyEvent: widget.onKey,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          decoration: BoxDecoration(
+            color: widget.on ? const Color(0x1FFFFFFF) : Colors.transparent,
+            borderRadius: BorderRadius.circular(Pal.radius - 6),
+          ),
+          // Over the content, so the ring takes no room.
+          foregroundDecoration: BoxDecoration(
+            border: Border.all(color: Device.isTv && _focused ? Colors.white : Colors.transparent, width: 2.5),
+            borderRadius: BorderRadius.circular(Pal.radius - 6),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              onTap: widget.onTap,
+              autofocus: widget.autofocus,
+              focusNode: widget.node,
+              focusColor: Pal.glass,
+              borderRadius: BorderRadius.circular(Pal.radius - 6),
+              onFocusChange: (f) {
+                setState(() => _focused = f);
+                if (!f) return;
+                widget.onFocus?.call();
+                if (Device.isTv) Scrollable.ensureVisible(context, alignment: .5, duration: const Duration(milliseconds: 200));
+              },
+              child: widget.child,
+            ),
+          ),
+        ),
+      );
+}
+
+/// A group in the menu.
+class _MenuItem extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  /// Phones: what is in there.
+  final String? hint;
+  final bool on;
+  final bool autofocus;
+  final FocusNode? node;
+  final FocusOnKeyEventCallback? onKey;
+  final VoidCallback? onFocus;
+  final VoidCallback onTap;
+  const _MenuItem({required this.icon, required this.title, required this.onTap, this.hint, this.on = false, this.autofocus = false, this.node, this.onKey, this.onFocus});
+
+  @override
+  Widget build(BuildContext context) => _Press(
+        onTap: onTap,
+        on: on,
+        autofocus: autofocus,
+        node: node,
+        onKey: onKey,
+        onFocus: onFocus,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: hint == null ? 14 : 12, vertical: hint == null ? (Device.isTv ? 10 : 13) : 12),
+          child: Row(children: [
+            if (hint == null) Icon(icon, size: 22, color: on ? Colors.white : Pal.quiet) else _IconSpot(icon),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title,
+                    maxLines: hint == null ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: hint == null ? 15 : 16, fontWeight: FontWeight.w600, color: on || hint != null ? Pal.text : Pal.soft)),
+                if (hint != null) ...[
+                  const SizedBox(height: 2),
+                  Text(hint!, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
+                ],
+              ]),
+            ),
+            if (hint != null) const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+          ]),
+        ),
+      );
+}
+
+class _IconSpot extends StatelessWidget {
+  final IconData icon;
+  const _IconSpot(this.icon);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(13)),
+        child: Icon(icon, color: Colors.white, size: 21),
+      );
+}
+
+/// One setting: what it is, what it does, and at the right what it is set to
+/// ([value]), a switch ([on]), or an arrow.
+class _Row extends StatelessWidget {
   final IconData icon;
   final String title;
   final String text;
+  final String? value;
+  final bool? on;
   final VoidCallback onTap;
-  const _Tile({required this.icon, required this.title, required this.text, required this.onTap});
+  const _Row({required this.icon, required this.title, required this.text, required this.onTap, this.value, this.on});
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: Pal.panel,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(Pal.radius)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
+  Widget build(BuildContext context) {
+    // Phones have no room for both: there what it is set to is the text, and
+    // the choices explain themselves when you open them.
+    final narrow = value != null && MediaQuery.sizeOf(context).width < 600;
+    return MergeSemantics(
+        child: Semantics(
+          toggled: on,
+          child: _Press(
             onTap: onTap,
-            focusColor: Pal.glassHigh,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: Device.isTv ? 9 : 12),
               child: Row(children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(14)),
-                  child: Icon(icon, color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 16),
+                _IconSpot(icon),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 3),
-                    Text(text, style: const TextStyle(color: Pal.quiet, fontSize: 13.5)),
+                    Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(narrow ? value! : text, style: const TextStyle(color: Pal.quiet, fontSize: 13.5, height: 1.35)),
                   ]),
                 ),
-                const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+                const SizedBox(width: 12),
+                if (on != null)
+                  // The whole row is the button.
+                  ExcludeSemantics(child: ExcludeFocus(child: IgnorePointer(child: _Toggle(on: on!))))
+                else ...[
+                  if (value != null && !narrow)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 130),
+                      child: Text(value!, textAlign: TextAlign.end, style: const TextStyle(color: Pal.soft, fontSize: 14, fontWeight: FontWeight.w600)),
+                    ),
+                  const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+                ],
               ]),
             ),
           ),
         ),
+      );
+  }
+}
+
+/// A switch in the logo's colours.
+class _Toggle extends StatelessWidget {
+  final bool on;
+  const _Toggle({required this.on});
+
+  @override
+  Widget build(BuildContext context) => AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        width: 50,
+        height: 30,
+        padding: const EdgeInsets.all(4),
+        alignment: on ? Alignment.centerRight : Alignment.centerLeft,
+        decoration: BoxDecoration(color: on ? Pal.blue : Pal.glassHigh, borderRadius: BorderRadius.circular(15)),
+        child: Container(width: 22, height: 22, decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle)),
       );
 }
 

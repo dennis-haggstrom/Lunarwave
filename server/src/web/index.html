@@ -433,6 +433,8 @@
   .panel, .tile, .empty, .step, .glassy, .list { background: var(--card); border: 0; }
   .panel { padding: 24px 26px; }
   .tile:hover, .list .item:hover { background: #1b1e2a; }
+  .grid > .part { grid-column: 1 / -1; margin: 18px 0 -4px 4px; font: 600 24px/1.25 Outfit, Inter, sans-serif; letter-spacing: -.01em; }
+  .grid > .part:first-child { margin-top: 0; }
   .panel h3 { font: 600 19px/1.25 Outfit, Inter, sans-serif; text-transform: none; letter-spacing: -.01em; color: #f4f6fb; margin-bottom: 16px; }
   .btn { min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #252938; }
   .btn:hover { background: #323749; }
@@ -542,7 +544,7 @@
   <aside class="side">
     <div class="logo" id="logo" title="Lunarwave"><span class="rays" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
     <nav id="nav" aria-label="Pages"></nav>
-    <div class="me"><button aria-label="Keyboard shortcuts (?)" class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Account" style="text-decoration:none"></a></div>
+    <div class="me"><button aria-label="Keyboard shortcuts (?)" class="keys" id="keys" title="Keyboard shortcuts (?)">?</button><span id="me-name"></span><a href="#/account" class="avatar" id="me-avatar" title="Settings" style="text-decoration:none"></a></div>
   </aside>
   <main id="main"></main>
 </section>
@@ -714,7 +716,7 @@ const pages = {
   cleanup: { name: tr('Clean up'), keeper: true, render: cleanup },
   activity: { name: tr('Activity'), keeper: true, render: activity },
   debugging: { name: tr('Debugging'), render: debugging },
-  account: { name: tr('Account'), render: account },
+  account: { name: tr('Settings'), render: account },
 };
 // The language follows the person. Someone who has none yet gets the
 // browser's. true: the page starts again, in the other language.
@@ -2184,9 +2186,12 @@ async function account(main) {
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Keeper of this server') : tr('Family')}</div></div>
       <div class="actions"><button class="btn small" id="out">${tr('Sign out')}</button></div></div>
     <div class="grid two">
-      <form class="panel" id="tvf"><h3>${tr('Sign in a TV')}</h3><p class="muted small" style="margin-top:-6px">${tr('On the TV choose "Sign in with a code", then type the code it shows.')}</p>
-        <input type="text" name="code" class="code" aria-label="${tr('Code from the TV')}" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
-        <div class="err" id="tv-err"></div><button class="btn primary wide">${tr('Sign it in')}</button></form>
+      <h2 class="part">${tr('Your profile')}</h2>
+      <div class="panel"><h3>${tr('Language')}</h3><p class="muted small" style="margin-top:-6px">${tr('For you, on all your devices.')}</p>
+        <label class="field"><select id="lang" aria-label="${tr('Language')}"><option value="en" lang="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="sv" lang="sv"${LANG === 'sv' ? ' selected' : ''}>Svenska</option></select></label></div>
+      <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
+        ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
+      <h2 class="part">${tr('Sign-in and security')}</h2>
       <form class="panel" id="pwf"><h3>${tr('Change your password')}</h3>
         <label class="field"><input aria-label="${tr('Current password')}" type="password" name="current" placeholder="${tr('Current password')}" autocomplete="current-password" required></label>
         <label class="field"><input aria-label="${tr('New password')}" type="password" name="next" placeholder="${tr('New password')}" autocomplete="new-password" required minlength="10"></label>
@@ -2194,10 +2199,10 @@ async function account(main) {
         <div class="err" id="pw-err"></div><button class="btn wide">${tr('Change password')}</button></form>
       <div class="panel"><h3>${tr('Two-step sign-in')}</h3><p class="muted small" style="margin-top:-6px">${tr('Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.')}</p><div id="two" class="muted small">${tr('Looking…')}</div></div>
       <div class="panel" style="grid-column:1/-1"><h3>${tr('Signed-in devices')}</h3><p class="muted small" style="margin-top:-6px">${tr('Sign out anything you don’t recognise or no longer use.')}</p><div id="devs" class="muted small">${tr('Looking…')}</div></div>
-      <div class="panel"><h3>${tr('Language')}</h3><p class="muted small" style="margin-top:-6px">${tr('For you, on all your devices.')}</p>
-        <label class="field"><select id="lang" aria-label="${tr('Language')}"><option value="en" lang="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="sv" lang="sv"${LANG === 'sv' ? ' selected' : ''}>Svenska</option></select></label></div>
-      <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
-        ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
+      <h2 class="part">${tr('TV and other devices')}</h2>
+      <form class="panel" id="tvf"><h3>${tr('Sign in a TV')}</h3><p class="muted small" style="margin-top:-6px">${tr('On the TV choose "Sign in with a code", then type the code it shows.')}</p>
+        <input type="text" name="code" class="code" aria-label="${tr('Code from the TV')}" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
+        <div class="err" id="tv-err"></div><button class="btn primary wide">${tr('Sign it in')}</button></form>
       <div class="panel" id="appsp"><h3>${tr('Get the apps')}</h3><p class="muted small" style="margin-top:-6px">${tr('The newest apps this server carries. Once installed they update themselves.')}</p><div id="apps" class="muted small">${tr('Looking…')}</div></div>
       <div class="panel"><h3>Samsung TV</h3><p class="muted small">${tr('For Samsung TVs from 2017 on (Tizen). Turn on Developer Mode on the TV, install')} <a href="https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer" target="_blank" rel="noopener">Apps2Samsung</a> ${tr('on your PC, and in it pick <b>your own .wgt</b> with this file. It signs it for your TV and installs it. The TV app opens this server, so it updates with the server.')}</p>
         <a class="btn small" href="/tv/palantiri.wgt" download="Palantiri.wgt">Palantiri.wgt</a> <span class="muted small">${tr('Opens {0}', [esc(location.origin)])}</span></div>

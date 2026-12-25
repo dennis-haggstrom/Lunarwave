@@ -753,18 +753,20 @@ class _HomePageState extends State<HomePage> {
                   SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(pad, 12, pad, 4),
+                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 2),
                       child: Row(children: [
                         const WaveLogo(size: 38),
                         const SizedBox(width: 10),
                         Expanded(child: sections ?? const SizedBox(height: 56)),
                         _SearchButton(onTap: _openSearch),
                         const SizedBox(width: 10),
+                        const _SettingsButton(),
+                        const SizedBox(width: 10),
                         _AccountButton(name: session.user?.name ?? ''),
                       ]),
                     ),
                   ),
-                  if (hero) TvDetails(height: (screenH * 0.3).clamp(130.0, 280.0), pad: pad, fallback: first),
+                  if (hero) TvDetails(height: (screenH * 0.35).clamp(130.0, 280.0), pad: pad, fallback: first),
                   Expanded(
                     child: Device.lite
                         ? list
@@ -835,7 +837,7 @@ class _TopBar extends StatelessWidget {
             // Wide windows have it on the tabs line instead.
             if (account) const CastButton(),
             if (onSearch != null) ...[_SearchButton(onTap: onSearch!), const SizedBox(width: 10)],
-            if (account) _AccountButton(name: name) else const SizedBox(height: 40),
+            if (account) const _SettingsButton() else const SizedBox(height: 40),
           ]),
         ),
       );
@@ -846,8 +848,25 @@ class _SearchButton extends StatelessWidget {
   const _SearchButton({required this.onTap});
 
   @override
+  Widget build(BuildContext context) => _RoundButton(icon: Icons.search_rounded, label: tr('Search'), onTap: onTap);
+}
+
+class _SettingsButton extends StatelessWidget {
+  const _SettingsButton();
+
+  @override
+  Widget build(BuildContext context) => _RoundButton(icon: Icons.settings_rounded, label: tr('Settings'), onTap: () => SettingsPage.open(context));
+}
+
+class _RoundButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _RoundButton({required this.icon, required this.label, required this.onTap});
+
+  @override
   Widget build(BuildContext context) => Tooltip(
-        message: tr('Search'),
+        message: label,
         child: Material(
           color: Pal.float,
           shape: const CircleBorder(),
@@ -855,7 +874,7 @@ class _SearchButton extends StatelessWidget {
           child: InkWell(
             onTap: onTap,
             focusColor: const Color(0x55FFFFFF),
-            child: const SizedBox(width: 44, height: 44, child: Icon(Icons.search_rounded, size: 22, color: Colors.white)),
+            child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: Colors.white)),
           ),
         ),
       );
@@ -875,7 +894,7 @@ class _AccountButton extends StatelessWidget {
           child: Ink(
             decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Pal.waveColors)),
             child: InkWell(
-            onTap: () => AccountPage.open(context),
+            onTap: () => SettingsPage.open(context),
             focusColor: const Color(0x99FFFFFF),
             child: SizedBox(
               width: 44,
@@ -1457,6 +1476,8 @@ class _Rail extends StatelessWidget {
             const Spacer(),
             IconButton(tooltip: tr('Search'), onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
             const CastButton(),
+            const SizedBox(height: 4),
+            _RailItem(icon: Icons.settings_rounded, label: tr('Settings'), on: false, onTap: () => SettingsPage.open(context)),
             const SizedBox(height: 8),
             _AccountButton(name: name),
             const SizedBox(height: 18),
@@ -1502,7 +1523,11 @@ class _RailItemState extends State<_RailItem> {
             child: Column(children: [
               Icon(widget.icon, size: 24, color: c),
               const SizedBox(height: 4),
-              Text(widget.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
+              // A long word in Swedish gets a little smaller, never two lines.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(widget.label, maxLines: 1, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
+              ),
             ]),
           ),
         )),

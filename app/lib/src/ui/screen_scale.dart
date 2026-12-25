@@ -13,12 +13,15 @@ class ScreenScale extends StatelessWidget {
   final Widget child;
   const ScreenScale({required this.child, super.key});
 
+  static const largestTvText = 1.15;
+
   /// How much bigger to draw at this window size.
   static double factor(Size size, {required bool tv}) {
     if (tv) {
-      // Most TVs say 960×540 whatever their size; some boxes say more.
+      // Most TVs say 960×540 whatever their size; some boxes say more, or
+      // less, and then the pages are drawn smaller so everything still fits.
       final r = math.min(size.width / 960, size.height / 540);
-      return r < 1.05 ? 1 : r;
+      return r > .97 && r < 1.05 || r <= 0 ? 1 : r;
     }
     // Not all of it: a bigger monitor should show a bit more too.
     final r = math.min(size.width / 1920, size.height / 1080);
@@ -39,6 +42,9 @@ class ScreenScale extends StatelessWidget {
         child: MediaQuery(
           data: mq.copyWith(
             size: size,
+            // TV text is already made for across the room. A TV set to large
+            // text gets a little more, not so much that rows run together.
+            textScaler: Device.isTv ? mq.textScaler.clamp(maxScaleFactor: largestTvText) : mq.textScaler,
             devicePixelRatio: mq.devicePixelRatio * k,
             padding: mq.padding / k,
             viewPadding: mq.viewPadding / k,

@@ -143,7 +143,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
                 ]),
               if (people != null && people.any((p) => p['keeper'] == true && p['pin'] == false) && people.length > 1) ...[
                 const SizedBox(height: 24),
-                Text(tr('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Account.'),
+                Text(tr('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Settings.'),
                     textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
               ],
               if (_error != null) ...[

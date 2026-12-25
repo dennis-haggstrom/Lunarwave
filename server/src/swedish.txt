@@ -43,7 +43,7 @@ start again: scan a new code first⇒börja om: skanna en ny kod först
 the clocks of your phone and your server are about {0} minutes apart. Set both to automatic time and try again⇒klockorna i telefonen och servern skiljer sig ungefär {0} minuter. Ställ in automatisk tid på båda och försök igen
 that code isn't right. Type the newest one the app shows⇒koden stämmer inte. Skriv den senaste som appen visar
 two-step sign-in is off⇒tvåstegsinloggning är av
-turn off your own under Account, with a code⇒stäng av din egen under Konto, med en kod
+turn off your own under Settings, with a code⇒stäng av din egen under Inställningar, med en kod
 type your current PIN too (update the app if it doesn't ask for it)⇒skriv din nuvarande PIN-kod också (uppdatera appen om den inte frågar efter den)
 your current PIN is wrong⇒din nuvarande PIN-kod är fel
 the PIN is four digits⇒PIN-koden är fyra siffror
@@ -131,7 +131,7 @@ Six wrong sign-in codes for {0}, whose password was right. If that wasn't you, c
 {0} turned off two-step sign-in for {1}.⇒{0} stängde av tvåstegsinloggning för {1}.
 Two-step sign-in for {0} was turned off from the server's console.⇒Tvåstegsinloggning för {0} stängdes av från serverns konsol.
 {0} signed in on {1t}.⇒{0} loggade in på {1t}.
-New sign-in: {0} on {1t}, {2t}. Not one of you? Sign it out under Account, Signed-in devices, and change {3}'s password.⇒Ny inloggning: {0} på {1t}, {2t}. Var det ingen av er? Logga ut enheten under Konto, Inloggade enheter, och byt lösenord för {3}.
+New sign-in: {0} on {1t}, {2t}. Not one of you? Sign it out under Settings, Signed-in devices, and change {3}'s password.⇒Ny inloggning: {0} på {1t}, {2t}. Var det ingen av er? Logga ut enheten under Inställningar, Inloggade enheter, och byt lösenord för {3}.
 at home⇒hemma
 from an unknown address⇒från en okänd adress
 from {0}⇒från {0}

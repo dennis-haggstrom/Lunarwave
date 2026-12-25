@@ -163,7 +163,7 @@ class LookBar extends StatelessWidget {
                           maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
                     ),
                     if (Device.isTv)
-                      Text(tr('Stop it under Account'), style: TextStyle(color: Colors.black))
+                      Text(tr('Stop it under Settings'), style: TextStyle(color: Colors.black))
                     else
                       TextButton(
                         style: TextButton.styleFrom(foregroundColor: Colors.black),

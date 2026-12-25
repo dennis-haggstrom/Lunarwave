@@ -35,7 +35,7 @@ class PartyState {
 }
 
 /// Watch together: one person starts a party in the player and shares its
-/// four-digit code; others join with it (Account › Join a watch party).
+/// four-digit code; others join with it (Settings › Join a watch party).
 /// Play, pause and jumps from anyone happen for everyone.
 class Party {
   Party._(this._session, this.code);

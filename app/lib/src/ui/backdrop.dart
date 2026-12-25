@@ -8,7 +8,7 @@ import '../session.dart';
 import 'theme.dart';
 
 /// The night sky behind every page. A kids profile gets soft colour in the
-/// corners; in December (unless turned off on Account) snow drifts down
+/// corners; in December (unless turned off in Settings) snow drifts down
 /// behind everything.
 class Backdrop extends StatelessWidget {
   final Widget child;

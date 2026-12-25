@@ -71,7 +71,7 @@ Future<Map<int, String>> loadAvatars(Session s) async {
   }
 }
 
-/// Account: pick your picture. Returns the new name ('' = the letter).
+/// Settings: pick your picture. Returns the new name ('' = the letter).
 Future<String?> pickAvatar(BuildContext context, String name, String? current) => showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(

@@ -12,7 +12,7 @@ import '../words.dart';
 
 String _why(Object e) => plain(e);
 
-/// A page like Account: back arrow, title, a line of text, content.
+/// A page like Settings: back arrow, title, a line of text, content.
 class _Page extends StatelessWidget {
   final String title;
   final String text;

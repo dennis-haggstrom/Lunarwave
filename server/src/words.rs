@@ -247,8 +247,8 @@ mod tests {
             ("The disk for Shows is nearly full: 7 GB free.", "Disken för serier är nästan full: 7 GB ledigt."),
             ("Library scan: 2 new films, 1 new show, 1 film gone.", "Biblioteket genomsökt: 2 nya filmer, 1 ny serie, 1 film borta."),
             (
-                "New sign-in: Frodo on Pixel, at home. Not one of you? Sign it out under Account, Signed-in devices, and change Frodo's password.",
-                "Ny inloggning: Frodo på Pixel, hemma. Var det ingen av er? Logga ut enheten under Konto, Inloggade enheter, och byt lösenord för Frodo.",
+                "New sign-in: Frodo on Pixel, at home. Not one of you? Sign it out under Settings, Signed-in devices, and change Frodo's password.",
+                "Ny inloggning: Frodo på Pixel, hemma. Var det ingen av er? Logga ut enheten under Inställningar, Inloggade enheter, och byt lösenord för Frodo.",
             ),
             ("Because you watched Up", "Eftersom du såg Up"),
             ("From the '90s", "Från 90-talet"),

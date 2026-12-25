@@ -481,7 +481,7 @@ async fn turn_off(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Jso
 /// Another Keeper helps someone who lost their phone and codes.
 async fn turn_off_for(State(s): State<AppState>, AdminUser(me): AdminUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     if id == me.id {
-        return Err(ApiError::BadRequest("turn off your own under Account, with a code".into()));
+        return Err(ApiError::BadRequest("turn off your own under Settings, with a code".into()));
     }
     let u = auth::user_by_id(&s.db, id).await?.ok_or(ApiError::NotFound)?;
     if key_of(&s.db, id).await?.is_some() {
@@ -522,7 +522,7 @@ pub async fn turn_off_from_console(config: &Config, name: Option<&str>) -> anyho
     clear(&db, id).await?;
     activity::alert(&db, "signin", format!("Two-step sign-in for {name} was turned off from the server's console.")).await;
     db.close().await;
-    Ok(format!("Two-step sign-in is off for {name}. Sign in with the name and password, then turn it on again under Account."))
+    Ok(format!("Two-step sign-in is off for {name}. Sign in with the name and password, then turn it on again under Settings."))
 }
 
 // ---------- signed-in devices ----------
@@ -583,7 +583,7 @@ pub(crate) async fn tell_sign_in(s: &AppState, user: &User, device: Option<&str>
         &s.db,
         "signin",
         format!(
-            "New sign-in: {} on {name}, {from}. Not one of you? Sign it out under Account, Signed-in devices, and change {}'s password.",
+            "New sign-in: {} on {name}, {from}. Not one of you? Sign it out under Settings, Signed-in devices, and change {}'s password.",
             user.name, user.name
         ),
     )
