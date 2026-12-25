@@ -1,5 +1,25 @@
 [
  {
+  "id": 49,
+  "date": "2026-12-25",
+  "title": "Cast from the player",
+  "items": [
+   "A Cast button in the player, also for TV channels. The film goes on from where you are",
+   "On computers the back button on live TV comes back when you move the mouse",
+   "The new logo in the browser tab",
+   "Long file names stay inside the Activity box"
+  ],
+  "sv": {
+   "title": "Casta från spelaren",
+   "items": [
+    "En knapp för att casta i spelaren, även för TV-kanaler. Filmen fortsätter där du är",
+    "På datorn kommer tillbakaknappen i live-TV fram igen när du rör musen",
+    "Den nya logotypen på webbläsarens flik",
+    "Långa filnamn håller sig inom rutan Aktivitet"
+   ]
+  }
+ },
+ {
   "id": 48,
   "date": "2026-12-25",
   "title": "Fits every TV, and a new Settings page",
@@ -294,18 +314,6 @@
   "title": "App updates",
   "items": [
    "App updates carry on after a lost connection instead of starting over."
-  ]
- },
- {
-  "id": 29,
-  "date": "2026-12-24",
-  "title": "Steadier and faster",
-  "items": [
-   "Films and Live TV start again by themselves after a lost connection, where you were.",
-   "What you watch offline is remembered and sent when the server can be reached again.",
-   "The app uses less memory on phones.",
-   "Film lists, Live TV and Discover open faster.",
-   "The Keeper's phone no longer gets an alert when someone just swipes the app away."
   ]
  }
 ]

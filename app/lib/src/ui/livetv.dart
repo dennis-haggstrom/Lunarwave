@@ -1086,7 +1086,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     }));
     _casting = Cast.connected;
     Cast.changed.addListener(_castChanged);
-    _subs.add(Cast.state.listen(_castState));
+    if (Cast.supported) _subs.add(Cast.state.listen(_castState));
     _open();
   }
 
