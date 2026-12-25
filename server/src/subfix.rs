@@ -810,7 +810,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             if f.pgs && fresh_srt(&src, &side, w.code, true).is_none() {
                 match read_pictures(&path, &all_pictures, &mut pictures, f.sidx, w, log).await {
                     Some(c) if !c.is_empty() => {
-                        save_srt(&src, w, true, &c, log).await?;
+                        save_srt(s, &src, w, true, &c, log).await?;
                     }
                     _ => unread = true,
                 }
@@ -1132,7 +1132,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             };
             match text {
                 Some(c) => {
-                    let saved = save_srt(&src, w, false, &c, log).await?;
+                    let saved = save_srt(s, &src, w, false, &c, log).await?;
                     // Older files of this language would be second copies.
                     for x in side.iter().filter(|x| !x.forced && x.path != saved && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
                         let _ = retire(s, &x.path, log).await;
@@ -1327,13 +1327,18 @@ async fn read_pictures(path: &str, all: &[usize], taken: &mut Option<crate::ocr:
 }
 
 /// Saves a subtitle next to the film: "Film.en.srt", "Film.sv.forced.srt".
-async fn save_srt(src: &Path, w: &Want, forced: bool, cues: &[Cue], log: &mut Log) -> anyhow::Result<PathBuf> {
+async fn save_srt(s: &AppState, src: &Path, w: &Want, forced: bool, cues: &[Cue], log: &mut Log) -> anyhow::Result<PathBuf> {
     let stem = src.file_stem().unwrap_or_default().to_string_lossy();
     let f = src.with_file_name(format!("{stem}.{}{}.srt", w.code, if forced { ".forced" } else { "" }));
+    // Another subtitle already has that name: it goes to the recycle bin.
+    let text = write_srt(cues);
+    if tokio::fs::read(&f).await.is_ok_and(|old| old != text.as_bytes()) {
+        retire(s, &f, log).await?;
+    }
     // Whole or not at all: a full disk must not leave half a subtitle.
     let part = src.with_file_name(format!(".{stem}.{}.part", w.code));
     let done = async {
-        tokio::fs::write(&part, write_srt(cues)).await?;
+        tokio::fs::write(&part, text).await?;
         tokio::fs::rename(&part, &f).await
     }
     .await;

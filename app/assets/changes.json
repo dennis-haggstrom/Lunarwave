@@ -1,5 +1,21 @@
 [
  {
+  "id": 47,
+  "date": "2026-12-25",
+  "title": "No black box behind subtitles",
+  "items": [
+   "Subtitles are now white letters with a dark edge, on the TV, when casting and on the web page",
+   "The server turns subtitles stored as pictures into SRT files, so every device can show them"
+  ],
+  "sv": {
+   "title": "Ingen svart ruta bakom undertexter",
+   "items": [
+    "Undertexter är nu vita bokstäver med mörk kant, på TV:n, när du castar och på webbsidan",
+    "Servern gör om undertexter som är bilder till SRT-filer, så att alla enheter kan visa dem"
+   ]
+  }
+ },
+ {
   "id": 46,
   "date": "2026-12-25",
   "title": "Centred app icon",
@@ -284,15 +300,6 @@
    "Your phone tells the Keeper when someone signs in from a new device or place.",
    "Links to films stop working after a day, and app updates for Windows are checked before they are installed.",
    "Posters and server details are hidden from anyone who isn't signed in."
-  ]
- },
- {
-  "id": 27,
-  "date": "2026-12-24",
-  "title": "Night mode",
-  "items": [
-   "Night mode makes bangs quieter and voices clearer, for late evenings. Turn it on in the player under Audio and subtitles, or on the Account page. It stays on for that device until you turn it off.",
-   "It also works in the web player (the moon button), on the Samsung TV (arrow up) and while casting."
   ]
  }
 ]

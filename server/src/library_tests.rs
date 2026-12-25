@@ -262,8 +262,15 @@ async fn picture_subtitles_become_a_file() {
     sql(&s, &format!("INSERT INTO movies (id, path, title, added_at) VALUES (1, '{path}', 'Film', '2026-01-01')")).await;
     assert_eq!(crate::subcheck::judge(&crate::subcheck::tracks_of(&path).await).status, "embed");
 
+    // An older file of the same name that doesn't fit the film.
+    let old = dir.join("Film (2000).en.srt");
+    std::fs::write(&old, "1\n00:00:01,000 --> 00:00:02,000\nAnother film.\n\n").unwrap();
+    let past = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&old).unwrap().set_modified(past).unwrap();
+
     let o = crate::subfix::fix(&s, "movie", 1, None).await;
     assert_eq!(o.status, "done", "{:#?}", o.log);
+    assert!(o.log.iter().any(|l| (l.starts_with("Moved") || l.starts_with("Deleted")) && l.contains("Film (2000).en.srt")), "{:#?}", o.log);
     let srt = std::fs::read_to_string(dir.join("Film (2000).en.srt")).unwrap();
     let c = crate::subfix::parse_srt(&srt);
     assert_eq!(c.len(), 3, "{srt}");

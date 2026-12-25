@@ -786,6 +786,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final last = group == null ? null : _session.lastPick('sub', group);
     final want = last == 'off' ? '' : (last ?? _session.user?.subLang ?? '');
     final side = _sideSubs.where((s) => !s.embedded).toList();
+    final full = want.isEmpty ? null : bestSubtitle(side.where((s) => !s.forced), want);
     final i = _audioIndex ?? 0;
     final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
     final copy = codec == 'dts' || codec == 'truehd' || codec == 'mlp'
@@ -812,6 +813,7 @@ class _PlayerPageState extends State<PlayerPage> {
         'subLang': want,
         'subUrls': [for (final s in side) s.url],
         'subLangs': [for (final s in side) s.language ?? ''],
+        'subDefault': full == null ? -1 : side.indexOf(full),
         'subFormats': [for (final s in side) s.format],
         // DTS or TrueHD: this player can't play it, so the server sends
         // the same picture (4K HDR as it is) with the sound as AAC.

@@ -98,6 +98,7 @@ class HdrPlayerActivity : Activity() {
         val subLang = intent.getStringExtra("subLang")
         val subUrls = intent.getStringArrayExtra("subUrls") ?: emptyArray()
         val subLangs = intent.getStringArrayExtra("subLangs") ?: emptyArray()
+        val subDefault = intent.getIntExtra("subDefault", -1)
         val subFormats = intent.getStringArrayExtra("subFormats") ?: emptyArray()
         copyBase = intent.getStringExtra("copyUrl")
         lengthMs = intent.getLongExtra("lengthMs", 0)
@@ -133,8 +134,9 @@ class HdrPlayerActivity : Activity() {
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrls[i]))
                 .setMimeType(mime)
                 .setLanguage(subLangs.getOrNull(i))
-                // Before the film's own track in that language, which may be pictures.
-                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                // The whole film in the wanted language goes before the film's
+                // own track, which may be pictures.
+                .setSelectionFlags(if (i == subDefault) C.SELECTION_FLAG_DEFAULT else 0)
                 .build()
         }
         val builder = MediaItem.Builder()
