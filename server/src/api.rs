@@ -229,7 +229,7 @@ async fn access_guard(
     next.run(req).await
 }
 
-/// The round stone icon, e.g. for Unraid's container Icon URL.
+/// The round icon, e.g. for Unraid's container Icon URL.
 fn png(bytes: &'static [u8]) -> Response {
     (
         [
@@ -251,8 +251,8 @@ async fn web_font(Path(name): Path<String>) -> Result<Response, ApiError> {
     let (bytes, kind): (&'static [u8], &str) = match name.as_str() {
         "Inter-Regular.otf" => (include_bytes!("web/fonts/Inter-Regular.otf"), "font/otf"),
         "Inter-SemiBold.otf" => (include_bytes!("web/fonts/Inter-SemiBold.otf"), "font/otf"),
-        "Marcellus-Regular.ttf" => (
-            include_bytes!("web/fonts/Marcellus-Regular.ttf"),
+        "Outfit-SemiBold.ttf" => (
+            include_bytes!("web/fonts/Outfit-SemiBold.ttf"),
             "font/ttf",
         ),
         _ => return Err(ApiError::NotFound),

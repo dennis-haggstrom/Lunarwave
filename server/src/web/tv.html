@@ -10,67 +10,88 @@
    width, so it looks the same at 1280, 1920 or 3840 wide. */
 @font-face { font-family: Inter; src: url(/web/fonts/Inter-Regular.otf); font-weight: 400; }
 @font-face { font-family: Inter; src: url(/web/fonts/Inter-SemiBold.otf); font-weight: 600; }
-@font-face { font-family: Marcellus; src: url(/web/fonts/Marcellus-Regular.ttf); }
+@font-face { font-family: Outfit; src: url(/web/fonts/Outfit-SemiBold.ttf); font-weight: 600; }
 html { font-size: calc(100vw / 96); }
 * { box-sizing: border-box; }
-body { margin: 0; background: #050506; color: #f2f2f4; font-family: Inter, sans-serif; overflow: hidden; width: 100vw; height: 100vh; }
-.quiet { color: #9a9aa3; }
+body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-serif; overflow: hidden; width: 100vw; height: 100vh; }
+.quiet { color: #9aa1b3; }
 .hidden { display: none !important; }
 #bg { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background-size: cover; background-position: center top; opacity: 0; transition: opacity .5s; }
 #bg.on { opacity: 1; }
-#shade { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, #050506 0%, rgba(5,5,6,.92) 30%, rgba(5,5,6,.35) 65%, rgba(5,5,6,.15) 100%), linear-gradient(0deg, #050506 0%, rgba(5,5,6,.85) 45%, rgba(5,5,6,0) 75%); }
+#shade { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(90deg, #08090d 0%, rgba(8,9,13,.92) 30%, rgba(8,9,13,.35) 65%, rgba(8,9,13,.15) 100%), linear-gradient(0deg, #08090d 0%, rgba(8,9,13,.85) 45%, rgba(8,9,13,0) 75%); }
 #app { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
 .top { position: absolute; top: 2rem; left: 4rem; right: 4rem; display: flex; align-items: center; gap: 1.2rem; z-index: 3; }
-.brand { font-family: Marcellus, serif; font-size: 1.9rem; letter-spacing: .06em; margin-right: 1.5rem; display: flex; align-items: center; gap: .8rem; }
-.orb { width: 2.4rem; height: 2.4rem; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #f9a15d 0, #f25c0f 10%, #3a3d48 34%, #111216 70%); box-shadow: 0 0 1.4rem rgba(242,92,15,.35); }
-.tab { padding: .55rem 1.3rem; border-radius: 3rem; font-size: 1.15rem; color: #c8c8ce; }
-.tab.sel { background: rgba(255,255,255,.12); color: #fff; }
+.brand { font-family: Outfit, Inter, sans-serif; font-weight: 600; font-size: 2rem; letter-spacing: -.02em; flex: 1; display: flex; align-items: center; gap: .8rem; }
+/* The logo: five rays, always waving. Sized by its font size. */
+.rays { display: inline-block; position: relative; width: .918em; height: 1em; flex: none; font-size: 2.7rem; }
+.rays i { position: absolute; left: 0; height: .1646em; border-radius: .083em; background: #5b7cff; animation: 2s ease-in-out infinite; }
+.rays i:nth-child(1) { width: .354em; top: 0; background: #2fe3ff; animation-name: ray1; }
+.rays i:nth-child(2) { width: .671em; top: .2089em; background: linear-gradient(90deg, #2fe3ff, #46b0ff); animation-name: ray2; animation-delay: -1.745s; }
+.rays i:nth-child(3) { width: .918em; top: .4177em; background: linear-gradient(90deg, #46b0ff, #5b7cff 50%, #8565ff); animation-name: ray3; animation-delay: -1.49s; }
+.rays i:nth-child(4) { width: .671em; top: .6266em; background: linear-gradient(90deg, #5b7cff, #8565ff); animation-name: ray2; animation-delay: -1.236s; }
+.rays i:nth-child(5) { width: .354em; top: .8354em; background: #6f72ff; animation-name: ray1; animation-delay: -.98s; }
+@keyframes ray1 { 50% { width: .165em; } }
+@keyframes ray2 { 50% { width: .302em; } }
+@keyframes ray3 { 50% { width: .413em; } }
+.moon { display: block; }
+#sea { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+#rays { position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 30; visibility: hidden; }
+#rays > i { position: absolute; left: -50%; width: 200%; height: 20.3%; border-radius: 6rem; transform: translateX(-78%); }
+#rays.in, #rays.out { visibility: visible; }
+#rays.in > i { transform: none; transition: transform .9s cubic-bezier(.65,0,.2,1); }
+#rays.out > i { transform: translateX(78%); transition: transform .9s cubic-bezier(.65,0,.2,1); }
+#rays .rays { position: absolute; left: 50%; top: 50%; margin: -.5em 0 0 -.459em; font-size: 9rem; opacity: 0; transition: opacity .4s; }
+#rays.in .rays { opacity: 1; transition-delay: .7s; }
+.tab { padding: .55rem 1.3rem; border-radius: 3rem; font-size: 1.15rem; color: #cdd2df; }
+.tabs { display: flex; padding: .4rem; border-radius: 3rem; background: rgba(26,29,40,.92); }
+.tab.sel { background: #fff; color: #08090d; font-weight: 600; }
+.me { flex: 1; display: flex; justify-content: flex-end; }
 .f { outline: none; transition: transform .16s, box-shadow .16s, background .16s; }
 .f.focus { box-shadow: 0 0 0 .22rem #fff; }
-.tab.f.focus { background: #fff; color: #050506; box-shadow: none; }
+.tab.f.focus { background: #fff; color: #08090d; box-shadow: 0 0 0 .22rem #08090d, 0 0 0 .44rem #fff; }
+.top.on .tab.sel:not(.focus) { background: rgba(255,255,255,.16); color: #fff; }
 .detail { position: absolute; left: 4rem; top: 7.5rem; width: 46rem; z-index: 2; }
-.detail h1 { font-family: Marcellus, serif; font-weight: 400; font-size: 3.1rem; margin: 0 0 .6rem; line-height: 1.1; }
+.detail h1 { font-family: Outfit, Inter, sans-serif; font-weight: 600; letter-spacing: -.02em; font-size: 3.1rem; margin: 0 0 .6rem; line-height: 1.1; }
 .detail .logo { height: 6.5rem; width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; opacity: 0; transition: opacity .2s; }
 .detail .logo.on { opacity: 1; }
-.facts { font-size: 1.05rem; color: #c8c8ce; margin-bottom: .7rem; }
-.facts span + span::before { content: '·'; margin: 0 .55rem; color: #5c5c66; }
+.facts { font-size: 1.05rem; color: #cdd2df; margin-bottom: .7rem; }
+.facts span + span::before { content: '·'; margin: 0 .55rem; color: #6b7286; }
 .story { font-size: 1.1rem; line-height: 1.5; color: #d6d6db; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #rows { position: absolute; left: 0; right: 0; top: 23rem; bottom: 0; overflow: hidden; }
 #rowsIn { transition: transform .28s ease; }
 .row { margin-bottom: 1.6rem; }
 .row h2 { font-size: 1.25rem; font-weight: 600; margin: 0 0 .7rem 4rem; }
 .strip { white-space: nowrap; padding: .4rem 4rem; transition: transform .25s ease; }
-.card { display: inline-block; vertical-align: top; width: 10rem; margin-right: 1.1rem; border-radius: .9rem; overflow: hidden; background: #16171b; position: relative; }
-.card .pic { width: 10rem; height: 15rem; background: #1b1c21 center/cover; display: flex; align-items: flex-end; padding: .7rem; font-size: .95rem; white-space: normal; }
+.card { display: inline-block; vertical-align: top; width: 10rem; margin-right: 1.1rem; border-radius: 1.4rem; overflow: hidden; background: #12141d; position: relative; }
+.card .pic { width: 10rem; height: 15rem; background: #1b1e2a center/cover; display: flex; align-items: flex-end; padding: .7rem; font-size: .95rem; white-space: normal; }
 .card.wide { width: 19rem; }
 .card.wide .pic { width: 19rem; height: 10.7rem; }
-.card .bar { position: absolute; left: .6rem; right: .6rem; bottom: .6rem; height: .3rem; border-radius: .2rem; background: rgba(255,255,255,.25); }
-.card .bar i { display: block; height: 100%; border-radius: .2rem; background: #f25c0f; }
-.card .seen { position: absolute; top: .5rem; right: .5rem; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: rgba(0,0,0,.6); font-size: .95rem; text-align: center; line-height: 1.6rem; }
+.card .seen { position: absolute; top: .6rem; right: .6rem; padding: .35rem; border-radius: 50%; background: rgba(8,9,13,.78); }
+.card .seen svg { width: 1.5rem; height: 1.5rem; }
 .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem .8rem .7rem; font-size: .95rem; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.f.focus { transform: scale(1.07); box-shadow: 0 0 0 .22rem #fff, 0 1rem 2rem rgba(0,0,0,.6); }
 .btns { display: flex; gap: 1rem; margin-top: 1.6rem; flex-wrap: wrap; }
 .btn { padding: .85rem 1.7rem; border-radius: 3rem; background: rgba(255,255,255,.12); font-size: 1.15rem; font-weight: 600; display: inline-flex; align-items: center; gap: .6rem; }
-.btn.main { background: #f2f2f4; color: #050506; }
-.btn.f.focus { background: #f25c0f; color: #fff; box-shadow: none; transform: scale(1.05); }
+.btn.main { background: #f2f2f4; color: #08090d; }
+.btn.f.focus { background: #fff; color: #08090d; box-shadow: 0 0 0 .22rem #08090d, 0 0 0 .44rem #fff; transform: scale(1.05); }
 .page { position: absolute; top: 0; left: 0; right: 0; bottom: 0; }
 .page .detail { top: 9rem; width: 56rem; }
 .page .detail .story { -webkit-line-clamp: 5; }
 .page #rows { top: 34rem; }
-.signin { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); width: 34rem; text-align: center; }
-.signin .orb { width: 7rem; height: 7rem; margin: 0 auto 1.6rem; }
-.signin h1 { font-family: Marcellus, serif; font-weight: 400; font-size: 3rem; margin: 0 0 2rem; letter-spacing: .06em; }
-input.f { width: 100%; font: inherit; font-size: 1.3rem; padding: 1rem 1.4rem; border-radius: 1rem; border: 0; background: rgba(255,255,255,.1); color: #fff; margin-bottom: 1rem; }
-input.f.focus { box-shadow: 0 0 0 .22rem #f25c0f; }
+.signin { position: absolute; left: 8rem; top: 50%; transform: translateY(-50%); width: 31rem; }
+.signin .brand { font-size: 4.2rem; margin: 0 0 2.4rem; gap: 1.6rem; } .signin .rays { font-size: 5.4rem; }
+input.f { width: 100%; font: inherit; font-size: 1.3rem; padding: 1.05rem 1.7rem; border-radius: 3rem; border: 0; background: rgba(255,255,255,.14); color: #fff; margin-bottom: 1rem; }
+input.f::placeholder { color: #b9c0d2; }
+input.f.focus { box-shadow: 0 0 0 .22rem #fff; }
 .signin .btn { width: 100%; justify-content: center; margin-top: .6rem; }
-.msg { min-height: 1.6rem; margin-top: 1rem; color: #ff9a6b; }
-#toast { position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); background: rgba(20,20,22,.95); padding: 1rem 1.8rem; border-radius: 3rem; font-size: 1.1rem; opacity: 0; transition: opacity .3s; z-index: 20; }
+.msg { min-height: 1.6rem; margin-top: 1rem; color: #ffb59e; }
+#toast { position: fixed; left: 50%; bottom: 3rem; transform: translateX(-50%); background: rgba(26,29,40,.98); padding: 1rem 1.8rem; border-radius: 3rem; font-size: 1.1rem; opacity: 0; transition: opacity .3s; z-index: 20; }
 #toast.on { opacity: 1; }
-.menu { position: fixed; top: 0; right: 0; bottom: 0; width: 30rem; background: rgba(16,16,19,.97); padding: 4rem 2.4rem; z-index: 15; overflow: hidden; }
+.menu { position: fixed; top: 1.6rem; right: 1.6rem; bottom: 1.6rem; width: 30rem; border-radius: 2.4rem; background: rgba(18,20,29,.98); padding: 4rem 2.4rem; z-index: 15; overflow: hidden; }
 .menu h3 { font-size: 1.4rem; margin: 0 0 1.4rem; }
-.menu .opt { padding: .9rem 1.3rem; border-radius: .8rem; font-size: 1.15rem; margin-bottom: .35rem; display: flex; justify-content: space-between; }
-.menu .opt.on::after { content: '✓'; color: #f25c0f; }
-.menu .opt.f.focus { background: #fff; color: #050506; box-shadow: none; }
+.menu .opt { padding: .9rem 1.3rem; border-radius: 3rem; font-size: 1.15rem; margin-bottom: .35rem; display: flex; justify-content: space-between; }
+.menu .opt.on::after { content: '✓'; color: #46b0ff; }
+.menu .opt.f.focus { background: #fff; color: #08090d; box-shadow: none; }
 /* player */
 #player { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: #000; z-index: 10; }
 #player video { width: 100%; height: 100%; object-fit: contain; background: #000; }
@@ -80,22 +101,28 @@ input.f.focus { box-shadow: 0 0 0 .22rem #f25c0f; }
 #player.ui .osd { opacity: 1; }
 #player .ttl { font-size: 1.7rem; font-weight: 600; margin-bottom: .3rem; }
 #player .line { display: flex; align-items: center; gap: 1.4rem; margin-top: 1.4rem; font-size: 1.2rem; }
-#player .track { flex: 1; height: .45rem; background: rgba(255,255,255,.25); border-radius: .3rem; position: relative; }
-#player .track i { position: absolute; left: 0; top: 0; bottom: 0; background: #f25c0f; border-radius: .3rem; }
-#player .track b { position: absolute; top: 50%; width: 1.2rem; height: 1.2rem; margin: -.6rem 0 0 -.6rem; border-radius: 50%; background: #fff; }
-#player .hint { margin-top: 1rem; font-size: 1rem; color: #9a9aa3; }
-.spin { position: absolute; left: 50%; top: 50%; width: 4.5rem; height: 4.5rem; margin: -2.25rem; border-radius: 50%; border: .35rem solid rgba(255,255,255,.2); border-top-color: #f25c0f; animation: sp 0.9s linear infinite; }
-@keyframes sp { to { transform: rotate(360deg); } }
+/* The line waves while it plays and lies still when paused; a small moon marks the place. */
+#player .track { flex: 1; height: 2.4rem; position: relative; }
+#player .track::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: .4rem; margin-top: -.2rem; background: rgba(255,255,255,.25); border-radius: .3rem; }
+#player .track i { position: absolute; left: 0; top: 0; bottom: 0; overflow: hidden; }
+#player .track i::before { content: ''; position: absolute; left: -4.4rem; top: 0; bottom: 0; width: 100rem; background: linear-gradient(90deg, #2fe3ff, #5b7cff 40%, #b04dff);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 66 24' width='66' height='24'%3E%3Cpath d='M-33 12L-33 12.0L-30 10.0L-27 8.2L-24 6.7L-21 5.6L-18 5.1L-15 5.1L-12 5.6L-9 6.7L-6 8.2L-3 10.0L0 12.0L3 14.0L6 15.8L9 17.3L12 18.4L15 18.9L18 18.9L21 18.4L24 17.3L27 15.8L30 14.0L33 12.0L36 10.0L39 8.2L42 6.7L45 5.6L48 5.1L51 5.1L54 5.6L57 6.7L60 8.2L63 10.0L66 12.0L69 14.0L72 15.8L75 17.3L78 18.4L81 18.9L84 18.9L87 18.4L90 17.3L93 15.8L96 14.0L99 12.0' fill='none' stroke='%23fff' stroke-width='6'/%3E%3C/svg%3E") 0 50% / 4.4rem 1.6rem repeat-x; animation: flow 1.6s linear infinite; }
+#player.paused .track i::before { -webkit-mask: none; animation: none; top: 50%; bottom: auto; height: .6rem; margin-top: -.3rem; border-radius: .3rem; left: 0; }
+@keyframes flow { to { transform: translateX(4.4rem); } }
+#player .track b { position: absolute; top: 50%; width: 1.9rem; height: 1.9rem; margin: -.95rem 0 0 -.95rem; border-radius: 50%; box-shadow: 0 0 1.4rem rgba(142,162,255,.8);
+  background: radial-gradient(circle at 33% 36%, #c3cbee 0, #c3cbee 15%, transparent 17%), radial-gradient(circle at 66% 60%, #c3cbee 0, #c3cbee 12%, transparent 14%), linear-gradient(135deg, #fff, #d3daf6); }
+#player .hint { margin-top: 1rem; font-size: 1rem; color: #9aa1b3; }
+.spin { position: absolute; left: 50%; top: 50%; margin: -3.5rem 0 0 -3.2rem; } .spin .rays { font-size: 7rem; }
 /* live TV and discover */
 .card.ch { width: 15rem; }
-.card.ch .pic { width: 15rem; height: 8.4rem; background: #1b1c21 center/62% no-repeat; display: block; padding: 0; }
+.card.ch .pic { width: 15rem; height: 8.4rem; background: #1b1e2a center/62% no-repeat; display: block; padding: 0; }
 .card.ch .cap { position: static; background: none; padding: .55rem .8rem .7rem; }
 .card.ch .cap b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
-.card.ch .cap span { color: #9a9aa3; font-size: .85rem; }
+.card.ch .cap span { color: #9aa1b3; font-size: .85rem; }
 .card .tag { position: absolute; top: .5rem; left: .5rem; padding: .2rem .6rem; border-radius: 1rem; background: rgba(0,0,0,.7); font-size: .8rem; }
 .searchbox { position: absolute; top: 2rem; right: 4rem; width: 26rem; z-index: 4; }
 .searchbox input.f { margin: 0; padding: .6rem 1.2rem; font-size: 1.1rem; }
-#player .live { display: inline-block; padding: .15rem .7rem; border-radius: 1rem; background: #f25c0f; font-size: 1rem; margin-right: .8rem; vertical-align: middle; }
+#player .live { display: inline-block; padding: .15rem .7rem; border-radius: 1rem; background: #ff4d6d; font-size: 1rem; margin-right: .8rem; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -194,6 +221,7 @@ function focus(el, quiet) {
   if (!el) return;
   if (focused) focused.classList.remove('focus');
   focused = el; el.classList.add('focus');
+  var top = $('.top'); if (top) top.classList.toggle('on', top.contains(el));
   if (el.tagName === 'INPUT') el.focus(); else if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
   if (!quiet && el.onfocus2) el.onfocus2();
   reveal(el);
@@ -269,12 +297,61 @@ document.addEventListener('mouseover', function (e) { var f = e.target.closest('
 function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
 function act(node, fn) { node.classList.add('f'); node.onclick2 = fn; return node; }
 
+// ---- the look: waving logo, moons, moonlit sea ----
+var RAYS = '<span class="rays"><i></i><i></i><i></i><i></i><i></i></span>';
+// The moon fills up as you watch (percent).
+function moonBadge(p) {
+  if (!(p > 1)) return '';
+  var f = p / 100;
+  return '<div class="seen"><svg class="moon" viewBox="-12 -12 24 24"><circle r="10" fill="#3b4157"/>' + (f >= 1 ? '<circle r="10" fill="#fff"/>'
+    : '<path fill="#fff" d="M0-10A10 10 0 0 1 0 10A' + (Math.abs(1 - 2 * f) * 10).toFixed(2) + ' 10 0 0 ' + (f > .5 ? 1 : 0) + ' 0-10"/>') + '</svg></div>';
+}
+// Five rays cover the sign-in, and open again on the page behind it.
+function openWithRays(ready) {
+  var r = el('<div id="rays"></div>'), cols = ['#2fe3ff', '#46b0ff', '#5b7cff', '#8565ff', '#b04dff'];
+  cols.forEach(function (c, i) { r.appendChild(el('<i style="top:' + i * 20 + '%;background:linear-gradient(90deg,' + c + ',#08090d 20%,#08090d 80%,' + c + ');transition-delay:' + Math.abs(i - 2) * .08 + 's"></i>')); });
+  r.appendChild(el(RAYS)); document.body.appendChild(r);
+  r.offsetWidth; r.className = 'in';
+  setTimeout(ready, 1150);
+  setTimeout(function () { r.className = 'out'; }, 2700);
+  setTimeout(function () { r.remove(); }, 3900);
+}
+// Drawn once: moving water would be too much for the older TVs.
+function drawSea(c) {
+  var W = c.width = innerWidth, H = c.height = innerHeight, X = W * .7, Y = H * .36, Z = H * .64, r = Math.min(W * .11, H * .2), g = c.getContext('2d'), n = 5, i;
+  function R() { n = n * 16807 % 2147483647; return n / 2147483647; }
+  function fade(x0, y0, x1, y1, stops) { var q = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(function (s) { q.addColorStop(s[0], s[1]); }); return q; }
+  function disc(x, y, s) { g.beginPath(); g.arc(x, y, s, 0, 7); g.fill(); }
+  function hills(y, a, col, ph) { g.fillStyle = col; g.beginPath(); g.moveTo(0, Z + 1); for (var x = 0; x <= W + 4; x += 4) g.lineTo(x, y + Math.sin(x / W * 7 + ph) * a + Math.sin(x / W * 17 + ph * 2) * a * .4); g.lineTo(W, Z + 1); g.fill(); }
+  function ray(x, y, w, h) { g.lineWidth = h; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - Math.max(0, w - h) / 2, y); g.lineTo(x + Math.max(.1, w - h) / 2, y); g.stroke(); }
+  g.fillStyle = fade(0, 0, 0, Z, [[0, '#05060f'], [.6, '#0e1640'], [1, '#2b2f7d']]); g.fillRect(0, 0, W, Z);
+  g.fillStyle = '#fff'; for (i = 0; i < 200; i++) { g.globalAlpha = R() * .8; disc(R() * W, R() * Z, (.4 + R() * 1.1) * W / 1920); }
+  g.globalAlpha = 1;
+  var glow = g.createRadialGradient(X, Y, r * .8, X, Y, r * 4.2); glow.addColorStop(0, 'rgba(142,162,255,.47)'); glow.addColorStop(1, 'rgba(142,162,255,0)');
+  g.fillStyle = glow; g.fillRect(0, 0, W, Z);
+  g.fillStyle = fade(X - r, Y - r, X + r, Y + r, [[0, '#fff'], [1, '#c9d0f2']]); disc(X, Y, r);
+  g.fillStyle = '#b3bce6'; g.globalAlpha = .55;
+  [[-.35, -.25, .24], [.2, -.45, .13], [.38, .12, .2], [-.12, .38, .17], [-.6, .2, .1], [.05, -.02, .09], [.3, .62, .11]].forEach(function (m) { disc(X + m[0] * r, Y + m[1] * r, m[2] * r); });
+  g.globalAlpha = 1;
+  hills(Z - H * .035, H * .018, '#1b2060', 1); hills(Z - H * .012, H * .014, '#11153f', 3.5);
+  g.fillStyle = fade(0, Z, 0, H, [[0, '#1c2264'], [.35, '#0c1033'], [1, '#05060c']]); g.fillRect(0, Z, W, H - Z);
+  var light = fade(X - r * 2, Z, X + r * 2, H, [[0, '#2fe3ff'], [.5, '#6d8bff'], [1, '#b04dff']]);
+  n = 11;
+  for (i = 0; i < 22; i++) {
+    var v = i / 22, h = (H - Z) * (.009 + .026 * v), w = r * (1.9 - 1.1 * Math.sin(v * 2.6)) * (.7 + R() * .6) * (1 + v * .6) * (.8 + .2 * Math.cos(i * .7));
+    g.globalAlpha = (1 - v) * .9; g.strokeStyle = i < 2 ? '#dfe6ff' : light;
+    ray(X + (R() - .5) * r * .5 * (1 + v), Z + (H - Z) * (.04 + v * (.55 + .45 * v)), Math.max(h, w), h);
+  }
+  g.globalAlpha = .1; g.strokeStyle = '#8ea2ff';
+  for (i = 0; i < 34; i++) { var u = R(), x = R() * W; ray(x, Z + (H - Z) * (.04 + u * .9), (30 + R() * 110) * (.5 + u), 2 + u * 4); }
+}
+
 // ---- sign in ----
 function signOut() { token = ''; linkKey = ''; localStorage.removeItem('pal.tv.token'); showSignIn(); }
 function showSignIn() {
   onBack = null; setBg(null); scope = null;
   var app = $('#app');
-  app.innerHTML = '<div class="signin"><div class="orb"></div><h1>Lunarwave</h1>' +
+  app.innerHTML = '<canvas id="sea"></canvas><div class="signin"><div class="brand">' + RAYS + 'Lunarwave</div>' +
     '<input class="f" id="nm" placeholder="' + tr('Name') + '" autocomplete="username">' +
     '<input class="f" id="pw" type="password" placeholder="' + tr('Password') + '" autocomplete="current-password">' +
     '<input class="f" id="cd" placeholder="' + tr('Code from your phone') + '" autocomplete="off" style="display:none">' +
@@ -286,7 +363,7 @@ function showSignIn() {
     fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Language': LANG }, body: JSON.stringify({ name: name, password: pw, device: 'Samsung TV', code: code || null }) })
       .catch(function () { throw { words: NO_ANSWER }; })
       .then(function (r) { return r.json().catch(function () { return { words: r.ok ? '' : inWords('', r.status) }; }).then(function (j) { if (!r.ok) throw j; return j; }); })
-      .then(function (r) { token = r.token; localStorage.setItem('pal.tv.token', token); start(); })
+      .then(function (r) { token = r.token; localStorage.setItem('pal.tv.token', token); openWithRays(start); })
       .catch(function (e) {
         // Two-step sign-in: the password was right, now the code.
         if (e && e.two_step) {
@@ -298,19 +375,20 @@ function showSignIn() {
   });
   ['#nm', '#pw', '#cd'].forEach(function (s) { $(s).onclick2 = function () { $(s).focus(); }; $(s).addEventListener('keydown', function (e) { if (e.keyCode === 13 || e.keyCode === 65376) { e.preventDefault(); e.stopPropagation(); if (s === '#nm') focus($('#pw')); else go.onclick2(); } }); });
   focus($('#nm'));
+  drawSea($('#sea'));
 }
 
 // ---- cards ----
 function filmCard(m) {
   var p = m.duration_secs && m.position_secs ? Math.min(100, m.position_secs / m.duration_secs * 100) : 0;
   var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(m.poster_url, 342)) + '\')">' + (m.poster_url ? '' : esc(m.title)) + '</div>' +
-    (p > 1 && !m.watched ? '<div class="bar"><i style="width:' + p + '%"></i></div>' : '') + (m.watched ? '<div class="seen">✓</div>' : '') + '</div>');
+    moonBadge(m.watched ? 100 : p) + '</div>');
   c.onfocus2 = function () { showDetail(m, false); };
   return act(c, function () { openFilm(m.id); });
 }
 function showCard(s) {
   var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(img(s.poster_url, 342)) + '\')">' + (s.poster_url ? '' : esc(s.title)) + '</div>' +
-    (s.episode_count && s.watched_count >= s.episode_count ? '<div class="seen">✓</div>' : '') + '</div>');
+    moonBadge(s.episode_count ? Math.min(100, 100 * (s.watched_count || 0) / s.episode_count) : 0) + '</div>');
   c.onfocus2 = function () { showDetail(s, true); };
   return act(c, function () { openShow(s.id); });
 }
@@ -319,7 +397,7 @@ function epCard(e, onFocus) {
   var pic = e.still_url || e.backdrop_url;
   var c = el('<div class="card wide"><div class="pic" style="background-image:url(\'' + esc(img(pic, 500)) + '\')"></div>' +
     '<div class="cap">' + (e.show_title && !onFocus ? esc(e.show_title) + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + esc(e.title) : '') + '</div>' +
-    (p > 1 && !e.watched ? '<div class="bar" style="bottom:2.6rem"><i style="width:' + p + '%"></i></div>' : '') + (e.watched ? '<div class="seen">✓</div>' : '') + '</div>');
+    moonBadge(e.watched ? 100 : p) + '</div>');
   c.onfocus2 = onFocus || function () { showDetail({ title: e.show_title, overview: e.overview, backdrop_url: e.backdrop_url || e.still_url, sub: 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : '') }, true); };
   return act(c, function () { play({ kind: 'episodes', id: e.id, title: (e.show_title ? e.show_title + ' · ' : '') + 'S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : ''), pos: e.position_secs || 0, dur: e.duration_secs || (e.runtime_min ? e.runtime_min * 60 : 0) }); });
 }
@@ -356,8 +434,8 @@ function showDetail(m, show) {
 var tab = 'home';
 function frame(active) {
   var app = $('#app');
-  app.innerHTML = '<div class="top"><div class="brand"><div class="orb"></div>Lunarwave</div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
-  var top = $('.top');
+  app.innerHTML = '<div class="top"><div class="brand">' + RAYS + 'Lunarwave</div><div class="tabs"></div><div class="me"></div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
+  var top = $('.tabs');
   [['home', tr('Home')], ['films', tr('Films')], ['shows', tr('Shows')], ['live', tr('Live TV')], ['discover', tr('Discover')]].forEach(function (t) {
     if (t[0] === 'films' && me && !me.can_films) return;
     if (t[0] === 'shows' && me && !me.can_shows) return;
@@ -365,8 +443,8 @@ function frame(active) {
     var b = el('<div class="tab' + (t[0] === active ? ' sel' : '') + '">' + t[1] + '</div>');
     top.appendChild(act(b, function () { go(t[0]); }));
   });
-  var out = el('<div class="tab" style="margin-left:auto">' + tr('{0} · Sign out', [esc(me ? me.name : '')]) + '</div>');
-  top.appendChild(act(out, function () { api('/api/auth/logout', { method: 'POST' }).catch(function () {}); signOut(); }));
+  var out = el('<div class="tab">' + tr('{0} · Sign out', [esc(me ? me.name : '')]) + '</div>');
+  $('.me').appendChild(act(out, function () { api('/api/auth/logout', { method: 'POST' }).catch(function () {}); signOut(); }));
   onBack = active === 'home' ? null : function () { go('home'); };
   return $('#rowsIn');
 }
@@ -489,7 +567,7 @@ function steady(v, again, patience, gone) {
   };
 }
 function playLive(list, i) {
-  var box = el('<div id="player" class="ui"><video autoplay></video><div class="spin"></div>' +
+  var box = el('<div id="player" class="ui"><video autoplay></video><div class="spin">' + RAYS + '</div>' +
     '<div class="osd"><div class="ttl"></div><div class="quiet" data-now></div><div class="hint">' + tr('▲ ▼ change channel · OK show info · Back stop') + '</div></div></div>');
   document.body.appendChild(box);
   var v = box.querySelector('video'), spin = box.querySelector('.spin'), uiT = null, zapT = null, closed = false;
@@ -700,7 +778,7 @@ function parseVtt(text) {
   return cues;
 }
 function play(it) {
-  var box = el('<div id="player" class="ui"><video autoplay></video><div class="sub"></div><div class="spin"></div>' +
+  var box = el('<div id="player" class="ui"><video autoplay></video><div class="sub"></div><div class="spin">' + RAYS + '</div>' +
     '<div class="osd"><div class="ttl">' + esc(it.title) + '</div><div class="line"><span data-t>0:00</span><div class="track"><i></i><b></b></div><span data-d>' + (it.dur ? hms(it.dur) : '') + '</span></div>' +
     '<div class="hint">' + tr('OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles and night mode · Back stop') + '</div></div></div>');
   document.body.appendChild(box);
@@ -802,7 +880,8 @@ function play(it) {
   };
   v.addEventListener('playing', function () { spin.classList.add('hidden'); ui(); });
   v.addEventListener('waiting', function () { spin.classList.remove('hidden'); });
-  v.addEventListener('pause', ui);
+  v.addEventListener('pause', function () { box.classList.add('paused'); ui(); });
+  v.addEventListener('play', function () { box.classList.remove('paused'); });
   v.addEventListener('ended', function () {
     var at = now();
     if (it.dur && at > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); close(); return; }
@@ -839,7 +918,7 @@ function start() {
     if (!token) return;
     if (e.status && e.status < 500) return showSignIn();
     // The server is away (an update, a restart): still signed in, so wait for it.
-    $('#app').innerHTML = '<div class="signin"><div class="orb"></div><div class="msg">' + esc(e.message) + '</div></div>';
+    $('#app').innerHTML = '<div class="signin"><div class="brand">' + RAYS + 'Lunarwave</div><div class="msg">' + esc(e.message) + '</div></div>';
     setTimeout(start, 5000);
   });
 }

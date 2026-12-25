@@ -33,7 +33,6 @@ A device⇒En enhet
 A library is a folder Lunarwave watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.⇒Ett bibliotek är en mapp som Lunarwave bevakar. Nya eller ändrade videor där går genom dess flöde. Mappen måste vara kopplad till containern med skrivrättigheter.
 A name you recognise, like “Kitchen TV”.⇒Ett namn du känner igen, som ”Tv:n i köket”.
 A picture can be up to 15 MB.⇒En bild får vara högst 15 MB.
-A sound is set ({0} KB).⇒Ett ljud är valt ({0} KB).
 Above 1.0× it keeps up with playback⇒Över 1,0× hinner den med uppspelningen
 Account⇒Konto
 Action & Adventure|genre⇒Action och äventyr
@@ -297,7 +296,6 @@ Log⇒Logg
 Look at these⇒Titta på dessa
 Look before you remove.⇒Titta innan du tar bort.
 Look for new files⇒Leta efter nya filer
-Look into the stone⇒Se in i stenen
 Looking…⇒Letar…
 M3U link⇒M3U-länk
 Make another flow first⇒Gör ett annat flöde först
@@ -347,7 +345,6 @@ No log yet.⇒Ingen logg än.
 No new files⇒Inga nya filer
 No recycle bin set (PALANTIRI_RECYCLE): originals are deleted once the new file checks out.⇒Ingen papperskorg inställd (PALANTIRI_RECYCLE): originalen raderas när den nya filen är kontrollerad.
 No scan since the server started.⇒Ingen genomsökning sedan servern startade.
-No sound yet: the eye opens in silence.⇒Inget ljud än: ögat öppnas i tystnad.
 No subtitles at all⇒Inga undertexter alls
 Nobody is watching right now.⇒Ingen tittar just nu.
 None of these.⇒Inga sådana.
@@ -399,8 +396,6 @@ Open⇒Öppna
 Open it on this phone⇒Öppna den på telefonen
 OpenSubtitles isn't set up (OPENSUBTITLES_API_KEY in the Unraid template), so missing subtitles can only come from files next to the videos.⇒OpenSubtitles är inte inställt (OPENSUBTITLES_API_KEY i Unraid-mallen), så undertexter som saknas kan bara komma från filer bredvid videorna.
 Opens {0}⇒Öppnar {0}
-Orb sound⇒Stenens ljud
-Orb sound saved⇒Ljudet är sparat
 Originals go to {0}.⇒Originalen hamnar i {0}.
 Overview⇒Översikt
 Pages⇒Sidor
@@ -574,7 +569,6 @@ Swedish⇒Svenska
 TV Movie|genre⇒Tv-film
 Taken off the queue⇒Borttagen från kön
 Talk|genre⇒Pratprogram
-Tap the stone in the top bar of the phone, Windows or Linux app and the eye opens in the smoke. This sound plays while it burns (MP3, M4A or OGG, up to 8 MB).⇒Tryck på stenen högst upp i telefon-, Windows- eller Linux-appen så öppnas ögat i röken. Det här ljudet spelas medan det brinner (MP3, M4A eller OGG, högst 8 MB).
 Tell Lunarwave when Radarr and Sonarr import⇒Säg till Lunarwave när Radarr och Sonarr importerar
 Tell more: which film, what you pressed, what happened⇒Berätta mer: vilken film, vad du tryckte på, vad som hände
 Test⇒Testa
@@ -652,8 +646,6 @@ Update to version {0}?⇒Uppdatera till version {0}?
 Updated to version {0}⇒Uppdaterad till version {0}
 Updated {0} · {1}⇒Uppdaterad {0} · {1}
 Updates⇒Uppdateringar
-Upload a sound⇒Ladda upp ett ljud
-Uploading…⇒Laddar upp…
 Use⇒Använd
 Username⇒Användarnamn
 Version {0}⇒Version {0}
@@ -809,3 +801,8 @@ yesterday⇒igår
 ✓ Watched⇒✓ Sedd
 ＋ My list⇒＋ Min lista
 ＋ Request {0}⇒＋ Önska {0}
+All is calm⇒Allt är lugnt
+Needs a look⇒Behöver en titt
+Good to see you⇒Kul att se dig
+{0}% watched⇒{0}% sett
+Watched⇒Sedd

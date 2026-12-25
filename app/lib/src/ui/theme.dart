@@ -50,12 +50,10 @@ ThemeData lunarwaveTheme() {
       fillColor: Pal.glass,
       labelStyle: const TextStyle(color: Pal.quiet),
       floatingLabelStyle: const TextStyle(color: Pal.text),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 19),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(30), borderSide: BorderSide.none),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(30),
-        borderSide: const BorderSide(color: Color(0xFF9DB4FF), width: 2.5),
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+      border: const PillBorder(),
+      enabledBorder: const PillBorder(),
+      focusedBorder: const PillBorder(borderSide: BorderSide(color: Color(0xFF9DB4FF), width: 2.5)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -106,6 +104,32 @@ ThemeData lunarwaveTheme() {
       builders: {for (final p in TargetPlatform.values) p: const _FadeScale()},
     ),
   );
+}
+
+/// A fully rounded field whose label floats inside it. (An outline's label
+/// would sit across the round edge.)
+class PillBorder extends OutlineInputBorder {
+  const PillBorder({super.borderSide = BorderSide.none, super.borderRadius = const BorderRadius.all(Radius.circular(30))});
+
+  @override
+  bool get isOutline => false;
+
+  @override
+  PillBorder copyWith({BorderSide? borderSide, BorderRadius? borderRadius, double? gapPadding}) =>
+      PillBorder(borderSide: borderSide ?? this.borderSide, borderRadius: borderRadius ?? this.borderRadius);
+
+  @override
+  PillBorder scale(double t) => PillBorder(borderSide: borderSide.scale(t), borderRadius: borderRadius * t);
+
+  @override
+  ShapeBorder? lerpFrom(ShapeBorder? a, double t) => a is PillBorder
+      ? PillBorder(borderSide: BorderSide.lerp(a.borderSide, borderSide, t), borderRadius: BorderRadius.lerp(a.borderRadius, borderRadius, t)!)
+      : super.lerpFrom(a, t);
+
+  @override
+  ShapeBorder? lerpTo(ShapeBorder? b, double t) => b is PillBorder
+      ? PillBorder(borderSide: BorderSide.lerp(borderSide, b.borderSide, t), borderRadius: BorderRadius.lerp(borderRadius, b.borderRadius, t)!)
+      : super.lerpTo(b, t);
 }
 
 /// The name as it is written beside the logo.

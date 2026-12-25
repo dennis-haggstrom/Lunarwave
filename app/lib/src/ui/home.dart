@@ -982,7 +982,7 @@ class _SpotlightState extends State<_Spotlight> {
     final size = MediaQuery.sizeOf(context);
     final phone = size.width < 700;
     final h = phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0);
-    final left = phone ? 22.0 : widget.pad + 8;
+    final left = phone ? 22.0 : widget.pad;
     final resume = film.positionSecs > 0;
     return MouseRegion(
       onEnter: (_) => _paused = true,
@@ -1627,7 +1627,7 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
         if (widget.hero)
           Container(
             height: phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0),
-            padding: EdgeInsets.fromLTRB(phone ? 22 : pad + 8, 0, 0, phone ? 30 : 64),
+            padding: EdgeInsets.fromLTRB(phone ? 22 : pad, 0, 0, phone ? 30 : 64),
             decoration: const BoxDecoration(
               gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x0FFFFFFF), Color(0x00FFFFFF)]),
             ),
