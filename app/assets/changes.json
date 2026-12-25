@@ -1,5 +1,23 @@
 [
   {
+    "id": 41,
+    "date": "2026-12-25",
+    "title": "Looks right on every screen",
+    "items": [
+      "On big and 4K monitors, text, posters and menus grow with the window",
+      "On ultrawide monitors, channels and episodes sit in two columns and film pictures are no longer cut to a strip",
+      "The web page grows on big monitors too"
+    ],
+    "sv": {
+      "title": "Ser bra ut på alla skärmar",
+      "items": [
+        "På stora skärmar och 4K-skärmar växer text, affischer och menyer med fönstret",
+        "På ultrabreda skärmar visas kanaler och avsnitt i två spalter, och filmbilderna beskärs inte längre till en remsa",
+        "Webbsidan växer också på stora skärmar"
+      ]
+    }
+  },
+  {
     "id": 40,
     "date": "2026-12-25",
     "title": "Subtitles that were missing on Chromecast",
@@ -248,17 +266,6 @@
       "On computers the next episode is opened during the last minute of this one, so it follows without a pause.",
       "Dragging along the bar on a computer shows the film as you go.",
       "Google TV keeps the last seconds in memory, so a short jump back is quicker."
-    ]
-  },
-  {
-    "id": 21,
-    "date": "2026-12-24",
-    "title": "Play and jump at once",
-    "items": [
-      "Resume starts right away. It may begin a few seconds before where you stopped.",
-      "Computers keep more of the film in memory, so short jumps don't have to ask the server again.",
-      "Requests say Requested until a download really runs, then Downloading.",
-      "Playback info shows how long the last start and jump took."
     ]
   }
 ]
