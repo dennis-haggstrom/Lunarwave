@@ -149,6 +149,23 @@ pub async fn spelling(cues: &[Cue], code: &str) -> anyhow::Result<(usize, Vec<(S
             words.push(w.to_string());
         }
     }
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for l in ask(dict, &words).await? {
+        *counts.entry(l).or_default() += 1;
+    }
+    let mut bad: Vec<(String, usize)> = counts.into_iter().collect();
+    bad.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    Ok((words.len(), bad))
+}
+
+/// Those of the words the dictionary doesn't know.
+pub async fn unknown(words: impl Iterator<Item = &str>, code: &str) -> anyhow::Result<std::collections::HashSet<String>> {
+    let words: Vec<String> = words.map(str::to_string).collect();
+    Ok(ask(if code == "sv" { "sv_SE" } else { "en_US" }, &words).await?.into_iter().collect())
+}
+
+/// The misspelled ones, each time they come up.
+async fn ask(dict: &str, words: &[String]) -> anyhow::Result<Vec<String>> {
     let mut child = tokio::process::Command::new("hunspell")
         // Without -i it reads the text as Latin-1 where no locale is set (as
         // in the container) and cuts words at å, ä and ö.
@@ -165,15 +182,7 @@ pub async fn spelling(cues: &[Cue], code: &str) -> anyhow::Result<(usize, Vec<(S
     });
     let out = child.wait_with_output().await?;
     let _ = writer.await;
-    let mut counts: HashMap<String, usize> = HashMap::new();
-    for l in String::from_utf8_lossy(&out.stdout).lines() {
-        if !l.trim().is_empty() {
-            *counts.entry(l.trim().to_string()).or_default() += 1;
-        }
-    }
-    let mut bad: Vec<(String, usize)> = counts.into_iter().collect();
-    bad.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
-    Ok((words.len(), bad))
+    Ok(String::from_utf8_lossy(&out.stdout).lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect())
 }
 
 pub async fn check(cues: &[Cue], code: &str, other: Option<&[Cue]>) -> Quality {

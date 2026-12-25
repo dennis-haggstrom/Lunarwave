@@ -46,14 +46,23 @@ bool isLanguage(String code, {String? language, String? title}) {
   return words.any((w) => w.length > 2 && aliases.contains(w));
 }
 
+/// Lower is better: the whole film before forced lines only, and text
+/// before pictures.
+int subtitleRank(SubtitleInfo s) => (s.forced ? 2 : 0) + (s.burn != null ? 1 : 0);
+
+/// Whether a track's codec is a picture one (Blu-ray, DVD, broadcast).
+bool isPictureCodec(String? codec) {
+  final c = (codec ?? '').toLowerCase();
+  return c.contains('pgs') || c.contains('dvd') || c.contains('dvb') || c.contains('vobsub') || c == 'xsub';
+}
+
 /// The subtitles to start with in language [want]: the whole film before
 /// forced lines only, and text before pictures (those need the server to
 /// draw them in). Null when there are none.
 SubtitleInfo? bestSubtitle(Iterable<SubtitleInfo> all, String want) {
-  int rank(SubtitleInfo s) => (s.forced ? 2 : 0) + (s.burn != null ? 1 : 0);
   SubtitleInfo? best;
   for (final s in all) {
-    if (isLanguage(want, language: s.language) && (best == null || rank(s) < rank(best))) best = s;
+    if (isLanguage(want, language: s.language) && (best == null || subtitleRank(s) < subtitleRank(best))) best = s;
   }
   return best;
 }

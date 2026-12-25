@@ -7,6 +7,7 @@ import 'package:bonsoir/bonsoir.dart';
 import 'package:cast/cast_channel/cast_channel.pb.dart';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_chrome_cast/flutter_chrome_cast.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -88,6 +89,7 @@ class Cast {
     if (_desktop) {
       return _Desk.load(url: url, title: title, subtitle: subtitle, image: image, subUrl: subUrl, subName: subName, subLang: subLang);
     }
+    _plainSubtitles(subUrl != null && defaultTargetPlatform == TargetPlatform.android);
     await GoogleCastRemoteMediaClient.instance.loadMedia(
       GoogleCastMediaInformationAndroid(
         contentId: url,
@@ -121,6 +123,24 @@ class Cast {
       autoPlay: true,
       activeTrackIds: subUrl == null ? const [] : const [1],
     );
+  }
+
+  static StreamSubscription? _styling;
+
+  /// White letters without the black box behind them. The plugin leaves the
+  /// style out when it loads a film, so it is set once the film plays.
+  static void _plainSubtitles(bool on) {
+    _styling?.cancel();
+    _styling = null;
+    if (!on) return;
+    var playing = false;
+    _styling = GoogleCastRemoteMediaClient.instance.mediaStatusStream.listen((s) {
+      final now = s?.playerState == CastMediaPlayerState.playing;
+      if (now && !playing) {
+        const MethodChannel('palantiri/device').invokeMethod<void>('castSubtitles').catchError((_) {});
+      }
+      playing = now;
+    });
   }
 
   static Future<void> play() => _desktop ? _Desk.media('PLAY') : GoogleCastRemoteMediaClient.instance.play();
@@ -309,6 +329,14 @@ class _Desk {
               'language': ?subLang,
             }
           ],
+        if (subUrl != null)
+          'textTrackStyle': {
+            'foregroundColor': '#FFFFFFFF',
+            'backgroundColor': '#00000000',
+            'windowType': 'NONE',
+            'edgeType': 'OUTLINE',
+            'edgeColor': '#000000FF',
+          },
       },
     });
   }

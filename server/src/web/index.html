@@ -210,7 +210,7 @@
   .wbtn:hover { background: rgba(255,255,255,.28); }
   .wspin { grid-area: 1/1; place-self: center; width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin 1s linear infinite; opacity: 0; transition: opacity .3s; pointer-events: none; }
   #wplayer.loading .wspin { opacity: 1; }
-  video::cue { background: rgba(0,0,0,.55); font-size: clamp(16px, 2.6vw, 34px); }
+  video::cue { background: transparent; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; font-size: clamp(16px, 2.6vw, 34px); }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Phones */

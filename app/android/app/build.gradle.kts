@@ -75,4 +75,6 @@ dependencies {
     // HDR films on Google TV play with Android's own player (real HDR10).
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
+    // The look of subtitles while casting; the same version as flutter_chrome_cast has.
+    implementation("com.google.android.gms:play-services-cast-framework:21.5.0")
 }

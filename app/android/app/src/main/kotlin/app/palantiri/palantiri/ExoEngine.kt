@@ -22,10 +22,21 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Subtitles as white letters with a dark edge. Android's own default is a
+ * black box behind every line.
+ */
+fun plainSubtitles(v: PlayerView) {
+    v.subtitleView?.setStyle(
+        CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
+    )
+}
 
 /**
  * Android's own player (ExoPlayer) for the Lunarwave player on Google TV.
@@ -118,6 +129,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load).build()
         val v = PlayerView(activity)
         v.useController = false
+        plainSubtitles(v)
         v.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         v.setShutterBackgroundColor(Color.BLACK)
         v.setBackgroundColor(Color.BLACK)

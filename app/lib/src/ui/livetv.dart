@@ -1232,7 +1232,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
             if (v.abs() > 300) _step(v < 0 ? 1 : -1);
           },
           child: Stack(fit: StackFit.expand, children: [
-            Video(controller: _video, controls: NoVideoControls),
+            Video(controller: _video, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles),
             if (_guide) Positioned(left: 0, top: 0, bottom: 0, child: _MiniGuide(channels: widget.channels, cursor: _cursor, playing: _index, onPick: _jumpTo)),
             if (_digits.isNotEmpty || _digitNote != null)
               Positioned(

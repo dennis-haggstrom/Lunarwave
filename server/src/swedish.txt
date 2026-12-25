@@ -148,7 +148,7 @@ Library scan: {0c}.⇒Biblioteket genomsökt: {0c}.
 Removed {0} leftover copies from failed subtitle fixes ({1} GB).⇒Tog bort {0} kvarglömda kopior från misslyckade undertexträttningar ({1} GB).
 Subtitles fixed in {0}.⇒Undertexterna rättade i {0}.
 Fixing subtitles failed for {0}.⇒Det gick inte att rätta undertexterna i {0}.
-The subtitle run stopped: a disk is full. Empty the recycle bin, then start it again.⇒Undertexträttningen stannade: en disk är full. Töm papperskorgen och starta den igen.
+The recycle bin is full, so the subtitle run only does the films that need no new copy. Empty the recycle bin, then start it again.⇒Papperskorgen är full, så undertexträttningen tar bara de filmer som inte behöver en ny kopia. Töm papperskorgen och starta den igen.
 {0} started the update to version {1}.⇒{0} startade uppdateringen till version {1}.
 The update to version {0} stopped: {1t}. Nothing was changed.⇒Uppdateringen till version {0} avbröts: {1t}. Inget ändrades.
 {0} asked to go back to version {1}.⇒{0} bad om att gå tillbaka till version {1}.
@@ -171,6 +171,9 @@ SDH {0t} subtitle to remove or clean⇒En {0t} undertext med ljudbeskrivningar (
 {0t} file next to an embedded {1} track⇒En {0t} fil bredvid ett inbäddat spår på samma språk
 {0} embedded {1t} tracks⇒{0} inbäddade spår: {1t}
 {0} {1t} files⇒{0} filer: {1t}
+Embedded {0t} track is pictures, not text⇒Ett inbäddat {0t} spår är bilder, inte text
+Embedded forced {0t} track is pictures, not text⇒Ett inbäddat tvingat {0t} spår är bilder, inte text
+Embedded {0t} track isn't SRT⇒Ett inbäddat {0t} spår är inte SRT
 {0t} is a file, not embedded yet⇒En {0t} undertext är en fil, inte inbäddad än
 Embedded {0t} track is named {1}, not {2}⇒Ett inbäddat {0t} spår heter {1}, inte {2}
 English⇒engelsk

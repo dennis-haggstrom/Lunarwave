@@ -211,7 +211,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
-        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls)),
+        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles)),
         Positioned.fill(
           child: PlayerControls(
             player: _player,

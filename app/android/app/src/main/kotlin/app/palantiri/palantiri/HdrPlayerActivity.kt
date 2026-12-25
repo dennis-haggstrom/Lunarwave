@@ -104,6 +104,7 @@ class HdrPlayerActivity : Activity() {
 
         val view = PlayerView(this)
         view.keepScreenOn = true
+        plainSubtitles(view)
         view.setShowSubtitleButton(true)
         view.setShowNextButton(false)
         view.setShowPreviousButton(false)
@@ -132,6 +133,8 @@ class HdrPlayerActivity : Activity() {
             MediaItem.SubtitleConfiguration.Builder(Uri.parse(subUrls[i]))
                 .setMimeType(mime)
                 .setLanguage(subLangs.getOrNull(i))
+                // Before the film's own track in that language, which may be pictures.
+                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
                 .build()
         }
         val builder = MediaItem.Builder()

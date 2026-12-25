@@ -53,6 +53,8 @@ pub fn find(video: &Path) -> Vec<Subtitle> {
                 .map(|e| e.to_ascii_lowercase());
             let name = p.file_name().and_then(|n| n.to_str()).unwrap_or_default();
             ext.is_some_and(|e| EXTS.contains(&e.as_str()))
+                // A bad track the fixer took out, on its way to the recycle bin.
+                && !name.contains(".replaced.")
                 // "Film 1" must not take what belongs to "Film 10".
                 && name.strip_prefix(stem).is_some_and(|r| !r.starts_with(char::is_alphanumeric))
         })
@@ -122,6 +124,7 @@ mod tests {
             "Other.srt",
             "Alien (1979)2.en.srt",
             "Alien (1979).nfo",
+            "Alien (1979).replaced.en.srt",
         ] {
             std::fs::write(d.path().join(f), "x").unwrap();
         }

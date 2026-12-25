@@ -142,7 +142,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // With Android's own player the picture is behind the app: nothing here.
   late final Widget _tvVideo = _video == null
       ? const SizedBox.expand()
-      : RepaintBoundary(child: Video(key: _videoKey, controller: _video!, controls: NoVideoControls));
+      : RepaintBoundary(child: Video(key: _videoKey, controller: _video!, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles));
   final _videoKey = GlobalKey<VideoState>();
   double _subLift = 24;
 
@@ -1007,23 +1007,39 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// Turns on subtitles in the person's language, if the film has them:
-  /// full subtitles before forced ones, the file's own before side files.
+  /// full subtitles before forced ones, text before pictures, and the
+  /// film's own before files next to it.
   void _pickSubtitles(List<SubtitleTrack> inFile) {
     final want = _wantedSub;
     if (want == null || _burn != null) return;
-    bool forced(String? title) => (title ?? '').toLowerCase().contains('forced');
     final own = inFile.where((t) => isLanguage(want, language: t.language, title: t.title)).toList()
-      ..sort((a, b) => (forced(a.title) ? 1 : 0) - (forced(b.title) ? 1 : 0));
-    if (own.isNotEmpty) {
+      ..sort((a, b) => _rankOwn(a) - _rankOwn(b));
+    final side = bestSubtitle(_sideSubs.where((s) => _height != null || !s.embedded), want);
+    if (own.isNotEmpty && (side == null || _rankOwn(own.first) <= subtitleRank(side))) {
       _player.setSubtitleTrack(own.first);
-      return;
+    } else if (side != null) {
+      _useSideSub(side);
     }
-    final side = _sideSubs
-        .where((s) => (_height != null || !s.embedded) && isLanguage(want, language: s.language))
-        .toList()
-      ..sort((a, b) => (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
-    if (side.isNotEmpty) _useSideSub(side.first);
   }
+
+  /// Pictures (Blu-ray, DVD) rather than text.
+  static bool _isPicture(SubtitleTrack t) => t.image == true || isPictureCodec(t.codec);
+
+  /// As [subtitleRank], for a track in the film. The server knows which of
+  /// them only hold the forced lines when the track's name doesn't say.
+  int _rankOwn(SubtitleTrack t) {
+    final n = int.tryParse(t.id);
+    final text = _sideSubs.where((s) => s.embedded && t.language != null && isLanguage(t.language!, language: s.language));
+    final forced = (t.title ?? '').toLowerCase().contains('forced') ||
+        (_isPicture(t)
+            ? n != null && _picSubs.any((s) => s.burn == n - 1 && s.forced)
+            : text.isNotEmpty && text.every((s) => s.forced));
+    return (forced ? 2 : 0) + (_isPicture(t) ? 1 : 0);
+  }
+
+  /// Whether there is text to show instead of a picture track.
+  bool _hasText(String? language, {required bool forced}) =>
+      language != null && _sideSubs.any((s) => s.forced == forced && isLanguage(language, language: s.language));
 
   /// The chapter playing at [secs], e.g. "Chapter 4 · The Mines", or null.
   String? _chapterAt(double secs) {
@@ -2158,7 +2174,8 @@ class _PlayerPageState extends State<PlayerPage> {
           _player.setSubtitleTrack(SubtitleTrack.no());
         },
       ),
-      for (final s in embedded)
+      // Pictures only where the same subtitles aren't there as text.
+      for (final s in embedded.where((s) => !_isPicture(s) || !_hasText(s.language, forced: _rankOwn(s) >= 2)))
         (
           id: 'e${s.id}',
           label: '${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? tr('Subtitle {0}', [s.id])}'.trim(),
@@ -2174,7 +2191,7 @@ class _PlayerPageState extends State<PlayerPage> {
       for (final s in _sideSubs.where((s) => _height != null || !s.embedded))
         (
           id: 's${s.url}',
-          label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${s.embedded ? '' : tr(' · file')}'.trim(),
+          label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${s.embedded || !embedded.any((t) => !_isPicture(t) && s.language != null && isLanguage(s.language!, language: t.language)) ? '' : tr(' · file')}'.trim(),
           on: _burn == null && current.subtitle.id == s.url,
           pick: () {
             if (s.language != null) _remember('sub', s.language!);
@@ -2182,7 +2199,7 @@ class _PlayerPageState extends State<PlayerPage> {
           },
         ),
       if (_height != null)
-        for (final s in _picSubs)
+        for (final s in _picSubs.where((s) => !_hasText(s.language, forced: s.forced)))
           (
             id: 'p${s.burn}',
             label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${tr(' · picture')}'.trim(),
@@ -2415,7 +2432,7 @@ class _PlayerPageState extends State<PlayerPage> {
       body: _pinch(Stack(children: [
         // Phones: the picture fills the screen (the edges are cut); a pinch
         // or the button switches between filling and the whole picture.
-        Positioned.fill(child: _video == null ? const SizedBox.expand() : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls, fit: _fill ? BoxFit.cover : BoxFit.contain))),
+        Positioned.fill(child: _video == null ? const SizedBox.expand() : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles, fit: _fill ? BoxFit.cover : BoxFit.contain))),
         Positioned.fill(
           child: PlayerControls(
             player: _player,

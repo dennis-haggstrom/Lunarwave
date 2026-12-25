@@ -59,6 +59,9 @@ pub struct Track {
     pub embedded: bool,
     /// A picture track (PGS, VobSub): can only become text through OCR.
     pub image: bool,
+    /// SRT, what every device can show. (False in checks from before this.)
+    #[serde(default)]
+    pub srt: bool,
     pub title: Option<String>,
     /// File name for side files.
     pub file: Option<String>,
@@ -94,7 +97,22 @@ pub fn judge(tracks: &[Track]) -> Verdict {
         if !sdh.is_empty() {
             problems.push(format!("SDH {name} subtitle to remove or clean"));
         }
-        if !inside.is_empty() && !outside.is_empty() {
+        // A picture track with an SRT file next to it is as it should be:
+        // the text is shown, and the film needed no new copy.
+        let pictures = !inside.is_empty() && inside.iter().all(|t| t.image);
+        if pictures {
+            if !outside.iter().any(|t| t.srt) {
+                embed.push(format!("Embedded {name} track is pictures, not text"));
+            }
+        }
+        let styled = inside.iter().any(|t| !t.image && !t.srt);
+        if styled {
+            embed.push(format!("Embedded {name} track isn't SRT"));
+        }
+        if of_lang.iter().any(|t| t.embedded && t.forced && !t.sdh && t.image) && !of_lang.iter().any(|t| !t.embedded && t.forced && t.srt) {
+            embed.push(format!("Embedded forced {name} track is pictures, not text"));
+        }
+        if !inside.is_empty() && !outside.is_empty() && !pictures {
             problems.push(format!("{name} file next to an embedded {name} track"));
         } else if inside.len() > 1 {
             problems.push(format!("{} embedded {name} tracks", inside.len()));
@@ -161,6 +179,7 @@ pub async fn tracks_of(path: &str) -> Vec<Track> {
                     s.codec_name.as_deref(),
                     Some("hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub")
                 ),
+                srt: s.codec_name.as_deref() == Some("subrip"),
                 title,
                 file: None,
             }
@@ -175,6 +194,7 @@ pub async fn tracks_of(path: &str) -> Vec<Track> {
             sdh: s.sdh,
             embedded: false,
             image: matches!(s.format.as_str(), "sub" | "idx" | "sup"),
+            srt: s.format == "srt",
             title: None,
             file: s.path.file_name().map(|n| n.to_string_lossy().into_owned()),
         });
@@ -193,7 +213,8 @@ fn stamp(path: &str) -> String {
             .map(|d| d.as_secs())
             .unwrap_or(0)
     };
-    let mut parts = vec![format!("{}", mtime(Path::new(path)))];
+    // The number goes up when the rules change, so everything is checked again.
+    let mut parts = vec!["2".to_string(), format!("{}", mtime(Path::new(path)))];
     for s in crate::subtitles::find(Path::new(path)) {
         parts.push(format!(
             "{}:{}",
@@ -403,6 +424,7 @@ mod tests {
             sdh: false,
             embedded,
             image: false,
+            srt: true,
             title: title.map(str::to_string),
             file: None,
         }
@@ -446,6 +468,21 @@ mod tests {
         sdh.sdh = true;
         let v = judge(&[sdh, t("en", false, None), t("sv", true, Some("Swedish"))]);
         assert_eq!(v.status, "problem");
+
+        // Pictures want an SRT file next to them, and are fine with one.
+        let pics = || {
+            let mut p = t("en", true, Some("English"));
+            (p.image, p.srt) = (true, false);
+            p
+        };
+        let sv = || t("sv", true, Some("Swedish"));
+        let v = judge(&[pics(), sv()]);
+        assert_eq!(v.status, "embed");
+        assert_eq!(v.problems, vec!["Embedded English track is pictures, not text"]);
+        assert_eq!(judge(&[pics(), sv(), t("en", false, None)]).status, "ok");
+        let mut ass = sv();
+        ass.srt = false;
+        assert_eq!(judge(&[t("en", true, Some("English")), ass]).problems, vec!["Embedded Swedish track isn't SRT"]);
 
         let named = [t("en", true, Some("eng")), t("sv", true, Some("Swedish"))];
         assert_eq!(judge(&named).status, "embed");

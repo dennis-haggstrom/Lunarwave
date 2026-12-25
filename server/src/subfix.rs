@@ -10,6 +10,10 @@
 //! 4. else one is fetched from OpenSubtitles (never SDH, never machine
 //!    translated; a match on the file's own hash first).
 //!
+//! Picture tracks (Blu-ray) can't be shown everywhere. Their text (from 2-4,
+//! else read off the pictures, see ocr.rs) is saved as an SRT file next to
+//! the video. That needs no new copy of the film, and the pictures stay in it.
+//!
 //! Anything that comes from outside the file is checked against the film
 //! before it goes in: its lines must line up with the speech (or with the
 //! other language's subtitles). An offset or a 25/23.976 fps drift is
@@ -564,6 +568,8 @@ struct Stream {
     image: bool,
     /// Already SRT (subrip), which every device can show.
     srt: bool,
+    /// Blu-ray pictures, which can be read as text (ocr.rs).
+    pgs: bool,
     title: Option<String>,
 }
 
@@ -586,6 +592,7 @@ async fn streams(path: &str) -> Vec<Stream> {
                     Some("hdmv_pgs_subtitle" | "dvd_subtitle" | "dvb_subtitle" | "xsub")
                 ),
                 srt: s.codec_name.as_deref() == Some("subrip"),
+                pgs: s.codec_name.as_deref() == Some("hdmv_pgs_subtitle"),
                 title,
             }
         })
@@ -722,6 +729,10 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     let mut used_files: Vec<PathBuf> = Vec::new();
     let mut changed = false;
     let mut missing = Vec::new();
+    // Picture tracks: taken out of the film once, when first needed.
+    let all_pictures: Vec<usize> = embedded.iter().filter(|e| e.pgs && !e.sdh && e.lang.is_some()).map(|e| e.sidx).collect();
+    let mut pictures: Option<crate::ocr::Pictures> = None;
+    let mut unread = false;
 
     // The text of each kept embedded track, for the quality check.
     let mut texts: std::collections::HashMap<&str, Vec<Cue>> = std::collections::HashMap::new();
@@ -796,6 +807,14 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         }
         if let Some(f) = forced {
             chosen.push((w, true, Source::Keep(f.sidx)));
+            if f.pgs && fresh_srt(&src, &side, w.code, true).is_none() {
+                match read_pictures(&path, &all_pictures, &mut pictures, f.sidx, w, log).await {
+                    Some(c) if !c.is_empty() => {
+                        save_srt(&src, w, true, &c, log).await?;
+                    }
+                    _ => unread = true,
+                }
+            }
         } else if let Some(f) = side.iter().find(|x| x.forced && !x.sdh && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
             match read_subtitle(&f.path.to_string_lossy(), None).await {
                 Ok(c) if !c.is_empty() => {
@@ -851,6 +870,11 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             // A picture track: look for a synced SRT first, and keep the
             // pictures only if there is none.
             if f.image && !fall_through {
+                if let Some(x) = fresh_srt(&src, &side, w.code, false) {
+                    log.line(format!("{}: the embedded track is pictures; {} is shown instead", w.name, x.display()));
+                    chosen.push((w, false, Source::Keep(f.sidx)));
+                    continue;
+                }
                 log.line(format!("{}: the embedded track is pictures; looking for a text one every device can show", w.name));
                 image_fallback = Some(f.sidx);
                 fall_through = true;
@@ -863,11 +887,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 continue;
             }
             if !fall_through {
-            if f.image {
-                log.line(format!("{}: embedded picture subtitle kept (text recognition isn't built yet)", w.name));
-            } else {
-                log.line(format!("{}: embedded track kept", w.name));
-            }
+            log.line(format!("{}: embedded track kept", w.name));
             chosen.push((w, false, Source::Keep(f.sidx)));
             // Files next to it are duplicates now.
             for x in side.iter().filter(|x| !x.forced && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
@@ -1080,13 +1100,51 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 continue;
             }
         }
-        if let (None, Some(i)) = (&picked, image_fallback) {
-            log.line(format!("{}: no text subtitle found, so the picture track stays", w.name));
+        if let Some(i) = image_fallback {
             chosen.push((w, false, Source::Keep(i)));
+            let text = match picked.take() {
+                Some((cues, from, _)) => {
+                    log.line(format!("{}: using {from}", w.name));
+                    Some(cues)
+                }
+                None if embedded[i].pgs => {
+                    log.line(format!("{}: no text subtitle found, so the pictures are read", w.name));
+                    let c = read_pictures(&path, &all_pictures, &mut pictures, i, w, log).await;
+                    match c {
+                        Some(c) => {
+                            let c = clean_sdh(&c);
+                            let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
+                            let q = crate::subquality::check(&c, w.code, other).await;
+                            log.line(format!(
+                                "{}: {} lines read, {:.1}% of {} words misspelled{}",
+                                w.name,
+                                c.len(),
+                                100.0 * q.spelling_ratio(),
+                                q.words,
+                                if q.examples.is_empty() { String::new() } else { format!(" ({})", q.examples.join(", ")) },
+                            ));
+                            (!c.is_empty() && !q.wrong_language(w.code) && q.spelling_ratio() <= BAD_READING).then_some(c)
+                        }
+                        None => None,
+                    }
+                }
+                None => None,
+            };
+            match text {
+                Some(c) => {
+                    let saved = save_srt(&src, w, false, &c, log).await?;
+                    // Older files of this language would be second copies.
+                    for x in side.iter().filter(|x| !x.forced && x.path != saved && x.language.as_deref().and_then(lang_code) == Some(w.code)) {
+                        let _ = retire(s, &x.path, log).await;
+                    }
+                    texts.insert(w.code, c);
+                }
+                None => {
+                    log.line(format!("{}: the pictures couldn't be read well enough, so they stay as they are", w.name));
+                    unread = true;
+                }
+            }
             continue;
-        }
-        if image_fallback.is_some() && picked.is_some() {
-            log.line(format!("{}: the picture track is replaced by text (the original file goes to the recycle folder)", w.name));
         }
         match picked {
             Some((cues, from, file)) => {
@@ -1123,8 +1181,8 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         changed = true;
     }
     if !changed {
-        log.line("Nothing to change.");
-        return Ok(if missing.is_empty() { "done" } else { "missing" });
+        log.line(if all_pictures.is_empty() { "Nothing to change." } else { "Nothing to change in the film itself." });
+        return Ok(if unread { "skipped" } else if missing.is_empty() { "done" } else { "missing" });
     }
     if chosen.is_empty() && embedded.is_empty() {
         log.line("Nothing found to add.");
@@ -1207,6 +1265,13 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         // The original is still in place: don't leave a second film behind.
         if src.exists() {
             let _ = tokio::fs::remove_file(&tmp).await;
+            for f in used_files.iter().filter(|f| f.to_string_lossy().contains(".replaced.")) {
+                let _ = tokio::fs::remove_file(f).await;
+            }
+        }
+        if is_full(&e) {
+            FULL.store(true, Ordering::SeqCst);
+            return Err(e.context("the recycle bin has no room for the original, so nothing was changed. Empty it first"));
         }
         return Err(e);
     }
@@ -1225,7 +1290,68 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     Ok("done")
 }
 
-/// Set when a fix failed for lack of room, so the run stops.
+/// Above this share of misspelled words the pictures weren't read right.
+/// (Clean subtitles with slang and made-up names come to about 3%.)
+const BAD_READING: f64 = 0.06;
+
+/// The text file that is shown instead of a picture track, unless the film
+/// is newer than it (then its timing has to be checked again).
+fn fresh_srt(src: &Path, side: &[crate::subtitles::Subtitle], code: &str, forced: bool) -> Option<PathBuf> {
+    let time = |p: &Path| std::fs::metadata(p).and_then(|m| m.modified()).ok();
+    let film = time(src)?;
+    side.iter()
+        .filter(|x| x.format == "srt" && x.forced == forced && !x.sdh && x.language.as_deref().and_then(lang_code) == Some(code))
+        .find(|x| time(&x.path).is_some_and(|t| t >= film))
+        .map(|x| x.path.clone())
+}
+
+/// The text of a picture track; None (and why in the log) when it can't be read.
+async fn read_pictures(path: &str, all: &[usize], taken: &mut Option<crate::ocr::Pictures>, track: usize, w: &Want, log: &mut Log) -> Option<Vec<Cue>> {
+    if taken.is_none() {
+        log.line("Taking the picture subtitles out of the film…");
+        match crate::ocr::Pictures::take(path, all).await {
+            Ok(p) => *taken = Some(p),
+            Err(e) => {
+                log.line(format!("{}: {e:#}", w.name));
+                return None;
+            }
+        }
+    }
+    match taken.as_ref()?.read(track, w.code).await {
+        Ok(c) => Some(c),
+        Err(e) => {
+            log.line(format!("{}: {e:#}", w.name));
+            None
+        }
+    }
+}
+
+/// Saves a subtitle next to the film: "Film.en.srt", "Film.sv.forced.srt".
+async fn save_srt(src: &Path, w: &Want, forced: bool, cues: &[Cue], log: &mut Log) -> anyhow::Result<PathBuf> {
+    let stem = src.file_stem().unwrap_or_default().to_string_lossy();
+    let f = src.with_file_name(format!("{stem}.{}{}.srt", w.code, if forced { ".forced" } else { "" }));
+    // Whole or not at all: a full disk must not leave half a subtitle.
+    let part = src.with_file_name(format!(".{stem}.{}.part", w.code));
+    let done = async {
+        tokio::fs::write(&part, write_srt(cues)).await?;
+        tokio::fs::rename(&part, &f).await
+    }
+    .await;
+    if let Err(e) = done {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err(anyhow::Error::from(e).context(format!("couldn't save {}", f.display())));
+    }
+    log.line(format!("{}{}: saved as {} (the film itself is untouched)", w.name, if forced { " (Forced)" } else { "" }, f.display()));
+    Ok(f)
+}
+
+/// Whether something failed because a disk (or an Unraid share) is full.
+fn is_full(e: &anyhow::Error) -> bool {
+    e.chain().any(|c| c.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::StorageFull))
+}
+
+/// Set when a fix failed for lack of room: the run then only does what
+/// needs no new copy of a film.
 static FULL: AtomicBool = AtomicBool::new(false);
 
 /// Room for the new file next to the film, and for the original in the
@@ -1243,6 +1369,19 @@ async fn room_for(s: &AppState, src: &Path, size: u64) -> anyhow::Result<()> {
             if free < need {
                 FULL.store(true, Ordering::SeqCst);
                 anyhow::bail!("not enough room on {name}: {:.1} GB free, {:.1} GB needed ({})", free as f64 / 1e9, need as f64 / 1e9, p.display());
+            }
+        }
+    }
+    // An Unraid share turns new files away below its "minimum free space",
+    // while the disk still says it has room: try with a small one.
+    if let Some(bin) = &s.config.recycle_dir {
+        let probe = bin.join(format!(".room-{}", crate::unique()));
+        let tried = tokio::fs::write(&probe, b"room?").await;
+        let _ = tokio::fs::remove_file(&probe).await;
+        if let Err(e) = tried {
+            if e.kind() == std::io::ErrorKind::StorageFull {
+                FULL.store(true, Ordering::SeqCst);
+                anyhow::bail!("the recycle bin takes no more files ({}). Empty it, or lower the share's minimum free space in Unraid", bin.display());
             }
         }
     }
@@ -1407,33 +1546,40 @@ fn start_all(s: AppState, all: bool) {
         let since = (time::OffsetDateTime::now_utc() - time::Duration::days(2))
             .format(&time::format_description::well_known::Rfc3339)
             .unwrap_or_default();
-        let items: Vec<(String, i64)> = sqlx::query_as(if all {
-            "SELECT kind, item_id FROM subtitle_checks c \
+        let items: Vec<(String, i64, bool)> = sqlx::query_as(if all {
+            "SELECT kind, item_id, problems LIKE '%is pictures, not text%' FROM subtitle_checks c \
              WHERE NOT EXISTS (SELECT 1 FROM subtitle_fixes f WHERE f.item_id = c.item_id \
                AND f.kind = CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END \
-               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ?) \
+               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ? \
+               AND f.log NOT LIKE '%so the picture track stays%') \
              ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 WHEN 'ok' THEN 3 ELSE 2 END, path"
         } else {
-            "SELECT kind, item_id FROM subtitle_checks c WHERE status != 'ok' \
+            "SELECT kind, item_id, problems LIKE '%is pictures, not text%' FROM subtitle_checks c WHERE status != 'ok' \
              AND NOT EXISTS (SELECT 1 FROM subtitle_fixes f WHERE f.item_id = c.item_id \
                AND f.kind = CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END \
-               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ?) \
+               AND f.status IN ('done', 'skipped', 'missing') AND f.started_at >= ? \
+               AND f.log NOT LIKE '%so the picture track stays%') \
              ORDER BY CASE status WHEN 'embed' THEN 0 WHEN 'problem' THEN 1 ELSE 2 END, path"
         })
         .bind(&since)
         .fetch_all(&s.db)
         .await
         .unwrap_or_default();
-        for (kind, id) in items {
+        let mut full = false;
+        for (kind, id, pictures) in items {
             if STOP.load(Ordering::SeqCst) {
                 break;
             }
+            // Without room every new copy of a film fails the same way, but
+            // pictures turned into text only need a small file.
+            if full && !pictures {
+                continue;
+            }
             let kind = if kind == "movie" { "movie" } else { "episode" };
             run_fix(&s, kind, id).await;
-            // Every film after this one would fail the same way.
-            if FULL.swap(false, Ordering::SeqCst) {
-                crate::activity::alert(&s.db, "subtitles", "The subtitle run stopped: a disk is full. Empty the recycle bin, then start it again.").await;
-                break;
+            if FULL.swap(false, Ordering::SeqCst) && !full {
+                full = true;
+                crate::activity::alert(&s.db, "subtitles", "The recycle bin is full, so the subtitle run only does the films that need no new copy. Empty the recycle bin, then start it again.").await;
             }
         }
         let _ = std::fs::remove_file(run_marker(&s));
@@ -1578,7 +1724,7 @@ mod tests {
 
 /// ffmpeg at low CPU and disk priority, so playback and the web page stay
 /// quick while a fix reads a whole film.
-fn ffmpeg() -> Command {
+pub(crate) fn ffmpeg() -> Command {
     static NICE: LazyLock<bool> = LazyLock::new(|| {
         std::process::Command::new("ionice").arg("--version").output().is_ok()
             && std::process::Command::new("nice").arg("--version").output().is_ok()

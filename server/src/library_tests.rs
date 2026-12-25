@@ -228,3 +228,54 @@ async fn old_subtitles_keep_their_letters() {
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].text, "Jag är här – nu");
 }
+
+/// Blu-ray subtitles become an SRT file next to the film, and the film
+/// itself is left alone.
+#[tokio::test]
+async fn picture_subtitles_become_a_file() {
+    let there = |p: &str, a: &str| std::process::Command::new(p).arg(a).output().is_ok_and(|o| o.status.success());
+    if !there("ffmpeg", "-version") || !there("tesseract", "--version") {
+        return;
+    }
+    let (s, d) = state().await;
+    let dir = d.path().join("Film (2000)");
+    std::fs::create_dir_all(&dir).unwrap();
+    let film = dir.join("Film (2000).mkv");
+    let sup = dir.join("p.sup");
+    std::fs::write(&sup, include_bytes!("testdata/pictures.en.sup")).unwrap();
+    let sv = dir.join("t.txt.srt");
+    std::fs::write(&sv, "1\n00:00:01,000 --> 00:00:02,500\nJag är strax där.\n\n").unwrap();
+    let ok = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-copyts", "-f", "lavfi", "-i", "testsrc=s=64x64:d=10:r=5", "-f", "lavfi", "-i", "sine=d=10"])
+        .arg("-i").arg(&sup).arg("-i").arg(&sv)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-map", "3", "-c:s:0", "copy", "-c:s:1", "srt"])
+        .args(["-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English", "-metadata:s:s:1", "language=swe", "-metadata:s:s:1", "title=Swedish"])
+        .arg(&film)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok);
+    std::fs::remove_file(&sup).unwrap();
+    std::fs::remove_file(&sv).unwrap();
+    let before = std::fs::read(&film).unwrap();
+    let path = film.to_string_lossy().to_string();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, added_at) VALUES (1, '{path}', 'Film', '2026-01-01')")).await;
+    assert_eq!(crate::subcheck::judge(&crate::subcheck::tracks_of(&path).await).status, "embed");
+
+    let o = crate::subfix::fix(&s, "movie", 1, None).await;
+    assert_eq!(o.status, "done", "{:#?}", o.log);
+    let srt = std::fs::read_to_string(dir.join("Film (2000).en.srt")).unwrap();
+    let c = crate::subfix::parse_srt(&srt);
+    assert_eq!(c.len(), 3, "{srt}");
+    assert!((c[0].start - 1000).abs() < 20 && (c[0].end - 2500).abs() < 20, "{srt}");
+    assert_eq!(c[0].text, "I'll be there in a minute.");
+    assert_eq!(c[1].text, "- Is it still ill?\n- I don't think so.");
+    assert!(std::fs::read(&film).unwrap() == before);
+    let v = crate::subcheck::judge(&crate::subcheck::tracks_of(&path).await);
+    assert_eq!(v.status, "ok", "{v:?}");
+
+    // The next run leaves it as it is.
+    let o = crate::subfix::fix(&s, "movie", 1, None).await;
+    assert!(o.log.iter().any(|l| l.contains("is shown instead")), "{:#?}", o.log);
+    assert_eq!(std::fs::read_to_string(dir.join("Film (2000).en.srt")).unwrap(), srt);
+}

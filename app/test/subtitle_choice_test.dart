@@ -14,4 +14,13 @@ void main() {
     expect(bestSubtitle([forced], 'sv'), forced);
     expect(bestSubtitle([sub('eng')], 'sv'), isNull);
   });
+
+  test('an SRT file next to the film goes before the pictures in it', () {
+    final file = SubtitleInfo(index: 0, language: 'sv', forced: false, format: 'srt', url: '', embedded: false);
+    expect(bestSubtitle([sub('swe', burn: 0), file], 'sv'), file);
+    expect(subtitleRank(file), lessThan(subtitleRank(sub('swe', burn: 0))));
+    expect(isPictureCodec('hdmv_pgs_subtitle'), isTrue);
+    expect(isPictureCodec('subrip'), isFalse);
+    expect(isPictureCodec(null), isFalse);
+  });
 }
