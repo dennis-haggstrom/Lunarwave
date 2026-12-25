@@ -1173,7 +1173,7 @@ class _Row extends StatelessWidget {
       );
 }
 
-/// Home · Films · Shows switcher under the top bar.
+/// TVs: the menu at the top, looking like the side menu on computers.
 class _Sections extends StatelessWidget {
   final double pad;
   final int selected;
@@ -1182,109 +1182,62 @@ class _Sections extends StatelessWidget {
   const _Sections({required this.pad, required this.selected, required this.onSelect, this.hidden = const {}});
 
   @override
-  Widget build(BuildContext context) {
-    final labels = [tr('Home'), tr('Films'), tr('Shows'), tr('Live TV'), tr('Discover')];
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    // One row that scrolls sideways on a phone, instead of wrapping.
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: EdgeInsets.fromLTRB(pad, 6, pad, 4),
-      child: Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(color: Pal.float, borderRadius: BorderRadius.circular(30)),
+  Widget build(BuildContext context) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.fromLTRB(pad, 2, pad, 2),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (i, label) in labels.indexed)
-          if (!hidden.contains(i))
-            Padding(
-              padding: EdgeInsets.only(right: i == labels.length - 1 ? 0 : 2),
-              child: _SectionPill(
-                label: label,
-                selected: i == selected,
-                compact: narrow,
-                onTap: () => onSelect(i),
+          for (final (i, (icon, label)) in _sectionIcons.indexed)
+            if (i != _serverTab && !hidden.contains(i))
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _SectionButton(icon: icon, label: label, selected: i == selected, onTap: () => onSelect(i)),
               ),
-            ),
-      ])),
-    );
-  }
+        ]),
+      );
 }
 
-class _SectionPill extends StatefulWidget {
+class _SectionButton extends StatefulWidget {
+  final IconData icon;
   final String label;
   final bool selected;
-  final bool compact;
   final VoidCallback onTap;
-  const _SectionPill({required this.label, required this.selected, required this.onTap, this.compact = false});
+  const _SectionButton({required this.icon, required this.label, required this.selected, required this.onTap});
 
   @override
-  State<_SectionPill> createState() => _SectionPillState();
+  State<_SectionButton> createState() => _SectionButtonState();
 }
 
-class _SectionPillState extends State<_SectionPill> {
-  // The remote's place: a white ring (the pill's own colour hid the
-  // usual focus shade, so on a TV you couldn't see where you were).
+class _SectionButtonState extends State<_SectionButton> {
+  // The remote's place: a white ring.
   bool _focus = false;
 
   @override
   Widget build(BuildContext context) {
-    final selected = widget.selected, compact = widget.compact, label = widget.label;
-    if (Device.isTv) {
-      // TV: icon and name in the pill; the place you are is white, the
-      // remote's place has the ring.
-      final icon = _sectionIcons.where((e) => e.$2 == label).firstOrNull?.$1;
-      final c = selected ? Pal.black : (_focus ? Colors.white : Pal.soft);
-      return Material(
-        color: Colors.transparent,
-        child: Semantics(container: true, button: true, selected: selected, child: InkWell(
-          onTap: widget.onTap,
-          onFocusChange: (f) => setState(() => _focus = f),
-          borderRadius: BorderRadius.circular(24),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: selected ? Colors.white : (_focus ? const Color(0x29FFFFFF) : Colors.transparent),
-              borderRadius: BorderRadius.circular(24),
-              // On the white pill the ring would not show, so it is blue there.
-              border: Border.all(color: _focus ? (selected ? Pal.blue : Colors.white) : Colors.transparent, width: 2.5),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon, size: 20, color: c), const SizedBox(width: 8)],
-              Text(label, style: TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600, color: c)),
-            ]),
-          ),
-        )),
-      );
-    }
+    final on = widget.selected;
+    final c = on || _focus ? Colors.white : const Color(0xB3FFFFFF);
     return Material(
-        color: Colors.transparent,
-        child: Semantics(container: true, button: true, selected: selected, child: InkWell(
-          onTap: widget.onTap,
-          onFocusChange: (f) => setState(() => _focus = f),
-          borderRadius: BorderRadius.circular(999),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            padding: EdgeInsets.symmetric(horizontal: compact ? 16 : 20, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected ? Colors.white : (_focus ? Pal.glassHigh : Pal.glass),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: _focus ? (selected ? const Color(0xFF8A8A92) : Colors.white) : Colors.transparent, width: 2.5),
-            ),
-            child: AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 260),
-              style: TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: selected ? Colors.black : Colors.white,
-              ),
-              child: Text(label),
-            ),
+      color: Colors.transparent,
+      child: Semantics(container: true, button: true, selected: on, child: InkWell(
+        onTap: widget.onTap,
+        onFocusChange: (f) => setState(() => _focus = f),
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          constraints: const BoxConstraints(minWidth: 68),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: on ? const Color(0x2EFFFFFF) : (_focus ? const Color(0x1FFFFFFF) : Colors.transparent),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
           ),
-        )),
-      );
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(widget.icon, size: 24, color: c),
+            const SizedBox(height: 2),
+            Text(widget.label, style: TextStyle(fontSize: 12, height: 1.2, fontWeight: FontWeight.w600, color: c)),
+          ]),
+        ),
+      )),
+    );
   }
 }
 

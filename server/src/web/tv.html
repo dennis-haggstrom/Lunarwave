@@ -43,13 +43,15 @@ body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-
 #rays .rays { position: absolute; left: 50%; top: 50%; margin: -.5em 0 0 -.459em; font-size: 9rem; opacity: 0; transition: opacity .4s; }
 #rays.in .rays { opacity: 1; transition-delay: .7s; }
 .tab { padding: .55rem 1.3rem; border-radius: 3rem; font-size: 1.15rem; color: #cdd2df; }
-.tabs { display: flex; padding: .4rem; border-radius: 3rem; background: rgba(26,29,40,.92); }
-.tab.sel { background: #fff; color: #08090d; font-weight: 600; }
+.tabs { display: flex; }
+.nav { min-width: 5.6rem; margin: 0 .25rem; padding: .5rem .7rem; border-radius: 1.1rem; text-align: center; font-size: 1rem; line-height: 1.2; font-weight: 600; color: rgba(255,255,255,.7); }
+.nav svg { display: block; width: 2rem; height: 2rem; margin: 0 auto .2rem; }
+.nav.sel { background: rgba(255,255,255,.18); color: #fff; }
+.nav.f.focus { background: rgba(255,255,255,.18); color: #fff; }
 .me { flex: 1; display: flex; justify-content: flex-end; }
 .f { outline: none; transition: transform .16s, box-shadow .16s, background .16s; }
 .f.focus { box-shadow: 0 0 0 .22rem #fff; }
 .tab.f.focus { background: #fff; color: #08090d; box-shadow: 0 0 0 .22rem #08090d, 0 0 0 .44rem #fff; }
-.top.on .tab.sel:not(.focus) { background: rgba(255,255,255,.16); color: #fff; }
 .detail { position: absolute; left: 4rem; top: 7.5rem; width: 46rem; z-index: 2; }
 .detail h1 { font-family: Outfit, Inter, sans-serif; font-weight: 600; letter-spacing: -.02em; font-size: 3.1rem; margin: 0 0 .6rem; line-height: 1.1; }
 .detail .logo { height: 6.5rem; width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; opacity: 0; transition: opacity .2s; }
@@ -437,6 +439,14 @@ function showDetail(m, show) {
 
 // ---- home, films, shows ----
 var tab = 'home';
+// The same icons as in the app's side menu.
+var NAV_ICONS = {
+  home: 'M10 19V14H14V19C14 19.5 14.4 20 15 20H18C18.6 20 19 19.5 19 19V12H20.7C21.1 12 21.4 11.4 21 11.1L12.7 3.6C12.3 3.3 11.7 3.3 11.3 3.6L3 11.1C2.6 11.4 2.9 12 3.3 12H5V19C5 19.5 5.4 20 6 20H9C9.6 20 10 19.5 10 19Z',
+  films: 'M18 4 19.8 7.6C19.9 7.8 19.8 8 19.6 8H17.6C17.2 8 16.9 7.8 16.7 7.5L15 4H13L14.8 7.6C14.9 7.8 14.8 8 14.6 8H12.6C12.2 8 11.9 7.8 11.7 7.5L10 4H8L9.8 7.6C9.9 7.8 9.8 8 9.6 8H7.6C7.2 8 6.9 7.8 6.7 7.5L5 4H4C2.9 4 2 4.9 2 6V18C2 19.1 2.9 20 4 20H20C21.1 20 22 19.1 22 18V5C22 4.5 21.6 4 21 4H18Z',
+  shows: 'M21 3H3C1.9 3 1 3.9 1 5V17C1 18.1 1.9 19 3 19H8V20C8 20.5 8.4 21 9 21H15C15.6 21 16 20.5 16 20V19H21C22.1 19 23 18.1 23 17L23 5C23 3.9 22.1 3 21 3ZM20 17H4C3.5 17 3 16.5 3 16V6C3 5.4 3.5 5 4 5H20C20.5 5 21 5.4 21 6V16C21 16.5 20.5 17 20 17Z',
+  live: 'M10.5 17.2 14.5 14.9C15.1 14.5 15.1 13.5 14.5 13.1L10.5 10.8C9.8 10.5 9 11 9 11.7V16.3C9 17.1 9.8 17.5 10.5 17.2ZM21 6H13.4L16.4 3C16.5 2.9 16.5 2.5 16.4 2.3C16.2 2.2 15.8 2.2 15.7 2.3L12 6L8.3 2.3C8.2 2.2 7.8 2.2 7.6 2.3C7.5 2.5 7.5 2.9 7.6 3L10.6 6H3C1.9 6 1 6.9 1 8V20C1 21.1 1.9 22 3 22H21C22.1 22 23 21.1 23 20V8C23 6.9 22.1 6 21 6ZM20 20H4C3.5 20 3 19.5 3 19V9C3 8.4 3.5 8 4 8H20C20.5 8 21 8.4 21 9V19C21 19.5 20.5 20 20 20Z',
+  discover: 'M12 10.9C11.4 10.9 10.9 11.4 10.9 12C10.9 12.6 11.4 13.1 12 13.1C12.6 13.1 13.1 12.6 13.1 12C13.1 11.4 12.6 10.9 12 10.9ZM12 2C6.5 2 2 6.5 2 12C2 17.5 6.5 22 12 22C17.5 22 22 17.5 22 12C22 6.5 17.5 2 12 2ZM14.2 14.2 6 18 9.8 9.8 18 6 14.2 14.2Z'
+};
 function frame(active) {
   var app = $('#app');
   app.innerHTML = '<div class="top"><div class="brand">' + RAYS + 'Lunarwave</div><div class="tabs"></div><div class="me"></div></div><div class="detail" id="detail"></div><div id="rows"><div id="rowsIn"></div></div>';
@@ -445,7 +455,7 @@ function frame(active) {
     if (t[0] === 'films' && me && !me.can_films) return;
     if (t[0] === 'shows' && me && !me.can_shows) return;
     if (t[0] === 'live' && me && !me.can_livetv && !me.is_admin) return;
-    var b = el('<div class="tab' + (t[0] === active ? ' sel' : '') + '">' + t[1] + '</div>');
+    var b = el('<div class="nav' + (t[0] === active ? ' sel' : '') + '"><svg viewBox="0 0 24 24"><path fill="currentColor" d="' + NAV_ICONS[t[0]] + '"/></svg>' + t[1] + '</div>');
     top.appendChild(act(b, function () { go(t[0]); }));
   });
   var out = el('<div class="tab">' + tr('{0} · Sign out', [esc(me ? me.name : '')]) + '</div>');
@@ -453,7 +463,7 @@ function frame(active) {
   onBack = active === 'home' ? null : function () { go('home'); };
   return $('#rowsIn');
 }
-function firstCard() { var c = $('#rowsIn .f'); if (c) focus(c); else focus($('.tab.sel')); }
+function firstCard() { var c = $('#rowsIn .f'); if (c) focus(c); else focus($('.nav.sel')); }
 function go(t) {
   tab = t; scope = null;
   if (t === 'home') return home();
@@ -481,7 +491,7 @@ function home() {
     var sp = h.spotlight || (h.recently_added || [])[0];
     if (sp) showDetail(sp, false);
     firstCard();
-  }).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+  }).catch(function (e) { toast(e.message); focus($('.nav.sel')); });
 }
 // A–Z rows, like the app's Films and Shows tabs; posters load as the row is reached.
 function lettered(list, make) {
@@ -522,7 +532,7 @@ function live() {
   var rows = frame('live');
   api('/api/livetv/channels').then(function (r) {
     var list = (r.channels || []).filter(function (c) { return !c.ppv; });
-    if (!list.length) { rows.appendChild(el('<div class="row"><h2>' + (r.configured ? tr('No channels here yet.') : tr('Live TV isn\'t set up on the server.')) + '</h2></div>')); focus($('.tab.sel')); return; }
+    if (!list.length) { rows.appendChild(el('<div class="row"><h2>' + (r.configured ? tr('No channels here yet.') : tr('Live TV isn\'t set up on the server.')) + '</h2></div>')); focus($('.nav.sel')); return; }
     var card = function (c) { return chCard(c, list); };
     var fav = list.filter(function (c) { return c.favourite; });
     if (fav.length) rows.appendChild(row(tr('Favourites'), fav, card));
@@ -531,7 +541,7 @@ function live() {
     order.slice(0, 40).forEach(function (g) { rows.appendChild(row(g, groups[g], card)); });
     showDetail({ title: tr('Live TV'), overview: tr('{0} channels. OK watches; ▲ ▼ or the channel buttons zap while watching.', [list.length]) }, false);
     firstCard();
-  }).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+  }).catch(function (e) { toast(e.message); focus($('.nav.sel')); });
 }
 function chCard(c, list) {
   var now = c.now ? c.now.title : '';
@@ -643,7 +653,7 @@ function discover() {
   if (discoverQ) {
     Promise.all([api('/api/search?q=' + encodeURIComponent(discoverQ)).catch(function () { return []; }), d.catch(function () { return {}; })])
       .then(function (x) { var r = x[1] || {}; r.found = x[0] || []; fill(r); });
-  } else d.then(fill).catch(function (e) { toast(e.message); focus($('.tab.sel')); });
+  } else d.then(fill).catch(function (e) { toast(e.message); focus($('.nav.sel')); });
 }
 function foundCard(it, can) {
   var status = it.library_id ? tr('In your library') : it.request_status ? ({ pending: tr('Requested'), requested: tr('Requested'), downloading: tr('Downloading'), failed: tr('Failed'), available: tr('Here') }[it.request_status] || tr('Requested')) : '';
