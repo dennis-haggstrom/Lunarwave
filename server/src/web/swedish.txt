@@ -5,7 +5,7 @@
  by {0}⇒ av {0}
  forced⇒ tvingande
  picture⇒ bild
- {0}: Docker › Palantíri › Force update (not while something converts).⇒ {0}: Docker › Palantíri › Force update (inte medan något konverteras).
+ {0}: Docker › Lunarwave › Force update (not while something converts).⇒ {0}: Docker › Lunarwave › Force update (inte medan något konverteras).
  · at home⇒ · hemma
  · build {0}⇒ · version {0}
  · fixing it on its own⇒ · rättas av sig självt
@@ -608,7 +608,7 @@ These subtitles can't be shown in the browser⇒De här undertexterna går inte 
 These subtitles can't be shown on this TV⇒De här undertexterna går inte att visa på tv:n
 They sign in with this name and password, or with a code on a TV.⇒Hen loggar in med det här namnet och lösenordet, eller med en kod på en tv.
 This channel won't play right now⇒Kanalen går inte att spela just nu
-This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.⇒Det här tar längre tid än det borde. Titta i Palantíris logg i Unraid. Force update där startar också om servern.
+This is taking longer than it should. Look at the Lunarwave log in Unraid; Force update there also starts it again.⇒Det här tar längre tid än det borde. Titta i Lunarwaves logg i Unraid. Force update där startar också om servern.
 This list⇒Den här listan
 This one⇒Den här
 This one also changes the parts around the server, so it has to come through Unraid⇒Den här ändrar också delarna runt servern, så den måste komma via Unraid

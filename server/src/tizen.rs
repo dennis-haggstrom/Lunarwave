@@ -53,7 +53,7 @@ async fn wgt(h: HeaderMap, Query(q): Query<WgtQuery>) -> Response {
     (
         [
             (header::CONTENT_TYPE, "application/widget"),
-            (header::CONTENT_DISPOSITION, "attachment; filename=\"Palantiri.wgt\""),
+            (header::CONTENT_DISPOSITION, "attachment; filename=\"Lunarwave.wgt\""),
         ],
         bytes,
     )

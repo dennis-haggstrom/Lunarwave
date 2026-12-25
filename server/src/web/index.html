@@ -925,7 +925,7 @@ function updatePanel(ver) {
   const failed = ver.update.error ? tr('The last try stopped: {0}. Nothing was changed.', [ver.update.error])
     : ver.last && !ver.last.ok && !ver.last.back && ver.last.to === ver.latest ? tr('Version {0} didn\'t work here ({1}), so the server went back to version {2} by itself.', [ver.latest, ver.last.message, ver.last.from]) : '';
   return `<div class="panel newver"><div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><h3 style="margin:0">${tr('Version {0} is ready', [ver.latest])}</h3>
-    <span class="muted small">${tr('You have {0}.{1}', [ver.image, byHand ? tr(' {0}: Docker › Palantíri › Force update (not while something converts).', [ver.can_update ? tr('This one also changes the parts around the server, so it has to come through Unraid') : tr('In Unraid')]) : ''])}</span>
+    <span class="muted small">${tr('You have {0}.{1}', [ver.image, byHand ? tr(' {0}: Docker › Lunarwave › Force update (not while something converts).', [ver.can_update ? tr('This one also changes the parts around the server, so it has to come through Unraid') : tr('In Unraid')]) : ''])}</span>
     ${byHand ? '' : `<button class="btn small primary" id="vup" style="margin-left:auto">${failed ? tr('Try again') : tr('Update')}</button>`}</div>
     ${failed ? `<div class="small" style="margin-top:8px;color:#ffb59e">${esc(failed)}</div>` : ''}
     ${ver.changes.filter(x => x.id > (ver.current_change || 0)).map(x => LANG === 'sv' ? { ...x, ...x.sv } : x).map(x => `<div style="margin-top:10px"><b>${esc(x.title)}</b><ul class="changes">${x.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('')}</div>`;
@@ -980,7 +980,7 @@ async function followUpdate(ver) {
       if (r.ok) v = await r.json(); } catch { }
     if (!v) {
       away = away || Date.now();
-      say(Date.now() - away > 7 * 60000 ? tr('This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.') : tr('The server is restarting…'), 92);
+      say(Date.now() - away > 7 * 60000 ? tr('This is taking longer than it should. Look at the Lunarwave log in Unraid; Force update there also starts it again.') : tr('The server is restarting…'), 92);
       continue;
     }
     away = 0;
@@ -2113,7 +2113,7 @@ function showRecovery(codes, done) {
     try { await navigator.clipboard.writeText(text); } catch { getSelection().selectAllChildren($('#rec')); document.execCommand('copy'); }
     toast(tr('Copied'));
   };
-  $('#rec-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'palantiri-recovery-codes.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  $('#rec-save').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' })); a.download = 'lunarwave-recovery-codes.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 }
 const CODE_FIELD = '<label class="field"><span>' + tr('Code from the app, or a recovery code') + '</span><input type="text" name="code" class="code long" maxlength="16" autocomplete="one-time-code" spellcheck="false" required></label>';
 async function twoStepPanel() {
@@ -2205,7 +2205,7 @@ async function account(main) {
         <div class="err" id="tv-err"></div><button class="btn primary wide">${tr('Sign it in')}</button></form>
       <div class="panel" id="appsp"><h3>${tr('Get the apps')}</h3><p class="muted small" style="margin-top:-6px">${tr('The newest apps this server carries. Once installed they update themselves.')}</p><div id="apps" class="muted small">${tr('Looking…')}</div></div>
       <div class="panel"><h3>Samsung TV</h3><p class="muted small">${tr('For Samsung TVs from 2017 on (Tizen). Turn on Developer Mode on the TV, install')} <a href="https://github.com/Jellyfin2Samsung/Samsung-Jellyfin-Installer" target="_blank" rel="noopener">Apps2Samsung</a> ${tr('on your PC, and in it pick <b>your own .wgt</b> with this file. It signs it for your TV and installs it. The TV app opens this server, so it updates with the server.')}</p>
-        <a class="btn small" href="/tv/palantiri.wgt" download="Palantiri.wgt">Palantiri.wgt</a> <span class="muted small">${tr('Opens {0}', [esc(location.origin)])}</span></div>
+        <a class="btn small" href="/tv/palantiri.wgt" download="Lunarwave.wgt">Lunarwave.wgt</a> <span class="muted small">${tr('Opens {0}', [esc(location.origin)])}</span></div>
     </div></div>`;
   $('#out').onclick = () => signOut();
   twoStepPanel(); devicesPanel();

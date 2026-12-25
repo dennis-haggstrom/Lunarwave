@@ -377,7 +377,7 @@ async fn start(State(s): State<AppState>, AdminUser(u): AdminUser, Json(b): Json
         .bytes()
         .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") })
         .collect();
-    let uri = format!("otpauth://totp/Palantiri:{name}?secret={key}&issuer=Palantiri");
+    let uri = format!("otpauth://totp/Lunarwave:{name}?secret={key}&issuer=Lunarwave");
     let qr = qrcodegen::QrCode::encode_text(&uri, qrcodegen::QrCodeEcc::Medium).map_err(|e| anyhow::anyhow!("qr: {e}"))?;
     Ok(Json(Started {
         key: key.as_bytes().chunks(4).map(|c| std::str::from_utf8(c).unwrap_or_default()).collect::<Vec<_>>().join(" "),

@@ -260,7 +260,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
     return Glass(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         CardTitle(tr('Version {0} is ready', [latest])),
-        Quiet(tr('You have {0}.{1}', [image, byHand ? tr(' {0}: Docker › Palantíri › Force update (not while something converts).', [can ? tr('This one also changes the parts around the server, so it has to come through Unraid') : tr('In Unraid')]) : ''])),
+        Quiet(tr('You have {0}.{1}', [image, byHand ? tr(' {0}: Docker › Lunarwave › Force update (not while something converts).', [can ? tr('This one also changes the parts around the server, so it has to come through Unraid') : tr('In Unraid')]) : ''])),
         if (failed != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(failed, style: const TextStyle(color: warm, fontSize: 13.5, height: 1.4))),
         for (final c in news) ...[
           const SizedBox(height: 12),

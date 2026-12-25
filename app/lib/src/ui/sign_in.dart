@@ -316,7 +316,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                     controller: _server,
                     keyboardType: TextInputType.url,
                     textInputAction: TextInputAction.next,
-                    decoration: InputDecoration(labelText: tr('Server'), hintText: tr('192.168.1.10 or palantiri.example.com'), prefixIcon: Icon(Icons.dns_rounded, color: Pal.quiet)),
+                    decoration: InputDecoration(labelText: tr('Server'), hintText: tr('192.168.1.10 or lunarwave.example.com'), prefixIcon: Icon(Icons.dns_rounded, color: Pal.quiet)),
                   ),
                 )),
                 const SizedBox(height: 14),

@@ -47,7 +47,7 @@ class UpdateWatch {
       _away ??= t;
       _say(
           t.difference(_away!) > const Duration(minutes: 7)
-              ? tr('This is taking longer than it should. Look at the Palantíri log in Unraid; Force update there also starts it again.')
+              ? tr('This is taking longer than it should. Look at the Lunarwave log in Unraid; Force update there also starts it again.')
               : tr('The server is restarting…'),
           0.92);
       return;
