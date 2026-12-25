@@ -1,5 +1,19 @@
 [
   {
+    "id": 39,
+    "date": "2026-12-25",
+    "title": "New menu on TV",
+    "items": [
+      "The menu on TVs has the same icons as the app on computers"
+    ],
+    "sv": {
+      "title": "Ny meny på TV",
+      "items": [
+        "Menyn på TV har samma ikoner som appen på datorn"
+      ]
+    }
+  },
+  {
     "id": 38,
     "date": "2026-12-25",
     "title": "The logo waves when the app starts",
@@ -240,16 +254,6 @@
     "items": [
       "The first press jumps right away instead of waiting to see if you press again.",
       "Short jumps are as quick as long ones: they land on the nearest spot that shows at once, a few seconds either side."
-    ]
-  },
-  {
-    "id": 19,
-    "date": "2026-12-24",
-    "title": "Faster jumps",
-    "items": [
-      "Jumping in a film plays again much sooner. A long jump may land a few seconds before the spot you picked.",
-      "The server no longer leaves copies behind when a disk is full, and the subtitle run stops instead of failing film after film.",
-      "Swedish subtitles are no longer marked as badly spelled because of å, ä and ö."
     ]
   }
 ]
