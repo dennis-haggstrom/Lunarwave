@@ -1,5 +1,27 @@
 [
   {
+    "id": 36,
+    "date": "2026-12-25",
+    "title": "Palantíri is now Lunarwave",
+    "items": [
+      "New name, new logo and a whole new look, in the apps, on the web page and on Samsung TVs",
+      "A small moon shows how much of a film or show you have watched",
+      "The line in the player waves while it plays and lies still when paused",
+      "Film pages show the cast and what the file on the server holds",
+      "The stone and its sound are gone"
+    ],
+    "sv": {
+      "title": "Palantíri heter nu Lunarwave",
+      "items": [
+        "Nytt namn, ny logotyp och ett helt nytt utseende, i apparna, på webbsidan och på Samsung-tv",
+        "En liten måne visar hur mycket du har sett av en film eller serie",
+        "Linjen i spelaren rör sig i vågor när det spelas och ligger still vid paus",
+        "Filmsidorna visar skådespelarna och vad filen på servern innehåller",
+        "Stenen och dess ljud är borta"
+      ]
+    }
+  },
+  {
     "id": 35,
     "date": "2026-12-25",
     "title": "Many fixes",
@@ -226,17 +248,6 @@
       "Posters further down the Films list start loading before you reach them.",
       "Windows: Palantíri now has its own Start menu entry.",
       "Watching a film again picks up where you stopped, and it shows in Continue watching."
-    ]
-  },
-  {
-    "id": 16,
-    "date": "2026-12-23",
-    "title": "A new pause screen on TV",
-    "items": [
-      "Pause a film on TV to see its details, Resume, Audio & subtitles and Start over, with every chapter as a picture along the bottom.",
-      "Windows and Linux get the same player: click the buttons and chapters, click or drag the bar, F for full screen.",
-      "Down goes to the chapters, up goes to the bar for jumping. While it plays, only the time and the bar come up.",
-      "On computers, the green line along the bottom of wide films is gone."
     ]
   }
 ]

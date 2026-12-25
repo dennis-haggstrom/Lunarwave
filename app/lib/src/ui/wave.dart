@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -20,6 +21,32 @@ const _rayW = [112.0, 212.0, 290.0, 212.0, 112.0];
 const _rayH = 52.0;
 const _logoBox = Rect.fromLTWH(124, 98, 290, 316);
 
+// Some graphics drivers work out colour fades with small numbers that run over
+// at 65504, and then jump to the last colour after a few hundred pixels. So
+// fades here are measured from 0 to 1 and stretched to their place, and drawn
+// as paths (plain boxes and circles measure in pixels whatever we say).
+
+Float64List _place(Offset at, Offset to) => Float64List(16)
+  ..[0] = to.dx
+  ..[1] = to.dy
+  ..[4] = -to.dy
+  ..[5] = to.dx
+  ..[10] = 1
+  ..[12] = at.dx
+  ..[13] = at.dy
+  ..[15] = 1;
+
+ui.Shader _fade(Offset from, Offset to, List<Color> colors, List<double> stops) =>
+    ui.Gradient.linear(Offset.zero, const Offset(1, 0), colors, stops, TileMode.clamp, _place(from, to - from));
+
+/// [box] as a path that isn't recognised as a plain box again (it has a
+/// second, empty part).
+Path _boxPath(RRect box) => Path()
+  ..addRRect(box)
+  ..moveTo(box.left + box.width / 2, box.top + box.height / 2)
+  ..relativeLineTo(.01, 0)
+  ..close();
+
 /// The logo at [t] seconds: every ray draws in and out, one after another.
 /// [period] is one wave; null keeps the rays at full length.
 void paintRays(Canvas canvas, Rect into, {double t = 0, double? period, Color? color}) {
@@ -32,15 +59,14 @@ void paintRays(Canvas canvas, Rect into, {double t = 0, double? period, Color? c
   if (color != null) {
     p.color = color;
   } else {
-    p.shader = ui.Gradient.linear(const Offset(77, 77), const Offset(435, 435), Pal.waveColors, const [0, .5, 1]);
+    p.shader = _fade(const Offset(77, 77), const Offset(435, 435), Pal.waveColors, const [0, .5, 1]);
   }
+  final rays = Path();
   for (var i = 0; i < 5; i++) {
     final f = period == null ? 1.0 : 1 - .55 * (.5 - .5 * math.cos(2 * math.pi * t / period - i * .8));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(124, 98.0 + i * 66, math.max(_rayH, _rayW[i] * f), _rayH), const Radius.circular(26)),
-      p,
-    );
+    rays.addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(124, 98.0 + i * 66, math.max(_rayH, _rayW[i] * f), _rayH), const Radius.circular(26)));
   }
+  canvas.drawPath(rays, p);
   canvas.restore();
 }
 
@@ -274,7 +300,7 @@ class _LinePainter extends CustomPainter {
     }
     line.lineTo(x, y);
     // (The see-through white of the rest would thin the colours too.)
-    canvas.drawPath(line, stroke..color = Colors.white..shader = ui.Gradient.linear(Offset.zero, Offset(w, 0), Pal.waveColors, const [0, .5, 1]));
+    canvas.drawPath(line, stroke..color = Colors.white..shader = _fade(Offset.zero, Offset(math.max(w, 1), 0), Pal.waveColors, const [0, .5, 1]));
     final tick = Paint()..color = const Color(0x8C000000);
     for (final m in marks) {
       canvas.drawRect(Rect.fromCenter(center: Offset(w * m, y), width: 1.5, height: thick + 2), tick);
@@ -326,16 +352,17 @@ class _SkyPainter extends CustomPainter {
     final m = s.moon.alongSize(size);
     final rnd = math.Random(5);
     final sky = Rect.fromLTWH(0, 0, w, z + 1);
-    canvas.drawRect(
-        sky, Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, z), const [Color(0xFF05060F), Color(0xFF0E1640), Color(0xFF2B2F7D)], const [0, .6, 1]));
+    canvas.drawPath(
+        _boxPath(RRect.fromRectXY(sky, 0, 0)), Paint()..shader = _fade(Offset.zero, Offset(0, z), const [Color(0xFF05060F), Color(0xFF0E1640), Color(0xFF2B2F7D)], const [0, .6, 1]));
     for (var i = 0; i < 220; i++) {
       canvas.drawCircle(Offset(rnd.nextDouble() * w, rnd.nextDouble() * z), .4 + rnd.nextDouble() * 1.1,
           Paint()..color = Colors.white.withValues(alpha: rnd.nextDouble() * .8));
     }
     canvas.save();
     canvas.clipRect(sky);
-    canvas.drawCircle(m, r * 4.2,
-        Paint()..shader = ui.Gradient.radial(m, r * 4.2, const [Color(0x778EA2FF), Color(0x778EA2FF), Color(0x008EA2FF)], const [0, .19, 1]));
+    canvas.drawPath(_boxPath(RRect.fromRectXY(Rect.fromCircle(center: m, radius: r * 4.2), r * 4.2, r * 4.2)),
+        Paint()..shader = ui.Gradient.radial(Offset.zero, 1, const [Color(0x778EA2FF), Color(0x778EA2FF), Color(0x008EA2FF)], const [0, .19, 1],
+            TileMode.clamp, _place(m, Offset(r * 4.2, 0))));
     canvas.drawCircle(m, r, Paint()..shader = ui.Gradient.linear(m - Offset(r, r), m + Offset(r, r), const [Colors.white, Color(0xFFC9D0F2)]));
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: m, radius: r)));
     final spot = Paint()..color = const Color(0x8CB3BCE6);
@@ -353,8 +380,8 @@ class _SkyPainter extends CustomPainter {
 
     hills(z - h * .035, h * .018, const Color(0xFF1B2060), 1);
     hills(z - h * .012, h * .014, const Color(0xFF11153F), 3.5);
-    canvas.drawRect(Rect.fromLTRB(0, z, w, h),
-        Paint()..shader = ui.Gradient.linear(Offset(0, z), Offset(0, h), const [Color(0xFF1C2264), Color(0xFF0C1033), Color(0xFF05060C)], const [0, .35, 1]));
+    canvas.drawPath(_boxPath(RRect.fromLTRBXY(0, z, w, h, 0, 0)),
+        Paint()..shader = _fade(Offset(0, z), Offset(0, h), const [Color(0xFF1C2264), Color(0xFF0C1033), Color(0xFF05060C)], const [0, .35, 1]));
   }
 
   @override
@@ -371,7 +398,7 @@ class _LightPainter extends CustomPainter {
     final w = size.width, h = size.height, z = h * s.horizon, r = s.radius, now = t.value;
     final mx = s.moon.alongSize(size).dx;
     final rnd = math.Random(11);
-    final shader = ui.Gradient.linear(Offset(mx - r * 2, z), Offset(mx + r * 2, h), const [Color(0xFF2FE3FF), Color(0xFF6D8BFF), Color(0xFFB04DFF)], const [0, .5, 1]);
+    final shader = _fade(Offset(mx - r * 2, z), Offset(mx + r * 2, h), const [Color(0xFF2FE3FF), Color(0xFF6D8BFF), Color(0xFFB04DFF)], const [0, .5, 1]);
     for (var i = 0; i < 22; i++) {
       final v = i / 22, th = (h - z) * (.007 + .026 * v), y = z + (h - z) * (.03 + v * (.55 + .45 * v));
       final w0 = r * (1.9 - 1.1 * math.sin(v * 2.6)) * (.7 + rnd.nextDouble() * .6) * (1 + v * .6);
@@ -386,7 +413,7 @@ class _LightPainter extends CustomPainter {
           ..shader = shader
           ..color = Colors.black.withValues(alpha: (1 - v) * .9);
       }
-      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(mx - rw / 2 + o, y, rw, th), Radius.circular(th / 2)), p);
+      canvas.drawPath(_boxPath(RRect.fromRectAndRadius(Rect.fromLTWH(mx - rw / 2 + o, y, rw, th), Radius.circular(th / 2))), p);
     }
     final glint = Paint()..color = const Color(0x1A8EA2FF);
     for (var i = 0; i < 34; i++) {
@@ -503,9 +530,9 @@ class _RaysPainter extends CustomPainter {
       final c = Pal.rayColors[i];
       // Round on the way, square once they cover, so no gap shows.
       final gone = 1 - at(a) + at(b);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(h / 2 * gone.clamp(0.0, .2) * 5)),
-        Paint()..shader = ui.Gradient.linear(rect.centerLeft, rect.centerRight, [c, Pal.black, Pal.black, c], const [0, .2, .8, 1]),
+      canvas.drawPath(
+        _boxPath(RRect.fromRectAndRadius(rect, Radius.circular(h / 2 * gone.clamp(0.0, .2) * 5))),
+        Paint()..shader = _fade(rect.centerLeft, rect.centerRight, [c, Pal.black, Pal.black, c], const [0, .2, .8, 1]),
       );
     }
   }

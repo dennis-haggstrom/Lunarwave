@@ -11,7 +11,7 @@ CREATE TABLE requests (
     poster_path TEXT,
     backdrop_path TEXT,
     -- requested: saved, not sent yet; sent: Radarr/Sonarr has it;
-    -- available: it is in the Lunarwave library; failed: see error.
+    -- available: it is in the Palantíri library; failed: see error.
     status      TEXT NOT NULL DEFAULT 'requested',
     error       TEXT,
     created_at  TEXT NOT NULL,
