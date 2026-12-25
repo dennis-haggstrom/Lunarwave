@@ -28,6 +28,10 @@ Future<void> main(List<String> args) async {
     exit(0);
   }
   WidgetsFlutterBinding.ensureInitialized();
+  // The logo waves from the first picture on, while the rest gets ready.
+  runApp(const StartCurtain());
+  // (Not for long: started in the background there may be no picture yet.)
+  await WidgetsBinding.instance.endOfFrame.timeout(const Duration(milliseconds: 500), onTimeout: () {});
   MediaKit.ensureInitialized();
   await RustLib.init();
   // Saved copies of Home, Films and Shows: the app opens on them at once.
@@ -104,7 +108,7 @@ class PalantiriApp extends StatelessWidget {
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
           debugShowCheckedModeBanner: false,
           theme: lunarwaveTheme(),
-          builder: (context, child) => TvScreensaver(child: LookBar(session: session, child: Shortcuts(
+          builder: (context, child) => StartCurtain(waitForHome: session.signedIn, child: TvScreensaver(child: LookBar(session: session, child: Shortcuts(
             shortcuts: const {
               // Not on repeats: holding OK (for a menu) must not also press
               // whatever the menu puts the focus on.
@@ -115,7 +119,7 @@ class PalantiriApp extends StatelessWidget {
               policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
               child: RemoteFocus(child: _escapeGoesBack(child!)),
             ),
-          ))),
+          )))),
           navigatorKey: _nav,
           home: ListenableBuilder(
             listenable: session,

@@ -513,6 +513,121 @@ class _RayGateState extends State<RayGate> with TickerProviderStateMixin {
       ]);
 }
 
+/// Counts from the app's first picture, so the logo waves on without a jump
+/// when the real app takes over from the first screen.
+final _sinceStart = Stopwatch();
+
+/// The start of the app: the logo waves while everything loads, then five
+/// coloured rays sweep away and the first page is there. Without a [child]
+/// it is the very first screen, before the app itself is ready.
+class StartCurtain extends StatefulWidget {
+  /// Signed in: waits for Home to have something to show.
+  final bool waitForHome;
+  final Widget? child;
+  const StartCurtain({this.waitForHome = false, this.child, super.key});
+
+  @override
+  State<StartCurtain> createState() => _StartCurtainState();
+}
+
+class _StartCurtainState extends State<StartCurtain> with SingleTickerProviderStateMixin {
+  late final _out = AnimationController(vsync: this, duration: const Duration(milliseconds: 1200));
+  Timer? _look;
+  bool _gone = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sinceStart.start();
+    if (widget.child == null) return;
+    // At least one whole wave of the logo, at most a few seconds: a slow
+    // server shows its own message on Home.
+    _look = Timer.periodic(const Duration(milliseconds: 50), (t) {
+      final ms = _sinceStart.elapsedMilliseconds;
+      if (ms < 1800 || (widget.waitForHome && !homeReady.value && ms < 7000)) return;
+      t.cancel();
+      _out.forward().whenComplete(() {
+        if (mounted) setState(() => _gone = true);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _look?.cancel();
+    _out.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final child = widget.child;
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final first = CurvedAnimation(parent: _out, curve: const Interval(0, .25));
+    return Stack(textDirection: TextDirection.ltr, fit: StackFit.expand, children: [
+      ?child,
+      if (!_gone)
+        AbsorbPointer(
+          // Slow TV sticks and people who want less movement: a plain fade.
+          child: _calm(context)
+              ? FadeTransition(opacity: ReverseAnimation(first), child: const ColoredBox(color: Pal.black))
+              : RepaintBoundary(child: CustomPaint(painter: _RaysPainter(kAlwaysCompleteAnimation, _out))),
+        ),
+      if (!_gone)
+        IgnorePointer(
+          child: FadeTransition(
+            opacity: ReverseAnimation(first),
+            child: Center(child: _StartLogo(still: still)),
+          ),
+        ),
+    ]);
+  }
+}
+
+class _StartLogo extends StatefulWidget {
+  final bool still;
+  const _StartLogo({required this.still});
+
+  @override
+  State<_StartLogo> createState() => _StartLogoState();
+}
+
+class _StartLogoState extends State<_StartLogo> with SingleTickerProviderStateMixin {
+  late final _tick = AnimationController(vsync: this, duration: const Duration(seconds: 1));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.still ? _tick.stop() : _tick.repeat();
+  }
+
+  @override
+  void dispose() {
+    _tick.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+        child: CustomPaint(
+          size: Size(150 * _logoBox.width / _logoBox.height, 150),
+          painter: _StartLogoPainter(_tick, widget.still),
+        ),
+      );
+}
+
+class _StartLogoPainter extends CustomPainter {
+  final bool still;
+  _StartLogoPainter(Listenable tick, this.still) : super(repaint: tick);
+
+  @override
+  void paint(Canvas canvas, Size size) =>
+      paintRays(canvas, Offset.zero & size, t: _sinceStart.elapsedMicroseconds / 1e6, period: still ? null : 1.4);
+
+  @override
+  bool shouldRepaint(_StartLogoPainter old) => old.still != still;
+}
+
 class _RaysPainter extends CustomPainter {
   final Animation<double> a, b;
   _RaysPainter(this.a, this.b) : super(repaint: Listenable.merge([a, b]));

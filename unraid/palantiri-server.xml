@@ -1,14 +1,14 @@
 <?xml version="1.0"?>
 <Container version="2">
-  <Name>palantiri</Name>
+  <Name>Lunarwave</Name>
   <Repository>ghcr.io/dennis-haggstrom/palantiri-server:latest</Repository>
-  <Registry>https://github.com/dennis-haggstrom/palantiri/pkgs/container/palantiri-server</Registry>
+  <Registry>https://github.com/dennis-haggstrom/Lunarwave/pkgs/container/palantiri-server</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
   <Overview>Lunarwave: films, shows, requests and live TV in one self-hosted server.</Overview>
   <Category>MediaServer:Video</Category>
-  <Icon>https://raw.githubusercontent.com/dennis-haggstrom/palantiri/claude/project-thread-uq2zzs/server/src/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/dennis-haggstrom/Lunarwave/claude/project-thread-uq2zzs/server/src/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
   <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
