@@ -527,6 +527,7 @@ const swedish = <String, String>{
   'Subtitle {0}': 'Undertext {0}',
   ' (forced)': ' (tvingande)',
   ' · file': ' · fil',
+  ' · picture': ' · bild',
   'AUDIO': 'LJUD',
   'SUBTITLES': 'UNDERTEXTER',
   'Quieter bangs, clearer voices': 'Tystare smällar, tydligare röster',

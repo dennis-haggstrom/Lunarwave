@@ -171,6 +171,10 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _sleepAtEnd = false;
   Timer? _sleepTimer;
   List<SubtitleInfo> _sideSubs = const [];
+  /// Picture subtitles (Blu-ray, DVD) in the file, for when this device
+  /// can't draw them itself: the server draws [_burn] into the picture.
+  List<SubtitleInfo> _picSubs = const [];
+  SubtitleInfo? _burn;
   bool _audioPicked = false;
   bool _subsPicked = false;
   /// The subtitle file in use on a converted stream; it is added again
@@ -279,7 +283,10 @@ class _PlayerPageState extends State<PlayerPage> {
       unawaited(_session.refreshMe());
       final rest = Future.wait<void>([
         _session.audioStreams(item.kind, item.id).then((v) => _audio = v, onError: (_) => _audio),
-        _session.subtitles(item.kind, item.id).then((v) => _sideSubs = v, onError: (_) => _sideSubs),
+        _session.subtitles(item.kind, item.id).then((v) {
+          _sideSubs = v.where((s) => s.burn == null).toList();
+          _picSubs = v.where((s) => s.burn != null).toList();
+        }, onError: (_) {}),
         chapters(baseUrl: _session.serverUrl, token: _session.token!, kind: item.kind, id: item.id)
             .then((v) => _chapters = v, onError: (_) => _chapters),
       ]);
@@ -348,6 +355,14 @@ class _PlayerPageState extends State<PlayerPage> {
       return;
     }
     if (!mounted) return;
+    // Only picture subtitles in the person's language: into the picture from
+    // the start. (Not when the picture is sent as it is: they can be chosen
+    // in the menu, which then converts it.)
+    if (_height != null && !_copy) {
+      final want = _wantedSub;
+      final best = want == null ? null : bestSubtitle([..._sideSubs, ..._picSubs], want);
+      if (best?.burn != null) _burn = best;
+    }
     // Before the first sound (the spare player may have been used without).
     if (_exo || (_session.nightMode && !NightSound.byServer)) await NightSound.apply(_player, _session.nightMode);
     if (!mounted) return;
@@ -882,6 +897,7 @@ class _PlayerPageState extends State<PlayerPage> {
       var url = _session.playUrl(item.kind, item.id, height: _height, start: key == null || key == 0 ? start : key + 0.1, audio: _audioIndex);
       if ((_device?.channels ?? 2) >= 6) url += '&channels=6';
       if (_copy) url += '&video=copy';
+      if (_burn != null && !_copy) url += '&burn=${_burn!.burn}';
       if (_session.nightMode && NightSound.byServer) url += '&night=1';
       final np = _player.platform;
       if (np is NativePlayer) {
@@ -908,6 +924,13 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _pictureSubs(SubtitleTrack t) async {
     final c = (t.codec ?? '').toLowerCase();
     final copy = t.uri && t.title == _dvdCopy;
+    // The Chromecast's picture goes straight to the screen, so mpv can't
+    // draw on it: the server does.
+    if (Device.lite && _height == null && !t.uri && (t.image == true || c.contains('pgs') || c.contains('dvd'))) {
+      final n = int.tryParse(t.id);
+      final pic = _picSubs.where((s) => s.burn == (n ?? 0) - 1).firstOrNull;
+      if (pic != null) return _drawIn(pic);
+    }
     if (!copy) _pgsFor = null;
     if (!_exo && (Platform.isAndroid || const bool.fromEnvironment('PALANTIRI_PGS_COPY')) && !t.uri && c.contains('pgs') && _height == null && widget.item.localFile == null) {
       final n = int.tryParse(t.id);
@@ -942,6 +965,28 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  /// Picture subtitles this device can't show: the server draws them into a
+  /// converted picture, which starts again at the same place.
+  Future<void> _drawIn(SubtitleInfo s) async {
+    final at = _position;
+    if (_height == null) _fileLength = _duration;
+    if (_height == null || _copy) _height = Device.lite ? 720 : 1080;
+    _copy = _copyForNight = false;
+    _sideSub = null;
+    _burn = s;
+    await _player.setSubtitleTrack(SubtitleTrack.no());
+    await _open(at);
+    if (mounted) setState(() {});
+  }
+
+  /// Back to a picture without them, with [then] as text or nothing.
+  Future<void> _undraw(SubtitleInfo? then) async {
+    _burn = null;
+    _sideSub = then;
+    await _open(_position);
+    if (mounted) setState(() {});
+  }
+
   Future<void> _useSideSub(SubtitleInfo s) async {
     _sideSub = _height == null ? null : s;
     var url = s.url;
@@ -954,14 +999,18 @@ class _PlayerPageState extends State<PlayerPage> {
     await _player.setSubtitleTrack(SubtitleTrack.uri(url, title: s.language, language: s.language));
   }
 
+  /// The subtitle language to start with; null for none.
+  String? get _wantedSub {
+    final group = widget.item.group;
+    final want = (group == null ? null : _session.lastPick('sub', group)) ?? _session.user?.subLang;
+    return want == null || want.isEmpty || want == 'off' ? null : want;
+  }
+
   /// Turns on subtitles in the person's language, if the film has them:
   /// full subtitles before forced ones, the file's own before side files.
   void _pickSubtitles(List<SubtitleTrack> inFile) {
-    final group = widget.item.group;
-    final last = group == null ? null : _session.lastPick('sub', group);
-    if (last == 'off') return;
-    final want = last ?? _session.user?.subLang;
-    if (want == null || want.isEmpty) return;
+    final want = _wantedSub;
+    if (want == null || _burn != null) return;
     bool forced(String? title) => (title ?? '').toLowerCase().contains('forced');
     final own = inFile.where((t) => isLanguage(want, language: t.language, title: t.title)).toList()
       ..sort((a, b) => (forced(a.title) ? 1 : 0) - (forced(b.title) ? 1 : 0));
@@ -2097,9 +2146,14 @@ class _PlayerPageState extends State<PlayerPage> {
       (
         id: '',
         label: tr('Off'),
-        on: current.subtitle.id == 'no',
+        // (A converted stream carries none of its own, whatever the player says.)
+        on: _burn == null && (_height == null ? current.subtitle.id == 'no' : _sideSub == null),
         pick: () {
           _remember('sub', 'off');
+          if (_burn != null) {
+            _undraw(null);
+            return;
+          }
           _sideSub = null;
           _player.setSubtitleTrack(SubtitleTrack.no());
         },
@@ -2121,12 +2175,23 @@ class _PlayerPageState extends State<PlayerPage> {
         (
           id: 's${s.url}',
           label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${s.embedded ? '' : tr(' · file')}'.trim(),
-          on: current.subtitle.id == s.url,
+          on: _burn == null && current.subtitle.id == s.url,
           pick: () {
             if (s.language != null) _remember('sub', s.language!);
-            _useSideSub(s);
+            _burn == null ? _useSideSub(s) : _undraw(s);
           },
         ),
+      if (_height != null)
+        for (final s in _picSubs)
+          (
+            id: 'p${s.burn}',
+            label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${tr(' · picture')}'.trim(),
+            on: _burn?.burn == s.burn,
+            pick: () {
+              if (s.language != null) _remember('sub', s.language!);
+              if (_burn?.burn != s.burn) _drawIn(s);
+            },
+          ),
     ];
   }
 

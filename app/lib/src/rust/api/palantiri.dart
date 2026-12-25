@@ -1920,6 +1920,9 @@ class SubtitleInfo {
   /// Inside the video file; only needed when the stream is converted.
   final bool embedded;
 
+  /// Pictures, not text: a converted stream draws them in (`&burn=`).
+  final int? burn;
+
   const SubtitleInfo({
     required this.index,
     this.language,
@@ -1927,6 +1930,7 @@ class SubtitleInfo {
     required this.format,
     required this.url,
     required this.embedded,
+    this.burn,
   });
 
   @override
@@ -1936,7 +1940,8 @@ class SubtitleInfo {
       forced.hashCode ^
       format.hashCode ^
       url.hashCode ^
-      embedded.hashCode;
+      embedded.hashCode ^
+      burn.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1948,7 +1953,8 @@ class SubtitleInfo {
           forced == other.forced &&
           format == other.format &&
           url == other.url &&
-          embedded == other.embedded;
+          embedded == other.embedded &&
+          burn == other.burn;
 }
 
 /// Timeline pictures for the seek bar: one every `interval` seconds,

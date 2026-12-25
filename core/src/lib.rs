@@ -291,6 +291,10 @@ pub struct Subtitle {
     /// Inside the video file (served as WebVTT for converted streams).
     #[serde(default)]
     pub embedded: bool,
+    /// Pictures (Blu-ray, DVD), not text: a converted stream shows them when
+    /// asked to draw this one in (`&burn=`).
+    #[serde(default)]
+    pub burn: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1031,7 +1035,7 @@ impl Client {
     }
 
     pub async fn subtitles(&self, kind: Kind, id: i64) -> Result<Vec<Subtitle>> {
-        self.get(&format!("/api/{}/{id}/subtitles", kind.path()))
+        self.get(&format!("/api/{}/{id}/subtitles?pictures=true", kind.path()))
             .await
     }
 

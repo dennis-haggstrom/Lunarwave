@@ -3825,8 +3825,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   SubtitleInfo dco_decode_subtitle_info(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 6)
-      throw Exception('unexpected arr length: expect 6 but see ${arr.length}');
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
     return SubtitleInfo(
       index: dco_decode_i_32(arr[0]),
       language: dco_decode_opt_String(arr[1]),
@@ -3834,6 +3834,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       format: dco_decode_String(arr[3]),
       url: dco_decode_String(arr[4]),
       embedded: dco_decode_bool(arr[5]),
+      burn: dco_decode_opt_box_autoadd_i_32(arr[6]),
     );
   }
 
@@ -5034,6 +5035,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_format = sse_decode_String(deserializer);
     var var_url = sse_decode_String(deserializer);
     var var_embedded = sse_decode_bool(deserializer);
+    var var_burn = sse_decode_opt_box_autoadd_i_32(deserializer);
     return SubtitleInfo(
       index: var_index,
       language: var_language,
@@ -5041,6 +5043,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       format: var_format,
       url: var_url,
       embedded: var_embedded,
+      burn: var_burn,
     );
   }
 
@@ -6041,6 +6044,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_String(self.format, serializer);
     sse_encode_String(self.url, serializer);
     sse_encode_bool(self.embedded, serializer);
+    sse_encode_opt_box_autoadd_i_32(self.burn, serializer);
   }
 
   @protected

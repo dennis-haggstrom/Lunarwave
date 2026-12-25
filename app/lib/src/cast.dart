@@ -589,17 +589,17 @@ class CastPlayerState extends State<PlayerPage> {
     if (last == 'off') return null;
     final want = last ?? _session.user?.subLang;
     if (want == null || want.isEmpty) return null;
-    final own = _subs.where((s) => isLanguage(want, language: s.language)).toList()
-      ..sort((a, b) => (a.forced ? 1 : 0) - (b.forced ? 1 : 0));
-    return own.isEmpty ? null : own.first;
+    return bestSubtitle(_subs, want);
   }
 
   Future<void> _load(double start) async {
     _offset = start;
     _pos = Duration.zero;
     _loadedAt = DateTime.now();
-    final url = '${_session.playUrl(item.kind, item.id, height: 1080, start: start, audio: _audioIndex)}&format=mp4${_session.nightMode ? '&night=1' : ''}';
-    final sub = _sub;
+    final url = '${_session.playUrl(item.kind, item.id, height: 1080, start: start, audio: _audioIndex)}&format=mp4${_session.nightMode ? '&night=1' : ''}'
+        '${_sub?.burn == null ? '' : '&burn=${_sub!.burn}'}';
+    // Picture subtitles come drawn into the film.
+    final sub = _sub?.burn == null ? _sub : null;
     final image = item.image;
     await Cast.load(
       url: url,
@@ -695,7 +695,7 @@ class CastPlayerState extends State<PlayerPage> {
           for (final s in _subs)
             ListTile(
               leading: Icon(_sub?.url == s.url ? Icons.check_rounded : null, color: Pal.amber),
-              title: Text('${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (Forced)') : ''}'.trim()),
+              title: Text('${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (Forced)') : ''}${s.burn == null ? '' : tr(' · picture')}'.trim()),
               onTap: () {
                 Navigator.of(sheet).pop();
                 _useSub(s);

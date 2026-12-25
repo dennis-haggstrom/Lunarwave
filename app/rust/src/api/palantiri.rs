@@ -286,6 +286,8 @@ pub struct SubtitleInfo {
     pub url: String,
     /// Inside the video file; only needed when the stream is converted.
     pub embedded: bool,
+    /// Pictures, not text: a converted stream draws them in (`&burn=`).
+    pub burn: Option<i32>,
 }
 
 pub struct AudioInfo {
@@ -915,6 +917,7 @@ pub async fn subtitles(
             forced: s.forced,
             format: s.format,
             embedded: s.embedded,
+            burn: s.burn,
         })
         .collect())
 }

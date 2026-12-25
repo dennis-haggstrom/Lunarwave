@@ -1,3 +1,4 @@
+import 'rust/api/palantiri.dart' show SubtitleInfo;
 import 'words.dart';
 
 /// Subtitle languages a person can choose, and how to recognise them in
@@ -43,6 +44,18 @@ bool isLanguage(String code, {String? language, String? title}) {
   if (lang != null && (aliases.contains(lang) || aliases.contains(lang.split(RegExp(r'[-_]')).first))) return true;
   final words = (title ?? '').toLowerCase().split(RegExp(r'[^a-zà-ÿ]+'));
   return words.any((w) => w.length > 2 && aliases.contains(w));
+}
+
+/// The subtitles to start with in language [want]: the whole film before
+/// forced lines only, and text before pictures (those need the server to
+/// draw them in). Null when there are none.
+SubtitleInfo? bestSubtitle(Iterable<SubtitleInfo> all, String want) {
+  int rank(SubtitleInfo s) => (s.forced ? 2 : 0) + (s.burn != null ? 1 : 0);
+  SubtitleInfo? best;
+  for (final s in all) {
+    if (isLanguage(want, language: s.language) && (best == null || rank(s) < rank(best))) best = s;
+  }
+  return best;
 }
 
 const _flags = {

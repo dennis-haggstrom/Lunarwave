@@ -3972,6 +3972,7 @@ impl SseDecode for crate::api::palantiri::SubtitleInfo {
         let mut var_format = <String>::sse_decode(deserializer);
         let mut var_url = <String>::sse_decode(deserializer);
         let mut var_embedded = <bool>::sse_decode(deserializer);
+        let mut var_burn = <Option<i32>>::sse_decode(deserializer);
         return crate::api::palantiri::SubtitleInfo {
             index: var_index,
             language: var_language,
@@ -3979,6 +3980,7 @@ impl SseDecode for crate::api::palantiri::SubtitleInfo {
             format: var_format,
             url: var_url,
             embedded: var_embedded,
+            burn: var_burn,
         };
     }
 }
@@ -5007,6 +5009,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::palantiri::SubtitleInfo {
             self.format.into_into_dart().into_dart(),
             self.url.into_into_dart().into_dart(),
             self.embedded.into_into_dart().into_dart(),
+            self.burn.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -5938,6 +5941,7 @@ impl SseEncode for crate::api::palantiri::SubtitleInfo {
         <String>::sse_encode(self.format, serializer);
         <String>::sse_encode(self.url, serializer);
         <bool>::sse_encode(self.embedded, serializer);
+        <Option<i32>>::sse_encode(self.burn, serializer);
     }
 }
 
