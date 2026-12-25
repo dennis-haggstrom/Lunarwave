@@ -655,10 +655,10 @@ class _HomePageState extends State<HomePage> {
     final tv = Device.isTv;
     final ready = home != null && _error == null;
     final wide = width >= 600;
-    // Wide windows: the menu floats over the top of the page; the big
-    // picture runs underneath it and other pages start below it.
-    final floats = !tv && ready && wide;
-    final pad = width > 900 ? 56.0 : 22.0;
+    // The side menu lies over the left edge; the rows start clear of it
+    // while the big picture runs underneath.
+    final rail = !tv && ready && wide;
+    final pad = (width > 900 ? 56.0 : 22.0) + (rail ? _Rail.width : 0);
 
     final topBar = _TopBar(
         name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600,
@@ -673,15 +673,15 @@ class _HomePageState extends State<HomePage> {
           );
     final shownNow = _shownSection(session);
     // Phones: on Home the bar floats over the big picture; elsewhere it
-    // scrolls with the page. Wide windows have the floating menu instead.
+    // scrolls with the page. Wide windows have the side menu instead.
     final floatBar = !tv && ready && !wide && shownNow == 0 && spotlight.isNotEmpty;
     final list = CustomScrollView(
       controller: _scroll,
       // Computers and phones: posters a screen or two ahead start loading early.
       scrollCacheExtent: Device.isTv ? null : const ScrollCacheExtent.viewport(1.5),
       slivers: [
-        if (!tv && !floats && !floatBar) SliverToBoxAdapter(child: topBar),
-        if (floats && !(shownNow == 0 && spotlight.isNotEmpty)) SliverToBoxAdapter(child: SizedBox(height: _TopPill.height + MediaQuery.paddingOf(context).top)),
+        if (!tv && !rail && !floatBar) SliverToBoxAdapter(child: topBar),
+        if (rail && !(shownNow == 0 && spotlight.isNotEmpty)) SliverToBoxAdapter(child: SizedBox(height: 22 + MediaQuery.paddingOf(context).top)),
         if (_error != null)
           SliverFillRemaining(
             hasScrollBody: false,
@@ -792,10 +792,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ]),
                 ),
-                if (floats)
-                  Positioned(left: 0, top: 0, right: 0, child: _TopPill(
-                    pad: pad,
-                    scroll: _scroll,
+                if (rail)
+                  Positioned(left: 0, top: 0, bottom: 0, child: _Rail(
                     selected: shownNow,
                     hidden: _hiddenSections(session),
                     name: session.user?.name ?? '',
@@ -1375,16 +1373,13 @@ List<(IconData, String)> get _sectionIcons => [
 /// Only Keepers have it; it opens the server's own page.
 const _serverTab = 5;
 
-/// The menu's items with the white pill that slides to the chosen one.
+/// Phones: the menu's items, an icon above a small name, with the white pill
+/// that slides to the chosen one.
 class _SlidingPill extends StatefulWidget {
   final int selected;
   final Set<int> hidden;
   final ValueChanged<int> onSelect;
-  /// Phones: an icon above a small name, sharing the whole width.
-  final bool phone;
-  /// Narrow windows: icons only, with a name on the chosen one.
-  final bool short;
-  const _SlidingPill({required this.selected, required this.hidden, required this.onSelect, this.phone = false, this.short = false});
+  const _SlidingPill({required this.selected, required this.hidden, required this.onSelect});
 
   @override
   State<_SlidingPill> createState() => _SlidingPillState();
@@ -1409,27 +1404,17 @@ class _SlidingPillState extends State<_SlidingPill> {
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _measure());
-    final h = widget.phone ? 54.0 : 46.0;
+    const h = 54.0;
     final at = _at;
     Widget item(int i, IconData icon, String label) {
       final on = i == widget.selected;
       // Before the first measuring the item brings its own white.
       final c = on ? Pal.black : (_hover == i ? Colors.white : Pal.soft);
-      final Widget face;
-      if (widget.phone) {
-        face = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 22, color: c),
-          const SizedBox(height: 2),
-          Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
-        ]);
-      } else if (widget.short) {
-        face = Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 21, color: c),
-          if (on) ...[const SizedBox(width: 8), Text(label, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c))],
-        ]);
-      } else {
-        face = Center(widthFactor: 1, child: Text(label, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c)));
-      }
+      final face = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(icon, size: 22, color: c),
+        const SizedBox(height: 2),
+        Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
+      ]);
       final button = Semantics(
         container: true,
         button: true,
@@ -1443,18 +1428,18 @@ class _SlidingPillState extends State<_SlidingPill> {
           child: Container(
             key: _keys[i],
             height: h,
-            padding: EdgeInsets.symmetric(horizontal: widget.phone ? 2 : (widget.short ? 14 : 20)),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
             decoration: on && at == null ? BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2)) : null,
             child: face,
           ),
         ),
       );
-      return widget.phone ? Expanded(child: button) : button;
+      return Expanded(child: button);
     }
 
     return Material(
       color: Pal.float,
-      elevation: widget.phone ? 12 : 0,
+      elevation: 12,
       shadowColor: Colors.black,
       borderRadius: BorderRadius.circular(h),
       child: Padding(
@@ -1476,7 +1461,7 @@ class _SlidingPillState extends State<_SlidingPill> {
                   height: h,
                   child: DecoratedBox(decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(h / 2))),
                 ),
-              Row(mainAxisSize: widget.phone ? MainAxisSize.max : MainAxisSize.min, children: [
+              Row(children: [
                 for (final (i, (icon, label)) in _sectionIcons.indexed)
                   if (!widget.hidden.contains(i)) item(i, icon, label),
               ]),
@@ -1488,74 +1473,91 @@ class _SlidingPillState extends State<_SlidingPill> {
   }
 }
 
-/// Wide windows: the logo, the menu pill and search, Cast and the account,
-/// floating over the top of the page.
-class _TopPill extends StatelessWidget {
-  static const height = 92.0;
-  final double pad;
-  final ScrollController scroll;
+/// Wide windows: a slim menu down the left, the logo on top and search,
+/// Cast and the account at the bottom.
+class _Rail extends StatelessWidget {
+  static const width = 84.0;
   final int selected;
   final Set<int> hidden;
   final String name;
   final VoidCallback onSearch;
   final ValueChanged<int> onSelect;
-  const _TopPill({required this.pad, required this.scroll, required this.selected, required this.hidden, required this.name, required this.onSearch, required this.onSelect});
+  const _Rail({required this.selected, required this.hidden, required this.name, required this.onSearch, required this.onSelect});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: width,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(colors: [Color(0xE608090D), Color(0x0008090D)]),
+        ),
+        child: SafeArea(
+          right: false,
+          // A phone on its side is lower than all of it: then it scrolls.
+          child: LayoutBuilder(builder: (_, box) => SingleChildScrollView(child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: box.maxHeight), child: IntrinsicHeight(child: Column(children: [
+            const SizedBox(height: 18),
+            const WaveLogo(size: 38),
+            const SizedBox(height: 26),
+            for (final (i, (icon, label)) in _sectionIcons.indexed)
+              if (!hidden.contains(i)) _RailItem(icon: icon, label: label, on: i == selected, onTap: () => onSelect(i)),
+            const Spacer(),
+            IconButton(tooltip: tr('Search'), onPressed: onSearch, icon: const Icon(Icons.search_rounded, color: Colors.white70)),
+            const CastButton(),
+            const SizedBox(height: 8),
+            _AccountButton(name: name),
+            const SizedBox(height: 18),
+          ]))))),
+        ),
+      );
+}
+
+class _RailItem extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  const _RailItem({required this.icon, required this.label, required this.on, required this.onTap});
+
+  @override
+  State<_RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<_RailItem> {
+  bool _hover = false;
 
   @override
   Widget build(BuildContext context) {
-    final w = MediaQuery.sizeOf(context).width;
-    return Stack(children: [
-      // Darker behind it once the page has moved, so posters don't clash.
-      Positioned.fill(
-        child: IgnorePointer(
-          child: ListenableBuilder(
-            listenable: scroll,
-            builder: (_, _) => AnimatedOpacity(
-              opacity: scroll.hasClients && scroll.positions.length == 1 && scroll.offset > 30 ? 1 : 0,
-              duration: const Duration(milliseconds: 300),
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Pal.black, Color(0xCC08090D), Color(0x0008090D)],
-                    stops: [0, .55, 1],
-                  ),
-                ),
-              ),
+    final c = widget.on ? Colors.white : (_hover ? const Color(0xE6FFFFFF) : const Color(0x8CFFFFFF));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: Semantics(container: true, button: true, selected: widget.on, child: GestureDetector(
+          onTap: widget.onTap,
+          behavior: HitTestBehavior.opaque,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: 64,
+            padding: const EdgeInsets.symmetric(vertical: 9),
+            decoration: BoxDecoration(
+              color: widget.on ? const Color(0x1FFFFFFF) : (_hover ? const Color(0x0FFFFFFF) : Colors.transparent),
+              borderRadius: BorderRadius.circular(14),
             ),
+            child: Column(children: [
+              Icon(widget.icon, size: 24, color: c),
+              const SizedBox(height: 4),
+              Text(widget.label, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: c)),
+            ]),
           ),
-        ),
+        )),
       ),
-      SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(pad, 18, pad, 26),
-          child: Row(children: [
-            Expanded(
-              child: Row(children: [
-                const WaveLogo(size: 38),
-                if (w >= 1180) ...[const SizedBox(width: 14), const Flexible(child: Wordmark(size: 28))],
-              ]),
-            ),
-            _SlidingPill(selected: selected, hidden: hidden, onSelect: onSelect, short: w < 1000),
-            Expanded(
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                const CastButton(),
-                const SizedBox(width: 4),
-                _SearchButton(onTap: onSearch),
-                const SizedBox(width: 10),
-                _AccountButton(name: name),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    ]);
+    );
   }
 }
 
-/// Phones: the same pill along the bottom, within reach of a thumb.
+/// Phones: the menu along the bottom, within reach of a thumb.
 class _BottomBar extends StatelessWidget {
   final int selected;
   final Set<int> hidden;
@@ -1568,7 +1570,7 @@ class _BottomBar extends StatelessWidget {
         minimum: const EdgeInsets.only(bottom: 10),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: _SlidingPill(selected: selected, hidden: hidden, onSelect: onSelect, phone: true),
+          child: _SlidingPill(selected: selected, hidden: hidden, onSelect: onSelect),
         ),
       );
 }

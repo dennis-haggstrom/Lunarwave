@@ -467,6 +467,9 @@
   .wcard:hover .wposter, .wcard:focus-visible .wposter { transform: translateY(-6px) scale(1.03); box-shadow: 0 18px 46px rgba(91,124,255,.32); }
   .wcard:focus-visible .wposter { box-shadow: 0 0 0 3px #fff, 0 18px 46px rgba(91,124,255,.32); }
   .wmoon { position: absolute; top: 10px; right: 10px; padding: 5px; border-radius: 50%; background: rgba(8,9,13,.78); }
+  /* Continue watching has a line instead of the moon. */
+  .wprog { position: absolute; left: 12px; right: 12px; bottom: 12px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.3); overflow: hidden; }
+  .wprog i { display: block; height: 100%; background: #fff; }
   .whero { border-radius: 32px 32px 0 0; }
 
   /* Overview: a calm sea when all is well. */
@@ -1177,7 +1180,7 @@ async function watch(main) {
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Watch')}</h1><span class="sub">${tr('Films and shows, right here in the browser')}</span>
       <div class="actions"><div class="seg">${[['films', tr('Films {0}', [films.length])], ['shows', tr('Shows {0}', [shows.length])]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
       <input aria-label="${tr('Search')}" class="search" id="wq" type="search" placeholder="${tr('Search')}" value="${esc(watchQ)}"></div></div>
-    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">${tr('Continue watching')}</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film')).join('')}</div>` : ''}
+    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">${tr('Continue watching')}</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film', true)).join('')}</div>` : ''}
     ${list.length && !watchQ ? `<h3 class="wh">${tr('My list')}</h3><div class="wgrid">${list.join('')}</div>` : ''}
     ${!watchQ && (list.length || (going.length && watchTab === 'films')) ? `<h3 class="wh">${watchTab === 'films' ? tr('All films') : tr('All shows')}</h3>` : ''}
     <div class="wgrid" id="wall"></div></div>`;
@@ -1212,10 +1215,10 @@ function bindMine(kind, id) {
 // The moon fills up as you watch.
 const moon = (f, s = 22) => `<svg class="moon" width="${s}" height="${s}" viewBox="-12 -12 24 24" role="img" aria-label="${f >= 1 ? tr('Watched') : tr('{0}% watched', [Math.round(f * 100)])}"><circle r="10" fill="#3b4157"/>${f >= 1 ? '<circle r="10" fill="#fff"/>'
   : `<path fill="#fff" d="M0-10A10 10 0 010 10A${(Math.abs(1 - 2 * f) * 10).toFixed(2)} 10 0 0${f > .5 ? 1 : 0} 0-10"/>`}</svg>`;
-function card(x, kind) {
+function card(x, kind, line) {
   const p = x.position_secs > 0 && x.duration_secs ? Math.min(100, x.position_secs / x.duration_secs * 100) : 0;
   return `<button class="wcard" data-open="${kind}:${x.id}"><div class="wposter">${x.poster_url ? `<img loading="lazy" src="${esc(img(x.poster_url, 240))}" alt="">` : `<span>${esc(x.title)}</span>`}
-    ${x.watched || p ? `<span class="wmoon">${moon(x.watched ? 1 : p / 100)}</span>` : ''}</div>
+    ${line ? `<div class="wprog"><i style="width:${p}%"></i></div>` : x.watched || p ? `<span class="wmoon">${moon(x.watched ? 1 : p / 100)}</span>` : ''}</div>
     <b class="ellipsis">${esc(x.title)}</b><span class="muted small">${x.year ?? ''}</span></button>`;
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#12141d),url('${esc(img(x.backdrop_url, 960))}')` : ''}">

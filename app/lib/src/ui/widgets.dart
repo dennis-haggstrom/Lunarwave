@@ -484,14 +484,13 @@ class ResumeCard extends StatelessWidget {
                 left: 14,
                 right: 14,
                 bottom: 12,
-                child: Row(children: [
-                  Moon(done),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                      if (left != null) Text(left < 1 ? tr('Less than a minute left') : tr('{0} min left', [left]), style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
-                    ]),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  if (left != null) Text(left < 1 ? tr('Less than a minute left') : tr('{0} min left', [left]), style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: done, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
                   ),
                 ]),
               ),
@@ -703,16 +702,17 @@ class EpisodeCard extends StatelessWidget {
               left: 14,
               right: 14,
               bottom: 12,
-              child: Row(children: [
-                Moon(done),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(e.showTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-                    Text(e.title == null ? code : '$code  ${e.title}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
-                  ]),
-                ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.showTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                Text(e.title == null ? code : '$code  ${e.title}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.soft, fontSize: 12.5)),
+                if (done > 0) ...[
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(value: done, minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
+                  ),
+                ],
               ]),
             ),
           ]),
