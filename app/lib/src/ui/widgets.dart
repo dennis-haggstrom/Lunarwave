@@ -184,8 +184,9 @@ class _LiftState extends State<Lift> {
 
 /// The server makes each picture in the size asked for (`?w=`, WebP), so
 /// a TV poster is a few KB instead of a full-size JPEG. Older servers just
-/// ignore it.
-String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width' : url;
+/// ignore it. `v` goes up when the server makes them better, so devices
+/// don't go on showing the copies they kept.
+String sized(String url, int width) => url.contains('/images/') && !url.contains('?') ? '$url?w=$width&v=2' : url;
 
 /// The widths the server makes (sized.rs).
 const _widths = [240, 300, 360, 480, 600, 720, 960, 1280, 1920, 2560, 3840];
