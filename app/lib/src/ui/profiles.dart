@@ -73,7 +73,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
           t = await s.signInFor(p);
           if (await s.pinNeeded(t)) {
             if (!mounted) return;
-            final ok = await askPin(context, s, p['name'] as String, t);
+            final ok = await askPin(context, s, p['name'] as String, t, who: p['id'] as int);
             if (!ok) {
               if (mounted) setState(() => _busy = null);
               return;

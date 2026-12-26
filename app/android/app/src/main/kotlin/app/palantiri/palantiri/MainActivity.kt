@@ -211,6 +211,13 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "fingerCan" -> result.success(PinFinger.can(this))
+                "fingerHas" -> result.success(PinFinger.has(this, call.argument<String>("who")!!))
+                "fingerForget" -> { PinFinger.forget(this, call.argument<String>("who")!!); result.success(null) }
+                "fingerSave" -> PinFinger.save(this, call.argument<String>("who")!!, call.argument<String>("pin")!!,
+                    call.argument<String>("title")!!, call.argument<String>("cancel")!!) { result.success(it) }
+                "fingerRead" -> PinFinger.read(this, call.argument<String>("who")!!,
+                    call.argument<String>("title")!!, call.argument<String>("cancel")!!) { result.success(it) }
                 "canListen" -> result.success(speech().resolveActivity(packageManager) != null)
                 "listen" -> listen(call.argument<String>("prompt"), result)
                 "subLook" -> {

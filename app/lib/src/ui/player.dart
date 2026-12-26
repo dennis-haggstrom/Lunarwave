@@ -245,6 +245,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_started) return;
     _started = true;
     _session = SessionScope.of(context);
+    _rate = Party.active.value == null ? _rateOn : 1;
+    _rateOn = 1;
     _fill = Device.isPhone && _session.lastPick('fill2', 'all') == 'yes';
     if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
     // Phones: the film fills the screen, without the clock and battery bar.
@@ -335,7 +337,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
       if (hdr && !_device!.hdr) {
         _height = 1080;
-      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp' || (_session.nightMode && NightSound.untouched(codec))) {
+      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp' || ((_session.nightMode || _rate != 1) && NightSound.untouched(codec))) {
         _height = 2160;
         _copy = true;
       }
@@ -367,6 +369,7 @@ class _PlayerPageState extends State<PlayerPage> {
     }
     // Before the first sound (the spare player may have been used without).
     if (_exo || (_session.nightMode && !NightSound.byServer)) await NightSound.apply(_player, _session.nightMode);
+    if (_exo || _player.state.rate != _rate) await _player.setRate(_rate);
     if (!mounted) return;
     _subs.add(_player.stream.error.listen(_playerError));
     final ready = _ready;
@@ -609,6 +612,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _before = Party.playing;
     Party.playing = (widget.item.kind, widget.item.id);
     if (p == null) return;
+    if (_rate != 1) unawaited(_setRate(1));
     // Nothing is sent until the party's state has been applied here (a
     // player that is still starting would pull everyone back to 0).
     _following = true;
@@ -764,8 +768,43 @@ class _PlayerPageState extends State<PlayerPage> {
     if (mounted) setState(() {});
   }
 
-  /// Google TV hands Dolby sound to the TV untouched: with night mode on,
-  /// the same picture comes from the server with the sound as AAC.
+  /// Faster or slower. Everyone in a watch party plays at the same speed, so
+  /// there it stays as it is.
+  Future<void> _setRate(double rate) async {
+    if (rate == _rate) return;
+    setState(() => _rate = rate);
+    await _player.setRate(rate);
+    if (rate != 1) await _nightDolby(_player.state.track.audio);
+  }
+
+  static String _rateName(double r) => r == 1 ? tr('Normal|speed') : '${r == r.roundToDouble() ? '${r.round()}' : decimal2(r)}×';
+
+  Future<void> _pickRate() async {
+    final r = await showDialog<double>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        backgroundColor: const Color(0xF2141418),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        title: Text(tr('Speed')),
+        children: [
+          for (final v in const [0.75, 1.0, 1.25, 1.5, 1.75, 2.0])
+            ListTile(
+              autofocus: v == _rate,
+              focusColor: const Color(0x33FFFFFF),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text(_rateName(v)),
+              trailing: v == _rate ? const Icon(Icons.check_rounded, color: Colors.white) : null,
+              onTap: () => Navigator.pop(ctx, v),
+            ),
+        ],
+      ),
+    );
+    if (r != null && mounted) await _setRate(r);
+    if (mounted && _big) _keys.requestFocus();
+  }
+
+  /// Google TV hands Dolby sound to the TV untouched: with night mode on (or
+  /// at another speed), the same picture comes from the server with the sound as AAC.
   Future<void> _nightDolby(AudioTrack track) async {
     if (!_exo || _height != null || widget.item.localFile != null || !NightSound.untouched(track.codec)) return;
     await _soundFromServer(track);
@@ -1091,6 +1130,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// The sleep timer goes along to the next episode or film.
   static DateTime? _sleepOn;
+  /// How fast it plays; goes along to the next episode, not to other films.
+  static double _rateOn = 1;
+  double _rate = 1;
 
   void _keepSleep() {
     final at = _sleepOn;
@@ -1224,6 +1266,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final f = _nextFilm;
     if (f == null) return;
     _sleepOn = _sleepAt;
+    _rateOn = _rate;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       pageBuilder: (_, _, _) => PlayerPage(item: Playable.film(f), resume: true),
       transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
@@ -2092,6 +2135,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (next == null) return;
     _countdownTimer?.cancel();
     _sleepOn = _sleepAt;
+    _rateOn = _rate;
     Navigator.of(context).pushReplacement(PageRouteBuilder(
       pageBuilder: (_, _, _) => PlayerPage(item: Playable.episode(next), resume: true),
       transitionsBuilder: (_, a, _, c) => FadeTransition(opacity: a, child: c),
@@ -2155,7 +2199,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 pick: () {
                   _player.setAudioTrack(a);
                   _remember('audio', (a.channelscount ?? 2) > 2 ? 'surround' : 'stereo');
-                  if (_session.nightMode) _nightDolby(a);
+                  if (_session.nightMode || _rate != 1) _nightDolby(a);
                 },
               ),
           ]
@@ -2286,6 +2330,20 @@ class _PlayerPageState extends State<PlayerPage> {
               onTap: () {
                 Navigator.of(context).pop();
                 _subtitleLook();
+              },
+            ),
+            head(tr('SPEED')),
+            ListTile(
+              enabled: Party.active.value == null,
+              focusColor: const Color(0x33FFFFFF),
+              shape: side ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text(_rateName(_rate)),
+              subtitle: Party.active.value == null ? null : Text(tr('Everyone in a watch party plays at the same speed'), style: const TextStyle(color: Pal.quiet)),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+              onTap: () {
+                Navigator.of(context).pop();
+                _pickRate();
               },
             ),
             head(tr('SLEEP TIMER')),

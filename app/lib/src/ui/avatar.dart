@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../plain.dart';
 import '../device.dart';
 import '../mine.dart';
+import '../pin_finger.dart';
 import '../session.dart';
 import 'theme.dart';
 import '../words.dart';
@@ -127,8 +128,8 @@ class _PickState extends State<_Pick> {
 
 /// Four digits, asked before switching to someone who set a PIN. True when
 /// the server says it's right.
-Future<bool> askPin(BuildContext context, Session s, String name, String token) async {
-  final ok = await showDialog<bool>(context: context, builder: (_) => _PinDialog(session: s, name: name, token: token));
+Future<bool> askPin(BuildContext context, Session s, String name, String token, {int? who}) async {
+  final ok = await showDialog<bool>(context: context, builder: (_) => _PinDialog(session: s, name: name, token: token, who: who));
   return ok == true;
 }
 
@@ -136,7 +137,9 @@ class _PinDialog extends StatefulWidget {
   final Session session;
   final String name;
   final String token;
-  const _PinDialog({required this.session, required this.name, required this.token});
+  /// The person's id; with it a finger can do instead of the PIN.
+  final int? who;
+  const _PinDialog({required this.session, required this.name, required this.token, this.who});
   @override
   State<_PinDialog> createState() => _PinDialogState();
 }
@@ -145,6 +148,58 @@ class _PinDialogState extends State<_PinDialog> {
   String _pin = '';
   String? _error;
   bool _busy = false;
+  /// This phone can read fingers, and this person wants to use theirs.
+  bool _canFinger = false, _finger = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _useFinger();
+  }
+
+  Future<void> _useFinger() async {
+    final who = widget.who;
+    if (who == null) return;
+    final (can, has) = await PinFinger.state(who);
+    if (!mounted || !can) return;
+    setState(() {
+      _canFinger = true;
+      _finger = has;
+    });
+    if (!has) return;
+    final pin = await PinFinger.read(who, widget.name);
+    if (pin == null || !mounted) {
+      // Android may have thrown it away (a new finger on the phone).
+      final still = (await PinFinger.state(who)).$2;
+      if (mounted) setState(() => _finger = still);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await callServer(widget.session, 'POST', '/api/me/pin/check', body: {'pin': pin}, token: widget.token);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      // The PIN was changed: this one is no use any more.
+      if (e is ServerError && e.status < 500 && e.status != 429) await PinFinger.forget(who);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _finger = false;
+          _error = plain(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _right() async {
+    final who = widget.who;
+    if (who != null && _canFinger) {
+      final had = (await PinFinger.state(who)).$2;
+      if (_finger && !had) await PinFinger.save(who, widget.name, _pin);
+      if (!_finger && had) await PinFinger.forget(who);
+    }
+    if (mounted) Navigator.pop(context, true);
+  }
 
   Future<void> _add(String d) async {
     if (_busy || _pin.length >= 4) return;
@@ -156,7 +211,7 @@ class _PinDialogState extends State<_PinDialog> {
     setState(() => _busy = true);
     try {
       await callServer(widget.session, 'POST', '/api/me/pin/check', body: {'pin': _pin}, token: widget.token);
-      if (mounted) Navigator.pop(context, true);
+      await _right();
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -232,6 +287,18 @@ class _PinDialogState extends State<_PinDialog> {
               child: SizedBox(width: 64, height: 54, child: IconButton(tooltip: tr('Erase'), onPressed: _back, icon: const Icon(Icons.backspace_outlined))),
             ),
           ]),
+          if (_canFinger)
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 280),
+              child: CheckboxListTile(
+                value: _finger,
+                onChanged: _busy ? null : (v) => setState(() => _finger = v ?? false),
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(tr('Use my finger next time')),
+                subtitle: Text(tr('Everyone whose finger opens this phone can then open {0} too.', [widget.name]), style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),
+              ),
+            ),
         ]),
         actions: [TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel')))],
       ),

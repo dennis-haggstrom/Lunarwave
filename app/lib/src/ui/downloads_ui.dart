@@ -32,25 +32,55 @@ Future<bool> _confirmRemove(BuildContext context, Download d) async =>
     ) ==
     true;
 
-Future<bool> _confirmSize(BuildContext context, String title, int size) async {
+/// Asks which copy to fetch, with how big each is, and says so when the
+/// phone has no room for it. True: the smaller one. Null: never mind.
+/// [sizes] is what will be fetched: one film, or a season's episodes.
+Future<bool?> _askSize(BuildContext context, String title, List<(int, int?)> sizes) async {
   final store = Downloads.instance;
   final free = await store.freeSpace();
+  final whole = sizes.fold(0, (a, x) => a + x.$1);
+  // An episode that isn't worth making smaller comes as it is.
+  final small = sizes.any((x) => x.$2 != null) ? sizes.fold(0, (a, x) => a + (x.$2 ?? x.$1)) : null;
+  if (!context.mounted) return null;
+  if (whole <= 0) return false; // nobody knows: Android says when it is full
   final others = store.othersBytes, left = store.leftBytes;
-  if (!context.mounted) return false;
-  if (size > 0 && free != null && size > free - 500e6) {
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
+  bool fits(int n) => free == null || n <= free - 500e6;
+  final many = sizes.length > 1;
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      Widget choice(String name, String about, int size, bool value) => Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: ListTile(
+              enabled: fits(size),
+              tileColor: Pal.glass,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              title: Text(name),
+              subtitle: Text(about, style: const TextStyle(color: Pal.quiet, fontSize: 13)),
+              trailing: Text(gigabytes(size), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              onTap: () => Navigator.pop(ctx, value),
+            ),
+          );
+      final room = [
+        if (free != null) tr('The phone has {0} free.', [gigabytes(free)]),
+        if (others > 0) tr('Other people\u2019s downloads on this phone take {0}.', [gigabytes(others)]),
+      ].join(' ');
+      return AlertDialog(
         backgroundColor: const Color(0xFF141418),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-        title: Text(tr('Not enough room')),
-        content: Text([
-          tr('{0} is {1}, and the phone has {2} free.', [title, gigabytes(size), gigabytes(free)]),
-          if (others > 0) tr('Other people’s downloads on this phone take {0}.', [gigabytes(others)]),
-        ].join(' ')),
+        title: Text(fits(small ?? whole) ? tr('Download {0}', [title]) : tr('Not enough room')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text([if (many) count(sizes.length, 'episode'), if (room.isNotEmpty) room].join(many ? '. ' : ''), style: const TextStyle(color: Pal.soft)),
+            const SizedBox(height: 6),
+            if (small != null)
+              choice(tr('Smaller'), tr('1080p. The server makes it first, so it takes a while before it starts.'), small, true),
+            choice(tr('As it is'), tr('The same picture and sound as on the server.'), whole, false),
+          ]),
+        ),
         actions: [
           // Only of people who no longer use the phone, and not for children.
-          if (left > 0 && !SessionScope.read(context).isKid && !SessionScope.read(context).looking)
+          if (!fits(small ?? whole) && left > 0 && !SessionScope.read(context).isKid && !SessionScope.read(context).looking)
             TextButton(
               onPressed: () {
                 Navigator.pop(ctx);
@@ -58,13 +88,38 @@ Future<bool> _confirmSize(BuildContext context, String title, int size) async {
               },
               child: Text(tr('Remove those of people signed out here ({0})', [gigabytes(left)]), style: const TextStyle(color: Pal.amber)),
             ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('OK'))),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('Cancel'))),
         ],
-      ),
-    );
-    return false;
-  }
-  return true;
+      );
+    },
+  );
+}
+
+Future<void> _getFilm(BuildContext context, Film film) async {
+  final store = Downloads.instance, s = SessionScope.read(context);
+  // Somebody else on this phone has it: the same file, nothing to ask.
+  if (store.has('movie', film.id)) return orSay(context, () => store.film(s, film));
+  final size = (await Downloads.sizes(s, film: film.id))[film.id] ?? (film.sizeBytes, null);
+  if (!context.mounted) return;
+  final small = await _askSize(context, film.title, [size]);
+  if (small == null || !context.mounted) return;
+  await orSay(context, () => store.film(s, film, small: small, bytes: small ? size.$2 : size.$1));
+}
+
+Future<void> _getEpisodes(BuildContext context, List<EpisodeInfo> list, String title) async {
+  final store = Downloads.instance, s = SessionScope.read(context);
+  final sizes = await Downloads.sizes(s, show: list.first.showId);
+  if (!context.mounted) return;
+  final ask = [for (final e in list) if (!store.has('episode', e.id)) sizes[e.id] ?? (0, null)];
+  final small = ask.isEmpty ? false : await _askSize(context, title, ask);
+  if (small == null || !context.mounted) return;
+  await orSay(context, () async {
+    for (final e in list) {
+      final (whole, less) = sizes[e.id] ?? (0, null);
+      final fetchSmall = small && less != null;
+      await store.episode(s, e, small: fetchSmall, bytes: fetchSmall ? less : whole);
+    }
+  });
 }
 
 /// Film page: download, how far it is, or remove the copy.
@@ -84,8 +139,7 @@ class FilmDownloadButton extends StatelessWidget {
           return OutlinedButton.icon(
             onPressed: () async {
               if (d != null) await orSay(context, () => store.remove(d));
-              if (!context.mounted || (!store.has('movie', film.id) && !await _confirmSize(context, film.title, film.sizeBytes))) return;
-              if (context.mounted) await orSay(context, () => store.film(SessionScope.read(context), film));
+              if (context.mounted) await _getFilm(context, film);
             },
             icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded),
             label: Text(d?.failed == true
@@ -114,7 +168,7 @@ class FilmDownloadButton extends StatelessWidget {
             height: 18,
             child: CircularProgressIndicator(value: p, strokeWidth: 2.4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
           ),
-          label: Text(p == null ? tr('Waiting to download') : tr('Downloading {0}%', [(p * 100).round()])),
+          label: Text(d.beingMade ? tr('Making a smaller copy') : p == null ? tr('Waiting to download') : tr('Downloading {0}%', [(p * 100).round()])),
         );
       },
     );
@@ -139,13 +193,13 @@ class EpisodeDownloadIcon extends StatelessWidget {
             tooltip: tr('Download'),
             onPressed: () async {
               if (d != null) await orSay(context, () => store.remove(d));
-              if (context.mounted) await orSay(context, () => store.episode(SessionScope.read(context), episode));
+              if (context.mounted) await _getEpisodes(context, [episode], 'S${episode.season} E${episode.episode}');
             },
             icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded, color: Pal.quiet),
           );
         }
         return IconButton(
-          tooltip: d.done ? tr('On this phone') : tr('Downloading'),
+          tooltip: d.done ? tr('On this phone') : d.beingMade ? tr('Making a smaller copy') : tr('Downloading'),
           onPressed: () async {
             if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
           },
@@ -220,7 +274,7 @@ class DownloadsRow extends StatelessWidget {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(d.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
                             Text(
-                              d.done ? (d.subtitle ?? tr('Ready')) : tr('Downloading {0}%', [((d.progress ?? 0) * 100).round()]),
+                              d.done ? (d.subtitle ?? tr('Ready')) : d.beingMade ? tr('Making a smaller copy') : tr('Downloading {0}%', [((d.progress ?? 0) * 100).round()]),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(color: Pal.quiet, fontSize: 12.5),
@@ -268,14 +322,7 @@ class SeasonDownloadButton extends StatelessWidget {
         return OutlinedButton.icon(
           onPressed: missing.isEmpty
               ? null
-              : () async {
-                  final s = SessionScope.read(context);
-                  await orSay(context, () async {
-                    for (final e in missing) {
-                      await store.episode(s, e);
-                    }
-                  });
-                },
+              : () => _getEpisodes(context, missing, label),
           icon: Icon(missing.isEmpty && busy == 0 ? Icons.download_done_rounded : Icons.download_rounded),
           label: Text(missing.isEmpty
               ? (busy > 0 ? tr('Downloading {0}…', [busy]) : tr('{0} on this phone', [label]))

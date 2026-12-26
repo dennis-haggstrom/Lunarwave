@@ -36,6 +36,12 @@ String count(int n, String one, [String? many]) => '$n ${tr(n == 1 ? one : many 
 /// 1.4, or 1,4 in Swedish.
 String decimal(num n) => language.value == 'sv' ? n.toStringAsFixed(1).replaceFirst('.', ',') : n.toStringAsFixed(1);
 
+/// 1.25, or 1,25 in Swedish.
+String decimal2(num n) {
+  final t = n.toStringAsFixed(2).replaceFirst(RegExp(r'0$'), '');
+  return language.value == 'sv' ? t.replaceFirst('.', ',') : t;
+}
+
 /// A genre as the server names it (in English, from TMDB).
 String genreName(String genre) => tr(genre == 'History' ? 'History|genre' : genre);
 

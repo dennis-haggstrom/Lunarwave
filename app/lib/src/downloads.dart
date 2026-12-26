@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
+import 'mine.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
 import 'words.dart';
@@ -24,6 +25,8 @@ class Download {
   final int savedAt;
   /// Whose it is (user ids). The same film for two people is one file.
   final Set<int> owners;
+  /// The 1080p copy the server makes for phones, not the file itself.
+  final bool small;
   // From Android's download manager, refreshed while it runs.
   String status;
   int bytes;
@@ -42,6 +45,7 @@ class Download {
     this.sizeBytes = 0,
     required this.savedAt,
     required this.owners,
+    this.small = false,
     this.status = 'waiting',
     this.bytes = 0,
     this.total = 0,
@@ -51,6 +55,8 @@ class Download {
   String get key => '$kind-$id';
   bool get done => status == 'done' && path != null;
   bool get failed => status == 'failed';
+  /// The server is still making the smaller copy (or this waits its turn).
+  bool get beingMade => small && bytes == 0 && !done && !failed;
   double? get progress => total > 0 ? bytes / total : null;
   MediaKind get mediaKind => kind == 'movie' ? MediaKind.movie : MediaKind.episode;
 
@@ -66,6 +72,7 @@ class Download {
         'size': sizeBytes,
         'at': savedAt,
         'owners': owners.toList(),
+        'small': small,
         'status': status,
         'bytes': bytes,
         'total': total,
@@ -84,6 +91,7 @@ class Download {
         sizeBytes: (j['size'] as int?) ?? 0,
         savedAt: (j['at'] as int?) ?? 0,
         owners: {...?(j['owners'] as List?)?.cast<int>()},
+        small: j['small'] == true,
         status: (j['status'] as String?) ?? 'waiting',
         bytes: (j['bytes'] as int?) ?? 0,
         total: (j['total'] as int?) ?? 0,
@@ -208,6 +216,17 @@ class Downloads extends ChangeNotifier {
     if (busy) _poll = Timer(const Duration(seconds: 2), refresh);
   }
 
+  /// How big a film, or each episode of a show, is: the file itself, and
+  /// about how big a smaller copy gets (null: not offered).
+  static Future<Map<int, (int, int?)>> sizes(Session s, {int? film, int? show}) async {
+    try {
+      final l = await callServer(s, 'GET', '/api/sizes?${film != null ? 'movie=$film' : 'show=$show'}') as List;
+      return {for (final x in l.cast<Map<String, dynamic>>()) x['id'] as int: ((x['bytes'] as num).toInt(), (x['small'] as num?)?.toInt())};
+    } catch (_) {
+      return const {}; // an older server
+    }
+  }
+
   Future<int?> freeSpace() async {
     try {
       return await _channel.invokeMethod<int>('freeSpace');
@@ -216,7 +235,7 @@ class Downloads extends ChangeNotifier {
     }
   }
 
-  Future<void> _start(Session s, Download Function(int systemId) make, MediaKind kind, int id, String title) async {
+  Future<void> _start(Session s, Download Function(int systemId) make, MediaKind kind, int id, String title, {required bool small}) async {
     if (s.looking) throw Exception(Session.onlyLooking);
     _session = s;
     final key = '${kind == MediaKind.movie ? 'movie' : 'episode'}-$id';
@@ -228,7 +247,9 @@ class Downloads extends ChangeNotifier {
       return notifyListeners();
     }
     if (there != null) await _delete(there);
-    final url = s.playUrl(kind, id);
+    // The server answers "come back later" until the copy is made, and
+    // Android's download manager does come back by itself.
+    final url = small ? s.playUrl(kind, id).replaceFirst('/stream', '/small') : s.playUrl(kind, id);
     final name = '${kind == MediaKind.movie ? 'film' : 'episode'}-$id-${DateTime.now().millisecondsSinceEpoch}.mkv';
     final sys = await _channel.invokeMethod<int>('download', {'url': url, 'title': title, 'name': name});
     if (sys == null) return;
@@ -240,7 +261,7 @@ class Downloads extends ChangeNotifier {
     unawaited(refresh());
   }
 
-  Future<void> film(Session s, Film f) => _start(
+  Future<void> film(Session s, Film f, {bool small = false, int? bytes}) => _start(
         s,
         (sys) => Download(
           kind: 'movie',
@@ -251,16 +272,18 @@ class Downloads extends ChangeNotifier {
           backdropUrl: f.backdropUrl,
           lengthSecs: f.durationSecs ?? (f.runtimeMin == null ? null : f.runtimeMin! * 60.0),
           systemId: sys,
-          sizeBytes: f.sizeBytes,
+          sizeBytes: bytes ?? f.sizeBytes,
+          small: small,
           savedAt: DateTime.now().millisecondsSinceEpoch,
           owners: {s.user!.id},
         ),
         MediaKind.movie,
         f.id,
         f.title,
+        small: small,
       );
 
-  Future<void> episode(Session s, EpisodeInfo e) => _start(
+  Future<void> episode(Session s, EpisodeInfo e, {bool small = false, int? bytes}) => _start(
         s,
         (sys) => Download(
           kind: 'episode',
@@ -271,12 +294,15 @@ class Downloads extends ChangeNotifier {
           backdropUrl: e.backdropUrl,
           lengthSecs: e.durationSecs ?? (e.runtimeMin == null ? null : e.runtimeMin! * 60.0),
           systemId: sys,
+          sizeBytes: bytes ?? 0,
+          small: small,
           savedAt: DateTime.now().millisecondsSinceEpoch,
           owners: {s.user!.id},
         ),
         MediaKind.episode,
         e.id,
         '${e.showTitle} S${e.season}E${e.episode}',
+        small: small,
       );
 
   final Map<String, double> _positions = {};

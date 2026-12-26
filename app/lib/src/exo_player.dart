@@ -155,7 +155,15 @@ class ExoPlatformPlayer extends PlatformPlayer {
   }
 
   @override
-  Future<void> setRate(double rate) async {}
+  Future<void> setRate(double rate) async {
+    if (_disposed) return;
+    state = state.copyWith(rate: rate);
+    rateController.add(rate);
+    // It stays set in Android's player: told each time a film starts.
+    try {
+      await _ch.invokeMethod('rate', {'v': rate});
+    } catch (_) {}
+  }
 
   @override
   Future<void> setAudioTrack(AudioTrack track) async {

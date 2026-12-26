@@ -70,6 +70,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
     private var subs = mutableListOf<MediaItem.SubtitleConfiguration>()
     private var url: String? = null
     private val night = NightProcessor()
+    private var rate = 1f
 
     init {
         MethodChannel(messenger, "palantiri/exo").setMethodCallHandler { call, result ->
@@ -97,6 +98,11 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                         result.success(null)
                     }
                     "volume" -> { player?.volume = ((call.argument<Number>("v") ?: 100).toFloat() / 100f).coerceIn(0f, 1f); result.success(null) }
+                    "rate" -> {
+                        rate = (call.argument<Number>("v") ?: 1).toFloat().coerceIn(0.5f, 3f)
+                        player?.setPlaybackSpeed(rate)
+                        result.success(null)
+                    }
                     "night" -> { night.on = call.argument<Boolean>("on") == true; result.success(null) }
                     "audio" -> { select(C.TRACK_TYPE_AUDIO, call.argument<String>("id")); result.success(null) }
                     "text" -> { select(C.TRACK_TYPE_TEXT, call.argument<String>("id")); result.success(null) }
@@ -164,6 +170,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
             override fun onVideoSizeChanged(size: VideoSize) { send(mapOf("w" to size.width, "h" to size.height)) }
             override fun onPlayerError(error: PlaybackException) { send(mapOf("error" to (error.message ?: error.errorCodeName))) }
         })
+        p.setPlaybackSpeed(rate)
         player = p
         view = v
         handler.post(ticker)
