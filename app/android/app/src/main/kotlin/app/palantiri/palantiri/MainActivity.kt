@@ -25,13 +25,14 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    /** Subtitles on the TV being cast to: white with a dark edge, no box. */
-    private fun plainCastSubtitles() {
+    /** Subtitles on the TV being cast to: with a dark edge, as [SubLook] says. */
+    private fun styleCastSubtitles() {
         val client = CastContext.getSharedInstance(this).sessionManager.currentCastSession?.remoteMediaClient ?: return
         if (!client.hasMediaSession()) return
         client.setTextTrackStyle(TextTrackStyle().apply {
-            foregroundColor = Color.WHITE
-            backgroundColor = Color.TRANSPARENT
+            foregroundColor = SubLook.color
+            backgroundColor = SubLook.back
+            fontScale = SubLook.scale
             windowType = TextTrackStyle.WINDOW_TYPE_NONE
             edgeType = TextTrackStyle.EDGE_TYPE_OUTLINE
             edgeColor = Color.BLACK
@@ -206,9 +207,17 @@ class MainActivity : FlutterActivity() {
                 }
                 "canListen" -> result.success(speech().resolveActivity(packageManager) != null)
                 "listen" -> listen(call.argument<String>("prompt"), result)
+                "subLook" -> {
+                    SubLook.scale = (call.argument<Number>("scale") ?: 1).toFloat()
+                    SubLook.color = (call.argument<Number>("color") ?: Color.WHITE).toInt()
+                    SubLook.back = (call.argument<Number>("back") ?: 0).toInt()
+                    exo?.restyle()
+                    try { styleCastSubtitles() } catch (_: Exception) {}
+                    result.success(null)
+                }
                 "castSubtitles" -> {
                     // Without a cast session (or Google's services) there is nothing to style.
-                    try { plainCastSubtitles() } catch (_: Exception) {}
+                    try { styleCastSubtitles() } catch (_: Exception) {}
                     result.success(null)
                 }
                 "capabilities" -> result.success(capabilities())

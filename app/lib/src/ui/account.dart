@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../sub_look.dart';
 import '../together.dart';
 import 'player.dart';
 import '../updates.dart';
@@ -17,6 +18,7 @@ import 'safety.dart';
 import 'server_page.dart';
 import 'year_page.dart';
 import '../mine.dart';
+import 'sub_look_dialog.dart';
 import 'theme.dart';
 import '../device.dart';
 import '../words.dart';
@@ -489,6 +491,16 @@ class _GroupState extends State<_Group> {
               if (v == null || !mounted) return;
               await orSay(context, () => s.setMySubLang(v));
             },
+          ),
+          ValueListenableBuilder(
+            valueListenable: subLook,
+            builder: (_, look, _) => _Row(
+              icon: Icons.format_size_rounded,
+              title: tr('How subtitles look'),
+              text: tr('Size, colour and what is behind the letters.'),
+              value: subLookName(look),
+              onTap: () => showSubLook(context, s),
+            ),
           ),
           _Row(
             icon: Icons.volume_down_rounded,

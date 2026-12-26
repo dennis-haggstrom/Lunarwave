@@ -188,3 +188,4 @@ this file is in the queue already⇒filen är redan i kön
 it is the only audio track in the file⇒det är filens enda ljudspår
 {0} is already there next to it. Remove one of the two first⇒{0} finns redan bredvid. Ta bort en av de två först
 the original was replaced by another file while it was being converted. Run it again to convert the new file⇒originalet byttes ut mot en annan fil medan det konverterades. Kör igen för att konvertera den nya filen
+subtitles can't look like that⇒undertexter kan inte se ut så

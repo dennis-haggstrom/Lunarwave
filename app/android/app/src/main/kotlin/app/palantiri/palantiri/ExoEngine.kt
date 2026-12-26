@@ -24,18 +24,29 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.SubtitleView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 
+/** How the person wants subtitles to look (sub_look.dart tells it). */
+object SubLook {
+    /** 1 is the ordinary size. */
+    var scale = 1f
+    var color = Color.WHITE
+    /** Behind the letters: see-through unless they chose a shade or a box. */
+    var back = Color.TRANSPARENT
+}
+
 /**
- * Subtitles as white letters with a dark edge. Android's own default is a
+ * Subtitles with a dark edge, as [SubLook] says. Android's own default is a
  * black box behind every line.
  */
-fun plainSubtitles(v: PlayerView) {
+fun styleSubtitles(v: PlayerView) {
     v.subtitleView?.setStyle(
-        CaptionStyleCompat(Color.WHITE, Color.TRANSPARENT, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
+        CaptionStyleCompat(SubLook.color, SubLook.back, Color.TRANSPARENT, CaptionStyleCompat.EDGE_TYPE_OUTLINE, Color.BLACK, null)
     )
+    v.subtitleView?.setFractionalTextSize(SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * SubLook.scale)
 }
 
 /**
@@ -129,7 +140,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load).build()
         val v = PlayerView(activity)
         v.useController = false
-        plainSubtitles(v)
+        styleSubtitles(v)
         v.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
         v.setShutterBackgroundColor(Color.BLACK)
         v.setBackgroundColor(Color.BLACK)
@@ -285,6 +296,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         params.setOverrideForType(TrackSelectionOverride(group.mediaTrackGroup, i))
         p.trackSelectionParameters = params.build()
     }
+
+    /** The look was changed while a film may be open. */
+    fun restyle() { view?.let { styleSubtitles(it) } }
 
     fun stop() {
         handler.removeCallbacks(ticker)

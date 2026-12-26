@@ -244,17 +244,41 @@ async fn remove_user(
 }
 
 #[derive(Deserialize)]
-struct SubLang {
-    sub_lang: String,
+struct MySubtitles {
+    sub_lang: Option<String>,
+    /// "size,colour,behind", e.g. "large,yellow,shade".
+    look: Option<String>,
 }
 
-/// Everyone can choose their own subtitle language.
+/// The ordinary look is kept as nothing.
+fn clean_look(v: &str) -> Result<Option<String>, ApiError> {
+    let known = |i: usize, all: &[&str]| v.split(',').nth(i).is_some_and(|x| all.contains(&x));
+    let fine = v.split(',').count() == 3
+        && known(0, &["small", "normal", "large", "huge"])
+        && known(1, &["white", "yellow", "grey"])
+        && known(2, &["none", "shade", "box"]);
+    if !fine {
+        return Err(ApiError::BadRequest("subtitles can't look like that".into()));
+    }
+    Ok((v != "normal,white,none").then(|| v.to_string()))
+}
+
+/// Everyone can choose their own subtitle language, and how subtitles look.
 async fn change_my_subtitles(
     State(s): State<AppState>,
     CurrentUser(me, _): CurrentUser,
-    Json(c): Json<SubLang>,
+    Json(c): Json<MySubtitles>,
 ) -> ApiResult<User> {
-    set_sub_lang(&s, me.id, &c.sub_lang).await?;
+    if let Some(look) = c.look.as_deref() {
+        sqlx::query("UPDATE users SET sub_look = ? WHERE id = ?")
+            .bind(clean_look(look)?)
+            .bind(me.id)
+            .execute(&s.db)
+            .await?;
+    }
+    if let Some(lang) = c.sub_lang.as_deref() {
+        set_sub_lang(&s, me.id, lang).await?;
+    }
     Ok(Json(find_user(&s, me.id).await?))
 }
 

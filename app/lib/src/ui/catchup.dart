@@ -9,6 +9,7 @@ import 'package:media_kit_video/media_kit_video.dart';
 import '../device.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../sub_look.dart';
 import '../video_config.dart';
 import 'player_controls.dart';
 import 'theme.dart';
@@ -211,7 +212,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [
-        Positioned.fill(child: Video(controller: _video, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles)),
+        Positioned.fill(child: LookedVideo(controller: _video)),
         Positioned.fill(
           child: PlayerControls(
             player: _player,

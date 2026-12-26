@@ -24,8 +24,10 @@ import '../night_sound.dart';
 import '../reconnect.dart';
 import '../remote.dart';
 import '../session.dart';
+import '../sub_look.dart';
 import '../together.dart';
 import 'player_controls.dart';
+import 'sub_look_dialog.dart';
 import 'theme.dart';
 import 'wave.dart';
 import 'trickplay.dart';
@@ -142,7 +144,7 @@ class _PlayerPageState extends State<PlayerPage> {
   // With Android's own player the picture is behind the app: nothing here.
   late final Widget _tvVideo = _video == null
       ? const SizedBox.expand()
-      : RepaintBoundary(child: Video(key: _videoKey, controller: _video!, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles));
+      : RepaintBoundary(child: LookedVideo(videoKey: _videoKey, controller: _video!));
   final _videoKey = GlobalKey<VideoState>();
   double _subLift = 24;
 
@@ -2231,6 +2233,11 @@ class _PlayerPageState extends State<PlayerPage> {
     ];
   }
 
+  Future<void> _subtitleLook() async {
+    await showSubLook(context, _session);
+    if (mounted && _big) _keys.requestFocus();
+  }
+
   Future<void> _tracks() async {
     // On a TV (and big screens) a panel slides in from the right, with the
     // remote on the track in use; on phones a sheet comes up from below.
@@ -2270,6 +2277,17 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
             head(tr('SUBTITLES')),
             for (final c in _subChoices()) row(c.label, c.on, c.pick),
+            ListTile(
+              focusColor: const Color(0x33FFFFFF),
+              shape: side ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)) : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+              title: Text(tr('How subtitles look')),
+              trailing: const Icon(Icons.chevron_right_rounded, color: Pal.quiet),
+              onTap: () {
+                Navigator.of(context).pop();
+                _subtitleLook();
+              },
+            ),
             head(tr('SLEEP TIMER')),
             for (final (label, mins) in [(tr('Off'), 0), (tr('In 15 minutes'), 15), (tr('In 30 minutes'), 30), (tr('In 45 minutes'), 45), (tr('In an hour'), 60), (tr('At the end of this one'), -1)])
               row(label, mins == 0 ? _sleepAt == null && !_sleepAtEnd : mins == -1 ? _sleepAtEnd : false, () => _setSleep(mins)),
@@ -2451,7 +2469,7 @@ class _PlayerPageState extends State<PlayerPage> {
       body: _pinch(Stack(children: [
         // Phones: the picture fills the screen (the edges are cut); a pinch
         // or the button switches between filling and the whole picture.
-        Positioned.fill(child: _video == null ? const SizedBox.expand() : RepaintBoundary(child: Video(controller: _video!, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles, fit: _fill ? BoxFit.cover : BoxFit.contain))),
+        Positioned.fill(child: _video == null ? const SizedBox.expand() : RepaintBoundary(child: LookedVideo(controller: _video!, fit: _fill ? BoxFit.cover : BoxFit.contain))),
         Positioned.fill(
           child: PlayerControls(
             player: _player,

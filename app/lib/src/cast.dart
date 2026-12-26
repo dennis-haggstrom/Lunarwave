@@ -16,6 +16,7 @@ import 'device.dart';
 import 'languages.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'sub_look.dart';
 import 'ui/player.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
@@ -91,7 +92,7 @@ class Cast {
     if (_desktop) {
       return _Desk.load(url: url, title: title, subtitle: subtitle, image: image, subUrl: subUrl, subName: subName, subLang: subLang, live: live);
     }
-    _plainSubtitles(subUrl != null && defaultTargetPlatform == TargetPlatform.android);
+    _styleSubtitles(subUrl != null && defaultTargetPlatform == TargetPlatform.android);
     await GoogleCastRemoteMediaClient.instance.loadMedia(
       GoogleCastMediaInformationAndroid(
         contentId: url,
@@ -129,9 +130,9 @@ class Cast {
 
   static StreamSubscription? _styling;
 
-  /// White letters without the black box behind them. The plugin leaves the
+  /// In the person's own look. The plugin leaves the
   /// style out when it loads a film, so it is set once the film plays.
-  static void _plainSubtitles(bool on) {
+  static void _styleSubtitles(bool on) {
     _styling?.cancel();
     _styling = null;
     if (!on) return;
@@ -327,15 +328,16 @@ class _Desk {
               'type': 'TEXT',
               'trackContentId': subUrl,
               'trackContentType': 'text/vtt',
-              'subtype': tr('SUBTITLES'),
+              'subtype': 'SUBTITLES',
               'name': ?subName,
               'language': ?subLang,
             }
           ],
         if (subUrl != null)
           'textTrackStyle': {
-            'foregroundColor': '#FFFFFFFF',
-            'backgroundColor': '#00000000',
+            'foregroundColor': SubLook.css(subLook.value.ink),
+            'backgroundColor': SubLook.css(subLook.value.behind),
+            'fontScale': subLook.value.scale,
             'windowType': 'NONE',
             'edgeType': 'OUTLINE',
             'edgeColor': '#000000FF',

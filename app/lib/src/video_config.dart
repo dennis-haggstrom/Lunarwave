@@ -1,27 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'device.dart';
-
-/// Subtitles as white letters with a dark edge, with no box behind them
-/// (media_kit's own style has a black one).
-const plainSubtitles = SubtitleViewConfiguration(
-  style: TextStyle(
-    height: 1.4,
-    fontSize: 32,
-    fontWeight: FontWeight.w500,
-    color: Color(0xFFFFFFFF),
-    shadows: [
-      Shadow(offset: Offset(-2, -2)),
-      Shadow(offset: Offset(2, -2)),
-      Shadow(offset: Offset(-2, 2)),
-      Shadow(offset: Offset(2, 2)),
-      Shadow(offset: Offset(0, 2.5)),
-      Shadow(blurRadius: 8, color: Color(0xCC000000)),
-    ],
-  ),
-);
 
 /// How mpv draws the picture.
 ///

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'device.dart';
 import 'later.dart';
 import 'words.dart';
+import 'sub_look.dart';
 import 'mine.dart' show ServerError, callServer;
 import 'rust/api/palantiri.dart' as api;
 
@@ -196,8 +197,10 @@ class Session extends ChangeNotifier {
 
   /// The words for this person, as this device knows them: their language
   /// from last time, or the device's own. null: nobody is signed in.
-  void _speakAs(int? id) =>
-      language.value = _prefs.getString(id == null ? 'lang' : 'lang.$id') ?? deviceLanguage;
+  void _speakAs(int? id) {
+    language.value = _prefs.getString(id == null ? 'lang' : 'lang.$id') ?? deviceLanguage;
+    subLook.value = SubLook.parse(id == null ? null : _prefs.getString('sublook.$id'));
+  }
 
   void _keepLanguage(int id, String l) {
     _prefs.setString('lang.$id', l);
@@ -213,6 +216,11 @@ class Session extends ChangeNotifier {
     try {
       final me = await callServer(this, 'GET', '/api/me', token: t) as Map<String, dynamic>;
       if (!me.containsKey('lang')) return; // an older server
+      if (me.containsKey('sub_look') && token == t) {
+        final look = SubLook.parse(me['sub_look'] as String?);
+        if (!looking) _prefs.setString('sublook.$id', '$look');
+        subLook.value = look;
+      }
       var l = me['lang'] as String?;
       if (l == null && !look) {
         final r = await callServer(this, 'PUT', '/api/me/language', body: {'lang': _prefs.getString('lang.$id') ?? deviceLanguage, 'first': true}, token: t);
@@ -401,6 +409,20 @@ class Session extends ChangeNotifier {
   Future<void> setMySubLang(String lang) async {
     user = await api.setMySubLang(baseUrl: serverUrl, token: token!, subLang: lang);
     notifyListeners();
+  }
+
+  /// How subtitles look, on all this person's devices. It shows at once.
+  Future<void> setSubLook(SubLook look) async {
+    if (looking) throw Exception(onlyLooking);
+    final id = user!.id, before = subLook.value;
+    subLook.value = look;
+    try {
+      await callServer(this, 'PUT', '/api/me/subtitles', body: {'look': '$look'});
+    } catch (_) {
+      if (subLook.value == look) subLook.value = before;
+      rethrow;
+    }
+    _prefs.setString('sublook.$id', '$look');
   }
 
   /// Picks up changes the Admin made (like the subtitle language).

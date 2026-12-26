@@ -105,7 +105,7 @@ class HdrPlayerActivity : Activity() {
 
         val view = PlayerView(this)
         view.keepScreenOn = true
-        plainSubtitles(view)
+        styleSubtitles(view)
         view.setShowSubtitleButton(true)
         view.setShowNextButton(false)
         view.setShowPreviousButton(false)

@@ -57,11 +57,13 @@ pub struct User {
     pub sub_lang: Option<String>,
     /// The language they read ("en", "sv"), once known.
     pub lang: Option<String>,
+    /// How subtitles look for them: "size,colour,behind".
+    pub sub_look: Option<String>,
 }
 
 /// The columns a `User` is read from, for `SELECT … FROM users`.
 pub const USER_COLS: &str = "id, name, is_admin, \
-    (is_admin OR can_films) AS can_films, (is_admin OR can_shows) AS can_shows, (is_admin OR can_livetv) AS can_livetv, sub_lang, lang";
+    (is_admin OR can_films) AS can_films, (is_admin OR can_shows) AS can_shows, (is_admin OR can_livetv) AS can_livetv, sub_lang, lang, sub_look";
 
 pub async fn user_by_id(db: &SqlitePool, id: i64) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as::<_, User>(&format!("SELECT {USER_COLS} FROM users WHERE id = ?"))

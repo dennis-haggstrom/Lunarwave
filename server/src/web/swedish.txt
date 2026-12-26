@@ -809,3 +809,18 @@ Needs a look⇒Behöver en titt
 Good to see you⇒Kul att se dig
 {0}% watched⇒{0}% sett
 Watched⇒Sedd
+How subtitles look⇒Hur undertexter ser ut
+This is how it will look.⇒Så här kommer det att se ut.
+Size⇒Storlek
+Small⇒Liten
+Normal⇒Normal
+Large⇒Stor
+Very large⇒Mycket stor
+Colour⇒Färg
+White⇒Vit
+Yellow⇒Gul
+Grey⇒Grå
+Behind the letters⇒Bakom bokstäverna
+A shade⇒En skugga
+A black box⇒En svart ruta
+{0} subtitles⇒{0} undertexter

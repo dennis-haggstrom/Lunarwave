@@ -210,7 +210,9 @@
   .wbtn:hover { background: rgba(255,255,255,.28); }
   .wspin { grid-area: 1/1; place-self: center; width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin 1s linear infinite; opacity: 0; transition: opacity .3s; pointer-events: none; }
   #wplayer.loading .wspin { opacity: 1; }
-  video::cue { background: transparent; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; font-size: clamp(16px, 2.6vw, 34px); }
+  video::cue { background: var(--sub-back, transparent); color: var(--sub-ink, #fff); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; font-size: calc(clamp(16px, 2.6vw, 34px) * var(--sub-size, 1)); }
+  .subsample { display: grid; place-items: center; height: 96px; margin-bottom: 14px; border-radius: 14px; background: linear-gradient(#6c86a8, #b9a58e); }
+  .subsample span { background: var(--sub-back, transparent); color: var(--sub-ink, #fff); font-size: calc(20px * var(--sub-size, 1)); font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* Phones */
@@ -743,6 +745,7 @@ async function start() {
   }
   $('#away')?.remove();
   if (await myLanguage()) return;
+  showSubLook();
   await freshLinks();
   $('#signin').classList.add('hidden'); $('#app').classList.remove('hidden');
   $('#me-name').textContent = me.name; $('#me-avatar').textContent = (me.name[0] || '?').toUpperCase();
@@ -1482,7 +1485,7 @@ async function people(main) {
     <div class="title"><h1>${tr('People')}</h1><span class="sub">${tr('Everyone who can sign in')}</span><div class="actions"><button class="btn primary small" id="add">${tr('Add someone')}</button></div></div>
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
       <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">' + tr('Admin') + '</span>' : ''}${p.two_step ? ' <span class="pill">' + tr('Two-step') + '</span>' : ''}</div>
-      <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? count(p.devices, 'device') : tr('Not signed in anywhere')}${p.last_watched ? tr(' · last watched {0}, {1}', [esc(p.last_watched), ago(p.last_watched_at)]) : ''}</div></div>
+      <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? tr('{0} subtitles', [esc(subName(p.sub_lang))]) + ' · ' : ''}${p.devices ? count(p.devices, 'device') : tr('Not signed in anywhere')}${p.last_watched ? tr(' · last watched {0}, {1}', [esc(p.last_watched), ago(p.last_watched_at)]) : ''}</div></div>
       ${p.is_admin ? '' : `<button class="btn small" data-look="${p.id}" aria-label="${tr('See Lunarwave as {0}', [esc(p.name)])}">${tr('See it as {0}', [esc(p.name)])}</button>`}
       <button class="btn small" data-edit="${p.id}" aria-label="${tr('Change {0}', [esc(p.name)])}">${tr('Change')}</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>${tr('Add someone')}</h2><p class="muted small">${tr('They sign in with this name and password, or with a code on a TV.')}</p>
@@ -2181,6 +2184,20 @@ async function devicesPanel() {
   });
 }
 
+// How this person's subtitles look ("size,colour,behind"), on this page.
+const SUB_LOOK = { size: { small: .8, normal: 1, large: 1.3, huge: 1.65 }, ink: { white: '#fff', yellow: '#ffe066', grey: '#bdbdbd' }, back: { none: 'transparent', shade: '#00000080', box: '#000' } };
+const subLook = () => { const p = ((me && me.sub_look) || '').split(','); return p.length === 3 ? p : ['normal', 'white', 'none']; };
+function showSubLook([size, ink, back] = subLook()) {
+  const st = document.documentElement.style;
+  st.setProperty('--sub-size', SUB_LOOK.size[size] || 1); st.setProperty('--sub-ink', SUB_LOOK.ink[ink] || '#fff'); st.setProperty('--sub-back', SUB_LOOK.back[back] || 'transparent');
+}
+function subLookPanel() {
+  const names = [['size', tr('Size'), { small: tr('Small'), normal: tr('Normal'), large: tr('Large'), huge: tr('Very large') }], ['ink', tr('Colour'), { white: tr('White'), yellow: tr('Yellow'), grey: tr('Grey') }], ['back', tr('Behind the letters'), { none: tr('Nothing'), shade: tr('A shade'), box: tr('A black box') }]];
+  const now = subLook();
+  return `<div class="panel" id="lookp"><h3>${tr('How subtitles look')}</h3><p class="muted small" style="margin-top:-6px">${tr('For you, on all your devices.')}</p><div class="subsample"><span>${tr('This is how it will look.')}</span></div>
+    ${names.map(([k, label, all], i) => `<label class="field"><span class="muted small">${label}</span><select data-look="${k}">${Object.entries(all).map(([v, n]) => `<option value="${v}"${v === now[i] ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`).join('')}</div>`;
+}
+
 async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Admin of this server') : tr('Family')}</div></div>
@@ -2191,6 +2208,7 @@ async function account(main) {
         <label class="field"><select id="lang" aria-label="${tr('Language')}"><option value="en" lang="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="sv" lang="sv"${LANG === 'sv' ? ' selected' : ''}>Svenska</option></select></label></div>
       <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
         ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
+      ${subLookPanel()}
       <h2 class="part">${tr('Sign-in and security')}</h2>
       <form class="panel" id="pwf"><h3>${tr('Change your password')}</h3>
         <label class="field"><input aria-label="${tr('Current password')}" type="password" name="current" placeholder="${tr('Current password')}" autocomplete="current-password" required></label>
@@ -2209,6 +2227,12 @@ async function account(main) {
     </div></div>`;
   $('#out').onclick = () => signOut();
   twoStepPanel(); devicesPanel();
+  document.querySelectorAll('[data-look]').forEach(x => x.onchange = async () => {
+    const look = [...document.querySelectorAll('[data-look]')].map(y => y.value);
+    showSubLook(look);
+    try { me = await api('/api/me/subtitles', { method: 'PUT', body: { look: look.join() } }); } catch (err) { toast(err.message); }
+    showSubLook();
+  });
   $('#lang').onchange = async e => {
     try { me = await api('/api/me/language', { method: 'PUT', body: { lang: e.target.value } }); speak(me.lang); }
     catch (err) { e.target.value = LANG; toast(err.message); }

@@ -15,6 +15,7 @@ import '../reconnect.dart';
 import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import '../sub_look.dart';
 import 'catchup.dart';
 import 'screen_scale.dart';
 import 'theme.dart';
@@ -1300,7 +1301,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
             if (v.abs() > 300) _step(v < 0 ? 1 : -1);
           },
           child: Stack(fit: StackFit.expand, children: [
-            Video(controller: _video, controls: NoVideoControls, subtitleViewConfiguration: plainSubtitles),
+            LookedVideo(controller: _video),
             if (_casting)
               Center(
                 child: Padding(
