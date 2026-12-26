@@ -1,5 +1,19 @@
 [
  {
+  "id": 58,
+  "date": "2026-12-26",
+  "title": "One subtitle in each language",
+  "items": [
+   "Converted films now keep one subtitle in each language, the one without sound descriptions, named English or Swedish"
+  ],
+  "sv": {
+   "title": "En undertext per språk",
+   "items": [
+    "Konverterade filmer behåller nu en undertext per språk, den utan ljudbeskrivningar, med namnet English eller Swedish"
+   ]
+  }
+ },
+ {
   "id": 57,
   "date": "2026-12-26",
   "title": "Live TV on Google TV",
@@ -310,22 +324,6 @@
    "title": "Ny meny på TV",
    "items": [
     "Menyn på TV har samma ikoner som appen på datorn"
-   ]
-  }
- },
- {
-  "id": 38,
-  "date": "2026-12-25",
-  "title": "The logo waves when the app starts",
-  "items": [
-   "The app opens with the waving logo while it loads, then the coloured rays sweep away",
-   "The logo in the app icon is bigger, and on computers the dark square behind it is gone"
-  ],
-  "sv": {
-   "title": "Logotypen rör sig när appen startar",
-   "items": [
-    "Appen öppnas med logotypen som rör sig i vågor medan den laddar, sedan sveper de färgade strålarna bort",
-    "Logotypen i appikonen är större, och på datorer är den mörka rutan bakom borta"
    ]
   }
  }
