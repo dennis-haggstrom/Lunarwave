@@ -149,7 +149,7 @@ Either way, the database is copied before a new version starts. If the new versi
 ## Security
 
 - To reach the server from outside your home, put it behind a reverse proxy with HTTPS. Don't open port 8420 to the internet.
-- Turn on **two-step sign-in** under Settings, at least for every Keeper.
+- Turn on **two-step sign-in** under Settings, for every Keeper.
 - A new sign-in shows up under Activity, and each device can be signed out on its own.
 - The server steps down from root when it starts. If a media folder can't be reached that way, it stays root and says why under Activity.
 
@@ -192,7 +192,7 @@ flutter run
 
 <br>
 
-The container starts `lunarwave-server launch` ([`launcher.rs`](server/src/launcher.rs)), which runs the version in the image or a newer one in `<data>/versions`. The Update button ([`updates.rs`](server/src/updates.rs)) downloads only the last layer of the newest `:latest` image, which holds the server and the apps. It needs no access to Docker.
+The container starts the launcher ([`launcher.rs`](server/src/launcher.rs)), which runs the version in the image or a newer one in `<data>/versions`. The Update button ([`updates.rs`](server/src/updates.rs)) downloads only the last layer of the newest `:latest` image, which holds the server and the apps. It needs no access to Docker.
 
 - In the `Dockerfile`, the `COPY` of the release must stay the last step that adds files.
 - A change to `Dockerfile`, `launcher.rs` or `rights.rs` can't travel this way, so the web page asks for an update through Docker. That always wins over what the button installed.
