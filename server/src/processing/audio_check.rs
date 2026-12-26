@@ -41,7 +41,9 @@ pub struct Detail {
     #[serde(default)]
     pub method: u8,
     /// Why it is as it is: "same", "commentary", "languages", "unclear",
-    /// "not_film" or empty.
+    /// "tried", "wrong_sound", "subtitles_off" or empty. ("not_film" is from the
+    /// first version, which mistook late subtitles for a commentary: checked
+    /// once more.)
     #[serde(default)]
     pub why: String,
     /// What was heard on each compared track.
@@ -207,10 +209,14 @@ async fn film_or_not(path: &str, track: Option<Track>, dur: f64, fine: &'static 
     let Some(track) = track.filter(|_| d.method == LISTENED) else { return fine };
     match listen::verify(path, track, dur).await {
         Ok(Some(v)) => {
-            let bad = listen::not_the_film(&v);
+            let why = match listen::alone(&v) {
+                listen::Alone::Fine => "",
+                listen::Alone::NotTheFilm => "wrong_sound",
+                listen::Alone::SubtitlesOff => "subtitles_off",
+            };
             d.heard = vec![v];
-            if bad {
-                d.why = "not_film".into();
+            if !why.is_empty() {
+                d.why = why.into();
                 return "mismatch";
             }
         }
@@ -372,7 +378,8 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
         let st = stamp(&path);
         if !force {
             let known: Option<(String, i64)> =
-                sqlx::query_as("SELECT stamp, COALESCE(json_extract(detail, '$.method'), 0) FROM audio_checks WHERE path = ?")
+                sqlx::query_as("SELECT stamp, CASE WHEN json_extract(detail, '$.why') = 'not_film' THEN 0 ELSE COALESCE(json_extract(detail, '$.method'), 0) END \
+                     FROM audio_checks WHERE path = ?")
                     .bind(&path)
                     .fetch_optional(&s.db)
                     .await?;

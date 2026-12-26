@@ -29,6 +29,10 @@ const NOT_FILM: f64 = 0.12;
 /// From this share of word pairs in common, two tracks say the same.
 const SAME: f64 = 0.3;
 
+/// From this share of four-word runs found anywhere in the subtitles, it is
+/// the film. A commentary has next to none.
+const ANYWHERE: f64 = 0.12;
+
 /// Words people use about making a film, and seldom in one. ("Shot" and
 /// "shooting" are left out: those are in every other film.)
 const MAKING: &[&str] = &[
@@ -55,6 +59,9 @@ pub struct Voice {
     pub film: Option<f64>,
     /// Words about making films.
     pub making: usize,
+    /// Share of what was heard that the subtitles say at any time at all.
+    #[serde(default)]
+    pub anywhere: Option<f64>,
 }
 
 impl Voice {
@@ -104,9 +111,36 @@ pub fn decide(v: [&Voice; 2], alike: Option<f64>) -> Verdict {
     Verdict::Unclear
 }
 
-/// The only sound there is, and it isn't the film's.
-pub fn not_the_film(v: &Voice) -> bool {
-    v.words >= 150 && v.film.is_some_and(|f| f <= 0.05)
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Alone {
+    Fine,
+    /// It isn't the film's sound.
+    NotTheFilm,
+    /// It is, but the subtitles say it at another time.
+    SubtitlesOff,
+}
+
+/// For the only sound there is.
+pub fn alone(v: &Voice) -> Alone {
+    if v.words < 150 || v.film.is_none_or(|f| f > 0.05) {
+        Alone::Fine
+    } else if v.anywhere.is_some_and(|f| f >= ANYWHERE) {
+        Alone::SubtitlesOff
+    } else {
+        Alone::NotTheFilm
+    }
+}
+
+/// Share of four words in a row in `heard` that are somewhere in `text`. Two
+/// words turn up by chance in a whole film's lines; four hardly do.
+fn anywhere(heard: &[Vec<String>], text: &[String]) -> Option<f64> {
+    let known: std::collections::HashSet<&[String]> = text.windows(4).collect();
+    let (mut hits, mut all) = (0, 0);
+    for run in heard.iter().flat_map(|p| p.windows(4)) {
+        all += 1;
+        hits += known.contains(run) as usize;
+    }
+    (all >= 40).then(|| hits as f64 / all as f64)
 }
 
 /// Lower case words without punctuation: "Don't!" is "dont".
@@ -340,7 +374,8 @@ fn heard(said: Vec<Said>) -> Heard {
 
 pub fn voice(h: &Heard, places: &[f64], lines: Option<&Lines>) -> Voice {
     let (mut hits, mut all) = (0, 0);
-    if let Some(l) = lines.filter(|l| l.language == h.language) {
+    let ours = lines.filter(|l| l.language == h.language);
+    if let Some(l) = ours {
         for (at, p) in places.iter().zip(&h.pieces) {
             let (n, m) = shared(&lines_in(l, *at), p);
             hits += n;
@@ -351,6 +386,7 @@ pub fn voice(h: &Heard, places: &[f64], lines: Option<&Lines>) -> Voice {
         words: h.pieces.iter().map(Vec::len).sum(),
         language: h.language.clone(),
         film: (all >= 40).then(|| hits as f64 / all as f64),
+        anywhere: ours.and_then(|l| anywhere(&h.pieces, &l.cues.iter().flat_map(|c| words(&c.text)).collect::<Vec<_>>())),
         making: h.pieces.iter().flatten().filter(|w| MAKING.contains(&w.as_str())).count(),
     }
 }

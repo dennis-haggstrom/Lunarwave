@@ -600,6 +600,7 @@ The server isn't answering right now. It may be restarting: try again in a minut
 The server isn’t answering right now. It may be restarting: try again in a minute.⇒Servern svarar inte just nu. Den kanske startar om: försök igen om en minut.
 The show and every episode⇒Serien och alla avsnitt
 The sound disappears when I jump⇒Ljudet försvinner när jag hoppar
+The sound is right, but the subtitles are out of step with it.⇒Ljudet är rätt, men undertexterna är ur takt med det.
 The tracks differ, but too little is said to tell which one is the film.⇒Spåren skiljer sig, men det sägs för lite för att avgöra vilket som är filmen.
 The tracks differ. Update the server in Unraid, and it finds out which one is the film.⇒Spåren skiljer sig. Uppdatera servern i Unraid, så tar den reda på vilket som är filmen.
 The two tracks are the film in different languages: track {0} is {1}, track {2} is {3}.⇒De två spåren är filmen på olika språk: spår {0} är {1}, spår {2} är {3}.

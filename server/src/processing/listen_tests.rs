@@ -1,7 +1,7 @@
 use super::*;
 
 fn v(words: usize, language: &str, film: Option<f64>, making: usize) -> Voice {
-    Voice { words, language: language.into(), film, making }
+    Voice { words, language: language.into(), film, making, anywhere: None }
 }
 
 #[test]
@@ -43,10 +43,14 @@ fn without_subtitles_talk_about_the_film_gives_it_away() {
 
 #[test]
 fn a_track_that_is_all_there_is() {
-    assert!(not_the_film(&v(500, "en", Some(0.02), 10)));
-    assert!(!not_the_film(&v(500, "en", Some(0.10), 10)));
-    assert!(!not_the_film(&v(500, "de", None, 0)));
-    assert!(!not_the_film(&v(60, "en", Some(0.0), 0)));
+    assert_eq!(alone(&v(500, "en", Some(0.02), 10)), Alone::NotTheFilm);
+    assert_eq!(alone(&v(500, "en", Some(0.10), 10)), Alone::Fine);
+    assert_eq!(alone(&v(500, "de", None, 0)), Alone::Fine);
+    assert_eq!(alone(&v(60, "en", Some(0.0), 0)), Alone::Fine);
+    let late = Voice { anywhere: Some(0.4), ..v(300, "en", Some(0.04), 0) };
+    assert_eq!(alone(&late), Alone::SubtitlesOff);
+    let talk = Voice { anywhere: Some(0.01), ..v(500, "en", Some(0.02), 10) };
+    assert_eq!(alone(&talk), Alone::NotTheFilm);
 }
 
 #[test]
