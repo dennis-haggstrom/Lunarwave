@@ -56,6 +56,9 @@ body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-
 .detail .logo { height: 6.5rem; width: 30rem; object-fit: contain; object-position: left bottom; display: block; margin-bottom: .8rem; opacity: 0; transition: opacity .2s; }
 .detail .logo.on { opacity: 1; }
 .facts { font-size: 1.05rem; color: #cdd2df; margin-bottom: .7rem; }
+.fmts { margin-bottom: .7rem; }
+.fmt { display: inline-block; padding: .3rem .7rem; margin: 0 .5rem .3rem 0; border-radius: .55rem; background: rgba(27, 30, 42, .8); font-size: .9rem; font-weight: 600; }
+.fmt svg { width: 1.2rem; height: .8rem; margin-right: .45rem; vertical-align: -.05rem; }
 .facts span + span::before { content: '·'; margin: 0 .55rem; color: #6b7286; }
 .story { font-size: 1.1rem; line-height: 1.5; color: #d6d6db; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 #rows { position: absolute; left: 0; right: 0; top: 23rem; bottom: 0; overflow: hidden; }
@@ -754,6 +757,13 @@ function openFilm(id) {
     api('/api/movies/' + id + '/more').then(function (more) {
       var list = (more && (more.similar || more.films || more)) || [];
       if (Array.isArray(list) && list.length) $('#rowsIn').appendChild(row(tr('More like this'), list, filmCard));
+    }).catch(function () {});
+    api('/api/movies/' + id + '/video?file=1').then(function (v) {
+      var after = $('.page .facts');
+      if (!after || !b.parentNode || !(v.badges || []).length) return;
+      after.parentNode.insertBefore(el('<div class="fmts">' + v.badges.map(function (x) {
+        return '<span class="fmt">' + (x.indexOf('Dolby ') === 0 ? '<svg viewBox="0 0 18 12" aria-hidden="true"><path fill="currentColor" d="M0 0H2.3A6 6 0 0 1 2.3 12H0ZM18 0H15.7A6 6 0 0 0 15.7 12H18Z"/></svg>' : '') + esc(x) + '</span>';
+      }).join('') + '</div>'), after.nextSibling);
     }).catch(function () {});
     focus(b.firstChild);
   }).catch(function (e) { toast(e.message); });
