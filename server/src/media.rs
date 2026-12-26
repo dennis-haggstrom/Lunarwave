@@ -762,8 +762,10 @@ pub async fn picture_subtitle(
     Ok(([(header::CONTENT_TYPE, "video/x-matroska")], bytes).into_response())
 }
 
-/// Pulls one subtitle stream out of the file as WebVTT. ffmpeg has to read
-/// the whole file for it, so the result is kept until the file changes.
+/// Pulls one subtitle stream out of the file as WebVTT, and keeps it until
+/// the file changes. Where the film's index doesn't say where its lines are,
+/// ffmpeg has to read the whole film. That can take minutes, and a player
+/// that stopped waiting must not stop it: the next try would start over.
 async fn extract_subtitle(
     config: &crate::Config,
     path: &str,
@@ -781,20 +783,54 @@ async fn extract_subtitle(
     if let Ok(b) = tokio::fs::read(&cached).await {
         return Ok(b);
     }
-    let out = Command::new("ffmpeg")
-        .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
-        .arg(path)
-        .args(["-map", &format!("0:s:{stream}"), "-f", "webvtt", "pipe:1"])
-        .kill_on_drop(true)
-        .output()
-        .await
-        .map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?;
-    if !out.status.success() || out.stdout.is_empty() {
-        return Err(ApiError::NotFound);
-    }
-    let _ = tokio::fs::create_dir_all(&dir).await;
-    let _ = tokio::fs::write(&cached, &out.stdout).await;
-    Ok(out.stdout)
+    let path = path.to_string();
+    tokio::spawn(async move {
+        // One at a time for each: who asks meanwhile gets the same answer.
+        static BUSY: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<std::path::PathBuf, std::sync::Weak<tokio::sync::Mutex<()>>>>> =
+            std::sync::LazyLock::new(Default::default);
+        let lock = {
+            let mut b = BUSY.lock().unwrap();
+            b.retain(|_, l| l.strong_count() > 0);
+            b.get(&cached).and_then(|l| l.upgrade()).unwrap_or_else(|| {
+                let l = std::sync::Arc::new(tokio::sync::Mutex::new(()));
+                b.insert(cached.clone(), std::sync::Arc::downgrade(&l));
+                l
+            })
+        };
+        let _one = lock.lock().await;
+        if let Ok(b) = tokio::fs::read(&cached).await {
+            return Ok(b);
+        }
+        let _ = tokio::fs::create_dir_all(&dir).await;
+        let p = path.clone();
+        let lines = tokio::task::spawn_blocking(move || crate::keyframes::subtitle_lines(&p, stream)).await.ok().flatten();
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"]);
+        let srt = cached.with_extension(format!("{}.srt", crate::unique()));
+        match lines {
+            Some(l) => {
+                tokio::fs::write(&srt, crate::subfix::write_srt(&l)).await.map_err(anyhow::Error::from)?;
+                cmd.arg(&srt);
+            }
+            None => {
+                cmd.arg(&path).args(["-map", &format!("0:s:{stream}")]);
+            }
+        }
+        let out = cmd.args(["-f", "webvtt", "pipe:1"]).kill_on_drop(true).output().await;
+        let _ = tokio::fs::remove_file(&srt).await;
+        let out = out.map_err(|e| anyhow::anyhow!("ffmpeg: {e}"))?;
+        if !out.status.success() || out.stdout.is_empty() {
+            return Err(ApiError::NotFound);
+        }
+        // Whole or not at all: half a subtitle would be kept for good.
+        let part = cached.with_extension(format!("{}.part", crate::unique()));
+        if tokio::fs::write(&part, &out.stdout).await.is_err() || tokio::fs::rename(&part, &cached).await.is_err() {
+            let _ = tokio::fs::remove_file(&part).await;
+        }
+        Ok(out.stdout)
+    })
+    .await
+    .map_err(|e| anyhow::anyhow!("subtitle: {e}"))?
 }
 
 #[derive(serde::Serialize)]
