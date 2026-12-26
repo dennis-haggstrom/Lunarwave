@@ -1,5 +1,19 @@
 [
  {
+  "id": 57,
+  "date": "2026-12-26",
+  "title": "Live TV on Google TV",
+  "items": [
+   "TV channels now play in the same player as films on Google TV, so they shouldn't stop after a second any more"
+  ],
+  "sv": {
+   "title": "Live-TV på Google TV",
+   "items": [
+    "TV-kanaler spelas nu i samma spelare som filmer på Google TV, så de ska inte längre stanna efter en sekund"
+   ]
+  }
+ },
+ {
   "id": 56,
   "date": "2026-12-26",
   "title": "Dolby Digital Plus in the new flow",
@@ -312,22 +326,6 @@
    "items": [
     "Appen öppnas med logotypen som rör sig i vågor medan den laddar, sedan sveper de färgade strålarna bort",
     "Logotypen i appikonen är större, och på datorer är den mörka rutan bakom borta"
-   ]
-  }
- },
- {
-  "id": 37,
-  "date": "2026-12-25",
-  "title": "The side menu is back",
-  "items": [
-   "On computers and tablets the menu is down the left side again",
-   "Continue watching shows a line for how far you got, instead of the moon"
-  ],
-  "sv": {
-   "title": "Sidomenyn är tillbaka",
-   "items": [
-    "På datorer och surfplattor ligger menyn till vänster igen",
-    "Fortsätt titta visar en linje för hur långt du kommit, i stället för månen"
    ]
   }
  }
