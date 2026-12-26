@@ -105,10 +105,10 @@ pub async fn load_flows(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Flow>> {
 
 /// Puts the HEVC flow beside the others, once: removed, it stays away.
 pub async fn add_hevc_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
+    let f = flows::hevc_dolby();
     let mut t = db.begin().await?;
     let new = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('hevc_flow_added', '1')").execute(&mut *t).await?;
     if new.rows_affected() > 0 {
-        let f = flows::hevc_dolby();
         sqlx::query("INSERT INTO flows (name, description, steps, graph, updated_at) VALUES (?, ?, '[]', ?, ?)")
             .bind(&f.name)
             .bind(&f.description)
@@ -116,6 +116,28 @@ pub async fn add_hevc_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
             .bind(now())
             .execute(&mut *t)
             .await?;
+    }
+    // Once: Dolby Digital Plus alone, instead of TrueHD beside Opus.
+    let old = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('hevc_flow_no_opus', '1')").execute(&mut *t).await?;
+    if old.rows_affected() > 0 {
+        let rows: Vec<(i64, String, Option<String>)> = sqlx::query_as("SELECT id, description, graph FROM flows WHERE name = ? OR description = ?")
+            .bind(&f.name)
+            .bind(flows::HEVC_DOLBY_366)
+            .fetch_all(&mut *t)
+            .await?;
+        for (id, words, graph) in rows {
+            let Some(mut graph) = graph.and_then(|g| serde_json::from_str::<flows::Graph>(&g).ok()) else { continue };
+            if flows::without_opus(&mut graph) {
+                let words = if words == flows::HEVC_DOLBY_366 { &f.description } else { &words };
+                sqlx::query("UPDATE flows SET description = ?, graph = ?, updated_at = ? WHERE id = ?")
+                    .bind(words)
+                    .bind(serde_json::to_string(&graph)?)
+                    .bind(now())
+                    .bind(id)
+                    .execute(&mut *t)
+                    .await?;
+            }
+        }
     }
     t.commit().await?;
     Ok(())
@@ -1051,7 +1073,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     a.extend(["-map".into(), p.video().map_or("0:v:0".into(), |v| format!("0:{}", v.index))]);
     for o in &plan.audio {
         let i = match o {
-            AudioOut::Copy { input } | AudioOut::Opus { input, .. } => *input,
+            AudioOut::Copy { input } | AudioOut::Opus { input, .. } | AudioOut::Dolby { input, .. } => *input,
         };
         a.extend(["-map".into(), format!("0:a:{i}")]);
     }
@@ -1144,6 +1166,18 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     for (n, o) in plan.audio.iter().enumerate() {
         match o {
             AudioOut::Copy { .. } => a.extend([format!("-c:a:{n}"), "copy".into()]),
+            AudioOut::Dolby { kbps, stereo, language, title, .. } => a.extend([
+                format!("-c:a:{n}"),
+                "eac3".into(),
+                format!("-b:a:{n}"),
+                format!("{kbps}k"),
+                format!("-filter:a:{n}"),
+                format!("aformat=channel_layouts={}", if *stereo { "stereo" } else { "5.1" }),
+                format!("-metadata:s:a:{n}"),
+                format!("title={title}"),
+                format!("-metadata:s:a:{n}"),
+                format!("language={language}"),
+            ]),
             AudioOut::Opus {
                 kbps,
                 stereo,

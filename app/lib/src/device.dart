@@ -17,9 +17,19 @@ class Device {
   final bool hdr;
   /// Films play in Android's own player (Google TV, not the lite build).
   final bool exo;
+  /// Dolby Digital Plus plays here, or goes to a TV or receiver that takes it.
+  final bool dolby;
   /// What its owner called it ("Dennis's Pixel", the computer's name).
   final String own;
-  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false, this.exo = false, this.own = ''});
+  const Device({required this.av1, required this.channels, required this.tv, required this.model, this.hdr = false, this.exo = false, this.dolby = true, this.own = ''});
+
+  /// Whether Android's own player can play this sound; if not, it comes from
+  /// the server as AAC.
+  bool plays(String? codec) => switch ((codec ?? '').toLowerCase()) {
+        'dts' || 'truehd' || 'mlp' => false,
+        'eac3' => dolby,
+        _ => true,
+      };
 
   /// Known once [get] has run: the player uses Android's own player.
   static bool get useExo => !lite && (_cached?.exo ?? false);
@@ -172,6 +182,7 @@ class Device {
             model: (m['model'] as String?) ?? 'Android',
             hdr: m['hdr'] == true,
             exo: m['exo'] == true && !lite,
+            dolby: m['dolby'] != false,
             own: (m['name'] as String?) ?? '',
           );
         }

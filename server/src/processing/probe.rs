@@ -22,6 +22,8 @@ pub struct Stream {
     pub index: u32,
     pub codec_type: Option<String>,
     pub codec_name: Option<String>,
+    /// "Dolby Digital Plus + Dolby Atmos", say.
+    pub profile: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub channels: Option<u32>,
@@ -160,7 +162,7 @@ pub async fn probe(path: &str) -> anyhow::Result<Probe> {
             "-v",
             "error",
             "-show_entries",
-            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition:stream_side_data",
+            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,profile,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition:stream_side_data",
             "-of",
             "json",
         ])

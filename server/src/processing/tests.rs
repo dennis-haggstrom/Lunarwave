@@ -291,35 +291,62 @@ fn hevc(p: &Probe) -> flows::Plan {
     plan
 }
 
-#[test]
-fn hevc_flow_keeps_dolby_vision_and_truehd() {
-    for profile in [7, 8] {
-        let mut p = release();
-        dolby_vision(&mut p, profile, "60000000");
-        let plan = hevc(&p);
-        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, dolby: true });
-        // Opus 7.1 and stereo first, the TrueHD last; the commentary goes.
-        assert_eq!(plan.audio.len(), 3, "{:?}", plan.audio);
-        assert!(matches!(plan.audio[0], AudioOut::Opus { input: 0, stereo: false, .. }));
-        assert_eq!(plan.audio[2], AudioOut::Copy { input: 0 });
-        assert!(!plan.changes.iter().any(|c| c.starts_with("remove audio track 1 ")));
-        assert!(plan.changes.iter().any(|c| c.starts_with("remove audio track 2 ")));
-        assert_eq!(plan.subs, vec![0, 2]);
-    }
+/// Dolby Digital Plus 5.1 in English.
+fn plus(profile: &str) -> Stream {
+    stream("audio", "eac3", |s| {
+        s.channels = Some(6);
+        s.profile = Some(profile.into());
+        tag(s, "language", "eng");
+    })
+}
+const ATMOS: &str = "Dolby Digital Plus + Dolby Atmos";
+
+fn opus(channels: u32) -> Stream {
+    stream("audio", "opus", |s| {
+        s.channels = Some(channels);
+        tag(s, "language", "eng");
+    })
+}
+fn made(input: usize) -> AudioOut {
+    AudioOut::Dolby { input, kbps: 640, stereo: false, language: "eng".into(), title: "English".into() }
 }
 
 #[test]
-fn hevc_flow_leaves_its_own_work_alone() {
+fn hevc_flow_leaves_one_dolby_track() {
+    for profile in [7, 8] {
+        // TrueHD, commentary, Digital Plus in stereo, plain, and with Atmos.
+        let mut p = release();
+        dolby_vision(&mut p, profile, "60000000");
+        let mut small = plus(ATMOS);
+        small.channels = Some(2);
+        p.streams.splice(3..3, [small, plus("Dolby Digital Plus"), plus(ATMOS)]);
+        let plan = hevc(&p);
+        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, dolby: true });
+        assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }]);
+        for (n, gone) in [(1, true), (2, true), (3, true), (4, true), (5, false)] {
+            assert_eq!(plan.changes.iter().any(|c| c.starts_with(&format!("remove audio track {n} "))), gone, "{n}");
+        }
+        assert_eq!(plan.subs, vec![0, 2]);
+    }
+    // Only TrueHD: Digital Plus is made from it, and it goes.
+    assert_eq!(hevc(&release()).audio, vec![made(0)]);
+    // A converted file from version 366: from its TrueHD, not its Opus.
+    let mut p = release();
+    p.streams.splice(1..3, [opus(8), opus(2), p.streams[1].clone()]);
+    assert_eq!(hevc(&p).audio, vec![made(2)]);
+}
+
+#[test]
+fn hevc_flow_leaves_finished_files_alone() {
     let mut p = release();
     dolby_vision(&mut p, 8, "15900000");
-    let opus = |ch| stream("audio", "opus", |s| {
-        s.channels = Some(ch);
-        tag(s, "language", "eng");
-    });
-    p.streams.splice(1..3, [opus(8), opus(2), p.streams[1].clone()]);
-    p.streams.truncate(5);
-    let plan = hevc(&p);
-    assert!(plan.nothing_to_do(), "{:?}", plan.changes);
+    p.streams.splice(1..3, [plus(ATMOS)]);
+    p.streams.truncate(3);
+    assert!(hevc(&p).nothing_to_do(), "{:?}", hevc(&p).changes);
+    // What the AV1 flows made isn't converted again.
+    p.streams[0] = stream("video", "av1", |s| s.height = Some(2160));
+    p.streams.splice(1..2, [opus(8), opus(2)]);
+    assert!(hevc(&p).nothing_to_do(), "{:?}", hevc(&p).changes);
 }
 
 #[test]
@@ -327,34 +354,56 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     // A show from a streaming service: profile 5, Dolby Digital Plus.
     let mut p = release();
     dolby_vision(&mut p, 5, "25000000");
-    p.streams[1].codec_name = Some("eac3".into());
-    p.streams[1].channels = Some(6);
+    p.streams[1] = plus(ATMOS);
     let plan = hevc(&p);
     assert_eq!(plan.video, VideoOut::Copy);
-    assert_eq!(plan.audio.last(), Some(&AudioOut::Copy { input: 0 }));
-    // Without Dolby: HEVC all the same, and Opus from the DTS.
+    assert_eq!(plan.audio, vec![AudioOut::Copy { input: 0 }]);
+    // Without Dolby: HEVC all the same.
     let mut p = release();
     p.streams[0].codec_name = Some("h264".into());
     p.streams[0].height = Some(1080);
     p.streams[1].codec_name = Some("dts".into());
     let plan = hevc(&p);
     assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, dolby: false });
-    assert_eq!(plan.audio.len(), 2);
-    // AV1 made by the other flows isn't converted again.
-    p.streams[0].codec_name = Some("av1".into());
-    assert_eq!(hevc(&p).video, VideoOut::Copy);
+    assert_eq!(plan.audio, vec![made(0)]);
+    // Dolby Digital plays everywhere as it is; stereo stays stereo.
+    p.streams[1].codec_name = Some("ac3".into());
+    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 0 }]);
+    p.streams[1].codec_name = Some("aac".into());
+    p.streams[1].channels = Some(2);
+    assert!(matches!(hevc(&p).audio[..], [AudioOut::Dolby { input: 0, stereo: true, kbps: 256, .. }]));
 }
 
 #[test]
-fn a_commentary_in_truehd_is_not_kept() {
+fn a_commentary_in_digital_plus_is_not_kept() {
     let mut p = release();
-    // The guard before a conversion marked the first track.
-    p.streams[1].disposition = Disposition { comment: 1, ..Disposition::default() };
-    p.streams.insert(2, stream("audio", "truehd", |s| {
-        s.channels = Some(6);
-        tag(s, "language", "eng");
-    }));
-    let plan = hevc(&p);
-    assert_eq!(plan.audio.last(), Some(&AudioOut::Copy { input: 1 }));
-    assert!(!plan.audio.contains(&AudioOut::Copy { input: 0 }));
+    // The guard before a conversion marked this one.
+    let mut talk = plus(ATMOS);
+    talk.disposition = Disposition { comment: 1, ..Disposition::default() };
+    p.streams.splice(3..3, [talk, plus("Dolby Digital Plus")]);
+    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 3 }]);
+}
+
+#[tokio::test]
+async fn the_flow_of_version_366_loses_only_its_opus_box() {
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    for q in ["CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", "CREATE TABLE flows (id INTEGER PRIMARY KEY, name TEXT, description TEXT, steps TEXT, graph TEXT, updated_at TEXT)"] {
+        sqlx::query(q).execute(&db).await.unwrap();
+    }
+    // As 366 left it, but with a bitrate somebody chose; and an old flow.
+    let new = serde_json::to_string(&flows::hevc_dolby().graph).unwrap();
+    let was = new
+        .replace(r#""type":"audio_dolby","surround_kbps":640,"stereo_kbps":256"#, r#""type":"audio_opus","surround_kbps":384,"stereo_kbps":192,"drop_codecs":["truehd"]"#)
+        .replace("5000,", "6000,");
+    assert!(was.contains("audio_opus") && was.contains("6000,"));
+    let av1 = serde_json::to_string(&flows::Graph::from_steps(&dennis()[1].steps)).unwrap();
+    sqlx::query("INSERT INTO settings VALUES ('hevc_flow_added', '1')").execute(&db).await.unwrap();
+    for (id, name, words, graph) in [(1, "Convert to AV1 UHD", "old", &av1), (4, flows::HEVC_DOLBY, flows::HEVC_DOLBY_366, &was)] {
+        sqlx::query("INSERT INTO flows (id, name, description, graph) VALUES (?, ?, ?, ?)").bind(id).bind(name).bind(words).bind(graph).execute(&db).await.unwrap();
+    }
+    for _ in 0..2 {
+        super::add_hevc_flow(&db).await.unwrap();
+        let all: Vec<(String, String)> = sqlx::query_as("SELECT description, graph FROM flows ORDER BY id").fetch_all(&db).await.unwrap();
+        assert_eq!(all, vec![("old".to_string(), av1.clone()), (flows::hevc_dolby().description, new.replace("5000,", "6000,"))]);
+    }
 }

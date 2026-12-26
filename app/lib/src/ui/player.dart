@@ -337,7 +337,7 @@ class _PlayerPageState extends State<PlayerPage> {
       final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
       if (hdr && !_device!.hdr) {
         _height = 1080;
-      } else if (codec == 'dts' || codec == 'truehd' || codec == 'mlp' || ((_session.nightMode || _rate != 1) && NightSound.untouched(codec))) {
+      } else if (!_device!.plays(codec) || ((_session.nightMode || _rate != 1) && NightSound.untouched(codec))) {
         _height = 2160;
         _copy = true;
       }
@@ -846,7 +846,7 @@ class _PlayerPageState extends State<PlayerPage> {
     final full = want.isEmpty ? null : bestSubtitle(side.where((s) => !s.forced), want);
     final i = _audioIndex ?? 0;
     final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
-    final copy = codec == 'dts' || codec == 'truehd' || codec == 'mlp'
+    final copy = !(_device?.plays(codec) ?? true)
         ? '${_session.playUrl(item.kind, item.id, height: 2160, audio: i).replaceFirst(RegExp(r'&start=[0-9.]+'), '')}&video=copy'
             '${(_device?.channels ?? 2) >= 6 ? '&channels=6' : ''}'
         : null;
@@ -2811,7 +2811,7 @@ class WarmPlayer {
       final audio = await session.audioStreams(item.kind, item.id).catchError((_) => <AudioInfo>[]);
       // These come as a converted stream there (see _start).
       if (ask != _ask || (facts.hdr && !device.hdr)) return;
-      if (audio.isEmpty || audio.any((a) => const {'dts', 'truehd', 'mlp'}.contains((a.codec ?? '').toLowerCase()))) return;
+      if (audio.isEmpty || audio.any((a) => !device.plays(a.codec))) return;
       if (session.nightMode && audio.any((a) => NightSound.untouched(a.codec))) return;
       final p = (_spare ??= _make()).$1.platform;
       final at = item.positionSecs > 0 ? keyPictureBefore(keys, item.positionSecs) ?? item.positionSecs : 0.0;

@@ -414,6 +414,13 @@ class MainActivity : FlutterActivity() {
                 (Build.VERSION.SDK_INT >= 28 && d.type == AudioDeviceInfo.TYPE_HDMI_EARC)
             if (out) channels = maxOf(channels, d.channelCounts.maxOrNull() ?: 2)
         }
+        // Dolby Digital Plus: played here, or handed on to the TV or receiver.
+        val dolby = try {
+            codecs.any { info -> !info.isEncoder && info.supportedTypes.any { it.equals("audio/eac3", ignoreCase = true) } } ||
+                androidx.media3.exoplayer.audio.AudioCapabilities
+                    .getCapabilities(this, androidx.media3.common.AudioAttributes.DEFAULT, null)
+                    .supportsEncoding(androidx.media3.common.C.ENCODING_E_AC3)
+        } catch (_: Throwable) { true }
         val ui = getSystemService(Context.UI_MODE_SERVICE) as UiModeManager
         val pm = packageManager
         val tv = ui.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
@@ -427,7 +434,7 @@ class MainActivity : FlutterActivity() {
             val types = windowManager.defaultDisplay.hdrCapabilities?.supportedHdrTypes ?: IntArray(0)
             types.contains(android.view.Display.HdrCapabilities.HDR_TYPE_HDR10)
         } catch (_: Throwable) { false }
-        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "exo" to exoTv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}", "name" to ownName())
+        return mapOf("av1" to av1, "channels" to channels, "tv" to tv, "hdr" to hdr, "dolby" to dolby, "exo" to exoTv, "model" to "${Build.MANUFACTURER} ${Build.MODEL}", "name" to ownName())
     }
 
     /// What its owner called it under Settings ("Dennis's Pixel"), or nothing.
