@@ -646,7 +646,9 @@ pub async fn run_job(s: &AppState, id: i64) {
         id,
         path: path.clone(),
         action,
-        flow_id,
+        // The flow its library has now: it may have got another one while the
+        // file waited, or since it ran the first time.
+        flow_id: library.as_ref().and_then(|l| l.flow_id).or(flow_id),
         library,
     };
     let size_before = tokio::fs::metadata(&path)
