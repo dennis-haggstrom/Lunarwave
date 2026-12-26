@@ -1,5 +1,19 @@
 [
  {
+  "id": 59,
+  "date": "2026-12-26",
+  "title": "Dolby badges on films",
+  "items": [
+   "A film's page shows Dolby Vision, Dolby Atmos and the sound it has, such as Dolby Digital Plus 5.1"
+  ],
+  "sv": {
+   "title": "Dolby-märken på filmer",
+   "items": [
+    "Filmens sida visar Dolby Vision, Dolby Atmos och vilket ljud den har, till exempel Dolby Digital Plus 5.1"
+   ]
+  }
+ },
+ {
   "id": 58,
   "date": "2026-12-26",
   "title": "One subtitle in each language",
@@ -310,20 +324,6 @@
    "title": "Undertexter som saknades på Chromecast",
    "items": [
     "Filmer som bara har bildundertexter från Blu-ray visar dem nu på Chromecast och när du castar"
-   ]
-  }
- },
- {
-  "id": 39,
-  "date": "2026-12-25",
-  "title": "New menu on TV",
-  "items": [
-   "The menu on TVs has the same icons as the app on computers"
-  ],
-  "sv": {
-   "title": "Ny meny på TV",
-   "items": [
-    "Menyn på TV har samma ikoner som appen på datorn"
    ]
   }
  }
