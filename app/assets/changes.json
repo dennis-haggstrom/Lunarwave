@@ -1,5 +1,21 @@
 [
  {
+  "id": 55,
+  "date": "2026-12-26",
+  "title": "A flow that keeps Dolby Vision and Dolby Atmos",
+  "items": [
+   "A new flow, Convert to HEVC, keep Dolby, makes films and shows smaller and keeps Dolby Vision and Dolby Atmos",
+   "Your old flows are still there, and nothing changes until you choose it under Processing, Libraries"
+  ],
+  "sv": {
+   "title": "Ett flöde som behåller Dolby Vision och Dolby Atmos",
+   "items": [
+    "Ett nytt flöde, Convert to HEVC, keep Dolby, gör filmer och serier mindre och behåller Dolby Vision och Dolby Atmos",
+    "Dina gamla flöden finns kvar, och inget ändras förrän du väljer det under Bearbetning, Bibliotek"
+   ]
+  }
+ },
+ {
   "id": 54,
   "date": "2026-12-26",
   "title": "The commentary check works by itself",
@@ -320,32 +336,6 @@
     "Linjen i spelaren rör sig i vågor när det spelas och ligger still vid paus",
     "Filmsidorna visar skådespelarna och vad filen på servern innehåller",
     "Stenen och dess ljud är borta"
-   ]
-  }
- },
- {
-  "id": 35,
-  "date": "2026-12-25",
-  "title": "Many fixes",
-  "items": [
-   "Stuck requests are sent again by themselves.",
-   "A disk that isn't connected no longer empties the library.",
-   "Old Swedish subtitles keep å, ä and ö.",
-   "The TV screensaver stays away during live TV.",
-   "The sleep timer carries on into the next episode.",
-   "Menus scroll when the phone is sideways.",
-   "Converting never overwrites another film."
-  ],
-  "sv": {
-   "title": "Många rättningar",
-   "items": [
-    "Önskemål som fastnat skickas igen av sig själva.",
-    "En disk som inte är ansluten tömmer inte längre biblioteket.",
-    "Gamla svenska undertexter behåller å, ä och ö.",
-    "Tv:ns skärmsläckare håller sig borta under direktsänd tv.",
-    "Insomningstimern följer med till nästa avsnitt.",
-    "Menyer går att rulla när telefonen ligger ner.",
-    "Konvertering skriver aldrig över en annan film."
    ]
   }
  }
