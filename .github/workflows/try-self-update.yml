@@ -4,9 +4,6 @@ name: Try self update
 # after changing self_update.dart, updates.dart or UpdateWorker.kt.
 on:
   workflow_dispatch:
-  push:
-    branches: ["claude/project-thread-yt7dp3"]
-    paths: [".github/workflows/try-self-update.yml", "ci/try-self-update.sh", "app/lib/src/self_update.dart", "app/lib/src/updates.dart", "app/android/**", "app/tool/**"]
 env:
   FLUTTER_VERSION: "3.50.3"
 jobs:

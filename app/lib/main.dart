@@ -377,10 +377,15 @@ Object? _lastRow;
 /// - up/down to another row slides that row to the same spot near the top,
 /// - left/right stays in the row and only scrolls the row sideways,
 /// and every move glides instead of jumping.
-/// Room kept above a row's heading / a grid card under the fixed TV bar
-/// (more than the list's fade at the top, so nothing sits in it).
-const _rowGap = 34.0;
-const _cardGap = 48.0;
+/// Room kept above a row / a grid card at the top of the list. No more than
+/// this: what is above would show as a strip, and many TVs cut off the
+/// outermost few percent of the picture, so a row has to end well above the
+/// bottom. (A row has room above its heading already.)
+const _rowGap = 0.0;
+const _cardGap = 14.0;
+
+/// How much a TV may cut off at the bottom.
+const _tvEdge = 24.0;
 
 void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
   node.requestFocus();
@@ -403,8 +408,8 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
       r = r.parent;
     }
     final list = _verticalList(ctx);
-    // A row's block may fill the screen; any other block must leave room.
-    if (r is RenderBox && r.hasSize && list != null && r.size.height <= list.position.viewportDimension * (row != null ? 1.0 : 0.85)) {
+    // (With the room kept above it.)
+    if (r is RenderBox && r.hasSize && list != null && r.size.height + (row != null ? _rowGap : _cardGap) <= list.position.viewportDimension) {
       block = r;
     }
   }
@@ -431,8 +436,14 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
       final viewport = RenderAbstractViewport.maybeOf(target);
       if (viewport != null) {
         final reveal = viewport.getOffsetToReveal(target, 0.0).offset;
-        var to = reveal - (block != null && row != null ? _rowGap : _cardGap);
-        if (to < pos.viewportDimension * 0.35) to = pos.minScrollExtent;
+        // A page without the bar starts at the edge of the screen, which
+        // the TV may cut off.
+        final box = s.context.findRenderObject();
+        final edge = Device.isTv && box is RenderBox && box.localToGlobal(Offset.zero).dy < _tvEdge ? _tvEdge : 0.0;
+        var to = reveal - edge - (block != null && row != null ? _rowGap : _cardGap);
+        // (Only when it is all in sight from there.)
+        final fits = reveal + target.paintBounds.height <= pos.viewportDimension - (Device.isTv ? _tvEdge : 0);
+        if (to < pos.viewportDimension * 0.35 && fits) to = pos.minScrollExtent;
         to = to.clamp(pos.minScrollExtent, pos.maxScrollExtent);
         if ((to - pos.pixels).abs() > 1) pos.animateTo(to, duration: glide, curve: Curves.easeOutCubic);
       }
