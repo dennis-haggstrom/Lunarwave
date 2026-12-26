@@ -17,10 +17,15 @@ import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.PlayerView
@@ -71,6 +76,8 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
     private var url: String? = null
     private val night = NightProcessor()
     private var rate = 1f
+    /** The player that is open was made for a TV channel. */
+    private var live = false
 
     init {
         MethodChannel(messenger, "palantiri/exo").setMethodCallHandler { call, result ->
@@ -81,6 +88,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                             call.argument<String>("url")!!,
                             (call.argument<Number>("startMs") ?: 0).toLong(),
                             call.argument<Boolean>("play") ?: true,
+                            call.argument<Boolean>("live") ?: false,
                         )
                         result.success(null)
                     }
@@ -135,7 +143,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         // short jump back doesn't have to ask the server again.
         val roomy = Runtime.getRuntime().maxMemory() >= 384L * 1024 * 1024
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 50_000, 500, 1_500)
+            // A channel arrives no faster than it plays, so it needs more in
+            // hand before it starts, or it stops at every hiccup.
+            .setBufferDurationsMs(50_000, 50_000, if (live) 1_500 else 500, if (live) 4_000 else 1_500)
             .apply {
                 if (roomy) {
                     setBackBuffer(10_000, true)
@@ -143,7 +153,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                 }
             }
             .build()
-        val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load).build()
+        val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load)
+            .apply { if (live) setMediaSourceFactory(channelSources()) }
+            .build()
         val v = PlayerView(activity)
         v.useController = false
         styleSubtitles(v)
@@ -166,15 +178,33 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                 ))
                 tick()
             }
-            override fun onTracksChanged(tracks: Tracks) { send(tracksOf(tracks)) }
+            override fun onTracksChanged(tracks: Tracks) {
+                send(tracksOf(tracks))
+                val sound = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (live && sound.isNotEmpty() && sound.none { it.isSupported }) send(mapOf("noSound" to url))
+            }
             override fun onVideoSizeChanged(size: VideoSize) { send(mapOf("w" to size.width, "h" to size.height)) }
-            override fun onPlayerError(error: PlaybackException) { send(mapOf("error" to (error.message ?: error.errorCodeName))) }
+            override fun onPlayerError(error: PlaybackException) {
+                send(mapOf("error" to listOfNotNull(error.errorCodeName, error.cause?.message ?: error.message).joinToString(": ")))
+            }
         })
         p.setPlaybackSpeed(rate)
         player = p
         view = v
         handler.post(ticker)
         return p
+    }
+
+    /**
+     * Broadcast channels are joined in the middle, and many never send the
+     * kind of key picture (IDR) the player otherwise waits for. The server
+     * may also need a while before the provider answers.
+     */
+    private fun channelSources(): DefaultMediaSourceFactory {
+        val http = DefaultHttpDataSource.Factory().setConnectTimeoutMs(15_000).setReadTimeoutMs(30_000)
+        val formats = DefaultExtractorsFactory()
+            .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
+        return DefaultMediaSourceFactory(DefaultDataSource.Factory(activity, http), formats)
     }
 
     private val ticker = object : Runnable {
@@ -204,7 +234,10 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         preparedMs = startMs
     }
 
-    private fun open(u: String, startMs: Long, play: Boolean) {
+    private fun open(u: String, startMs: Long, play: Boolean, channel: Boolean = false) {
+        // Films and channels need a player set up differently.
+        if (player != null && live != channel) stop()
+        live = channel
         val p = ensure()
         view?.visibility = View.VISIBLE
         val ready = u == url && preparedMs == startMs && p.playerError == null && p.playbackState != Player.STATE_IDLE

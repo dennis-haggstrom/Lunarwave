@@ -13,7 +13,13 @@ class ExoPlatformPlayer extends PlatformPlayer {
   /// How far off (seconds) the next jump may land to hit a key picture.
   double slack = 0;
 
-  ExoPlatformPlayer() : super(configuration: const PlayerConfiguration()) {
+  /// Plays TV channels: streams without an end, joined in the middle.
+  final bool live;
+
+  /// This device can't play the sound of the channel at this address.
+  void Function(String url)? onNoSound;
+
+  ExoPlatformPlayer({this.live = false}) : super(configuration: const PlayerConfiguration()) {
     _listening ??= _events.receiveBroadcastStream().listen((e) => _current?._onEvent(e), onError: (_) {});
     completer.complete();
   }
@@ -81,6 +87,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
       tracksController.add(tracks);
       trackController.add(s.track);
     }
+    if (e['noSound'] is String) onNoSound?.call(e['noSound'] as String);
     if (e['error'] is String) errorController.add(e['error'] as String);
     state = s;
   }
@@ -98,7 +105,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
     active = true;
     _current = this;
     state = state.copyWith(completed: false, position: Duration.zero, playing: play);
-    await _call('open', {'url': playable.uri, 'startMs': playable.start?.inMilliseconds ?? 0, 'play': play});
+    await _call('open', {'url': playable.uri, 'startMs': playable.start?.inMilliseconds ?? 0, 'play': play, 'live': live});
   }
 
   /// Loads a film without showing it. [open] with the same film and start

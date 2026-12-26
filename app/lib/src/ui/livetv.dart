@@ -11,12 +11,14 @@ import '../cast.dart';
 import '../plain.dart';
 import '../device.dart';
 import '../night_sound.dart';
+import '../exo_player.dart';
 import '../reconnect.dart';
 import '../video_config.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../sub_look.dart';
 import 'catchup.dart';
+import 'player.dart' show WarmPlayer;
 import 'screen_scale.dart';
 import 'theme.dart';
 import 'wave.dart';
@@ -960,7 +962,10 @@ class TvPlayerPage extends StatefulWidget {
 }
 
 class _TvPlayerPageState extends State<TvPlayerPage> {
-  late final Player _player = Player();
+  /// Google TV: Android's own player, as for films. It draws the picture
+  /// behind the app.
+  final bool _exo = Device.useExo;
+  late final Player _player = _exo ? Player(platformPlayer: ExoPlatformPlayer(live: true)) : Player();
   late final VideoController _video = VideoController(_player, configuration: videoConfig());
   late int _index = widget.index;
   bool _info = true;
@@ -1061,7 +1066,16 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   @override
   void initState() {
     super.initState();
-    if (SessionScope.read(context).nightMode) NightSound.apply(_player, true);
+    // A film that was loaded ahead gives its decoder and its share of the
+    // network to the channel.
+    WarmPlayer.unload();
+    final night = SessionScope.read(context).nightMode;
+    if (_exo || night) NightSound.apply(_player, night);
+    if (_player.platform case final ExoPlatformPlayer p) {
+      // The speed of the last film would still be set.
+      p.setRate(1);
+      p.onNoSound = _noSound;
+    }
     // The TV's screensaver stays away while a channel plays.
     _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
     _subs.add(_player.stream.buffering.listen((b) {
@@ -1071,6 +1085,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     // so only act when the picture hasn't started a few seconds on.
     _subs.add(_player.stream.error.listen((e) {
       _trouble.add(e);
+      if (_exo) {
+        // Android's player only reports what it can't get past itself.
+        _lost('error');
+        return;
+      }
       final asked = _asked;
       Future<void>.delayed(const Duration(seconds: 4), () {
         if (mounted && asked == _asked && !_stall.played && _player.state.position == Duration.zero) _lost('did not start');
@@ -1147,6 +1166,17 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     }
   }
 
+  /// Channels whose sound this device can't play (old MPEG sound, on some
+  /// TVs): the server sends those with AAC sound.
+  static final _otherSound = <int>{};
+  /// What the player has open.
+  String? _opened;
+
+  void _noSound(String url) {
+    if (!mounted || _casting || url != _opened) return;
+    if (_otherSound.add(_channel.id)) _again();
+  }
+
   void _again() {
     if (!mounted) return;
     _asked++;
@@ -1170,7 +1200,9 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       return;
     }
     setState(() => _buffering = true);
-    _player.open(Media(url));
+    final at = _exo && _otherSound.contains(_channel.id) ? '$url&format=mp4' : url;
+    _opened = at;
+    _player.open(Media(at));
   }
 
   void _open() {
@@ -1281,7 +1313,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     // The list was read when the page opened; by now the next one may be on.
     final now = [c.now, c.next].where((p) => p != null && p.start <= t && p.stop > t).firstOrNull;
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: _exo ? Colors.transparent : Colors.black,
       body: Focus(
         autofocus: true,
         onKeyEvent: _onKey,
@@ -1301,7 +1333,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
             if (v.abs() > 300) _step(v < 0 ? 1 : -1);
           },
           child: Stack(fit: StackFit.expand, children: [
-            LookedVideo(controller: _video),
+            if (!_exo) LookedVideo(controller: _video),
             if (_casting)
               Center(
                 child: Padding(
