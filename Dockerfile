@@ -37,8 +37,10 @@ RUN apt-get update \
  && ffmpeg -hide_banner -encoders | grep -q libopus \
  && apt-get purge -y gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
-# So `palantiri-server two-step-off <name>` works in the container's console.
-RUN ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/palantiri-server
+# So `lunarwave-server two-step-off <name>` works in the container's console
+# (and by the old name).
+RUN ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/lunarwave-server \
+ && ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/palantiri-server
 # Must stay the last thing that adds files: the update button fetches only
 # the image's last layer (server/src/version.rs).
 COPY --from=release / /opt/palantiri/release/
