@@ -240,7 +240,7 @@ pub fn package(group: Option<&str>, name: &str) -> Option<&'static str> {
         .map(|(p, _)| *p)
 }
 
-/// Every known country and region, for the Keeper's group editor.
+/// Every known country and region, for the Admin's group editor.
 pub fn all() -> Vec<(&'static str, &'static str)> {
     let mut v: Vec<_> = COUNTRIES.iter().map(|(c, n, _)| (*c, *n)).collect();
     v.sort_by_key(|(_, n)| *n);

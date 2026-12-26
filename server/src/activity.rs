@@ -1,5 +1,5 @@
 //! What happens on the server: an activity log (web Activity page), alerts
-//! for the Keeper's phone, live updates for the web pages (server-sent
+//! for the Admin's phone, live updates for the web pages (server-sent
 //! events), a health check every ten minutes, and watch-time stats.
 
 use std::collections::HashMap;
@@ -59,7 +59,7 @@ pub async fn log(db: &SqlitePool, kind: &str, text: impl Into<String>) {
     write(db, "info", kind, text.into()).await;
 }
 
-/// Like [log], and the Keeper's phone shows it as a notification.
+/// Like [log], and the Admin's phone shows it as a notification.
 pub async fn alert(db: &SqlitePool, kind: &str, text: impl Into<String>) {
     let text = text.into();
     tracing::warn!("alert: {text}");
@@ -130,7 +130,7 @@ struct AlertQuery {
     after: Option<i64>,
 }
 
-/// New alerts for the Keeper's phone (it asks every 15 minutes). Without
+/// New alerts for the Admin's phone (it asks every 15 minutes). Without
 /// `after`, only the newest id, so a new phone doesn't get old alerts.
 async fn alerts(
     State(s): State<AppState>,

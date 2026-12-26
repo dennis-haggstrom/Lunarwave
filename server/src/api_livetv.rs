@@ -329,7 +329,7 @@ async fn overrides(
     .collect())
 }
 
-/// Every channel, with the Keeper's group corrections applied and hidden
+/// Every channel, with the Admin's group corrections applied and hidden
 /// groups left out. Not yet filtered by country.
 async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Error> {
     iptv::backfill_countries(&s.db).await?;
@@ -446,7 +446,7 @@ async fn programmes_of(
 struct GroupInfo {
     name: String,
     count: i64,
-    /// What the server worked out, and the Keeper's choice (null = auto).
+    /// What the server worked out, and the Admin's choice (null = auto).
     detected_country: String,
     country: Option<String>,
     detected_ppv: bool,
@@ -467,7 +467,7 @@ struct Groups {
     countries: Vec<CountryName>,
 }
 
-/// For the Keeper: every provider group, what it was sorted as, and any correction.
+/// For the Admin: every provider group, what it was sorted as, and any correction.
 async fn list_groups(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Groups> {
     let ov = overrides(&s).await?;
     let rows: Vec<(Option<String>, String)> = sqlx::query_as(

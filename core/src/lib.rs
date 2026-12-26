@@ -77,7 +77,7 @@ pub struct Access {
     pub can_livetv: bool,
 }
 
-/// A family member as the Keeper sees them.
+/// A family member as the Admin sees them.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Person {
     pub id: i64,
@@ -460,7 +460,7 @@ pub struct Channel {
     pub next: Option<Programme>,
 }
 
-/// One provider group, as the Keeper sees it in the group editor.
+/// One provider group, as the Admin sees it in the group editor.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TvGroup {
     pub name: String,
@@ -820,7 +820,7 @@ impl Client {
             .await
     }
 
-    /// The Keeper's device signs in as someone else in the family.
+    /// The Admin's device signs in as someone else in the family.
     pub async fn switch_person(&self, user_id: i64, device: &str) -> Result<Session> {
         let res = self
             .req(reqwest::Method::POST, "/api/auth/switch")
@@ -830,7 +830,7 @@ impl Client {
         Ok(Self::check(res).await?.json().await?)
     }
 
-    /// Tells the server about a crash or error in the app (shown to the Keeper).
+    /// Tells the server about a crash or error in the app (shown to the Admin).
     pub async fn report_problem(&self, reason: &str, device: &str, build: Option<i64>, details: &str) -> Result<()> {
         let res = self
             .req(reqwest::Method::POST, "/api/app/problem")
@@ -841,7 +841,7 @@ impl Client {
         Ok(())
     }
 
-    /// First run: creates the Keeper account.
+    /// First run: creates the Admin account.
     pub async fn setup(&mut self, name: &str, password: &str, device: &str) -> Result<Session> {
         self.sign_in_at("/api/setup", name, password, device).await
     }

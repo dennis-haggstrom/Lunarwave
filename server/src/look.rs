@@ -1,4 +1,4 @@
-//! "See it as …": a Keeper looks at the server the way someone in the family
+//! "See it as …": an Admin looks at the server the way someone in the family
 //! sees it, before handing over the tablet. It only looks: nothing they do
 //! is saved, and it ends by itself. Kept in memory, so it never shows up as
 //! a signed-in device and is gone after a restart.
@@ -30,7 +30,7 @@ pub fn routes() -> Router<AppState> {
 #[derive(Clone)]
 struct Look {
     user_id: i64,
-    /// The Keeper's own sign-in ([auth::stored]): the look ends with it.
+    /// The Admin's own sign-in ([auth::stored]): the look ends with it.
     keeper: String,
     /// For keys in addresses, like a sign-in's public_id.
     public_id: String,
@@ -46,7 +46,7 @@ fn all() -> std::sync::MutexGuard<'static, HashMap<String, Look>> {
     m
 }
 
-/// Whose eyes this is, if it is a look and its Keeper may still have it.
+/// Whose eyes this is, if it is a look and its Admin may still have it.
 pub(crate) async fn whose(db: &SqlitePool, kept: &str) -> Result<Option<i64>, sqlx::Error> {
     let Some(l) = all().get(kept).cloned() else { return Ok(None) };
     let still: bool = sqlx::query_scalar(
@@ -95,7 +95,7 @@ async fn start(
 ) -> Result<Json<Started>, ApiError> {
     let user = auth::user_by_id(&s.db, id).await?.ok_or(ApiError::NotFound)?;
     if user.is_admin {
-        return Err(ApiError::BadRequest("a Keeper sees everything, so there is nothing to preview".into()));
+        return Err(ApiError::BadRequest("an Admin sees everything, so there is nothing to preview".into()));
     }
     let kid: bool = sqlx::query_scalar("SELECT max_age IS NOT NULL FROM users WHERE id = ?").bind(id).fetch_one(&s.db).await?;
     let token = auth::new_token();

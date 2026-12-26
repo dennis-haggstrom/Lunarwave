@@ -164,9 +164,9 @@ impl AppState {
                     .bind(now())
                     .execute(&self.db)
                     .await?;
-                tracing::info!("created the Keeper account {name:?}");
+                tracing::info!("created the Admin account {name:?}");
             } else {
-                tracing::info!("no users yet: open the app to create the Keeper account");
+                tracing::info!("no users yet: open the app to create the Admin account");
             }
         }
         Ok(())

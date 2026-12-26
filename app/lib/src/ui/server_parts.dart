@@ -10,7 +10,7 @@ import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
 
-// What the Keeper's server pages share: words for sizes and times, cards,
+// What the Admin's server pages share: words for sizes and times, cards,
 // and a page that keeps itself fresh.
 
 const good = Color(0xFF7FD99A);

@@ -41,12 +41,12 @@ for i in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1;
 TOKEN=""
 for i in $(seq 30); do
   curl -s -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
-    -d '{"name":"Keeper","password":"tv-smoke-test","device":"ci"}' >"$OUT/setup.json" || true
+    -d '{"name":"Admin","password":"tv-smoke-test","device":"ci"}' >"$OUT/setup.json" || true
   TOKEN=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("token",""))' "$OUT/setup.json" 2>/dev/null || true)
   [ -n "$TOKEN" ] && break
   sleep 1
 done
-[ -n "$TOKEN" ] || { echo "Could not create the Keeper account:"; cat "$OUT/setup.json"; exit 1; }
+[ -n "$TOKEN" ] || { echo "Could not create the Admin account:"; cat "$OUT/setup.json"; exit 1; }
 for i in $(seq 60); do
   n=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))' || echo 0)
   [ "$n" -ge 64 ] && break; sleep 1

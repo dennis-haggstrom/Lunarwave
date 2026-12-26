@@ -295,7 +295,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
               mainAxisSize: MainAxisSize.min,
               children: [
                 _rise(0.25, Text(
-                  _firstRun ? tr('Create the Keeper account') : tr('Good to see you'),
+                  _firstRun ? tr('Create the Admin account') : tr('Good to see you'),
                   style: const TextStyle(fontFamily: 'Outfit', fontSize: 24, fontWeight: FontWeight.w600, letterSpacing: -0.3),
                 )),
                 const SizedBox(height: 6),

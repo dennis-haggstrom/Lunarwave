@@ -141,7 +141,7 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     if (!await isOurs(zip, u.build, u.signature)) {
       await dir.delete(recursive: true);
       return tr('This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
-          'Try again later, and tell the Keeper if it keeps happening.');
+          'Try again later, and tell the Admin if it keeps happening.');
     }
     // Unpack here, while the app still runs, so the script only has to copy.
     final stage = '${dir.path}\\new';

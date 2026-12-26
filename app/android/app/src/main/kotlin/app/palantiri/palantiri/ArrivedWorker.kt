@@ -70,7 +70,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
     }
 
     /**
-     * Keepers only: problems on the server (disk nearly full, backup
+     * Admins only: problems on the server (disk nearly full, backup
      * failed, Radarr/Sonarr not answering, conversions failing). Others get
      * a 403 and nothing happens.
      */
@@ -172,7 +172,7 @@ class ArrivedWorker(context: Context, params: WorkerParameters) : Worker(context
             if (Build.VERSION.SDK_INT >= 26) {
                 // Made again each time: only its name changes, with the language.
                 val name = when (channel) {
-                    ALERTS -> say(context, "Server problems (Keepers)", "Serverproblem (väktare)")
+                    ALERTS -> say(context, "Server problems (Admins)", "Serverproblem (admin)")
                     EPISODES -> say(context, "New episodes of shows you follow", "Nya avsnitt av serier du följer")
                     else -> say(context, "Requests that arrived", "Önskemål som har kommit")
                 }

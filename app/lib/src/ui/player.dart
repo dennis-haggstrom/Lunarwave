@@ -497,7 +497,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_reconnect.tries > 5 && !_stall.played && await _serverAnswers()) {
       if (!mounted) return;
       _trouble.add('would not play');
-      _reconnect.stop(tr("This won't play right now. The Keeper can see why under App problems."));
+      _reconnect.stop(tr("This won't play right now. The Admin can see why under App problems."));
       return;
     }
     if (!mounted) return;

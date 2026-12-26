@@ -1,4 +1,4 @@
-//! Removing a film or a show for good (web UI, Keepers only): Radarr or
+//! Removing a film or a show for good (web UI, Admins only): Radarr or
 //! Sonarr deletes the files and keeps an exclusion, so nothing downloads
 //! it again; a new request lifts the exclusion (see arr.rs add_movie/
 //! add_show). Files Radarr/Sonarr don't know go to the recycle bin.

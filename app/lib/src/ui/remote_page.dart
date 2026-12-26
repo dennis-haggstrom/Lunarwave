@@ -12,7 +12,7 @@ import 'widgets.dart';
 import '../words.dart';
 
 /// The phone as a remote for a TV or computer that is playing (for the
-/// same person; a Keeper sees everyone's).
+/// same person; an Admin sees everyone's).
 class RemotePage extends StatefulWidget {
   const RemotePage({super.key});
   @override

@@ -118,7 +118,7 @@ class StallWatch {
 }
 
 /// What went wrong in a player, which the person only sees as a pause (or
-/// not at all): written down for the Keeper under App problems, once per
+/// not at all): written down for the Admin under App problems, once per
 /// film or channel, and the same trouble once per run of the app.
 class PlayerTrouble {
   static final Set<String> _told = {};

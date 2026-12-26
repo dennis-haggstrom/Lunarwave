@@ -12,7 +12,7 @@ import 'theme.dart';
 import '../words.dart';
 
 /// "Who's watching?": big round faces for everyone on this device. Kids
-/// profiles are bright; the Keeper's device can pick anyone in the family.
+/// profiles are bright; the Admin's device can pick anyone in the family.
 class WhoIsWatching extends StatefulWidget {
   /// Shown as the app starts: someone has to be picked (with their PIN),
   /// also when it's the person who was here last.
@@ -65,7 +65,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
       _error = null;
     });
     try {
-      // Someone with a PIN (usually the Keeper): ask it first.
+      // Someone with a PIN (usually the Admin): ask it first.
       final same = p['id'] == s.user?.id;
       if (!same || widget.start) {
         String? t;
@@ -143,7 +143,7 @@ class _WhoIsWatchingState extends State<WhoIsWatching> {
                 ]),
               if (people != null && people.any((p) => p['keeper'] == true && p['pin'] == false) && people.length > 1) ...[
                 const SizedBox(height: 24),
-                Text(tr('A Keeper here has no PIN, so anyone on this device can open their profile. Set one under Settings.'),
+                Text(tr('An Admin here has no PIN, so anyone on this device can open their profile. Set one under Settings.'),
                     textAlign: TextAlign.center, style: TextStyle(color: Pal.quiet)),
               ],
               if (_error != null) ...[

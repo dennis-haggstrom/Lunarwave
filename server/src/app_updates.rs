@@ -144,11 +144,11 @@ mod tests {
     fn kinds() {
         use super::kind_of;
         assert_eq!(
-            kind_of("Palantiri-android-arm32-Chromecast4K-lite.apk"),
+            kind_of("Lunarwave-android-arm32lite.apk"),
             Some("android-arm32-lite")
         );
         assert_eq!(
-            kind_of("Palantiri-android-arm32-GoogleTVStreamer.apk"),
+            kind_of("Lunarwave-android-arm32.apk"),
             Some("android-arm32")
         );
         assert_eq!(
@@ -198,7 +198,7 @@ async fn problem(
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
-/// Should the Keeper's phone tell about it? Android also stops apps nobody
+/// Should the Admin's phone tell about it? Android also stops apps nobody
 /// is using, or that were swiped away, and a film that wouldn't play has a
 /// message on the screen already: those are only written down.
 fn worth_an_alert(reason: &str) -> bool {

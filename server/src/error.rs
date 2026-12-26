@@ -6,7 +6,7 @@ use axum::response::{IntoResponse, Response};
 pub enum ApiError {
     #[error("sign in first")]
     Unauthorized,
-    #[error("only the Keeper can do that")]
+    #[error("only the Admin can do that")]
     Forbidden,
     #[error("that isn't here any more")]
     NotFound,
@@ -18,7 +18,7 @@ pub enum ApiError {
     /// This sign-in waits for its person's PIN (a shared device).
     #[error("enter your PIN first")]
     Locked,
-    /// A Keeper looking as someone else (look.rs): nothing is changed.
+    /// An Admin looking as someone else (look.rs): nothing is changed.
     #[error("this is only a preview, nothing is changed or saved")]
     OnlyLooking,
     #[error("too many tries, wait {0} and try again")]

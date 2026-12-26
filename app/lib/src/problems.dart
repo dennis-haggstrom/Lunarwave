@@ -9,7 +9,7 @@ import 'updates.dart';
 
 /// Tells the server when the app crashed, froze or ran out of memory last
 /// time (Android keeps a history of why apps stopped), and about errors it
-/// catches now. The Keeper sees them under Activity › App problems.
+/// catches now. The Admin sees them under Activity › App problems.
 class Problems {
   static Session? _s;
   static int _sent = 0;
@@ -43,7 +43,7 @@ class Problems {
   }
 
   /// Something that went wrong that isn't a crash (e.g. a sound that
-  /// wouldn't play), shown to the Keeper like the rest.
+  /// wouldn't play), shown to the Admin like the rest.
   static void note(String reason, String details) {
     // Counted apart, so they never take the place of a real error.
     if (_noted >= 8) return;

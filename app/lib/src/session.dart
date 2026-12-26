@@ -123,7 +123,7 @@ class Session extends ChangeNotifier {
       unawaited(_tellName(t));
     } catch (e) {
       if (token == t && e.toString().contains('sign in first')) {
-        // A preview ends after a while; the Keeper is still signed in.
+        // A preview ends after a while; the Admin is still signed in.
         if (look) return stopLooking();
         onSignedOut?.call();
         await signOut();
@@ -231,14 +231,14 @@ class Session extends ChangeNotifier {
     _keepLanguage(id, l);
   }
 
-  // ---- "See it as …" (a Keeper previews someone's profile) ----
+  // ---- "See it as …" (an Admin previews someone's profile) ----
 
-  /// The Keeper's own sign-in while they look; null when nobody does.
+  /// The Admin's own sign-in while they look; null when nobody does.
   ({String token, api.UserInfo user, bool kid})? _own;
   Timer? _lookEnds;
 
-  /// A Keeper sees the app as someone else. Nothing of it is saved, here or
-  /// on the server, and after a restart the app is the Keeper's again.
+  /// An Admin sees the app as someone else. Nothing of it is saved, here or
+  /// on the server, and after a restart the app is the Admin's again.
   bool get looking => _own != null;
 
   Future<void> lookAs(int id) async {
@@ -403,7 +403,7 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Picks up changes the Keeper made (like the subtitle language).
+  /// Picks up changes the Admin made (like the subtitle language).
   Future<void> refreshMe() async {
     try {
       user = await api.whoami(baseUrl: serverUrl, token: token!);
@@ -656,7 +656,7 @@ class Session extends ChangeNotifier {
     } catch (_) {} // away from the server, or an older one
   }
 
-  /// Everyone this device can switch to: the family (a Keeper's device
+  /// Everyone this device can switch to: the family (an Admin's device
   /// sees all), plus whoever used it before.
   Future<List<Map<String, dynamic>>> whoCanWatch() async {
     await stopLooking();
@@ -680,7 +680,7 @@ class Session extends ChangeNotifier {
   }
 
   /// A sign-in for [p] on this device: the one kept here if it still works,
-  /// else the Keeper's device asks the server for one. It may still wait for
+  /// else the Admin's device asks the server for one. It may still wait for
   /// its person's PIN ([pinNeeded]).
   Future<String> signInFor(Map<String, dynamic> p) async {
     final kept = p['token'] as String? ?? (p['id'] == user?.id ? token : null);
@@ -696,13 +696,13 @@ class Session extends ChangeNotifier {
       ...profiles.where((x) => x['keeper'] == true).map((x) => x['token'] as String?),
       if (user?.isAdmin == true) token,
     ].nonNulls;
-    if (keepers.isEmpty) throw Exception(tr('Ask the Keeper to sign in on this device first.'));
+    if (keepers.isEmpty) throw Exception(tr('Ask the Admin to sign in on this device first.'));
     final api.SignedIn r;
     try {
       r = await api.switchPerson(baseUrl: serverUrl, token: keepers.first, userId: p['id'] as int, device: _device);
     } catch (e) {
       if (e.toString().contains('PIN')) {
-        throw Exception(tr('Another Keeper has to open their own profile first, or {0} signs in with a password.', [p['name']]));
+        throw Exception(tr('Another Admin has to open their own profile first, or {0} signs in with a password.', [p['name']]));
       }
       rethrow;
     }

@@ -1,5 +1,5 @@
 //! Bug reports: the Debugging tab in the apps and on the web page. Anyone
-//! can describe what went wrong and add pictures; the Keeper sees them all.
+//! can describe what went wrong and add pictures; the Admin sees them all.
 //!
 //! Answers ("fixed", "looking into it"…) are in bug_answers.json, which is
 //! built into the server. So a report turns to Fixed exactly when the server
@@ -169,7 +169,7 @@ async fn full(s: &AppState, u: &User, r: Row) -> Result<Report, ApiError> {
     })
 }
 
-/// A report this person may see: their own, or any for the Keeper.
+/// A report this person may see: their own, or any for the Admin.
 async fn allowed(s: &AppState, u: &User, id: i64) -> Result<Row, ApiError> {
     let r = sqlx::query_as::<_, Row>("SELECT * FROM bug_reports WHERE id = ?")
         .bind(id)
@@ -179,7 +179,7 @@ async fn allowed(s: &AppState, u: &User, id: i64) -> Result<Row, ApiError> {
     if u.is_admin || r.user_id == Some(u.id) { Ok(r) } else { Err(ApiError::NotFound) }
 }
 
-/// Your own reports; the Keeper gets everyone's. Newest first.
+/// Your own reports; the Admin gets everyone's. Newest first.
 async fn list(State(s): State<AppState>, CurrentUser(u, _): CurrentUser) -> Result<Json<Vec<Report>>, ApiError> {
     let rows = sqlx::query_as::<_, Row>("SELECT * FROM bug_reports WHERE ? OR user_id = ? ORDER BY id DESC LIMIT 300")
         .bind(u.is_admin)

@@ -27,7 +27,7 @@
 1 year⇒1 år
 2 years⇒2 år
 <b>track {0} is the commentary</b>{1}⇒<b>spår {0} är kommentaren</b>{1}
-A Keeper can always use everything.⇒En väktare kan alltid använda allt.
+An Admin can always use everything.⇒En administratör kan alltid använda allt.
 A conversion must stay above 1.0× or playback stutters.⇒En konvertering måste ligga över 1,0×, annars hackar uppspelningen.
 A device⇒En enhet
 A library is a folder Lunarwave watches. New or changed videos there run through its flow. The folder must be mapped into the container with write access.⇒Ett bibliotek är en mapp som Lunarwave bevakar. Nya eller ändrade videor där går genom dess flöde. Mappen måste vara kopplad till containern med skrivrättigheter.
@@ -60,7 +60,7 @@ Animation|genre⇒Animerat
 App problems⇒Appfel
 Arrivals⇒Nyanlänt
 As listed⇒Som i listan
-Ask a Keeper to request this⇒Be en väktare att önska den här
+Ask an Admin to request this⇒Be en administratör att önska den här
 Asked for⇒Önskat
 At once⇒Samtidigt
 Audio⇒Ljud
@@ -134,7 +134,7 @@ Couldn't load the subtitles⇒Det gick inte att hämta undertexterna
 Couldn’t ask the server.⇒Det gick inte att fråga servern.
 Country⇒Land
 Create and sign in⇒Skapa och logga in
-Create the Keeper account⇒Skapa väktarens konto
+Create the Admin account⇒Skapa adminkontot
 Crime|genre⇒Kriminal
 Current password⇒Nuvarande lösenord
 Danish⇒Danska
@@ -266,8 +266,8 @@ Keep⇒Behåll
 Keep it⇒Behåll den
 Keep subtitles in⇒Behåll undertexter på
 Keep {0}⇒Behåll {0}
-Keeper⇒Väktare
-Keeper of this server⇒Väktare av servern
+Admin⇒Admin
+Admin of this server⇒Admin för servern
 Kept. It won't be suggested again.⇒Behålls. Den föreslås inte igen.
 Keyboard shortcuts⇒Kortkommandon
 Keyboard shortcuts (?)⇒Kortkommandon (?)

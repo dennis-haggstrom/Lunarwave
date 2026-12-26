@@ -112,7 +112,7 @@ class _HomePageState extends State<HomePage> {
   String _showSort = 'title';
   int _section = 0; // 0 home, 1 films, 2 shows, 3 live TV, 4 discover
 
-  /// Sections this person has no access to (the Keeper decides).
+  /// Sections this person has no access to (the Admin decides).
   Set<int> _hiddenSections(Session s) {
     final u = s.user;
     if (u == null) return const {};
@@ -262,7 +262,7 @@ class _HomePageState extends State<HomePage> {
     // A newer app on the server: offer it once per start.
     if (mounted && _error == null) {
       // "Who's watching?" once per start, when it's switched on. (Also when
-      // only one person has a sign-in here: a Keeper's can become anyone.)
+      // only one person has a sign-in here: an Admin's can become anyone.)
       if (!_askedWho && s.askWho) {
         _askedWho = true;
         await WhoIsWatching.open(context, start: true);
@@ -1343,7 +1343,7 @@ List<(IconData, String)> get _sectionIcons => [
   (Icons.dns_rounded, tr('Server')),
 ];
 
-/// Only Keepers have it; it opens the server's own page.
+/// Only Admins have it; it opens the server's own page.
 const _serverTab = 5;
 
 /// Phones: the menu's items, an icon above a small name, with the white pill

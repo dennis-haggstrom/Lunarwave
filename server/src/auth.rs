@@ -49,7 +49,7 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub is_admin: bool,
-    /// What they may use (the Keeper always has everything).
+    /// What they may use (the Admin always has everything).
     pub can_films: bool,
     pub can_shows: bool,
     pub can_livetv: bool,
@@ -127,7 +127,7 @@ pub struct SignedIn {
     pub max_age: Option<i64>,
     /// The sign-in as the database keeps it ([stored]).
     pub kept: String,
-    /// A Keeper looking as this person (look.rs), not the person.
+    /// An Admin looking as this person (look.rs), not the person.
     #[sqlx(skip)]
     pub looking: bool,
 }
@@ -272,7 +272,7 @@ pub async fn who(s: &AppState, token: &str, method: &Method, path: &str) -> Resu
 
 // ---------- the read-only key ----------
 
-/// LUNARWAVE_READONLY_TOKEN, at least 24 characters: sees what the Keeper
+/// LUNARWAVE_READONLY_TOKEN, at least 24 characters: sees what the Admin
 /// sees, but only looks (GET) and never plays.
 pub fn is_read_only(token: &str) -> bool {
     crate::config::own("READONLY_TOKEN").is_some_and(|ro| {

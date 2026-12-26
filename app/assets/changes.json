@@ -307,7 +307,7 @@
    "Clear messages when something goes wrong, with what to do about it.",
    "Screen readers (TalkBack, Narrator) now say what buttons and cards are.",
    "Your devices have real names, like \"Dennis's Pixel\", and you can rename them under Signed-in devices.",
-   "Keepers: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
+   "Admins: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
    "Fixed: Enter in a box on the web page now saves instead of cancelling.",
    "Fixed: the webhook address for Radarr and Sonarr is https when you open the page through https."
   ]
@@ -317,7 +317,7 @@
   "date": "2026-12-24",
   "title": "Your server on the phone",
   "items": [
-   "Keepers find Your server under Account: how it is doing, who is watching and what it is converting.",
+   "Admins find Your server under Account: how it is doing, who is watching and what it is converting.",
    "Update the server or go back a version from the phone.",
    "Pause and sort conversions, fix subtitles, clean up films and read the activity log."
   ]

@@ -172,7 +172,7 @@ async fn fit_for(s: &AppState, kind: &str, id: i64, age: i64) -> Result<bool, sq
 
 /// Films, Shows and Live TV each need the person's access to them, and a
 /// kids profile gets nothing above its age, also when asked for directly
-/// (streams, subtitles, timeline pictures). The Keeper's own Live TV
+/// (streams, subtitles, timeline pictures). The Admin's own Live TV
 /// settings stay theirs.
 async fn access_guard(
     State(s): State<AppState>,
@@ -242,7 +242,7 @@ fn png(bytes: &'static [u8]) -> Response {
 }
 
 /// What you see when you open the server's address in a browser: the
-/// web page (sign in, Keeper overview, people, requests, live TV).
+/// web page (sign in, Admin overview, people, requests, live TV).
 async fn status_page() -> Response {
     crate::protect::page(&crate::words::INDEX)
 }
@@ -391,8 +391,8 @@ struct Profile {
     pin: bool,
 }
 
-/// The faces for "Who's watching?" on a Keeper's device, also while the
-/// Keeper's own sign-in waits for its PIN.
+/// The faces for "Who's watching?" on an Admin's device, also while the
+/// Admin's own sign-in waits for its PIN.
 async fn profiles(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Profile>> {
     Ok(Json(
         sqlx::query_as("SELECT id, name, max_age IS NOT NULL AS kid, is_admin AS keeper, pin_hash IS NOT NULL AS pin FROM users ORDER BY name")
@@ -401,9 +401,9 @@ async fn profiles(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Prof
     ))
 }
 
-/// "Who's watching?" on a shared TV: the Keeper's device may sign in as
+/// "Who's watching?" on a shared TV: the Admin's device may sign in as
 /// anyone in the family without their password. Whoever has a PIN still
-/// has to type it (their new sign-in starts locked), and the Keeper's own
+/// has to type it (their new sign-in starts locked), and the Admin's own
 /// sign-in locks behind them.
 async fn switch_person(
     State(s): State<AppState>,
@@ -415,7 +415,7 @@ async fn switch_person(
         .await?
         .ok_or(ApiError::NotFound)?;
     let pin: bool = sqlx::query_scalar("SELECT pin_hash IS NOT NULL FROM users WHERE id = ?").bind(user.id).fetch_one(&s.db).await?;
-    // A locked Keeper is no way to another Keeper without a PIN.
+    // A locked Admin is no way to another Admin without a PIN.
     if user.is_admin && !pin && user.id != keeper.id && crate::mine::is_locked(&s.db, &token).await? {
         return Err(ApiError::Locked);
     }
@@ -450,7 +450,7 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
     check_password(&c.password)
 }
 
-/// First run only: creates the Keeper (admin) account.
+/// First run only: creates the Admin (admin) account.
 async fn setup(State(s): State<AppState>, crate::safety::From(from): crate::safety::From, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
     let mut tx = s.db.begin().await?;
@@ -1196,7 +1196,7 @@ async fn scan_status(State(s): State<AppState>, _: CurrentUser) -> ApiResult<Sca
     }))
 }
 
-/// Conversions running now: all of them for the Keeper, else your own.
+/// Conversions running now: all of them for the Admin, else your own.
 async fn streams(CurrentUser(who, _): CurrentUser) -> Json<Vec<crate::media::LiveStream>> {
     Json(
         crate::media::live_streams()

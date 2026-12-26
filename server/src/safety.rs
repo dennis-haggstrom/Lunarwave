@@ -1,10 +1,10 @@
-//! Safer sign-in: two-step sign-in for Keepers (a code from an
+//! Safer sign-in: two-step sign-in for Admins (a code from an
 //! authenticator app, with one-time recovery codes for a lost phone), a
 //! brake on guessing, and the list of signed-in devices.
 //!
 //! Ways back in without the phone, so nobody is locked out: a recovery
 //! code, "Sign in with a code" approved on a device that is still signed
-//! in, another Keeper turning it off under People, or
+//! in, another Admin turning it off under People, or
 //! `palantiri-server two-step-off <name>` in the container's console.
 
 use std::collections::HashMap;
@@ -126,7 +126,7 @@ impl Brake {
 }
 
 /// Wrong passwords, per address: never per person, or anyone could keep
-/// the Keeper out by typing wrong passwords for them.
+/// the Admin out by typing wrong passwords for them.
 static PASSWORDS: LazyLock<Brake> = LazyLock::new(|| Brake::new(20, 10));
 /// Wrong authenticator codes, per person (their password was right).
 /// Recovery codes are long enough not to need it, so they always work.
@@ -135,7 +135,7 @@ static CODES: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
 /// Wrong PINs, per person. (Signing in with the password always works.)
 static PINS: LazyLock<Brake> = LazyLock::new(|| Brake::new(6, 15));
 
-/// New requests, per person and day (not for Keepers).
+/// New requests, per person and day (not for Admins).
 static REQUESTS: LazyLock<Brake> = LazyLock::new(|| Brake::new(25, 24 * 60));
 
 pub(crate) fn may_request(user_id: i64) -> Result<(), ApiError> {
@@ -324,7 +324,7 @@ async fn codes_left(db: &SqlitePool, id: i64) -> Result<i64, sqlx::Error> {
 #[derive(Serialize)]
 struct Status {
     on: bool,
-    /// Keepers can turn it on.
+    /// Admins can turn it on.
     can_turn_on: bool,
     codes_left: i64,
 }
@@ -478,7 +478,7 @@ async fn turn_off(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Jso
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// Another Keeper helps someone who lost their phone and codes.
+/// Another Admin helps someone who lost their phone and codes.
 async fn turn_off_for(State(s): State<AppState>, AdminUser(me): AdminUser, Path(id): Path<i64>) -> Result<StatusCode, ApiError> {
     if id == me.id {
         return Err(ApiError::BadRequest("turn off your own under Settings, with a code".into()));
@@ -566,7 +566,7 @@ pub(crate) async fn remember_device(db: &SqlitePool, user_id: i64, device: Optio
 }
 
 /// A line under Activity for every sign-in. From a device or place this
-/// person hasn't signed in with before, the Keeper's phone hears about it.
+/// person hasn't signed in with before, the Admin's phone hears about it.
 pub(crate) async fn tell_sign_in(s: &AppState, user: &User, device: Option<&str>, from: Option<IpAddr>) -> Result<(), sqlx::Error> {
     let name = clean_device(device.unwrap_or_default());
     let name = if name.is_empty() { "a device".to_string() } else { name };
@@ -639,7 +639,7 @@ struct DeviceRow {
 
 #[derive(Deserialize)]
 struct Whose {
-    /// Keepers: everyone's devices.
+    /// Admins: everyone's devices.
     #[serde(default)]
     everyone: bool,
 }
@@ -685,7 +685,7 @@ async fn name_this(State(s): State<AppState>, CurrentUser(_, token): CurrentUser
     Ok(StatusCode::NO_CONTENT)
 }
 
-/// A name someone chose for one of their devices ("Kitchen TV"); a Keeper
+/// A name someone chose for one of their devices ("Kitchen TV"); an Admin
 /// for anyone's.
 async fn name_device(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path(id): Path<String>, Json(n): Json<Name>) -> Result<StatusCode, ApiError> {
     let name = clean_device(&n.name);
@@ -702,7 +702,7 @@ async fn name_device(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, 
     if done.rows_affected() == 0 { Err(ApiError::NotFound) } else { Ok(StatusCode::NO_CONTENT) }
 }
 
-/// Your own devices; a Keeper anyone's.
+/// Your own devices; an Admin anyone's.
 async fn sign_out_device(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Path(id): Path<String>) -> Result<StatusCode, ApiError> {
     let gone: Option<(Option<String>, i64)> =
         sqlx::query_as("DELETE FROM sessions WHERE public_id = ? AND (user_id = ? OR ?) RETURNING device, user_id")
@@ -929,7 +929,7 @@ mod tests {
         assert_eq!(t.call("DELETE", &format!("/api/devices/{id}"), &tok, Value::Null).await.0, 204);
         assert_eq!(t.call("GET", "/api/me", &second, Value::Null).await.0, 401);
 
-        // The Keeper sees everyone's and can sign them out.
+        // The Admin sees everyone's and can sign them out.
         let (_, all) = t.call("GET", "/api/devices?everyone=true", &tok, Value::Null).await;
         assert_eq!(all.as_array().unwrap().len(), 2);
         let id = theirs[0]["id"].as_str().unwrap();
@@ -1002,7 +1002,7 @@ mod tests {
         assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "1379", "current": "2580"})).await.0, 204);
         assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": "2580", "current": "ring"})).await.0, 204);
 
-        // Someone else takes over the TV: the Keeper's sign-in locks behind them.
+        // Someone else takes over the TV: the Admin's sign-in locks behind them.
         let (st, r) = t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 2})).await;
         assert_eq!(st, 200);
         let kid = r["token"].as_str().unwrap();
@@ -1012,11 +1012,11 @@ mod tests {
         }
         assert_eq!(t.call("PUT", "/api/me/pin", &tok, json!({"pin": null})).await.0, 400);
         // The faces still show, and people without a PIN can be picked, but
-        // not another Keeper.
+        // not another Admin.
         assert_eq!(t.call("GET", "/api/profiles", &tok, Value::Null).await.1.as_array().unwrap().len(), 3);
         assert_eq!(t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 2})).await.0, 200);
         assert_eq!(t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 3})).await.0, 423);
-        // Nor a fresh sign-in as the Keeper: that one waits for the PIN too.
+        // Nor a fresh sign-in as the Admin: that one waits for the PIN too.
         let (_, r) = t.call("POST", "/api/auth/switch", &tok, json!({"user_id": 1})).await;
         assert_eq!(t.call("GET", "/api/me", r["token"].as_str().unwrap(), Value::Null).await.0, 423);
 
@@ -1085,7 +1085,7 @@ mod tests {
         // Known by the new name too, so no alert the next time.
         let known: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM known_devices WHERE user_id = 2 AND device = 'Pippin''s tablet'").fetch_one(&t.s.db).await.unwrap();
         assert_eq!(known, 1);
-        // Your own; a Keeper anyone's.
+        // Your own; an Admin anyone's.
         assert_eq!(t.call("PUT", &format!("/api/devices/{mine}"), &kid, json!({"name": "Mine now"})).await.0, 404);
         assert_eq!(t.call("PUT", &format!("/api/devices/{theirs}"), &kid, json!({"name": " "})).await.0, 400);
         assert_eq!(t.call("PUT", &format!("/api/devices/{theirs}"), &tok, json!({"name": "Kitchen"})).await.0, 204);
@@ -1130,7 +1130,7 @@ mod tests {
         }
         assert_eq!(ask("GET", "/api/devices", &kid, Value::Null).await.1.as_array().unwrap().len(), 1);
 
-        // Until it is stopped, or the Keeper signs out.
+        // Until it is stopped, or the Admin signs out.
         assert_eq!(ask("DELETE", "/api/me/preview", &look, Value::Null).await.0, 204);
         assert_eq!(ask("GET", "/api/me", &look, Value::Null).await.0, 401);
         assert_eq!(ask("GET", &format!("/api/movies/2/stream?token={key}"), "", Value::Null).await.0, 401);

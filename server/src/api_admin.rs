@@ -1,4 +1,4 @@
-//! The Keeper's overview for the web page: what the server holds, how it
+//! The Admin's overview for the web page: what the server holds, how it
 //! converts, disk space, and who is watching right now.
 
 use std::collections::HashMap;

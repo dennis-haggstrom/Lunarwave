@@ -1,5 +1,5 @@
 //! The Processing page: queue, progress, history, flows, libraries and
-//! the commentary check. Keeper only.
+//! the commentary check. Admin only.
 
 use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
@@ -63,7 +63,7 @@ struct JobRow {
     finished_at: Option<String>,
 }
 
-const JOB_COLS: &str = "j.id, j.path, j.status, j.note, j.flows_used, j.size_before, j.size_after, \
+const JOB_COLS: &str = "j.id, j.path, j.status, replace(j.note, 'by the Keeper', 'by the Admin') AS note, j.flows_used, j.size_before, j.size_after, \
     l.name AS library, j.action, j.created_at, j.started_at, j.finished_at \
     FROM jobs j LEFT JOIN libraries l ON l.id = j.library_id";
 
@@ -767,7 +767,7 @@ struct Folders {
     videos_here: usize,
 }
 
-/// What is inside a folder, so the Keeper can pick a library folder
+/// What is inside a folder, so the Admin can pick a library folder
 /// instead of guessing it.
 async fn folders(
     _: AdminUser,

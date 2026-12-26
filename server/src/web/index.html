@@ -576,7 +576,7 @@ if (LANG !== 'en') {
 }
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// A Keeper seeing the page as someone else (People › See it as): only in
+// An Admin seeing the page as someone else (People › See it as): only in
 // this tab, with a sign-in that looks and changes nothing.
 let look = null;
 try { look = JSON.parse(sessionStorage.getItem('palantiri-look')); } catch {}
@@ -675,7 +675,7 @@ async function showSignIn() {
   askCode(false);
   $('#app').classList.add('hidden'); $('#signin').classList.remove('hidden');
   try { const h = await api('/api/health'); setupNeeded = h.setup_needed; } catch {}
-  $('#signin-title').textContent = setupNeeded ? tr('Create the Keeper account') : tr('Good to see you');
+  $('#signin-title').textContent = setupNeeded ? tr('Create the Admin account') : tr('Good to see you');
   $('#signin-text').textContent = setupNeeded ? tr('This server is new. The first account looks after it.') : tr('Sign in to this Lunarwave server.');
   $('#signin-btn').textContent = setupNeeded ? tr('Create and sign in') : tr('Sign in');
   $('#signin-form [name=name]').focus();
@@ -1025,7 +1025,7 @@ async function activity(main) {
 }
 
 /* ---------- clean up ---------- */
-// Suggestions only: nothing is removed until the Keeper presses the button.
+// Suggestions only: nothing is removed until the Admin presses the button.
 let cleanMonths = 6;
 const day = t => new Date(t).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 async function cleanup(main) {
@@ -1465,7 +1465,7 @@ function listen() {
 const accessRows = (p, keeper) => `<div class="muted small" style="letter-spacing:.14em;font-weight:600;margin:14px 0 2px">${tr('CAN USE')}</div>
   ${[['can_films', tr('Films')], ['can_shows', tr('Shows')], ['can_livetv', tr('Live TV')]].map(([k, n]) =>
     `<label class="row" style="border:0;padding:6px 2px"><div class="grow">${n}</div><input type="checkbox" class="toggle" name="${k}" ${!p || p[k] || keeper ? 'checked' : ''} ${keeper ? 'disabled' : ''}></label>`).join('')}
-  ${keeper ? '<div class="muted small">' + tr('A Keeper can always use everything.') + '</div>' : ''}`;
+  ${keeper ? '<div class="muted small">' + tr('An Admin can always use everything.') + '</div>' : ''}`;
 const SUB_LANGS = [['', tr('Off')], ['sv', tr('Swedish')], ['en', tr('English')], ['no', tr('Norwegian')], ['da', tr('Danish')], ['fi', tr('Finnish')], ['de', tr('German')], ['fr', tr('French')], ['es', tr('Spanish')]];
 const subName = c => (SUB_LANGS.find(([k]) => k === (c || '')) || [c, (c || '').toUpperCase()])[1];
 const subRow = (cur, label = tr('Subtitles')) => `<label class="field"><span>${label}</span><select name="sub_lang">${SUB_LANGS.map(([k, n]) =>
@@ -1481,14 +1481,14 @@ async function people(main) {
   main.innerHTML = `<div class="page">
     <div class="title"><h1>${tr('People')}</h1><span class="sub">${tr('Everyone who can sign in')}</span><div class="actions"><button class="btn primary small" id="add">${tr('Add someone')}</button></div></div>
     <div class="list">${list.map(p => `<div class="item"><div class="avatar">${esc(p.name[0] || '?')}</div><div class="grow" style="flex:1;min-width:0">
-      <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">' + tr('Keeper') + '</span>' : ''}${p.two_step ? ' <span class="pill">' + tr('Two-step') + '</span>' : ''}</div>
+      <div><b>${esc(p.name)}</b> ${p.is_admin ? '<span class="pill" style="margin-left:6px">' + tr('Admin') + '</span>' : ''}${p.two_step ? ' <span class="pill">' + tr('Two-step') + '</span>' : ''}</div>
       <div class="muted small ellipsis">${p.is_admin ? '' : esc(accessText(p)) + ' · '}${p.sub_lang ? esc(subName(p.sub_lang)) + ' subtitles · ' : ''}${p.devices ? count(p.devices, 'device') : tr('Not signed in anywhere')}${p.last_watched ? tr(' · last watched {0}, {1}', [esc(p.last_watched), ago(p.last_watched_at)]) : ''}</div></div>
       ${p.is_admin ? '' : `<button class="btn small" data-look="${p.id}" aria-label="${tr('See Lunarwave as {0}', [esc(p.name)])}">${tr('See it as {0}', [esc(p.name)])}</button>`}
       <button class="btn small" data-edit="${p.id}" aria-label="${tr('Change {0}', [esc(p.name)])}">${tr('Change')}</button></div>`).join('')}</div></div>`;
   $('#add').onclick = () => dialog(`<h2>${tr('Add someone')}</h2><p class="muted small">${tr('They sign in with this name and password, or with a code on a TV.')}</p>
       <label class="field"><span>${tr('Name')}</span><input type="text" name="name" required></label>
       <label class="field"><span>${tr('Password')}</span><input type="password" name="password" required minlength="10"></label>
-      <label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Keeper')}<div class="muted small">${tr('Can add people and set up Live TV')}</div></div><input type="checkbox" class="toggle" name="keeper"></label>
+      <label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Admin')}<div class="muted small">${tr('Can add people and set up Live TV')}</div></div><input type="checkbox" class="toggle" name="keeper"></label>
       ${accessRows(null, false)}
       ${ageRow(null)}
       ${subRow('sv')}
@@ -1511,7 +1511,7 @@ async function people(main) {
     dialog(`<h2>${esc(p.name)}</h2>
       <label class="field"><span>${tr('Name')}</span><input type="text" name="name" value="${esc(p.name)}" required></label>
       ${self ? '' : '<label class="field"><span>' + tr('New password (leave empty to keep it)') + '</span><input type="password" name="password" minlength="10"></label>'}
-      <label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Keeper')}</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Admin')}</div><input type="checkbox" class="toggle" name="keeper" ${p.is_admin ? 'checked' : ''}></label>
       ${accessRows(p, p.is_admin)}
       ${p.is_admin ? '' : ageRow(p.max_age)}
       ${subRow(p.sub_lang)}
@@ -2183,7 +2183,7 @@ async function devicesPanel() {
 
 async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
-      <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Keeper of this server') : tr('Family')}</div></div>
+      <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Admin of this server') : tr('Family')}</div></div>
       <div class="actions"><button class="btn small" id="out">${tr('Sign out')}</button></div></div>
     <div class="grid two">
       <h2 class="part">${tr('Your profile')}</h2>
@@ -2214,7 +2214,7 @@ async function account(main) {
     catch (err) { e.target.value = LANG; toast(err.message); }
   };
   api('/api/app/latest').then(r => {
-    const label = { windows: tr('Windows (zip, unpack over the old folder)'), 'android-arm64': tr('Android phones'), 'android-arm32': 'Google TV Streamer', 'android-arm32-lite': 'Chromecast 4K (lite)', 'android-x86_64': 'Android x86_64' };
+    const label = { windows: tr('Windows (zip, unpack over the old folder)'), 'android-arm64': tr('Android phones'), 'android-arm32': 'Android TV (32)', 'android-arm32-lite': 'Android TV (32lite)', 'android-x86_64': 'Android x86_64' };
     $('#apps').innerHTML = !r || !r.files.length ? tr('No apps in this server image yet.')
       : `<div class="muted small" style="margin-bottom:8px">${tr('Build {0}', [r.build])}</div>` + r.files.map(f => `<div style="margin:6px 0"><a class="btn small" href="/api/app/download/${encodeURIComponent(f.name)}?${lq()}" download="${esc(f.name)}">${esc(label[f.kind] || f.name)}</a> <span class="muted small">${(f.size / 1048576).toFixed(0)} MB</span></div>`).join('');
   }).catch(() => { $('#apps').textContent = tr('Couldn’t ask the server.'); });

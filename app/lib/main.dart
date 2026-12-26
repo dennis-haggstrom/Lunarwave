@@ -135,7 +135,7 @@ class PalantiriApp extends StatelessWidget {
   }
 }
 
-/// While a Keeper sees the app as someone else: whose eyes these are, and
+/// While an Admin sees the app as someone else: whose eyes these are, and
 /// the way back. (On a TV that is under Account, where the remote can go.)
 class LookBar extends StatelessWidget {
   final Session session;

@@ -41,12 +41,12 @@ pub struct ChannelInfo {
     pub next: Option<ProgrammeInfo>,
 }
 
-/// A provider group in the Keeper's group editor.
+/// A provider group in the Admin's group editor.
 pub struct TvGroupInfo {
     pub name: String,
     pub count: i32,
     pub detected_country: String,
-    /// The Keeper's choice; None = worked out automatically.
+    /// The Admin's choice; None = worked out automatically.
     pub country: Option<String>,
     pub detected_ppv: bool,
     pub ppv: Option<bool>,
@@ -496,7 +496,7 @@ pub async fn server_info(base_url: String) -> anyhow::Result<ServerInfo> {
     })
 }
 
-/// Signs in, or on a brand-new server creates the Keeper account.
+/// Signs in, or on a brand-new server creates the Admin account.
 pub async fn sign_in(
     base_url: String,
     name: String,
@@ -1461,7 +1461,7 @@ pub async fn find(base_url: String, token: String, query: String) -> anyhow::Res
     })
 }
 
-/// "Who's watching?": a Keeper's device becomes someone else (no password).
+/// "Who's watching?": an Admin's device becomes someone else (no password).
 pub async fn switch_person(base_url: String, token: String, user_id: i32, device: String) -> anyhow::Result<SignedIn> {
     let s = client(&base_url, Some(token))
         .switch_person(user_id as i64, &device)

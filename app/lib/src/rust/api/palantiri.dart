@@ -30,7 +30,7 @@ Future<CollectionInfo> collection({
 Future<ServerInfo> serverInfo({required String baseUrl}) =>
     RustLib.instance.api.crateApiPalantiriServerInfo(baseUrl: baseUrl);
 
-/// Signs in, or on a brand-new server creates the Keeper account.
+/// Signs in, or on a brand-new server creates the Admin account.
 Future<SignedIn> signIn({
   required String baseUrl,
   required String name,
@@ -692,7 +692,7 @@ Future<FindView> find({
   query: query,
 );
 
-/// "Who's watching?": a Keeper's device becomes someone else (no password).
+/// "Who's watching?": an Admin's device becomes someone else (no password).
 Future<SignedIn> switchPerson({
   required String baseUrl,
   required String token,
@@ -2041,13 +2041,13 @@ class TvCountryInfo {
           shown == other.shown;
 }
 
-/// A provider group in the Keeper's group editor.
+/// A provider group in the Admin's group editor.
 class TvGroupInfo {
   final String name;
   final int count;
   final String detectedCountry;
 
-  /// The Keeper's choice; None = worked out automatically.
+  /// The Admin's choice; None = worked out automatically.
   final String? country;
   final bool detectedPpv;
   final bool? ppv;

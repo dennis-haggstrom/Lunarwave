@@ -1,6 +1,6 @@
-//! Clean-up suggestions (web UI, Keepers only): films nobody has watched in
+//! Clean-up suggestions (web UI, Admins only): films nobody has watched in
 //! a long time, biggest first. The server only suggests. A film goes when a
-//! Keeper presses the button, and only if it still fits the suggestion then.
+//! Admin presses the button, and only if it still fits the suggestion then.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;

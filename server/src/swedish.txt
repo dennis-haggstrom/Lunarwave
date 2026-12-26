@@ -1,4 +1,4 @@
-only the Keeper can do that⇒bara väktaren kan göra det
+only the Admin can do that⇒bara administratören kan göra det
 that isn't here any more⇒det finns inte kvar här
 this is only a preview, nothing is changed or saved⇒det här är bara en förhandsvisning, inget ändras eller sparas
 too many tries, wait {0t} and try again⇒för många försök, vänta {0t} och försök igen
@@ -17,7 +17,7 @@ that one is above your age limit. Ask a grown-up to request it⇒den ligger öve
 that isn't a language⇒det är inget språk
 a name is needed⇒ett namn behövs
 that name is taken⇒namnet är upptaget
-someone has to stay Keeper⇒någon måste fortsätta vara väktare
+someone has to stay Admin⇒någon måste fortsätta vara admin
 the age limit must be 0 to 18⇒åldersgränsen måste vara 0 till 18
 you can't remove yourself⇒du kan inte ta bort dig själv
 your current password is wrong⇒ditt nuvarande lösenord är fel
@@ -55,7 +55,7 @@ the password needs at least 10 characters. A few words in a row are easy to reme
 that password is too easy to guess⇒lösenordet är för lätt att gissa
 wrong name or password⇒fel namn eller lösenord
 too many watch parties are open, try again later⇒för många tittarträffar är öppna, försök igen senare
-a Keeper sees everything, so there is nothing to preview⇒en väktare ser allt, så det finns inget att förhandsvisa
+an Admin sees everything, so there is nothing to preview⇒en administratör ser allt, så det finns inget att förhandsvisa
 you already have {0} {1t} playing. Stop one of them first⇒du har redan {0} {1t} som spelas. Stoppa en av dem först
 films⇒filmer
 converted films⇒konverterade filmer

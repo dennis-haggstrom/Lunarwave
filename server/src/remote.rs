@@ -1,6 +1,6 @@
 //! The phone as a remote: a playing app tells the server what it plays
 //! (every few seconds) and waits for commands; a phone lists what plays
-//! for the same person (a Keeper sees everyone's) and sends play, pause,
+//! for the same person (an Admin sees everyone's) and sends play, pause,
 //! jumps and track changes. Kept in memory only.
 
 use std::collections::HashMap;

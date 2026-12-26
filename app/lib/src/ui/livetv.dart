@@ -244,7 +244,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           const SizedBox(width: 12),
           if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
           const Spacer(),
-          // Not set up yet: the Keeper's settings button sits here; once
+          // Not set up yet: the Admin's settings button sits here; once
           // there are channels it moves to the row with the tabs.
           if (admin && (l == null || !l.configured || l.channels.isEmpty))
             IconButton(tooltip: tr('Live TV settings'), onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
@@ -283,7 +283,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
                       ? (!l.configured
                           ? tr('Add your IPTV provider: an M3U playlist link or an Xtream login. It stays on the server.')
                           : tr('The channels are still loading, or the provider didn\u2019t send any. Open the settings to check.'))
-                      : tr('Ask the Keeper to add the IPTV provider.'),
+                      : tr('Ask the Admin to add the IPTV provider.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 14.5),
                 ),
                 if (admin) ...[
@@ -1513,7 +1513,7 @@ class _MiniGuide extends StatelessWidget {
   }
 }
 
-/// Keeper only: the IPTV provider. Returns true when saved or removed.
+/// Admin only: the IPTV provider. Returns true when saved or removed.
 Future<bool?> showLiveTvSettings(BuildContext context) => showDialog<bool>(
       context: context,
       builder: (_) => const _LiveTvSettingsDialog(),
@@ -1814,7 +1814,7 @@ class _CountryPickerState extends State<_CountryPicker> {
   }
 }
 
-/// Keeper: every provider group, the country and PPV it was sorted as, and
+/// Admin: every provider group, the country and PPV it was sorted as, and
 /// a way to correct it or hide it for everyone.
 Future<bool?> showTvGroups(BuildContext context) => showDialog<bool>(
       context: context,

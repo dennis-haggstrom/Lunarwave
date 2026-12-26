@@ -517,7 +517,7 @@ struct Services {
     sonarr_error: Option<String>,
 }
 
-/// For the Keeper: are Radarr and Sonarr set up and reachable?
+/// For the Admin: are Radarr and Sonarr set up and reachable?
 async fn services(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Services> {
     let check = |c: Option<crate::arr::ArrClient>| async move {
         match c {

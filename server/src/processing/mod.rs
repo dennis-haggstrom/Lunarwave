@@ -43,7 +43,7 @@ pub struct Engine {
     /// The jobs running now (as many as the "at once" setting allows).
     pub live: Mutex<Vec<Live>>,
     pub wake: Notify,
-    /// Running jobs the Keeper has asked to stop.
+    /// Running jobs the Admin has asked to stop.
     pub cancel: std::sync::Mutex<std::collections::HashSet<i64>>,
 }
 
@@ -660,7 +660,7 @@ pub async fn run_job(s: &AppState, id: i64) {
     .bind(id)
     .execute(&s.db)
     .await;
-    // Not again until the file changes: a failed one, or one the Keeper
+    // Not again until the file changes: a failed one, or one the Admin
     // stopped, waits for Run again.
     mark_processed(s, output.as_deref().unwrap_or(&path)).await;
     if output.as_deref() != Some(path.as_str()) {
@@ -857,7 +857,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 Err(e) => {
                     let msg = format!("{e:#}");
                     let next = match &plan.video {
-                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Keeper") && !msg.contains(REPLACED) => {
+                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Admin") && !msg.contains(REPLACED) => {
                             match encoder.as_str() {
                                 "qsv" => Some("vaapi"),
                                 "vaapi" => Some("cpu"),
@@ -1234,7 +1234,7 @@ async fn convert(
         if s.processing.stopping(job.id) {
             let _ = child.kill().await;
             let _ = tokio::fs::remove_file(&tmp).await;
-            anyhow::bail!("stopped by the Keeper");
+            anyhow::bail!("stopped by the Admin");
         }
         // ffmpeg that hasn't moved for 3 minutes is stuck (a GPU hang, say).
         if last_change.elapsed().as_secs() > 180 {

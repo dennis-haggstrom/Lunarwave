@@ -9,7 +9,7 @@ import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
 
-// What the server works on, for the Keeper: converting, subtitles,
+// What the server works on, for the Admin: converting, subtitles,
 // cleaning up, and the activity log.
 
 // ---------- converting ----------
@@ -360,7 +360,7 @@ class _ServerSubtitlesPageState extends State<ServerSubtitlesPage> with ServerPo
 
 // ---------- clean up ----------
 
-/// Suggestions only: nothing goes until the Keeper picks it and says yes.
+/// Suggestions only: nothing goes until the Admin picks it and says yes.
 class CleanUpPage extends StatefulWidget {
   const CleanUpPage({super.key});
 

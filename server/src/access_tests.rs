@@ -34,7 +34,7 @@ const PUBLIC: &[&str] = &[
     "GET /web/fonts/{name}",
 ];
 
-/// Anyone who is signed in. Everything else is the Keeper's.
+/// Anyone who is signed in. Everything else is the Admin's.
 const MEMBER: &[&str] = &[
     "GET /api/app/download/{name}",
     "GET /api/app/latest",
@@ -101,7 +101,7 @@ const MEMBER: &[&str] = &[
     "GET /api/me/pin",
     "PUT /api/me/pin",
     "POST /api/me/pin/check",
-    // Ends a Keeper's look as someone else; for others there is nothing to end.
+    // Ends an Admin's look as someone else; for others there is nothing to end.
     "DELETE /api/me/preview",
     "PUT /api/me/subtitles",
     "GET /api/me/two-step",
@@ -193,7 +193,7 @@ impl T {
         let dir = tempfile::tempdir().unwrap();
         let mut c = Config::from_env();
         c.data_dir = dir.path().into();
-        c.admin_user = Some("Keeper".into());
+        c.admin_user = Some("Admin".into());
         c.admin_password = Some("the keeper's password".into());
         let s = AppState::new(c).await.unwrap();
         T { app: crate::api::router(s.clone()), s, _dir: dir }
@@ -231,7 +231,7 @@ fn filled(path: &str) -> String {
 #[tokio::test]
 async fn who_may_ask_for_what() {
     let t = T::new().await;
-    let keeper = t.sign_in("Keeper", "the keeper's password").await;
+    let keeper = t.sign_in("Admin", "the keeper's password").await;
     let (st, r) = t.ask("POST", "/api/users", &keeper, json!({"name": "Member", "password": "a member's password", "is_admin": false})).await;
     assert!(st < 300, "{r}");
     let member = t.sign_in("Member", "a member's password").await;
@@ -280,7 +280,7 @@ async fn children_and_people_without_films_get_none() {
     ] {
         sqlx::query(q).execute(&s.db).await.unwrap();
     }
-    let keeper = t.sign_in("Keeper", "the keeper's password").await;
+    let keeper = t.sign_in("Admin", "the keeper's password").await;
     for (name, more) in [("Child", json!({})), ("Guest", json!({"can_films": false, "can_shows": false, "can_livetv": false}))] {
         let mut b = json!({"name": name, "password": "a member's password"});
         b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -325,7 +325,7 @@ async fn progress_from_before() {
     ] {
         sqlx::query(q).execute(&t.s.db).await.unwrap();
     }
-    let me = t.sign_in("Keeper", "the keeper's password").await;
+    let me = t.sign_in("Admin", "the keeper's password").await;
     for (kind, table) in [("movies", "progress"), ("episodes", "episode_progress")] {
         let sql = format!("SELECT position_secs, watched FROM {table}");
         let now = || async { sqlx::query_as::<_, (f64, bool)>(&sql).fetch_one(&t.s.db).await.unwrap() };
@@ -352,7 +352,7 @@ async fn progress_from_before() {
 #[tokio::test]
 async fn lists_are_sent_once() {
     let t = T::new().await;
-    let me = t.sign_in("Keeper", "the keeper's password").await;
+    let me = t.sign_in("Admin", "the keeper's password").await;
     let get = |tag: Option<String>| {
         let mut r = Request::builder().uri("/api/movies").header("authorization", format!("Bearer {me}"));
         if let Some(tag) = tag {

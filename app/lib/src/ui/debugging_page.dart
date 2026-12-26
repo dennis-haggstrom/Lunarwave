@@ -47,7 +47,7 @@ const _maxBytes = 15 * 1024 * 1024;
 String _why(Object e) => plain(e);
 
 /// Debugging: describe something that went wrong, add pictures, and see
-/// what became of earlier reports (the Keeper sees everyone's).
+/// what became of earlier reports (the Admin sees everyone's).
 class DebuggingPage extends StatefulWidget {
   const DebuggingPage({super.key});
 

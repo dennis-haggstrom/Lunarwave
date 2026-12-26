@@ -299,7 +299,7 @@ class _Who extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontFamily: 'Outfit', fontSize: big ? 24 : 17, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
             const SizedBox(height: 2),
-            Text(u?.isAdmin ?? false ? tr('Keeper of this server') : tr('Family'),
+            Text(u?.isAdmin ?? false ? tr('Admin of this server') : tr('Family'),
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.quiet, fontSize: big ? 14.5 : 12.5)),
           ]),
         ),
@@ -601,7 +601,7 @@ class _GroupState extends State<_Group> {
           _Row(
             icon: Icons.group_rounded,
             title: tr('People'),
-            text: tr('Add your family, reset a password, choose who is Keeper.'),
+            text: tr('Add your family, reset a password, choose who is Admin.'),
             onTap: () => _go(const PeoplePage()),
           ),
         ];
@@ -1030,7 +1030,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
       );
 }
 
-// ---------- People (Keeper) ----------
+// ---------- People (Admin) ----------
 
 class PeoplePage extends StatefulWidget {
   const PeoplePage({super.key});
@@ -1123,7 +1123,7 @@ class _PeoplePageState extends State<PeoplePage> {
             ListTile(leading: const Icon(Icons.key_rounded), title: Text(tr('Set a new password')), onTap: () => Navigator.pop(ctx, 'password')),
           ListTile(
             leading: Icon(p.isAdmin ? Icons.shield_outlined : Icons.shield_rounded),
-            title: Text(p.isAdmin ? tr('No longer Keeper') : tr('Make Keeper')),
+            title: Text(p.isAdmin ? tr('No longer Admin') : tr('Make Admin')),
             subtitle: Text(p.isAdmin ? tr('Can still watch and ask for things') : tr('Can add people and set up Live TV'),
                 style: const TextStyle(color: Pal.quiet)),
             onTap: () => Navigator.pop(ctx, 'keeper'),
@@ -1174,7 +1174,7 @@ class _PeoplePageState extends State<PeoplePage> {
           await _run(() => s.setPersonAge(p.id, limit), limit == null ? tr('{0} sees everything', [p.name]) : tr('{0} sees films and shows up to {1}', [p.name, limit]));
         }
       case 'keeper':
-        await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? tr('{0} is no longer Keeper', [p.name]) : tr('{0} is Keeper now', [p.name]));
+        await _run(() => s.changePerson(p.id, keeper: !p.isAdmin), p.isAdmin ? tr('{0} is no longer Admin', [p.name]) : tr('{0} is Admin now', [p.name]));
       case 'remove':
         final ok = await showDialog<bool>(
           context: context,
@@ -1295,7 +1295,7 @@ class _PeoplePageState extends State<PeoplePage> {
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                     decoration: BoxDecoration(color: Pal.glassHigh, borderRadius: BorderRadius.circular(999)),
-                                    child: Text(tr('Keeper'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                                    child: Text(tr('Admin'), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
                                   ),
                                 ],
                               ]),
@@ -1424,7 +1424,7 @@ class _AccessSwitches extends StatelessWidget {
       sw(Icons.movie_rounded, tr('Films'), films, (v) => onChanged(films: v)),
       sw(Icons.tv_rounded, tr('Shows'), shows, (v) => onChanged(shows: v)),
       sw(Icons.live_tv_rounded, tr('Live TV'), liveTv, (v) => onChanged(liveTv: v)),
-      if (keeper) Text(tr('A Keeper can always use everything.'), style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
+      if (keeper) Text(tr('An Admin can always use everything.'), style: TextStyle(color: Pal.quiet, fontSize: 12.5)),
     ]);
   }
 }
@@ -1511,7 +1511,7 @@ class _PersonDialogState extends State<_PersonDialog> {
             value: _keeper,
             onChanged: (v) => setState(() => _keeper = v),
             contentPadding: EdgeInsets.zero,
-            title: Text(tr('Keeper')),
+            title: Text(tr('Admin')),
             subtitle: Text(tr('Can add people and set up Live TV'), style: TextStyle(color: Pal.quiet)),
           ),
           _AccessSwitches(

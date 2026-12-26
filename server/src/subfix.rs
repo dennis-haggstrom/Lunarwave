@@ -1755,7 +1755,7 @@ pub async fn after_restart(s: &AppState) {
         let s2 = s.clone();
         tokio::spawn(async move {
             tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            // Stopped by the Keeper in the meantime.
+            // Stopped by the Admin in the meantime.
             if !run_marker(&s2).exists() {
                 return;
             }

@@ -1,5 +1,5 @@
 //! The sound of the eye in the stone: tap the orb in the apps' top bar and
-//! it plays while the eye opens. A Keeper uploads it on the web page
+//! it plays while the eye opens. An Admin uploads it on the web page
 //! (Account › Orb sound); it is kept in the data folder, not in the image.
 
 use axum::{

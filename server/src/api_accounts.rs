@@ -1,4 +1,4 @@
-//! Family accounts: the Keeper adds and looks after people, everyone can
+//! Family accounts: the Admin adds and looks after people, everyone can
 //! change their own password, and a TV can be signed in with a short code
 //! typed on a phone or computer that is already signed in.
 
@@ -33,7 +33,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/auth/code/approve", post(approve_code))
 }
 
-// ---------- people (Keeper) ----------
+// ---------- people (Admin) ----------
 
 #[derive(Serialize, sqlx::FromRow)]
 struct Person {
@@ -154,7 +154,7 @@ async fn change_user(
     }
     if let Some(admin) = c.is_admin.filter(|a| *a != user.is_admin) {
         if !admin && admin_count(&s).await? <= 1 {
-            return Err(ApiError::BadRequest("someone has to stay Keeper".into()));
+            return Err(ApiError::BadRequest("someone has to stay Admin".into()));
         }
         sqlx::query("UPDATE users SET is_admin = ? WHERE id = ?")
             .bind(admin)
@@ -187,7 +187,7 @@ async fn change_user(
             .execute(&s.db)
             .await?;
         // A new password signs the person out everywhere (but not this
-        // device, when the Keeper is changing their own).
+        // device, when the Admin is changing their own).
         sqlx::query("DELETE FROM sessions WHERE user_id = ? AND token != ?")
             .bind(id)
             .bind(token)
@@ -234,7 +234,7 @@ async fn remove_user(
     }
     let user = find_user(&s, id).await?;
     if user.is_admin && admin_count(&s).await? <= 1 {
-        return Err(ApiError::BadRequest("someone has to stay Keeper".into()));
+        return Err(ApiError::BadRequest("someone has to stay Admin".into()));
     }
     sqlx::query("DELETE FROM users WHERE id = ?")
         .bind(id)

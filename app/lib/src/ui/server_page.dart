@@ -13,7 +13,7 @@ import 'theme.dart';
 import 'wave.dart';
 import '../words.dart';
 
-/// The Keeper's server from the phone: how it is doing, who is watching,
+/// The Admin's server from the phone: how it is doing, who is watching,
 /// a new version, and the way to everything it works on.
 class ServerPage extends StatefulWidget {
   const ServerPage({super.key});
