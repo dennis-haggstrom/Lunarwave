@@ -28,7 +28,7 @@ cleanup() { pictures || true; adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || tr
 trap cleanup EXIT
 step() { echo "== $*"; }
 shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
-key() { for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
+key() { local k; for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
 up=19; down=20; left=21; right=22; ok=23; back=4
 
 step "Test channels"
@@ -97,13 +97,14 @@ adb shell am start -W -n $APP/.MainActivity
 sleep 30; shot 01-home
 
 step "To the Live TV tab, and the first channel"
-key $down $up $up $up $right $right $right $right; shot 02-tabs
+key $down $up $up $up $right $right $right; shot 02-tabs
 key $ok; sleep 5; shot 03-live-tv
 
 asks() { grep -c "GET /[0-9]" "$OUT/provider.log" || true; }
 for k in $(seq 8); do
   [ "$(asks)" -gt 0 ] && break
-  key $down; shot 04-down-$k; key $ok; sleep 3
+  shot 04-try-$k; key $ok; sleep 4
+  [ "$(asks)" -gt 0 ] || key $down
 done
 [ "$(asks)" -gt 0 ] || { echo "No channel was opened"; exit 1; }
 
