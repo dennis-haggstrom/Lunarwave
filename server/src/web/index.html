@@ -189,6 +189,7 @@
   /* Watch in the browser */
   .wh { margin: 10px 0 12px; font-size: 17px; }
   .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; margin-bottom: 26px; }
+  .wgrid.wide { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } .wide .wposter { aspect-ratio: 16/9; }
   .wcard { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; font: inherit; }
   .wposter { aspect-ratio: 2/3; border-radius: 14px; overflow: hidden; background: var(--glass2); position: relative; margin-bottom: 6px; transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; display: grid; place-items: center; }
   .wposter > span:not(.wseen) { padding: 10px; text-align: center; color: var(--quiet); font-size: 13px; }
@@ -210,6 +211,14 @@
   .wbtn:hover { background: rgba(255,255,255,.28); }
   .wspin { grid-area: 1/1; place-self: center; width: 46px; height: 46px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2); border-top-color: #fff; animation: spin 1s linear infinite; opacity: 0; transition: opacity .3s; pointer-events: none; }
   #wplayer.loading .wspin { opacity: 1; }
+  .wskip, .wnext { position: fixed; right: 28px; bottom: 96px; z-index: 1; }
+  .wskip { border: 0; border-radius: 26px; padding: 14px 24px; background: #fffffff2; color: #000; font: inherit; font-weight: 600; cursor: pointer; }
+  .wnext { width: min(340px, calc(100vw - 56px)); padding: 18px; border-radius: 22px; background: #141418e6; }
+  .wnext .btns { justify-content: flex-start; margin-top: 14px; }
+  .wpic { position: absolute; bottom: 44px; transform: translateX(-50%); width: 200px; text-align: center; pointer-events: none; display: none; }
+  .wpic.on { display: block; } .wpic div[hidden] { display: none; }
+  .wpic div { border-radius: 10px; background-color: #000; box-shadow: 0 0 0 1.5px #ffffffcc, 0 4px 16px #0009; }
+  .wpic span { display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 20px; background: #000c; font-size: 13px; }
   video::cue { background: var(--sub-back, transparent); color: var(--sub-ink, #fff); text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; font-size: calc(clamp(16px, 2.6vw, 34px) * var(--sub-size, 1)); }
   .subsample { display: grid; place-items: center; height: 96px; margin-bottom: 14px; border-radius: 14px; background: linear-gradient(#6c86a8, #b9a58e); }
   .subsample span { background: var(--sub-back, transparent); color: var(--sub-ink, #fff); font-size: calc(20px * var(--sub-size, 1)); font-weight: 600; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 0 5px #000, 0 2px 3px #000; }
@@ -231,7 +240,7 @@
     .search { min-width: 0; flex: 1; }
     dialog { width: calc(100vw - 16px); border-radius: 22px; } dialog form { padding: 20px; }
     .whero { margin: -20px -20px 0; height: 170px; border-radius: 22px 22px 0 0; }
-    .wgrid { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; }
+    .wgrid { grid-template-columns: repeat(3, 1fr); gap: 14px 10px; } .wgrid.wide { grid-template-columns: repeat(2, 1fr); }
     .toast { max-width: 92vw; border-radius: 18px; text-align: center; }
     .keys { display: none; }
     .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .seg button { flex: none; }
@@ -1159,7 +1168,7 @@ let gAt = 0;
 function shortcutsHelp() {
   const rows = [['/', tr('Search or filter on this page')], ['1 – 9', tr('Go to the 1st – 9th page')],
     ...Object.entries(GO).filter(([, k]) => pages[k] && (!pages[k].keeper || me.is_admin)).map(([c, k]) => [tr('g then {0}', [c]), pages[k].name]),
-    [tr('Shift + R'), tr('Refresh this page')], ['?', tr('This list')], [tr('In the player'), tr('Space play/pause · ← → 10 s · F full screen · Esc close')]];
+    [tr('Shift + R'), tr('Refresh this page')], ['?', tr('This list')], [tr('In the player'), tr('Space play/pause · ← → 10 s · S skip intro · N next episode · F full screen · Esc close')]];
   dialog(`<h2>${tr('Keyboard shortcuts')}</h2><div style="margin-top:12px">${rows.map(([k, t]) => `<div class="row"><kbd>${esc(k)}</kbd><div class="grow">${esc(t)}</div></div>`).join('')}</div>
     <div class="btns"><button class="btn primary" value="cancel">${tr('Close')}</button></div>`, async () => {});
 }
@@ -1182,18 +1191,18 @@ const fold = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toL
 // Bigger pictures where the page is drawn bigger (4K monitors, phones).
 const img = (u, w) => u ? u + (u.includes('?') ? '&' : '?') + 'w=' + Math.round(w * Math.max(1, (devicePixelRatio || 1) * (document.documentElement.currentCSSZoom || 1) / 1.25)) + '&v=3' : '';
 async function watch(main) {
-  const [films, shows, saved, follows] = await Promise.all([me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : [], api('/api/mylist').catch(() => []), api('/api/follows').catch(() => [])]);
+  const [home, films, shows, saved, follows] = await Promise.all([api('/api/home').catch(() => ({})), me.can_films || me.is_admin ? api('/api/movies').catch(() => []) : [], me.can_shows || me.is_admin ? api('/api/shows').catch(() => []) : [], api('/api/mylist').catch(() => []), api('/api/follows').catch(() => [])]);
   mine = { list: saved, follows: new Set(follows) };
   watchCache = { films, shows };
   if (!films.length && shows.length) watchTab = 'shows';
   const list = saved.map(x => { const kind = x.kind === 'movie' ? 'film' : 'show', it = (kind === 'film' ? films : shows).find(y => y.id === x.id); return it && card(it, kind); }).filter(Boolean);
-  const going = films.filter(f => f.position_secs > 60).sort((a, b) => (b.updated_at || '').localeCompare(a.updated_at || ''));
+  const going = watchTab === 'films' ? (home.continue_watching || []).filter(f => f.position_secs > 60).slice(0, 8).map(f => card(f, 'film', true)) : (home.next_up || []).slice(0, 8).map(nextCard);
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Watch')}</h1><span class="sub">${tr('Films and shows, right here in the browser')}</span>
       <div class="actions"><div class="seg">${[['films', tr('Films {0}', [films.length])], ['shows', tr('Shows {0}', [shows.length])]].map(([k, n]) => `<button data-wt="${k}" class="${k === watchTab ? 'on' : ''}">${n}</button>`).join('')}</div>
       <input aria-label="${tr('Search')}" class="search" id="wq" type="search" placeholder="${tr('Search')}" value="${esc(watchQ)}"></div></div>
-    ${going.length && watchTab === 'films' && !watchQ ? `<h3 class="wh">${tr('Continue watching')}</h3><div class="wgrid">${going.slice(0, 8).map(f => card(f, 'film', true)).join('')}</div>` : ''}
+    ${going.length && !watchQ ? `<h3 class="wh">${tr('Continue watching')}</h3><div class="wgrid${watchTab === 'films' ? '' : ' wide'}">${going.join('')}</div>` : ''}
     ${list.length && !watchQ ? `<h3 class="wh">${tr('My list')}</h3><div class="wgrid">${list.join('')}</div>` : ''}
-    ${!watchQ && (list.length || (going.length && watchTab === 'films')) ? `<h3 class="wh">${watchTab === 'films' ? tr('All films') : tr('All shows')}</h3>` : ''}
+    ${!watchQ && (list.length || going.length) ? `<h3 class="wh">${watchTab === 'films' ? tr('All films') : tr('All shows')}</h3>` : ''}
     <div class="wgrid" id="wall"></div></div>`;
   const draw = () => {
     const words = fold(watchQ).split(/\s+/).filter(Boolean);
@@ -1204,6 +1213,7 @@ async function watch(main) {
   main.querySelectorAll('[data-wt]').forEach(b => b.onclick = () => { watchTab = b.dataset.wt; route(true); });
   $('#wq').oninput = e => { watchQ = e.target.value; draw(); };
   main.onclick = e => { const c = e.target.closest('[data-open]'); if (!c) return; const [k, id] = c.dataset.open.split(':');
+    if (k === 'next') { const e = home.next_up.find(x => x.id == id); return playItem('episode', e, e.position_secs > 60 ? e.position_secs : 0); }
     if (k === 'film') filmInfo(films.find(f => f.id == id)); else showInfo(shows.find(s => s.id == id)); };
 }
 // My list and followed shows (the same as in the apps).
@@ -1228,6 +1238,12 @@ function card(x, kind, line) {
   return `<button class="wcard" data-open="${kind}:${x.id}"><div class="wposter">${x.poster_url ? `<img loading="lazy" src="${esc(img(x.poster_url, 240))}" alt="">` : `<span>${esc(x.title)}</span>`}
     ${line || (p && !x.watched) ? `<div class="wprog"><i style="width:${p}%"></i></div>` : x.watched ? `<span class="wseen" role="img" aria-label="${tr('Watched')}"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>` : ''}</div>
     <b class="ellipsis">${esc(x.title)}</b><span class="muted small">${x.year ?? ''}</span></button>`;
+}
+// The next episode of a show someone is watching: plays at once.
+function nextCard(e) {
+  const p = e.position_secs > 0 && e.duration_secs ? Math.min(100, e.position_secs / e.duration_secs * 100) : 0, pic = e.still_url || e.backdrop_url;
+  return `<button class="wcard" data-open="next:${e.id}"><div class="wposter">${pic ? `<img loading="lazy" src="${esc(img(pic, 420))}" alt="">` : `<span>${esc(e.show_title)}</span>`}
+    ${p ? `<div class="wprog"><i style="width:${p}%"></i></div>` : ''}</div><b class="ellipsis">${esc(e.show_title)}</b><span class="muted small ellipsis">S${e.season} E${e.episode}${e.title ? ' · ' + esc(e.title) : ''}</span></button>`;
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#12141d),url('${esc(img(x.backdrop_url, 960))}')` : ''}">
   ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo">` : `<h2>${esc(x.title)}</h2>`}</div>`;
@@ -1309,11 +1325,13 @@ function steady(v, again, patience, gone) {
 // browser plays). Seeking restarts the conversion at the new point.
 async function playItem(kind, it, startAt) {
   const base = (kind === 'movie' ? '/api/movies/' : '/api/episodes/') + it.id;
-  const dur = it.duration_secs || (it.runtime_min || 0) * 60;
+  const film = api(base + '/video').catch(() => ({}));
   const height = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) >= 1700 ? 1080 : 720;
   // Picture subtitles (Blu-ray PGS) can't be drawn by the browser, so the
   // server burns the chosen one into the picture (burn set on the entry).
   const subs = (await api(base + '/subtitles?pictures=true').catch(() => [])).filter(s => s.format === 'srt' || s.format === 'vtt' || s.embedded);
+  // How long the file really is; TMDB's number can be minutes off.
+  const dur = (await film).secs || it.duration_secs || (it.runtime_min || 0) * 60;
   const langOf = s => (s.language || '').toLowerCase();
   const fits = s => !s.forced && !s.sdh && (langOf(s).startsWith(me.sub_lang) || subName(me.sub_lang).toLowerCase() === langOf(s) || (me.sub_lang === 'sv' && langOf(s) === 'swe') || (me.sub_lang === 'en' && langOf(s) === 'eng'));
   const wanted = me.sub_lang ? (subs.find(s => s.burn == null && fits(s)) || subs.find(s => s.burn != null && fits(s))) : null;
@@ -1322,7 +1340,7 @@ async function playItem(kind, it, startAt) {
   box.innerHTML = `<video playsinline autoplay></video><div class="wspin"><span class="rays" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
     <div class="wtop"><button aria-label="${tr('Close')}" class="wbtn" data-x title="${tr('Close (Esc)')}">✕</button><b class="ellipsis">${esc(title)}</b></div>
     <div class="wbar"><button aria-label="${tr('Play/pause')}" class="wbtn" data-pp title="${tr('Play/pause (Space)')}">❚❚</button><span data-t>0:00</span>
-      <div class="wtl"><i class="fill"></i><input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek aria-label="${tr('Place in the film')}"></div><span data-d>${dur ? hms(dur) : ''}</span>
+      <div class="wtl"><i class="fill"></i><input type="range" min="0" max="${Math.max(1, Math.round(dur))}" value="${Math.round(startAt)}" step="1" data-seek aria-label="${tr('Place in the film')}"><div class="wpic" aria-hidden="true"><div></div><span></span></div></div><span data-d>${dur ? hms(dur) : ''}</span>
       <select data-sub aria-label="${tr('Subtitles')}" title="${tr('Subtitles')}"><option value="">${tr('Subtitles off')}</option>${subs.map(s => `<option value="${s.index}" ${s === wanted ? 'selected' : ''}>${esc(s.language || tr('Unknown'))}${s.forced ? tr(' (forced)') : ''}${s.sdh ? tr(' (SDH)') : ''}${s.burn != null ? tr(' (picture)') : ''}</option>`).join('')}</select>
       <button class="wbtn" data-night></button>
       <button aria-label="${tr('Full screen')}" class="wbtn" data-fs title="${tr('Full screen (F)')}">⛶</button></div>`;
@@ -1372,26 +1390,79 @@ async function playItem(kind, it, startAt) {
   const left = () => save(true);
   window.addEventListener('pagehide', left);
   const timer = setInterval(() => save(false), 15000);
-  const close = () => { const kept = save(true); window.removeEventListener('pagehide', left); link.stop(); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
-    document.removeEventListener('keydown', keys, true); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); kept.then(() => route(true)); };
+  // Shows: skip the recap and the intro, and the next episode at the credits
+  // (or at the end). Everything: pictures along the timeline.
+  let next = null, recap = null, going = false, prepared = false, card = null, dismissed = false, count = null, thumbs = null, skipTo = null;
+  if (kind === 'episode') {
+    api(base).then(r => { next = r.next; }).catch(() => {});
+    api(base + '/recap').then(r => { recap = r && r.end ? r : null; }).catch(() => {});
+  }
+  const askThumbs = tries => api(`/api/thumbs/${kind}/${it.id}`).then(t => { if (t.ready && t.count) thumbs = t; else if (tries && box.isConnected) setTimeout(() => askThumbs(tries - 1), 20000); }).catch(() => {});
+  askThumbs(5);
+  const pic = box.querySelector('.wpic');
+  const showPic = (at, x) => {
+    const t = thumbs, w = 200; pic.firstChild.hidden = !t;
+    pic.classList.add('on'); pic.style.left = `clamp(100px, ${x}px, calc(100% - 100px))`; pic.lastChild.textContent = hms(at);
+    if (!t) return;
+    const i = Math.max(0, Math.min(t.count - 1, Math.round(at / t.interval))), k = i % (t.cols * t.rows), h = w * t.height / t.width, st = pic.firstChild.style;
+    st.height = h + 'px'; st.backgroundImage = `url("/api/thumbs/${kind}/${it.id}/${Math.floor(i / (t.cols * t.rows))}?${lq()}")`;
+    st.backgroundSize = `${w * t.cols}px ${h * t.rows}px`; st.backgroundPosition = `-${(k % t.cols) * w}px -${Math.floor(k / t.cols) * h}px`;
+  };
+  const line = seek.parentNode;
+  line.addEventListener('pointermove', e => { const b = line.getBoundingClientRect(), f = Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)); if (dur) showPic(f * seek.max, f * line.clientWidth); });
+  for (const n of ['pointerleave', 'pointercancel']) line.addEventListener(n, () => pic.classList.remove('on'));
+  const skipBtn = document.createElement('button'); skipBtn.className = 'wskip'; skipBtn.hidden = true; box.append(skipBtn);
+  const skip = () => { if (skipTo == null) return; const to = skipTo; skipTo = null; skipBtn.hidden = true; link.fresh(); load(to); };
+  skipBtn.onclick = skip;
+  const playNext = () => { if (going || !next) return; going = true; const e = next, seen = dur && now() > dur * .8; close(true).then(() => seen && api(base + '/watched', { method: 'POST', body: { watched: true } })).catch(() => {}); playItem('episode', e, e.position_secs > 60 ? e.position_secs : 0); };
+  const dropCard = () => { clearInterval(count); card?.remove(); card = null; };
+  const offerNext = secs => {
+    if (!next || card || dismissed) return false;
+    const auto = localStorage.getItem('autonext') !== '0';
+    card = document.createElement('div'); card.className = 'wnext'; card.setAttribute('role', 'status');
+    card.innerHTML = `<div class="muted small" data-c></div><b>S${next.season} E${next.episode}${next.title ? ' · ' + esc(next.title) : ''}</b><div class="btns"><button type="button" class="btn small primary" data-n>${tr('Play now')}</button><button type="button" class="btn small" data-c2>${auto ? tr('Cancel') : tr('Close')}</button></div>`;
+    const say = () => { card.querySelector('[data-c]').textContent = auto ? tr('Next episode in {0}', [secs]) : tr('Next episode'); };
+    say(); box.append(card);
+    card.querySelector('[data-n]').onclick = playNext;
+    card.querySelector('[data-c2]').onclick = () => { dismissed = true; dropCard(); if (v.ended) close(); };
+    // Paused: it waits too.
+    if (auto) count = setInterval(() => { if (v.paused && !v.ended) return; if (--secs <= 0) playNext(); else say(); }, 1000);
+    return true;
+  };
+  const marks = () => {
+    const at = now(), inside = (a, b) => a != null && b != null && at >= a && at < b - 1.5;
+    const rec = recap && inside(recap.start, recap.end), intro = !rec && inside(it.intro_start, it.intro_end);
+    skipTo = rec ? recap.end : intro ? it.intro_end : null;
+    skipBtn.hidden = skipTo == null; if (skipTo != null) skipBtn.textContent = rec ? tr('Skip recap') : tr('Skip intro');
+    if (!next) return;
+    const c = it.credits_start;
+    if (!prepared && dur && at > (c ?? dur) - 120) { prepared = true; api(`/api/episodes/${next.id}/prepare`, { method: 'POST' }).catch(() => {}); }
+    if (c != null && at >= c) offerNext(15); else if (card && !v.ended && c != null && at < c) dropCard();
+  };
+  // on: the next episode comes right after, so stay in full screen.
+  const close = on => { dropCard(); const kept = save(true); window.removeEventListener('pagehide', left); link.stop(); clearInterval(timer); v.pause(); v.removeAttribute('src'); v.load(); box.remove(); document.body.style.overflow = '';
+    document.removeEventListener('keydown', keys, true); if (on === true) return kept; if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); kept.then(() => route(true)); };
   let seekTimer;
   const jump = d => { clearTimeout(seekTimer); seek.value = Math.round((+seek.dataset.to || now()) + d); seek.dataset.to = seek.value; drawLine(); box.querySelector('[data-t]').textContent = hms(+seek.value);
     seekTimer = setTimeout(() => { delete seek.dataset.to; link.fresh(); load(+seek.value); }, 600); };
   const keys = e => {
     if (e.target.tagName === 'SELECT') return;
     const k = e.key; if (k === 'Escape' && !document.fullscreenElement) { e.preventDefault(); close(); }
+    else if ((k === ' ' || k === 'Enter') && e.target.closest('.wnext, .wskip')) return;
     else if (k === ' ' || k === 'k') { e.preventDefault(); v.paused ? v.play() : v.pause(); }
     else if (k === 'ArrowRight' || k === 'l') { e.preventDefault(); jump(10); }
     else if (k === 'ArrowLeft' || k === 'j') { e.preventDefault(); jump(-10); }
     else if (k === 'f') { e.preventDefault(); toggleFs(); }
+    else if ((k === 's' || k === 'Enter') && skipTo != null && e.target.tagName !== 'BUTTON') { e.preventDefault(); skip(); }
+    else if (k === 'n' && next) { e.preventDefault(); playNext(); }
     else return;
     wake();
   };
-  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen?.().catch(() => {});
+  const toggleFs = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {});
   const wake = () => { box.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused) box.classList.add('idle'); }, 3000); };
   document.addEventListener('keydown', keys, true);
   box.onmousemove = wake; box.ontouchstart = wake;
-  box.querySelector('[data-x]').onclick = close;
+  box.querySelector('[data-x]').onclick = () => close();
   box.querySelector('[data-fs]').onclick = toggleFs;
   box.querySelector('[data-pp]').onclick = () => v.paused ? v.play() : v.pause();
   v.onclick = () => v.paused ? v.play() : v.pause();
@@ -1399,10 +1470,10 @@ async function playItem(kind, it, startAt) {
   v.onwaiting = () => box.classList.add('loading');
   v.addEventListener('play', () => { if (asleep) { asleep = false; load(now()); } });
   v.onplay = v.onpause = () => { box.classList.toggle('paused', v.paused); box.querySelector('[data-pp]').textContent = v.paused ? '▶' : '❚❚'; wake(); };
-  v.ontimeupdate = () => { if (dragging || seek.dataset.to) return; seek.value = Math.round(now()); drawLine(); box.querySelector('[data-t]').textContent = hms(now()); };
+  v.ontimeupdate = () => { marks(); if (dragging || seek.dataset.to) return; seek.value = Math.round(now()); drawLine(); box.querySelector('[data-t]').textContent = hms(now()); };
   v.onended = () => {
     const at = now(); save(true);
-    if (dur && at > dur - 60) return close();
+    if (dur && at > dur - 60) { if (!card && !offerNext(10)) close(); return; }
     // Far from the end: the connection was lost, unless it keeps stopping
     // at the same spot (the film is shorter than its official length).
     cuts = Math.abs(at - cutAt) < 20 ? cuts + 1 : 1; cutAt = at;
@@ -2209,6 +2280,7 @@ async function account(main) {
       <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
         ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
       ${subLookPanel()}
+      <div class="panel"><h3>${tr('Playback')}</h3><label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Play the next episode by itself')}<div class="muted small">${tr('In this browser. The apps have their own choice.')}</div></div><input type="checkbox" class="toggle" id="autonext"${localStorage.getItem('autonext') !== '0' ? ' checked' : ''}></label></div>
       <h2 class="part">${tr('Sign-in and security')}</h2>
       <form class="panel" id="pwf"><h3>${tr('Change your password')}</h3>
         <label class="field"><input aria-label="${tr('Current password')}" type="password" name="current" placeholder="${tr('Current password')}" autocomplete="current-password" required></label>
@@ -2233,6 +2305,7 @@ async function account(main) {
     try { me = await api('/api/me/subtitles', { method: 'PUT', body: { look: look.join() } }); } catch (err) { toast(err.message); }
     showSubLook();
   });
+  $('#autonext').onchange = e => localStorage.setItem('autonext', e.target.checked ? '1' : '0');
   $('#lang').onchange = async e => {
     try { me = await api('/api/me/language', { method: 'PUT', body: { lang: e.target.value } }); speak(me.lang); }
     catch (err) { e.target.value = LANG; toast(err.message); }

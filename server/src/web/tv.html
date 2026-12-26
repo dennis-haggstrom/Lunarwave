@@ -115,6 +115,11 @@ input.f.focus { box-shadow: 0 0 0 .22rem #fff; }
 @keyframes flow { to { transform: translateX(4.4rem); } }
 #player .track b { position: absolute; top: 50%; width: 1.9rem; height: 1.9rem; margin: -.95rem 0 0 -.95rem; border-radius: 50%; box-shadow: 0 0 1.4rem rgba(142,162,255,.8);
   background: radial-gradient(circle at 33% 36%, #c3cbee 0, #c3cbee 15%, transparent 17%), radial-gradient(circle at 66% 60%, #c3cbee 0, #c3cbee 12%, transparent 14%), linear-gradient(135deg, #fff, #d3daf6); }
+#player .skip, #player .nextup { position: absolute; right: 4rem; bottom: 13rem; border-radius: 1.8rem; }
+#player .skip { padding: 1.1rem 2rem; background: #fff; color: #000; font-size: 1.4rem; font-weight: 600; }
+#player .nextup { width: 28rem; padding: 1.6rem; background: rgba(20,20,24,.92); font-size: 1.3rem; }
+#player .nextup div { color: #9aa1b3; font-size: 1.05rem; margin: .1rem 0 .5rem; }
+#player .prev { position: absolute; bottom: 3rem; width: 20rem; margin-left: -10rem; border-radius: .8rem; box-shadow: 0 0 0 .15rem rgba(255,255,255,.8), 0 .4rem 1.6rem rgba(0,0,0,.6); background-color: #000; display: none; }
 #player .hint { margin-top: 1rem; font-size: 1rem; color: #9aa1b3; }
 .spin { position: absolute; left: 50%; top: 50%; margin: -3.5rem 0 0 -3.2rem; } .spin .rays { font-size: 7rem; }
 /* live TV and discover */
@@ -801,12 +806,63 @@ function parseVtt(text) {
 }
 function play(it) {
   var box = el('<div id="player" class="ui"><video autoplay></video><div class="sub"></div><div class="spin">' + RAYS + '</div>' +
-    '<div class="osd"><div class="ttl">' + esc(it.title) + '</div><div class="line"><span data-t>0:00</span><div class="track"><i></i><b></b></div><span data-d>' + (it.dur ? hms(it.dur) : '') + '</span></div>' +
+    '<div class="osd"><div class="ttl">' + esc(it.title) + '</div><div class="line"><span data-t>0:00</span><div class="track"><i></i><b></b><div class="prev"></div></div><span data-d>' + (it.dur ? hms(it.dur) : '') + '</span></div>' +
     '<div class="hint">' + tr('OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles and night mode · Back stop') + '</div></div></div>');
   document.body.appendChild(box);
   var v = box.querySelector('video'), subEl = lookOf(box.querySelector('.sub')), spin = box.querySelector('.spin');
   var base = '/api/' + it.kind + '/' + it.id;
   var off = 0, cues = [], subs = [], subIdx = -1, burn = null, target = null, seekT = null, uiT = null, saved = 0, menu = null, cutAt = -99, cuts = 0, asleep = false;
+  // Shows: skip the recap and the intro, and the next episode at the credits
+  // (or at the end). Everything: a picture of where a jump lands.
+  var next = null, marks = null, recap = null, skipTo = null, card = null, countT = null, dismissed = false, prepared = false, thumbs = null, over = false;
+  var skipEl = el('<div class="skip hidden"></div>'), prev = box.querySelector('.prev');
+  box.appendChild(skipEl);
+  if (it.kind === 'episodes') {
+    api(base).then(function (r) { next = r.next; marks = r.episode; }).catch(function () {});
+    api(base + '/recap').then(function (r) { recap = r && r.end ? r : null; }).catch(function () {});
+  }
+  // How long the file really is; TMDB's number can be minutes off.
+  api(base + '/video').then(function (r) { if (r.secs) { it.dur = r.secs; box.querySelector('[data-d]').textContent = hms(it.dur); box.querySelector('.track').style.visibility = ''; } }).catch(function () {});
+  var thumbKind = it.kind === 'episodes' ? 'episode' : 'movie';
+  (function ask(tries) {
+    api('/api/thumbs/' + thumbKind + '/' + it.id).then(function (t) { if (t.ready && t.count) thumbs = t; else if (tries && !over) setTimeout(function () { ask(tries - 1); }, 20000); }).catch(function () {});
+  })(5);
+  function showPrev(t, pct) {
+    if (target == null || !thumbs) { prev.style.display = 'none'; return; }
+    var n = Math.max(0, Math.min(thumbs.count - 1, Math.round(t / thumbs.interval))), per = thumbs.cols * thumbs.rows, k = n % per;
+    var h = 20 * thumbs.height / thumbs.width, st = prev.style;
+    st.display = 'block'; st.height = h + 'rem'; st.left = Math.max(8, Math.min(92, pct)) + '%';
+    var pic = 'url("/api/thumbs/' + thumbKind + '/' + it.id + '/' + Math.floor(n / per) + '?' + tq() + '")';
+    if (prev._pic !== pic) st.backgroundImage = prev._pic = pic;
+    st.backgroundSize = 20 * thumbs.cols + 'rem ' + h * thumbs.rows + 'rem';
+    st.backgroundPosition = -(k % thumbs.cols) * 20 + 'rem ' + -Math.floor(k / thumbs.cols) * h + 'rem';
+  }
+  function dropCard() { clearInterval(countT); if (card) { card.remove(); card = null; } }
+  function playNext() {
+    var e = next, seen = it.dur && now() > it.dur * 0.8; if (!e || over) return;
+    close(true).then(function () { return seen && api(base + '/watched', { method: 'POST', body: { watched: true } }); }).catch(function () {});
+    play({ kind: 'episodes', id: e.id, title: e.show_title + ' · S' + e.season + ' E' + e.episode + (e.title ? ' · ' + e.title : ''), pos: e.position_secs > 30 ? e.position_secs : 0, dur: e.duration_secs || (e.runtime_min || 0) * 60 });
+  }
+  function offerNext(secs) {
+    if (!next || card || dismissed) return false;
+    var auto = localStorage.getItem('autonext') !== '0';
+    card = el('<div class="nextup"><b data-c></b><div>S' + next.season + ' E' + next.episode + (next.title ? ' · ' + esc(next.title) : '') + '</div><span>' + (auto ? tr('OK plays it now · Back cancels') : tr('OK plays it now · Back closes')) + '</span></div>');
+    var say = function () { card.querySelector('[data-c]').textContent = auto ? tr('Next episode in {0}', [secs]) : tr('Next episode'); };
+    say(); box.appendChild(card); skipEl.classList.add('hidden');
+    if (auto) countT = setInterval(function () { if ((v.paused && !v.ended) || menu) return; if (--secs <= 0) playNext(); else say(); }, 1000);
+    return true;
+  }
+  function atMarks(t) {
+    if (!marks || target != null) return;
+    var inside = function (a, b) { return a != null && b != null && t >= a && t < b - 1.5; };
+    var rec = recap && inside(recap.start, recap.end), intro = !rec && inside(marks.intro_start, marks.intro_end);
+    skipTo = rec ? recap.end : intro ? marks.intro_end : null;
+    if (skipTo != null && !card) { var label = (rec ? tr('Skip recap') : tr('Skip intro')) + ' · OK'; if (skipEl.textContent !== label) skipEl.textContent = label; skipEl.classList.remove('hidden'); } else skipEl.classList.add('hidden');
+    if (!next) return;
+    var c = marks.credits_start;
+    if (!prepared && it.dur && t > (c == null ? it.dur : c) - 120) { prepared = true; api('/api/episodes/' + next.id + '/prepare', { method: 'POST' }).catch(function () {}); }
+    if (c != null && t >= c) offerNext(15); else if (card && !v.ended && c != null) dropCard();
+  }
   // Quieter bangs, clearer voices (made by the server); kept on this TV.
   var night = localStorage.getItem('night') === '1';
   var now = function () { return target != null ? target : off + (v.currentTime || 0); };
@@ -827,6 +883,7 @@ function play(it) {
     var pct = it.dur ? Math.min(100, t / it.dur * 100) : 0;
     box.querySelector('.track i').style.width = pct + '%';
     box.querySelector('.track b').style.left = pct + '%';
+    showPrev(t, pct); atMarks(t);
     var c = '';
     if (cues.length && target == null) { var at = off + (v.currentTime || 0); for (var i = 0; i < cues.length; i++) { if (cues[i].s <= at && cues[i].e >= at) { c += (c ? '\n' : '') + cues[i].t; } else if (cues[i].s > at) break; } }
     if (subEl.textContent !== c) subEl.textContent = c;
@@ -849,10 +906,13 @@ function play(it) {
   }
   var timer = setInterval(function () { save(false); }, 15000);
   var tick = setInterval(draw, 250);
-  function close() {
+  // on: the next episode comes right after.
+  function close(on) {
+    over = true; dropCard();
     var kept = save(true); link.stop(); clearInterval(timer); clearInterval(tick);
     v.pause(); v.removeAttribute('src'); v.load(); box.remove(); player = null;
     // Once the place is saved, so the rows show it.
+    if (on === true) return kept;
     kept.then(function () { if (tab === 'home' && !player) home(); });
   }
   function jump(d) {
@@ -872,6 +932,11 @@ function play(it) {
       night = !night; localStorage.setItem('night', night ? '1' : '0'); load(now()); shut();
       toast(night ? tr('Night mode on: quieter bangs, clearer voices') : tr('Night mode off'));
     }));
+    if (it.kind === 'episodes') {
+      var auto = localStorage.getItem('autonext') !== '0';
+      m.appendChild(el('<h3>' + tr('Next episode') + '</h3>'));
+      m.appendChild(act(el('<div class="opt' + (auto ? ' on' : '') + '">' + tr('Play it by itself: {0}', [tr(auto ? 'on' : 'off')]) + '</div>'), function () { localStorage.setItem('autonext', auto ? '0' : '1'); dropCard(); shut(); }));
+    }
     var keep = focused;
     function shut() { m.remove(); menu = null; scope = null; focused = keep; ui(); }
     box.appendChild(m); menu = { shut: shut }; scope = m;
@@ -885,7 +950,10 @@ function play(it) {
         if (k === KEY.back || k === KEY.esc || k === 8 || k === KEY.left) { menu.shut(); return true; }
         return false; // arrows and OK move in the menu
       }
-      if (k === KEY.ok || k === KEY.playpause) toggle();
+      if (card && k === KEY.ok) playNext();
+      else if (card && (k === KEY.back || k === KEY.esc || k === 8)) { dismissed = true; dropCard(); if (v.ended) close(); }
+      else if (skipTo != null && k === KEY.ok) { var to = skipTo; skipTo = null; skipEl.classList.add('hidden'); link.fresh(); load(to); }
+      else if (k === KEY.ok || k === KEY.playpause) toggle();
       else if (k === KEY.play) { v.play(); ui(); }
       else if (k === KEY.pause) { v.pause(); ui(); }
       else if (k === KEY.left || k === KEY.right || k === KEY.ff || k === KEY.rew) {
@@ -906,7 +974,7 @@ function play(it) {
   v.addEventListener('play', function () { box.classList.remove('paused'); });
   v.addEventListener('ended', function () {
     var at = now();
-    if (it.dur && at > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); close(); return; }
+    if (it.dur && at > it.dur - 120) { api(base + '/watched', { method: 'POST', body: { watched: true } }).catch(function () {}); if (!card && !offerNext(10)) close(); return; }
     // Far from the end: the connection was lost, unless it keeps stopping
     // at the same spot (the film is shorter than its official length).
     cuts = Math.abs(at - cutAt) < 20 ? cuts + 1 : 1; cutAt = at;

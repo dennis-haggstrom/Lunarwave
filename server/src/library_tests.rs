@@ -89,6 +89,25 @@ async fn next_up_follows_the_last_thing_watched() {
     assert_eq!(n.episode, 1);
 }
 
+/// Somebody who watches a show again gets the episode after, not nothing.
+#[tokio::test]
+async fn next_up_when_watching_again() {
+    let (s, _dir) = state().await;
+    sql(&s, "INSERT INTO shows (id, path, title, added_at) VALUES (1, '/x/s', 'S', '2026')").await;
+    let user: User = sqlx::query_as("SELECT * FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+    for e in 1..=3 {
+        sql(&s, &format!("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES ({e}, 1, '/x/s/{e}.mkv', 1, {e}, 1, '2026')")).await;
+        sql(&s, &format!("INSERT INTO episode_progress (user_id, episode_id, position_secs, watched, updated_at) VALUES ({}, {e}, 0, 1, '2026-01-0{e}T00:00:00Z')", user.id)).await;
+    }
+    assert!(crate::api_shows::next_up_for(&s, &user, 1).await.unwrap().is_none());
+    // The first one, seen to the end once more.
+    sql(&s, "UPDATE episode_progress SET again = 1, updated_at = '2026-02-01T00:00:00Z' WHERE episode_id = 1").await;
+    assert_eq!(crate::api_shows::next_up_for(&s, &user, 1).await.unwrap().unwrap().episode, 2);
+    // And the last one: done again.
+    sql(&s, "UPDATE episode_progress SET again = 1, updated_at = '2026-02-03T00:00:00Z' WHERE episode_id = 3").await;
+    assert!(crate::api_shows::next_up_for(&s, &user, 1).await.unwrap().is_none());
+}
+
 /// A download Sonarr holds back because of its name is imported once this
 /// server has converted it, and only asked for once.
 #[tokio::test]

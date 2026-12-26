@@ -618,7 +618,7 @@ pub async fn probe_all(path: &str) -> Option<std::sync::Arc<serde_json::Value>> 
     // waking up) must not leave a film without sound tracks for good.
     cell.get_or_try_init(|| async {
         let out = Command::new("ffprobe")
-            .args(["-v", "error", "-show_streams", "-show_chapters", "-of", "json"])
+            .args(["-v", "error", "-show_streams", "-show_chapters", "-show_format", "-of", "json"])
             .arg(path)
             .output()
             .await
@@ -849,6 +849,8 @@ pub struct VideoInfo {
     pub dv_compat: Option<i64>,
     /// How big the file is, in bytes.
     pub size: Option<u64>,
+    /// How long it really is.
+    pub secs: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -899,7 +901,13 @@ pub async fn video_info(path: &str) -> VideoInfo {
         primaries: v.color_primaries,
         pix_fmt: v.pix_fmt,
         size: tokio::fs::metadata(path).await.ok().map(|m| m.len()),
+        secs: length(path).await,
     }
+}
+
+/// How long the file really is (TMDB's runtime can be minutes off).
+pub async fn length(path: &str) -> Option<f64> {
+    probe_all(path).await?["format"]["duration"].as_str()?.parse().ok().filter(|d| *d > 0.0)
 }
 
 /// The audio streams in a file, so the app can pick 7.1, 5.1 or stereo

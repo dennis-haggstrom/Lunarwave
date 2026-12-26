@@ -24,6 +24,7 @@ pub mod bugs;
 pub mod cleanup;
 pub mod config;
 pub mod countries;
+pub mod day;
 pub mod details;
 pub mod find;
 pub mod error;

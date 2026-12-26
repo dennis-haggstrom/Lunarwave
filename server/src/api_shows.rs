@@ -217,6 +217,7 @@ async fn get_show(
 /// The episode to play next: one you are partway through, else the first
 /// unwatched one after the last one you watched, else the first episode.
 /// One left halfway no longer counts once a later one has been watched since.
+/// Watching a show again: the one right after, though it was seen before.
 pub async fn next_up_for(
     s: &AppState,
     user: &User,
@@ -236,6 +237,30 @@ pub async fn next_up_for(
     .await?;
     if started.is_some() {
         return Ok(started.map(episode_urls));
+    }
+    let latest: Option<(i64, i64, bool)> = sqlx::query_as(
+        "SELECT e.season, e.episode, p.again FROM episode_progress p JOIN episodes e ON e.id = p.episode_id \
+         WHERE p.user_id = ? AND e.show_id = ? AND p.watched = 1 AND e.season > 0 \
+         ORDER BY julianday(p.updated_at) DESC, e.season DESC, e.episode DESC LIMIT 1",
+    )
+    .bind(user.id)
+    .bind(show_id)
+    .fetch_optional(&s.db)
+    .await?;
+    if let Some((season, episode, true)) = latest {
+        let after = sqlx::query_as::<_, Episode>(&format!(
+            "{EPISODE_SELECT} AND e.show_id = ?2 AND (e.season > ?3 OR (e.season = ?3 AND e.episode > ?4)) \
+             ORDER BY e.season, e.episode LIMIT 1"
+        ))
+        .bind(user.id)
+        .bind(show_id)
+        .bind(season)
+        .bind(episode)
+        .fetch_optional(&s.db)
+        .await?;
+        if after.is_some() {
+            return Ok(after.map(episode_urls));
+        }
     }
     let last: Option<(i64, i64)> = sqlx::query_as(
         "SELECT e.season, e.episode FROM episode_progress p JOIN episodes e ON e.id = p.episode_id \
@@ -404,6 +429,7 @@ async fn save_progress(
         "INSERT INTO episode_progress (user_id, episode_id, position_secs, duration_secs, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, episode_id) DO UPDATE SET \
          position_secs = excluded.position_secs, duration_secs = COALESCE(excluded.duration_secs, duration_secs), \
+         again = CASE WHEN watched = 1 AND excluded.position_secs > 60 THEN 1 ELSE again END, \
          watched = MAX(watched, excluded.watched), updated_at = excluded.updated_at \
          WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
     )
@@ -465,7 +491,7 @@ async fn mark(s: &AppState, user: &User, ids: &[i64], watched: bool, ago_secs: O
     for id in ids {
         sqlx::query(
             "INSERT INTO episode_progress (user_id, episode_id, position_secs, watched, updated_at) VALUES (?, ?, 0, ?, ?) \
-             ON CONFLICT(user_id, episode_id) DO UPDATE SET position_secs = 0, watched = excluded.watched, updated_at = excluded.updated_at \
+             ON CONFLICT(user_id, episode_id) DO UPDATE SET position_secs = 0, again = CASE WHEN excluded.watched = 1 THEN again ELSE 0 END, watched = excluded.watched, updated_at = excluded.updated_at \
              WHERE ? OR julianday(updated_at) < julianday(excluded.updated_at)",
         )
         .bind(user.id)

@@ -188,7 +188,7 @@ pub async fn add_watch(db: &SqlitePool, user_id: i64, kind: &str, item_id: i64, 
     if !(secs > 0.0 && secs <= 60.0) {
         return;
     }
-    let day = now().get(..10).unwrap_or_default().to_string();
+    let day = crate::day::today().to_string();
     let _ = sqlx::query(
         "INSERT INTO watch_time (user_id, day, kind, item_id, secs) VALUES (?, ?, ?, ?, ?) \
          ON CONFLICT(user_id, day, kind, item_id) DO UPDATE SET secs = secs + excluded.secs",
@@ -232,19 +232,22 @@ const TITLE: &str = "CASE w.kind WHEN 'movie' THEN (SELECT title FROM movies WHE
 async fn stats(State(s): State<AppState>, _: AdminUser) -> Result<Json<Stats>, ApiError> {
     let people = sqlx::query_as::<_, PersonStats>(&format!(
         "SELECT u.name, \
-           COALESCE((SELECT SUM(secs) FROM watch_time WHERE user_id = u.id AND day >= date('now', '-6 days')), 0) / 3600.0 AS week_hours, \
-           COALESCE((SELECT SUM(secs) FROM watch_time WHERE user_id = u.id AND day >= date('now', '-29 days')), 0) / 3600.0 AS month_hours, \
+           COALESCE((SELECT SUM(secs) FROM watch_time WHERE user_id = u.id AND day >= ?1), 0) / 3600.0 AS week_hours, \
+           COALESCE((SELECT SUM(secs) FROM watch_time WHERE user_id = u.id AND day >= ?2), 0) / 3600.0 AS month_hours, \
            (SELECT {TITLE} FROM watch_time w WHERE w.user_id = u.id ORDER BY w.day DESC, w.rowid DESC LIMIT 1) AS last_title \
          FROM users u ORDER BY week_hours DESC, u.name"
     ))
+    .bind(crate::day::days_ago(6))
+    .bind(crate::day::days_ago(29))
     .fetch_all(&s.db)
     .await?;
     let per_day: Vec<(String, f64)> = sqlx::query_as(
-        "SELECT day, SUM(secs) / 3600.0 FROM watch_time WHERE day >= date('now', '-13 days') GROUP BY day",
+        "SELECT day, SUM(secs) / 3600.0 FROM watch_time WHERE day >= ? GROUP BY day",
     )
+    .bind(crate::day::days_ago(13))
     .fetch_all(&s.db)
     .await?;
-    let today = time::OffsetDateTime::now_utc().date();
+    let today = crate::day::today();
     let days = (0..14)
         .rev()
         .map(|back| {
@@ -256,9 +259,10 @@ async fn stats(State(s): State<AppState>, _: AdminUser) -> Result<Json<Stats>, A
     let top = sqlx::query_as::<_, TopItem>(&format!(
         "SELECT title, kind, SUM(h) AS hours, COUNT(DISTINCT user_id) AS people FROM \
            (SELECT {TITLE} AS title, CASE w.kind WHEN 'movie' THEN 'film' ELSE 'show' END AS kind, w.secs / 3600.0 AS h, w.user_id \
-            FROM watch_time w WHERE w.day >= date('now', '-29 days')) \
+            FROM watch_time w WHERE w.day >= ?) \
          WHERE title IS NOT NULL GROUP BY title, kind ORDER BY hours DESC LIMIT 6"
     ))
+    .bind(crate::day::days_ago(29))
     .fetch_all(&s.db)
     .await?;
     Ok(Json(Stats { people, days, top }))

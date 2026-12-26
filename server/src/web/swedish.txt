@@ -541,7 +541,7 @@ Something else⇒Något annat
 Something went wrong on the server (error {0}). Try again in a moment.⇒Något gick fel på servern (fel {0}). Försök igen om en stund.
 Sonarr imports it (shows download folder)⇒Sonarr importerar den (nedladdningsmapp för serier)
 Sound⇒Ljud
-Space play/pause · ← → 10 s · F full screen · Esc close⇒Mellanslag spela/pausa · ← → 10 s · F helskärm · Esc stäng
+Space play/pause · ← → 10 s · S skip intro · N next episode · F full screen · Esc close⇒Mellanslag spela/pausa · ← → 10 s · S hoppa över introt · N nästa avsnitt · F helskärm · Esc stäng
 Space saved⇒Sparat utrymme
 Space used⇒Använt utrymme
 Spanish⇒Spanska
@@ -824,3 +824,14 @@ Behind the letters⇒Bakom bokstäverna
 A shade⇒En skugga
 A black box⇒En svart ruta
 {0} subtitles⇒{0} undertexter
+Skip recap⇒Hoppa över återblicken
+Skip intro⇒Hoppa över introt
+Play now⇒Spela nu
+Next episode in {0}⇒Nästa avsnitt om {0}
+Next episode⇒Nästa avsnitt
+Playback⇒Uppspelning
+Play the next episode by itself⇒Spela nästa avsnitt automatiskt
+In this browser. The apps have their own choice.⇒I den här webbläsaren. Apparna har ett eget val.
+OK plays it now · Back cancels⇒OK spelar det nu · Tillbaka avbryter
+OK plays it now · Back closes⇒OK spelar det nu · Tillbaka stänger
+Play it by itself: {0}⇒Spela det automatiskt: {0}
