@@ -1,5 +1,19 @@
 [
  {
+  "id": 54,
+  "date": "2026-12-26",
+  "title": "The commentary check works by itself",
+  "items": [
+   "The server listens to the sound tracks, compares them with the subtitles and fixes films where a commentary took the film's place"
+  ],
+  "sv": {
+   "title": "Kontrollen av kommentarspår sköter sig själv",
+   "items": [
+    "Servern lyssnar på ljudspåren, jämför dem med undertexterna och rättar filmer där en kommentar tagit filmens plats"
+   ]
+  }
+ },
+ {
   "id": 53,
   "date": "2026-12-26",
   "title": "Nineteen improvements",
@@ -332,24 +346,6 @@
     "Insomningstimern följer med till nästa avsnitt.",
     "Menyer går att rulla när telefonen ligger ner.",
     "Konvertering skriver aldrig över en annan film."
-   ]
-  }
- },
- {
-  "id": 34,
-  "date": "2026-12-24",
-  "title": "English and Swedish",
-  "items": [
-   "The app, the web page and the Samsung TV page now speak Swedish too.",
-   "Everyone picks their own language under Account, Language, and it follows them to all their devices.",
-   "Alerts and error messages come in your language as well."
-  ],
-  "sv": {
-   "title": "Engelska och svenska",
-   "items": [
-    "Appen, webbsidan och Samsung-tv-sidan finns nu också på svenska.",
-    "Alla väljer sitt eget språk under Konto, Språk, och det följer med till alla enheter.",
-    "Även aviseringar och felmeddelanden kommer på ditt språk."
    ]
   }
  }
