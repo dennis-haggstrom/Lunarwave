@@ -7,6 +7,7 @@
 pub mod api;
 pub mod audio_check;
 pub mod flows;
+pub mod listen;
 pub mod probe;
 
 use std::path::{Path, PathBuf};
@@ -683,9 +684,13 @@ pub async fn run_job(s: &AppState, id: i64) {
     .await;
     // Not again until the file changes: a failed one, or one the Admin
     // stopped, waits for Run again.
-    mark_processed(s, output.as_deref().unwrap_or(&path)).await;
-    if output.as_deref() != Some(path.as_str()) {
-        mark_processed(s, &path).await;
+    // (A commentary fix that found another file than it expected did nothing:
+    // that file may still need its library's flow.)
+    if status != "skipped" || job.action == "flow" {
+        mark_processed(s, output.as_deref().unwrap_or(&path)).await;
+        if output.as_deref() != Some(path.as_str()) {
+            mark_processed(s, &path).await;
+        }
     }
     s.processing.live.lock().await.retain(|l| l.job_id != id);
     let name = std::path::Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
@@ -715,6 +720,17 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             output: None,
             flows_used: None,
         });
+    }
+    // The commentary check named a track by its number. In a file that has
+    // changed since, that can be another track; it is checked again by itself.
+    if job.action != "flow" {
+        let checked: Option<(String,)> = sqlx::query_as("SELECT stamp FROM audio_checks WHERE path = ?").bind(&job.path).fetch_optional(&s.db).await?;
+        if checked.is_some_and(|c| c.0 != audio_check::stamp(&job.path)) {
+            let note = "the file has changed since it was checked, so it is checked again first".to_string();
+            log.line(format!("Skipped: {note}"));
+            s.rescan.notify_one();
+            return Ok(Outcome { status: "skipped", note, output: None, flows_used: None });
+        }
     }
     let mut probe = probe::probe(&job.path).await?;
     let duration = probe.duration().unwrap_or(0.0);

@@ -206,6 +206,6 @@ The container starts the launcher ([`launcher.rs`](server/src/launcher.rs)), whi
 
 ## Thanks to
 
-[TMDB](https://www.themoviedb.org/) for posters and descriptions, [OpenSubtitles](https://www.opensubtitles.com/) for subtitles, [mpv](https://mpv.io/), [ffmpeg](https://ffmpeg.org/) as built by [Jellyfin](https://jellyfin.org/), and [Tesseract](https://github.com/tesseract-ocr/tesseract).
+[TMDB](https://www.themoviedb.org/) for posters and descriptions, [OpenSubtitles](https://www.opensubtitles.com/) for subtitles, [mpv](https://mpv.io/), [ffmpeg](https://ffmpeg.org/) as built by [Jellyfin](https://jellyfin.org/), [Tesseract](https://github.com/tesseract-ocr/tesseract), and [Whisper](https://github.com/openai/whisper) run by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx).
 
 <sub>This product uses the TMDB API but is not endorsed or certified by TMDB. Lunarwave comes with no films, shows or channels, only what you add yourself.</sub>

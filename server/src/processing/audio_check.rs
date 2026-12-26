@@ -6,6 +6,10 @@
 //! the film (mono, 4 kHz), turned into loudness curves and compared. Made
 //! from the same source they move together (similarity above ~90%);
 //! a commentary track does not.
+//!
+//! Loudness alone can't tell a commentary from another mix of the film, so
+//! where the curves differ the server listens to both (listen.rs) and
+//! compares the words. It then fixes the file by itself.
 
 use std::process::Stdio;
 
@@ -13,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
+use super::listen::{self, Track, Verdict};
 use crate::{AppState, now};
 
 /// Below this the two tracks count as different.
@@ -30,7 +35,20 @@ pub struct Detail {
     /// How often each compared track is loud while the other is quiet.
     #[serde(default)]
     pub talk_over: Vec<f64>,
+    /// How it was checked: LISTENED, or 0 for loudness only. Files checked
+    /// the old way are checked again once the server can listen.
+    #[serde(default)]
+    pub method: u8,
+    /// Why it is as it is: "same", "commentary", "languages", "unclear",
+    /// "not_film" or empty.
+    #[serde(default)]
+    pub why: String,
+    /// What was heard on each compared track.
+    #[serde(default)]
+    pub heard: Vec<listen::Voice>,
 }
+
+pub const LISTENED: u8 = 2;
 
 fn db(v: &[f64]) -> Vec<f64> {
     v.iter().map(|x| 20.0 * (x + 1.0).log10()).collect()
@@ -60,13 +78,6 @@ pub fn talks_over(a: &[f64], b: &[f64]) -> f64 {
 pub fn pick_commentary(over_a: f64, over_b: f64) -> Option<usize> {
     let (hi, lo, i) = if over_a >= over_b { (over_a, over_b, 0) } else { (over_b, over_a, 1) };
     (hi >= 0.08 && hi >= 2.5 * lo.max(0.01)).then_some(i)
-}
-
-fn named_commentary(t: Option<&str>) -> bool {
-    t.is_some_and(|t| {
-        let t = t.to_lowercase();
-        t.contains("commentary") || t.contains("kommentar")
-    })
 }
 
 async fn envelope(path: &str, track: usize, at: f64, secs: f64) -> anyhow::Result<Vec<f64>> {
@@ -121,52 +132,91 @@ pub fn similarity(a: &[f64], b: &[f64]) -> Option<f64> {
     Some(cov / (va.sqrt() * vb.sqrt()))
 }
 
-/// Compares the first surround track with the first stereo track.
+/// The surround and the stereo track that should carry the same sound: in the
+/// same language, and neither marked as a commentary (players skip those).
+fn pair(audio: &[&super::probe::Stream]) -> Option<(usize, usize)> {
+    let of = |surround: bool| {
+        (0..audio.len()).filter(move |&i| (audio[i].channels.unwrap_or(2) > 2) == surround && !super::flows::is_commentary(audio[i]))
+    };
+    let lang = |i: usize| audio[i].language().map(str::to_ascii_lowercase);
+    of(true).find_map(|a| of(false).find(|&b| lang(a) == lang(b)).map(|b| (a, b)))
+}
+
+/// Compares the first surround track with the first stereo track in the same
+/// language, and makes sure that what is left is the film.
 pub async fn check_file(path: &str) -> anyhow::Result<(String, Detail)> {
     let p = super::probe::probe(path).await?;
     let audio = p.audio();
-    let surround = audio.iter().position(|a| a.channels.unwrap_or(2) > 2);
-    let stereo = audio.iter().position(|a| a.channels.unwrap_or(2) <= 2);
-    let (Some(a), Some(b)) = (surround, stereo) else {
-        return Ok((
-            "single".into(),
-            Detail {
-                tracks: audio
-                    .iter()
-                    .enumerate()
-                    .map(|(i, s)| (i + 1, s.describe()))
-                    .collect(),
-                similarity: None,
-                commentary: audio.iter().position(|a| named_commentary(a.title())).map(|i| i + 1),
-                talk_over: Vec::new(),
-            },
-        ));
-    };
     let dur = p.duration().unwrap_or(0.0);
+    let can_listen = listen::installed().is_some();
+    let name = |i: usize| (i + 1, audio[i].describe());
+    let mut d = Detail {
+        tracks: Vec::new(),
+        similarity: None,
+        commentary: None,
+        talk_over: Vec::new(),
+        method: if can_listen { LISTENED } else { 0 },
+        why: String::new(),
+        heard: Vec::new(),
+    };
+    let Some((a, b)) = pair(&audio) else {
+        d.tracks = (0..audio.len()).map(name).collect();
+        let main = super::flows::main_audio(&p, "eng");
+        return Ok((film_or_not(path, main.map(|n| Track::of(&audio, n)), dur, "single", &mut d).await.into(), d));
+    };
+    d.tracks = vec![name(a), name(b)];
     let (ea, eb) = curves(path, a, b, dur).await?;
-    let sim = similarity(&ea, &eb);
+    d.similarity = similarity(&ea, &eb);
     let (oa, ob) = (talks_over(&ea, &eb), talks_over(&eb, &ea));
-    let named = audio.iter().position(|t| named_commentary(t.title()));
-    let commentary = match (named, sim) {
-        (Some(i), _) => Some(i + 1),
-        (None, Some(v)) if v < LIMIT => pick_commentary(oa, ob).map(|i| if i == 0 { a + 1 } else { b + 1 }),
-        _ => None,
+    d.talk_over = vec![oa, ob];
+    if d.similarity.is_some_and(|v| v >= LIMIT) {
+        return Ok((film_or_not(path, Some(Track::of(&audio, b)), dur, "ok", &mut d).await.into(), d));
+    }
+    if !can_listen {
+        d.commentary = d.similarity.and_then(|_| pick_commentary(oa, ob)).map(|i| [a, b][i] + 1);
+        return Ok((if d.similarity.is_some() { "mismatch" } else { "unknown" }.into(), d));
+    }
+    let verdict = match listen::compare(path, Track::of(&audio, a), Track::of(&audio, b), dur).await {
+        Ok((v, heard)) => {
+            d.heard = heard;
+            v
+        }
+        Err(e) => {
+            tracing::warn!("audio check: listening to {path}: {e:#}");
+            Verdict::Unclear
+        }
     };
-    let status = match sim {
-        _ if named.is_some() => "mismatch",
-        Some(v) if v < LIMIT => "mismatch",
-        Some(_) => "ok",
-        None => "unknown",
+    let (status, why) = match verdict {
+        Verdict::Same => ("ok", "same"),
+        Verdict::Commentary(i) => {
+            d.commentary = Some([a, b][i] + 1);
+            ("mismatch", "commentary")
+        }
+        Verdict::Languages => ("mismatch", "languages"),
+        Verdict::Unclear => ("mismatch", "unclear"),
     };
-    Ok((
-        status.into(),
-        Detail {
-            tracks: vec![(a + 1, audio[a].describe()), (b + 1, audio[b].describe())],
-            similarity: sim,
-            commentary,
-            talk_over: vec![oa, ob],
-        },
-    ))
+    d.why = why.into();
+    Ok((status.into(), d))
+}
+
+/// Two tracks that agree can still both be the commentary, and so can the
+/// only one: is what is said the film? `fine` is the answer unless it plainly
+/// isn't.
+async fn film_or_not(path: &str, track: Option<Track>, dur: f64, fine: &'static str, d: &mut Detail) -> &'static str {
+    let Some(track) = track.filter(|_| d.method == LISTENED) else { return fine };
+    match listen::verify(path, track, dur).await {
+        Ok(Some(v)) => {
+            let bad = listen::not_the_film(&v);
+            d.heard = vec![v];
+            if bad {
+                d.why = "not_film".into();
+                return "mismatch";
+            }
+        }
+        Ok(None) => {}
+        Err(e) => tracing::warn!("audio check: listening to {path}: {e:#}"),
+    }
+    fine
 }
 
 /// Loudness curves of two audio tracks (0-based) at points spread over
@@ -220,7 +270,27 @@ pub async fn guard_main(p: &mut super::probe::Probe, path: &str, language: &str,
             om * 100.0,
             oo * 100.0
         ));
-        let bad = match pick_commentary(om, oo) {
+        // Listening knows; loudness is a guess, for when it can't be done.
+        let pick = if listen::installed().is_some() {
+            match listen::compare(path, Track::of(&p.audio(), main), Track::of(&p.audio(), o), dur).await {
+                Ok((verdict, v)) => {
+                    log.push(format!("listened to audio {} and {}: {verdict:?} {v:?}", main + 1, o + 1));
+                    match verdict {
+                        // The film in another mix or language: nothing to avoid.
+                        Verdict::Same | Verdict::Languages => continue,
+                        Verdict::Commentary(i) => Some(i),
+                        Verdict::Unclear => None,
+                    }
+                }
+                Err(e) => {
+                    log.push(format!("could not listen to audio {} and {}: {e:#}", main + 1, o + 1));
+                    None
+                }
+            }
+        } else {
+            pick_commentary(om, oo)
+        };
+        let bad = match pick {
             Some(0) => main,
             Some(_) => o,
             None => anyhow::bail!(
@@ -247,7 +317,47 @@ pub(super) fn stamp(path: &str) -> String {
         .unwrap_or_default()
 }
 
-/// Checks every film and episode whose file changed since its last check.
+/// The job that puts a file right. A commentary for stereo is made again from
+/// the surround. A commentary for surround is taken out: the film's own
+/// surround is gone from the file, so its stereo is what is left to play. The
+/// original goes to the recycle bin either way.
+pub fn fix_for(d: &Detail) -> Option<String> {
+    let c = d.commentary?;
+    let [(surround, _), (stereo, _)] = d.tracks.as_slice() else { return None };
+    if c == *stereo {
+        Some(format!("rebuild_stereo:{}:{}", stereo - 1, surround - 1))
+    } else if c == *surround && d.method == LISTENED {
+        // Only when the words say so: loudness alone doesn't take sound away.
+        Some(format!("drop_audio:{}", surround - 1))
+    } else {
+        None
+    }
+}
+
+/// Is this very file what came out of that same fix?
+async fn fixed_before(db: &sqlx::SqlitePool, path: &str, action: &str, stamp: &str) -> sqlx::Result<bool> {
+    let hit: Option<(i64,)> = sqlx::query_as(
+        "SELECT 1 FROM jobs j JOIN processed p ON p.path = ?1 WHERE COALESCE(j.output, j.path) = ?1 AND j.action = ?2 \
+         AND (j.status = 'done' OR (j.status IN ('failed', 'cancelled') AND j.path = ?1)) AND p.stamp = ?3 LIMIT 1",
+    )
+    .bind(path)
+    .bind(action)
+    .bind(stamp)
+    .fetch_optional(db)
+    .await?;
+    Ok(hit.is_some())
+}
+
+async fn busy(db: &sqlx::SqlitePool, path: &str) -> sqlx::Result<bool> {
+    let hit: Option<(i64,)> = sqlx::query_as("SELECT 1 FROM jobs WHERE path = ? AND status IN ('queued', 'running') LIMIT 1")
+        .bind(path)
+        .fetch_optional(db)
+        .await?;
+    Ok(hit.is_some())
+}
+
+/// Checks every film and episode whose file changed since its last check, and
+/// queues the fix for those with a commentary in the film's place.
 pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
     let _guard = s.audiocheck_lock.lock().await;
     let videos: Vec<(String, String, i64)> = sqlx::query_as(
@@ -260,16 +370,21 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
     for (kind, path, id) in videos {
         let st = stamp(&path);
         if !force {
-            let known: Option<(String,)> =
-                sqlx::query_as("SELECT stamp FROM audio_checks WHERE path = ?")
+            let known: Option<(String, i64)> =
+                sqlx::query_as("SELECT stamp, COALESCE(json_extract(detail, '$.method'), 0) FROM audio_checks WHERE path = ?")
                     .bind(&path)
                     .fetch_optional(&s.db)
                     .await?;
-            if known.is_some_and(|k| k.0 == st) {
+            let enough = if listen::installed().is_some() { LISTENED as i64 } else { 0 };
+            if known.is_some_and(|k| k.0 == st && k.1 >= enough) {
                 continue;
             }
         }
-        let (status, detail) = match check_file(&path).await {
+        // A file being converted is about to be another one.
+        if busy(&s.db, &path).await? {
+            continue;
+        }
+        let (status, mut detail) = match check_file(&path).await {
             Ok(r) => r,
             Err(e) => (
                 "unknown".to_string(),
@@ -278,9 +393,23 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
                     similarity: None,
                     commentary: None,
                     talk_over: Vec::new(),
+                    method: LISTENED,
+                    why: String::new(),
+                    heard: Vec::new(),
                 },
             ),
         };
+        // Sound is only taken out when the original can be put back.
+        let fix = fix_for(&detail).filter(|f| !f.starts_with("drop_audio") || s.config.recycle_dir.is_some());
+        // Its own fix didn't help: leave it to a person, or it would go on
+        // for ever.
+        let tried = match &fix {
+            Some(action) => fixed_before(&s.db, &path, action, &st).await?,
+            None => false,
+        };
+        if tried {
+            detail.why = "tried".into();
+        }
         sqlx::query(
             "INSERT INTO audio_checks (path, kind, item_id, stamp, status, detail, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, item_id = excluded.item_id, stamp = excluded.stamp, \
@@ -295,28 +424,10 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
         .bind(now())
         .execute(&s.db)
         .await?;
-        // The stereo track is the commentary and the surround is the film:
-        // make the stereo again from the surround, on its own.
-        if let (Some(c), [(su, _), (st, _)]) = (detail.commentary, detail.tracks.as_slice()) {
-            if c == *st && *su > 0 {
-                let action = format!("rebuild_stereo:{}:{}", st - 1, su - 1);
-                let busy: Option<(i64,)> = sqlx::query_as(
-                    "SELECT id FROM jobs WHERE path = ? AND action = ? AND status IN ('queued', 'running', 'done')",
-                )
-                .bind(&path)
-                .bind(&action)
-                .fetch_optional(&s.db)
-                .await?;
-                if busy.is_none() {
-                    sqlx::query("INSERT INTO jobs (action, path, created_at) VALUES (?, ?, ?)")
-                        .bind(&action)
-                        .bind(&path)
-                        .bind(now())
-                        .execute(&s.db)
-                        .await?;
-                    s.processing.wake.notify_one();
-                    tracing::info!("audio check: stereo of {path} is a commentary, rebuilding it");
-                }
+        if let Some(action) = fix.filter(|_| !tried) {
+            if super::queue(&s.db, None, None, &action, &path).await? {
+                s.processing.wake.notify_one();
+                tracing::info!("audio check: track {:?} of {path} is a commentary: {action}", detail.commentary);
             }
         }
         n += 1;
@@ -327,8 +438,23 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
     )
     .execute(&s.db)
     .await?;
-    tracing::info!("audio check: {n} files checked");
+    if n > 0 {
+        tracing::info!("audio check: {n} files checked");
+    }
     Ok(n)
+}
+
+/// After a library scan: what is new or was changed, unless a check runs
+/// already (the next scan is never far away).
+pub fn after_scan(s: &AppState) {
+    let s = s.clone();
+    tokio::spawn(async move {
+        if s.audiocheck_lock.try_lock().is_ok() {
+            if let Err(e) = run(&s, false).await {
+                tracing::warn!("audio check failed: {e:#}");
+            }
+        }
+    });
 }
 
 pub fn spawn(s: &AppState, force: bool) {
@@ -348,7 +474,7 @@ mod tests {
     async fn audio_files() {
         for f in std::env::var("PALANTIRI_AUDIO_FILES").unwrap_or_default().split_whitespace() {
             let (status, d) = super::check_file(f).await.unwrap();
-            println!("{f}: {status} sim={:?} over={:?} commentary={:?}", d.similarity, d.talk_over, d.commentary);
+            println!("{f}: {status} {} sim={:?} over={:?} commentary={:?} heard={:?}", d.why, d.similarity, d.talk_over, d.commentary, d.heard);
         }
     }
 }

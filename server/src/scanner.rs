@@ -239,6 +239,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     }
     crate::subcheck::spawn(state, false);
     crate::media::read_new_ahead(state);
+    crate::processing::audio_check::after_scan(state);
 
     tracing::info!(?report, "library scan finished");
     if report.added > 0 || report.shows_added > 0 || report.removed > 0 {

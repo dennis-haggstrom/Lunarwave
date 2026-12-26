@@ -16,6 +16,23 @@ FROM scratch AS release
 COPY --from=build /src/target/release/palantiri-server /palantiri-server
 COPY apps /apps
 
+# Speech recognition, for telling a commentary from the film
+# (server/src/processing/listen.rs): Whisper base, run by sherpa-onnx on the
+# CPU. Both by their exact checksums.
+FROM rust:1-bookworm@sha256:ee8a3230f0354f37138a93947f3e75893448215e160623e125340aa2da114b1d AS speech
+RUN set -eu; mkdir -p /get /speech /try; cd /get; \
+    from=https://github.com/k2-fsa/sherpa-onnx/releases/download; \
+    curl -fsSL -o run.tbz "$from/v2.0.4/sherpa-onnx-v2.0.4-linux-x64-static-no-tts.tar.bz2"; \
+    curl -fsSL -o model.tbz "$from/asr-models/sherpa-onnx-whisper-base.tar.bz2"; \
+    echo "93fab6f14d1ea28ef98c01fef8bf16690e73a5067c39c51c3037affaec5390f0  run.tbz" | sha256sum -c; \
+    echo "911b2083efd7c0dca2ac3b358b75222660dc09fb716d64fbfc417ba6c99ff3de  model.tbz" | sha256sum -c; \
+    tar -xjf run.tbz --strip-components=2 -C /speech --wildcards '*/bin/sherpa-onnx-offline'; \
+    tar -xjf model.tbz --strip-components=1; \
+    mv base-encoder.int8.onnx /speech/encoder.onnx; \
+    mv base-decoder.int8.onnx /speech/decoder.onnx; \
+    mv base-tokens.txt /speech/tokens.txt; \
+    mv test_wavs/0.wav /try/; chmod -R a+rX /speech; rm -rf /get
+
 FROM ubuntu:24.04
 # Jellyfin's ffmpeg build: brings its own current Intel media driver and
 # oneVPL runtime, so Quick Sync (av1_qsv) works on Arc cards, plus better
@@ -41,6 +58,11 @@ RUN apt-get update \
 # (and by the old name).
 RUN ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/lunarwave-server \
  && ln -s /opt/palantiri/release/palantiri-server /usr/local/bin/palantiri-server
+COPY --from=speech /speech /opt/lunarwave-speech
+# Does it hear what is said in the example?
+RUN --mount=type=bind,from=speech,source=/try,target=/try \
+    cd /opt/lunarwave-speech && ./sherpa-onnx-offline --whisper-encoder=encoder.onnx --whisper-decoder=decoder.onnx \
+      --tokens=tokens.txt --num-threads=2 /try/0.wav | grep -i nightfall
 # Must stay the last thing that adds files: the update button fetches only
 # the image's last layer (server/src/version.rs).
 COPY --from=release / /opt/palantiri/release/

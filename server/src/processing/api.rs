@@ -629,12 +629,31 @@ struct AudioOverview {
     counts: std::collections::HashMap<String, i64>,
     total: i64,
     items: Vec<AudioItem>,
+    /// Put right without anyone doing anything, newest first.
+    fixed: Vec<FixedItem>,
+    /// Checked the old way, or not yet.
+    waiting: i64,
+    /// Whether the server can listen (needs the newest image).
+    listens: bool,
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+struct FixedItem {
+    kind: String,
+    title: String,
+    path: String,
+    /// "rebuild_stereo:…" or "drop_audio:…"
+    action: String,
+    at: Option<String>,
 }
 
 async fn audio_list(State(s): State<AppState>, _: AdminUser) -> ApiResult<AudioOverview> {
-    let counts = sqlx::query_as::<_, (String, i64)>(
-        "SELECT status, COUNT(*) FROM audio_checks GROUP BY status",
+    let listens = super::listen::installed().is_some();
+    let method = if listens { super::audio_check::LISTENED as i64 } else { 0 };
+    let counts: std::collections::HashMap<String, i64> = sqlx::query_as::<_, (String, i64)>(
+        "SELECT status, COUNT(*) FROM audio_checks WHERE COALESCE(json_extract(detail, '$.method'), 0) >= ? GROUP BY status",
     )
+    .bind(method)
     .fetch_all(&s.db)
     .await?
     .into_iter()
@@ -649,11 +668,28 @@ async fn audio_list(State(s): State<AppState>, _: AdminUser) -> ApiResult<AudioO
            CASE c.kind WHEN 'movie' THEN (SELECT m.title || COALESCE(' (' || m.year || ')', '') FROM movies m WHERE m.id = c.item_id) \
              ELSE (SELECT sh.title || ' · S' || printf('%02d', e.season) || 'E' || printf('%02d', e.episode) \
                    FROM episodes e JOIN shows sh ON sh.id = e.show_id WHERE e.id = c.item_id) END, \
-           c.path, c.status, c.detail FROM audio_checks c WHERE c.status = 'mismatch' ORDER BY 3 LIMIT 500",
+           c.path, CASE WHEN EXISTS (SELECT 1 FROM jobs j WHERE j.path = c.path AND j.action != 'flow' \
+               AND (j.status IN ('queued', 'running') OR (j.status = 'done' AND j.finished_at > c.checked_at))) \
+             THEN 'fixing' ELSE c.status END, c.detail \
+         FROM audio_checks c WHERE c.status = 'mismatch' AND COALESCE(json_extract(c.detail, '$.method'), 0) >= ? ORDER BY 3 LIMIT 500",
+    )
+    .bind(method)
+    .fetch_all(&s.db)
+    .await?;
+    let fixed: Vec<FixedItem> = sqlx::query_as(
+        "SELECT l.kind, l.title, l.path, j.action, j.finished_at AS at FROM jobs j JOIN \
+           (SELECT 'movie' AS kind, m.path, m.title || COALESCE(' (' || m.year || ')', '') AS title FROM movies m WHERE m.missing = 0 \
+            UNION ALL SELECT 'episode', e.path, sh.title || ' · S' || printf('%02d', e.season) || 'E' || printf('%02d', e.episode) \
+            FROM episodes e JOIN shows sh ON sh.id = e.show_id WHERE e.missing = 0) l ON l.path = COALESCE(j.output, j.path) \
+         WHERE j.status = 'done' AND (j.action LIKE 'rebuild_stereo:%' OR j.action LIKE 'drop_audio:%') ORDER BY j.finished_at DESC LIMIT 100",
     )
     .fetch_all(&s.db)
     .await?;
+    let waiting = (total - counts.values().sum::<i64>()).max(0);
     Ok(Json(AudioOverview {
+        fixed,
+        waiting,
+        listens,
         running: s.audiocheck_lock.try_lock().is_err(),
         counts,
         total,

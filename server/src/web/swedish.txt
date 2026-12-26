@@ -8,7 +8,6 @@
  {0}: Docker › Lunarwave › Force update (not while something converts).⇒ {0}: Docker › Lunarwave › Force update (inte medan något konverteras).
  · at home⇒ · hemma
  · build {0}⇒ · version {0}
- · fixing it on its own⇒ · rättas av sig självt
  · from {0}⇒ · från {0}
  · last watched {0}, {1}⇒ · såg senast {0}, {1}
  · then {0} imports from {1}⇒ · sedan importerar {0} från {1}
@@ -26,7 +25,6 @@
 1 more film is⇒1 film till
 1 year⇒1 år
 2 years⇒2 år
-<b>track {0} is the commentary</b>{1}⇒<b>spår {0} är kommentaren</b>{1}
 An Admin can always use everything.⇒En administratör kan alltid använda allt.
 A conversion must stay above 1.0× or playback stutters.⇒En konvertering måste ligga över 1,0×, annars hackar uppspelningen.
 A device⇒En enhet
@@ -71,6 +69,7 @@ Back on version {0}⇒Tillbaka på version {0}
 Back up now⇒Säkerhetskopiera nu
 Backed up⇒Säkerhetskopierat
 Backups⇒Säkerhetskopior
+Being fixed⇒Rättas nu
 Being looked at⇒Undersöks
 Boxes⇒Rutor
 Browse⇒Bläddra
@@ -91,7 +90,7 @@ Channel groups⇒Kanalgrupper
 Channels⇒Kanaler
 Check again⇒Kontrollera igen
 Check every file⇒Kontrollera varje fil
-Check every film and episode again from the start? It runs in the background and takes a few seconds per file.⇒Kontrollera varje film och avsnitt igen från början? Det sker i bakgrunden och tar några sekunder per fil.
+Check every film and episode again from the start? It runs in the background and takes up to a minute per file.⇒Kontrollera varje film och avsnitt igen från början? Det sker i bakgrunden och tar upp till en minut per fil.
 Check everything again⇒Kontrollera allt igen
 Check new files⇒Kontrollera nya filer
 Check now⇒Kontrollera nu
@@ -119,7 +118,6 @@ Comedy|genre⇒Komedi
 Coming soon⇒Kommer snart
 Commentary check⇒Kommentarspår
 Commentary fix⇒Rättat kommentarspår
-Compares each file's surround and stereo tracks at six points. A commentary keeps talking where the film goes quiet, so Lunarwave can tell which track it is. When the stereo track is the commentary, it is made again from the surround on its own (see Processing). When the surround is the commentary, the film is listed here for you to fix.⇒Jämför varje fils surround- och stereospår på sex ställen. Ett kommentarspår pratar på där filmen är tyst, så Lunarwave kan avgöra vilket spår det är. När stereospåret är kommentaren görs det om från surrounden av sig självt (se Bearbetning). När surrounden är kommentaren visas filmen här så att du kan rätta den.
 Connected⇒Ansluten
 Continue watching⇒Fortsätt titta
 Conversions⇒Konverteringar
@@ -148,7 +146,6 @@ Disk⇒Disk
 Disks⇒Diskar
 Do next⇒Ta härnäst
 Documentary|genre⇒Dokumentär
-Don't match⇒Stämmer inte
 Done⇒Klar
 Downloading⇒Laddas ner
 Downloading version {0}: {1}%⇒Laddar ner version {0}: {1} %
@@ -162,7 +159,6 @@ English⇒Engelska
 Episode {0}⇒Avsnitt {0}
 Episodes⇒Avsnitt
 Episodes · {0} shows⇒Avsnitt · {0} serier
-Every checked file matches.⇒Alla kontrollerade filer stämmer.
 Every file starts here⇒Varje fil börjar här
 Everyone who can sign in⇒Alla som kan logga in
 Everyone’s⇒Allas
@@ -198,6 +194,7 @@ Fix⇒Rätta
 Fix all⇒Rätta alla
 Fixed⇒Åtgärdat
 Fixed and closed ({0})⇒Åtgärdade och stängda ({0})
+Fixed on its own⇒Rättat av sig självt
 Fixing everything that needs it, one at a time⇒Rättar allt som behöver det, en i taget
 Fixing the subtitles⇒Rättar undertexterna
 Fixing…⇒Rättar…
@@ -297,11 +294,11 @@ Look before you remove.⇒Titta innan du tar bort.
 Look for new files⇒Leta efter nya filer
 Looking…⇒Letar…
 M3U link⇒M3U-länk
+Made the stereo again from the surround.⇒Gjorde om stereon från surrounden.
 Make another flow first⇒Gör ett annat flöde först
 Make new ones⇒Skapa nya
 Mark watched⇒Markera som sedd
 Marks the file as failed⇒Markerar filen som misslyckad
-Match⇒Stämmer
 Matched on TMDB⇒Matchade på TMDB
 Memory⇒Minne
 Missing⇒Saknas
@@ -353,7 +350,6 @@ Norwegian⇒Norska
 Not a bug⇒Inget fel
 Not checked⇒Inte kontrollerade
 Not checked yet⇒Inte kontrollerat än
-Not checked yet. It takes a few seconds per film.⇒Inte kontrollerat än. Det tar några sekunder per film.
 Not checked yet. It takes about a second per file.⇒Inte kontrollerat än. Det tar ungefär en sekund per fil.
 Not finished: {0}⇒Inte klart: {0}
 Not known.⇒Okänt.
@@ -374,12 +370,14 @@ Nothing is being converted.⇒Inget konverteras.
 Nothing matches.⇒Inget matchar.
 Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.⇒Inget på väg. Önska filmer och serier i appen, under Upptäck. När något har kommit försvinner det från listan.
 Nothing open.⇒Inget öppet.
+Nothing so far. {0} files are still to be checked.⇒Inget hittills. {0} filer är kvar att kontrollera.
 Nothing to change.⇒Inget att ändra.
 Nothing to suggest.{0}⇒Inget att föreslå.{0}
 Nothing waiting. Everything asked for has arrived.⇒Inget väntar. Allt som önskats har kommit.
 Nothing waiting. Turn on a library under Libraries, and new files show up here.⇒Inget väntar. Slå på ett bibliotek under Bibliotek, så dyker nya filer upp här.
 Nothing yet⇒Inget än
 Nothing yet.⇒Inget än.
+Nothing. Every film has the right sound.⇒Inget. Alla filmer har rätt ljud.
 Now⇒Nu
 Now playing⇒Spelas nu
 OK pause · ◀ ▶ jump 10 s (hold for more) · ▲ subtitles and night mode · Back stop⇒OK pausa · ◀ ▶ hoppa 10 s (håll in för mer) · ▲ undertexter och nattläge · Tillbaka stoppa
@@ -388,7 +386,6 @@ Older⇒Äldre
 On⇒På
 On the TV choose "Sign in with a code", then type the code it shows.⇒Välj "Logga in med en kod" på tv:n och skriv sedan koden den visar.
 One file at a time⇒En fil i taget
-One kind only⇒Bara en sort
 One more step⇒Ett steg till
 Only this browser stays signed in. TVs and phones have to sign in again.⇒Bara den här webbläsaren förblir inloggad. Tv-apparater och telefoner måste logga in igen.
 Open⇒Öppna
@@ -468,9 +465,11 @@ Requests⇒Önskemål
 Resolution⇒Upplösning
 Resume⇒Fortsätt
 Resume {0}⇒Fortsätt {0}
+Right⇒Rätt
 Romance|genre⇒Romantik
 Run again⇒Kör igen
 Running⇒Pågår
+Runs by itself after every library scan. Lunarwave listens to short pieces of each film and compares the words with the subtitles, so it knows which track is the film and which is a commentary. A stereo commentary is made again from the surround. A surround commentary is taken out, and the film's stereo stays. The original goes to the recycle bin.⇒Körs av sig självt efter varje genomsökning av biblioteket. Lunarwave lyssnar på korta bitar av varje film och jämför orden med undertexterna, så det vet vilket spår som är filmen och vilket som är en kommentar. Är stereon en kommentar görs den om från surrounden. Är surrounden en kommentar tas den bort, och filmens stereo blir kvar. Originalet hamnar i papperskorgen.
 Runs the flow on one file without changing anything, and lights up the boxes it goes through.⇒Kör flödet på en fil utan att ändra något och lyser upp rutorna den går igenom.
 Save⇒Spara
 Save and load channels⇒Spara och hämta kanaler
@@ -532,7 +531,6 @@ Signed-in devices⇒Inloggade enheter
 Signing in⇒Inloggning
 Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.⇒När du loggar in med lösenord krävs också en kod från telefonen, så att ett stulet lösenord inte räcker. Enheter som är inloggade förblir inloggade.
 Signing in…⇒Loggar in…
-Similarity {0} (the same source gives 90% or more) · {1}⇒Likhet {0} (samma källa ger 90 % eller mer) · {1}
 Size in MB⇒Storlek i MB
 Skipped⇒Överhoppad
 Skipped: {0}⇒Överhoppat: {0}
@@ -602,6 +600,9 @@ The server isn't answering right now. It may be restarting: try again in a minut
 The server isn’t answering right now. It may be restarting: try again in a minute.⇒Servern svarar inte just nu. Den kanske startar om: försök igen om en minut.
 The show and every episode⇒Serien och alla avsnitt
 The sound disappears when I jump⇒Ljudet försvinner när jag hoppar
+The tracks differ, but too little is said to tell which one is the film.⇒Spåren skiljer sig, men det sägs för lite för att avgöra vilket som är filmen.
+The tracks differ. Update the server in Unraid, and it finds out which one is the film.⇒Spåren skiljer sig. Uppdatera servern i Unraid, så tar den reda på vilket som är filmen.
+The two tracks are the film in different languages: track {0} is {1}, track {2} is {3}.⇒De två spåren är filmen på olika språk: spår {0} är {1}, spår {2} är {3}.
 Then Radarr/Sonarr imports it.⇒Sedan importerar Radarr/Sonarr den.
 Then type the 6-digit code it shows⇒Skriv sedan den sexsiffriga koden som visas
 These subtitles can't be shown in the browser⇒De här undertexterna går inte att visa i webbläsaren
@@ -619,7 +620,10 @@ To embed⇒Att bädda in
 Today⇒Idag
 Today's backup is already there⇒Dagens säkerhetskopia finns redan
 Too many tries. Wait a few minutes.⇒För många försök. Vänta några minuter.
+Took out a commentary. Fetch it again if you want the film in surround.⇒Tog bort en kommentar. Hämta filmen igen om du vill ha den i surround.
 Track name⇒Spårets namn
+Track {0} is the commentary.⇒Spår {0} är kommentaren.
+Track {0} still sounds like a commentary after the fix.⇒Spår {0} låter fortfarande som ett kommentarspår efter rättningen.
 Track {0}: {1}{2}⇒Spår {0}: {1}{2}
 Trending⇒Populärt nu
 Try again⇒Försök igen
@@ -673,6 +677,7 @@ Watch time · 14 days⇒Tittartid · 14 dagar
 Webhook address⇒Webhook-adress
 Western|genre⇒Western
 What has been asked for⇒Vad som har önskats
+What is said matches only {0} of the English or Swedish subtitles. The sound is a commentary, or the subtitles belong to another version. There is no right sound in the file to fix it with.⇒Det som sägs stämmer bara med {0} av de engelska eller svenska undertexterna. Ljudet är ett kommentarspår, eller så hör undertexterna till en annan version. Det finns inget rätt ljud i filen att rätta med.
 What is still wrong?⇒Vad är fortfarande fel?
 What it does⇒Vad det gör
 What went wrong?⇒Vad gick fel?
@@ -706,6 +711,7 @@ and {0} more⇒och {0} till
 at most {0}k · {1} · skips AV1⇒högst {0}k · {1} · hoppar över AV1
 codec not {0}⇒inte kodek {0}
 codec {0}⇒kodek {0}
+commentary⇒kommentar
 device⇒enhet
 devices⇒enheter
 empty⇒tom
@@ -725,7 +731,6 @@ just now⇒nyss
 never⇒aldrig
 next⇒nästa
 no⇒nej
-not sure which track is the commentary: listen to both⇒osäkert vilket spår som är kommentaren: lyssna på båda
 nothing (the flow ends: changes are made)⇒inget (flödet slutar: ändringarna görs)
 off⇒av
 on⇒på
