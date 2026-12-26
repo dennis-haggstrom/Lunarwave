@@ -1,5 +1,23 @@
 [
  {
+  "id": 52,
+  "date": "2026-12-26",
+  "title": "The app updates itself",
+  "items": [
+   "The app updates itself: when you close it on Windows, a few minutes after you leave it on Android 12 and newer. You can turn it off under Settings",
+   "On TVs, posters and cards are no longer cut off",
+   "Subtitles inside big films show up on the Chromecast and when casting"
+  ],
+  "sv": {
+   "title": "Appen uppdaterar sig själv",
+   "items": [
+    "Appen uppdaterar sig själv: när du stänger den i Windows, några minuter efter att du lämnat den på Android 12 och nyare. Du kan stänga av det under Inställningar",
+    "På tv klipps affischer och kort inte längre av",
+    "Undertexter som ligger i stora filmer visas på Chromecast och när du castar"
+   ]
+  }
+ },
+ {
   "id": 51,
   "date": "2026-12-26",
   "title": "Keeper is now called Admin",
@@ -313,19 +331,6 @@
   "title": "Your own downloads",
   "items": [
    "Downloads belong to a person: everyone who uses the phone sees only their own. Older downloads stay with the grown-ups."
-  ]
- },
- {
-  "id": 32,
-  "date": "2026-12-24",
-  "title": "Clearer and easier to use",
-  "items": [
-   "Clear messages when something goes wrong, with what to do about it.",
-   "Screen readers (TalkBack, Narrator) now say what buttons and cards are.",
-   "Your devices have real names, like \"Dennis's Pixel\", and you can rename them under Signed-in devices.",
-   "Admins: \"See it as …\" under People shows exactly what someone else sees. Nothing is saved.",
-   "Fixed: Enter in a box on the web page now saves instead of cancelling.",
-   "Fixed: the webhook address for Radarr and Sonarr is https when you open the page through https."
   ]
  }
 ]

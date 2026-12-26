@@ -265,6 +265,8 @@ class MainActivity : FlutterActivity() {
                     startActivity(i)
                 }
                 "cacheDir" -> result.success(cacheDir.absolutePath)
+                "updating" -> result.success(UpdateWorker.state(this))
+                "installWhenAway" -> { UpdateWorker.ready(this, call.argument<String>("path")); result.success(null) }
                 "install" -> result.success(install(call.argument<String>("path")!!))
                 else -> result.notImplemented()
             }
@@ -314,6 +316,16 @@ class MainActivity : FlutterActivity() {
             }
         }
         return out
+    }
+
+    override fun onStart() {
+        super.onStart()
+        UpdateWorker.opened(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        UpdateWorker.left(this)
     }
 
     private fun pipSupported(): Boolean =

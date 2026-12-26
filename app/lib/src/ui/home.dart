@@ -403,7 +403,7 @@ class _HomePageState extends State<HomePage> {
       );
 
   Widget _heading(String title, int? count, double pad, Widget? trailing) => Padding(
-        padding: EdgeInsets.fromLTRB(pad, 22, pad, 20),
+        padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 8, pad, 10) : EdgeInsets.fromLTRB(pad, 22, pad, 20),
         child: Row(children: [
           Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
@@ -418,7 +418,8 @@ class _HomePageState extends State<HomePage> {
         sliver: SliverGrid(
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             // Bigger posters on a big window, phone size on a phone.
-            maxCrossAxisExtent: _posterW(context) + 20,
+            // (TV: like the rows on Home, so a whole one fits below the details.)
+            maxCrossAxisExtent: _posterW(context) + (Device.isTv ? 0 : 20),
             mainAxisSpacing: 26,
             crossAxisSpacing: 22,
             // No title under the poster on a TV.
@@ -782,7 +783,7 @@ class _HomePageState extends State<HomePage> {
                   SafeArea(
                     bottom: false,
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(pad, 16, pad, 2),
+                      padding: EdgeInsets.fromLTRB(pad, 24, pad, 2), // TVs may cut off the edge
                       child: Row(children: [
                         const WaveLogo(size: 38),
                         const SizedBox(width: 10),
@@ -800,12 +801,12 @@ class _HomePageState extends State<HomePage> {
                     child: Device.lite
                         ? list
                         : ShaderMask(
-                            // A short fade (24 px) under the bar.
+                            // A short fade under the bar, over before a row's heading.
                             shaderCallback: (r) => LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: const [Colors.transparent, Colors.black],
-                              stops: [0, (24 / r.height).clamp(0.0, 1.0)],
+                              stops: [0, (12 / r.height).clamp(0.0, 1.0)],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,

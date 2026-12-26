@@ -305,3 +305,33 @@ async fn picture_subtitles_become_a_file() {
     assert!(o.log.iter().any(|l| l.contains("is shown instead")), "{:#?}", o.log);
     assert_eq!(std::fs::read_to_string(dir.join("Film (2000).en.srt")).unwrap(), srt);
 }
+
+/// A subtitle inside the film, as a TV gets it on a converted stream.
+#[tokio::test]
+async fn a_subtitle_in_the_film_is_handed_out() {
+    let (s, d) = state().await;
+    let film = d.path().join("f.mkv");
+    let srt = d.path().join("t.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,500\nHej på dig.\n\n2\n00:00:03,000 --> 00:00:04,000\n<i>Hallå?</i>\n\n").unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x64:d=6:r=5", "-i"])
+        .arg(&srt)
+        .args(["-map", "0", "-map", "1", "-c:s", "srt", "-metadata:s:s:0", "language=swe"])
+        .arg(&film)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        return;
+    }
+    let path = film.to_string_lossy().to_string();
+    let get = || async {
+        let r = crate::media::subtitle_file(&s.config, &path, 0, Default::default()).await.ok().unwrap();
+        String::from_utf8(axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap().to_vec()).unwrap()
+    };
+    // Two at once, then again from what was kept.
+    let (a, b) = tokio::join!(get(), get());
+    assert!(a.starts_with("WEBVTT") && a.contains("Hej på dig.") && a.contains("Hallå?"), "{a}");
+    assert_eq!(a, b);
+    assert_eq!(get().await, a);
+    let kept: Vec<_> = std::fs::read_dir(s.config.data_dir.join("subtitles")).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(kept.len(), 1, "{kept:?}");
+}

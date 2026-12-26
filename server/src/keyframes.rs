@@ -149,25 +149,35 @@ fn body(f: &mut File, at: u64, size: u64) -> Option<Vec<u8>> {
     Some(b)
 }
 
-fn read(mut f: File, len: u64) -> Option<Vec<f64>> {
-    let (id, size, at) = header_at(&mut f, 0)?;
+/// What the start of an MKV file says, and its index.
+struct Index {
+    /// Where the positions in the file are counted from.
+    segment: u64,
+    /// Nanoseconds in one unit of time.
+    scale: u64,
+    tracks: Vec<u8>,
+    cues: Vec<u8>,
+}
+
+fn index(f: &mut File, len: u64) -> Option<Index> {
+    let (id, size, at) = header_at(f, 0)?;
     if id != 0x1A45_DFA3 {
         return None;
     }
-    let (id, _, segment) = header_at(&mut f, at + size)?;
+    let (id, _, segment) = header_at(f, at + size)?;
     if id != SEGMENT {
         return None;
     }
-    let (mut scale, mut video, mut cues) = (1_000_000u64, None, None);
+    let (mut scale, mut tracks, mut cues) = (1_000_000u64, None, None);
     let mut at = segment;
     // The parts before the film itself; the index is among them, or the
     // seek head says where it is.
     while at < len {
-        let Some((id, size, start)) = header_at(&mut f, at) else { break };
+        let Some((id, size, start)) = header_at(f, at) else { break };
         match id {
             CLUSTER => break,
             SEEK_HEAD => {
-                let b = body(&mut f, start, size)?;
+                let b = body(f, start, size)?;
                 for (_, seek) in children(&b).filter(|c| c.0 == 0x4DBB) {
                     if child(seek, 0x53AB).map(uint) == Some(u64::from(CUES)) {
                         cues = child(seek, 0x53AC).map(|p| segment + uint(p)).or(cues);
@@ -175,28 +185,69 @@ fn read(mut f: File, len: u64) -> Option<Vec<f64>> {
                 }
             }
             INFO => {
-                if let Some(s) = child(&body(&mut f, start, size)?, 0x2A_D7B1) {
+                if let Some(s) = child(&body(f, start, size)?, 0x2A_D7B1) {
                     scale = uint(s);
                 }
             }
-            TRACKS => {
-                let b = body(&mut f, start, size)?;
-                video = children(&b)
-                    .filter(|c| c.0 == 0xAE)
-                    .find(|t| child(t.1, 0x83).map(uint) == Some(1))
-                    .and_then(|t| child(t.1, 0xD7).map(uint));
-            }
+            TRACKS => tracks = Some(body(f, start, size)?),
             CUES => cues = Some(at),
             _ => {}
         }
         at = start.checked_add(size)?;
     }
-    let (video, (id, size, start)) = (video?, header_at(&mut f, cues?)?);
+    let (tracks, (id, size, start)) = (tracks?, header_at(f, cues?)?);
     if id != CUES {
         return None;
     }
-    let b = body(&mut f, start, size)?;
-    let mut times: Vec<f64> = children(&b)
+    Some(Index { segment, scale, tracks, cues: body(f, start, size)? })
+}
+
+/// The SRT lines of the film's `stream`th subtitle track (from 0), read from
+/// where the index says each one is. A few small pieces instead of the whole
+/// film. None when the file has no such index or the track isn't plain SRT.
+pub fn subtitle_lines(path: &str, stream: usize) -> Option<Vec<crate::subfix::Cue>> {
+    let mut f = File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let x = index(&mut f, len)?;
+    let (_, track) = children(&x.tracks).filter(|c| c.0 == 0xAE && child(c.1, 0x83).map(uint) == Some(17)).nth(stream)?;
+    // Not plain text, or packed (ContentEncodings).
+    if child(track, 0x86)?.strip_suffix(b"\0").unwrap_or(child(track, 0x86)?) != b"S_TEXT/UTF8" || child(track, 0x6D80).is_some() {
+        return None;
+    }
+    let number = child(track, 0xD7).map(uint)?;
+    let ms = |t: u64| (t as f64 * x.scale as f64 / 1e6).round() as i64;
+    let mut out = Vec::new();
+    for (_, point) in children(&x.cues).filter(|c| c.0 == 0xBB) {
+        let start = child(point, 0xB3).map(uint)?;
+        for (_, at) in children(point).filter(|(id, t)| *id == 0xB7 && child(t, 0xF7).map(uint) == Some(number)) {
+            // The cluster, and how far into it the line is.
+            let (id, _, inside) = header_at(&mut f, x.segment + child(at, 0xF1).map(uint)?)?;
+            let (kind, size, from) = header_at(&mut f, inside.checked_add(child(at, 0xF0).map(uint)?)?)?;
+            if id != CLUSTER || kind != 0xA0 || size > 1 << 20 {
+                return None;
+            }
+            let group = body(&mut f, from, size)?;
+            let block = child(&group, 0xA1)?;
+            // Track number, two bytes of time, flags, then the text.
+            let skip = block.first()?.leading_zeros() as usize + 1 + 3;
+            let text = String::from_utf8_lossy(block.get(skip..)?).trim_matches(['\0', '\n', '\r', ' ']).replace('\r', "");
+            let long = child(&group, 0x9B).or(child(at, 0xB2)).map(uint)?;
+            if !text.is_empty() {
+                out.push(crate::subfix::Cue { start: ms(start), end: ms(start + long), text });
+            }
+        }
+    }
+    out.sort_by_key(|c| c.start);
+    (!out.is_empty()).then_some(out)
+}
+
+fn read(mut f: File, len: u64) -> Option<Vec<f64>> {
+    let Index { scale, tracks, cues, .. } = index(&mut f, len)?;
+    let video = children(&tracks)
+        .filter(|c| c.0 == 0xAE)
+        .find(|t| child(t.1, 0x83).map(uint) == Some(1))
+        .and_then(|t| child(t.1, 0xD7).map(uint))?;
+    let mut times: Vec<f64> = children(&cues)
         .filter(|c| c.0 == 0xBB)
         .filter(|(_, p)| {
             children(p).any(|(id, t)| id == 0xB7 && child(t, 0xF7).map(uint) == Some(video))
@@ -231,6 +282,35 @@ mod tests {
         for (a, b) in t.iter().zip([0.0, 3.0, 6.0, 9.0]) {
             assert!((a - b).abs() < 0.1, "{t:?}");
         }
+    }
+
+    #[test]
+    fn subtitles_come_from_the_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let (film, srt) = (dir.path().join("f.mkv"), dir.path().join("t.srt"));
+        let lines: Vec<crate::subfix::Cue> = (0..12)
+            .map(|i| crate::subfix::Cue { start: i * 1000 + 100, end: i * 1000 + 900, text: format!("Rad {i}\nåäö") })
+            .collect();
+        std::fs::write(&srt, crate::subfix::write_srt(&lines)).unwrap();
+        let made = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=128x72:r=10:d=12", "-f", "lavfi", "-i", "sine=d=12", "-i"])
+            .arg(&srt)
+            .args(["-map", "0", "-map", "1", "-map", "2", "-map", "2", "-c:v", "libx264", "-c:a", "aac", "-c:s:0", "ass", "-c:s:1", "srt"])
+            .arg(&film)
+            .status();
+        // No ffmpeg on this machine: nothing to test.
+        if !made.is_ok_and(|s| s.success()) {
+            return;
+        }
+        let film = film.to_string_lossy();
+        let got = subtitle_lines(&film, 1).unwrap();
+        assert_eq!(got.len(), 12);
+        for (a, b) in got.iter().zip(&lines) {
+            assert_eq!(a.text, b.text);
+            assert!((a.start - b.start).abs() < 30 && (a.end - b.end).abs() < 30, "{a:?} {b:?}");
+        }
+        assert!(subtitle_lines(&film, 0).is_none(), "ASS isn't plain text");
+        assert!(subtitle_lines(&film, 2).is_none());
     }
 
     #[test]

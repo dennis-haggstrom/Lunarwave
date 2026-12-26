@@ -1,3 +1,6 @@
+import 'dart:async' show unawaited;
+import 'dart:io' show Platform;
+
 import '../plain.dart';
 import 'widgets.dart';
 import '../languages.dart';
@@ -10,6 +13,7 @@ import '../sub_look.dart';
 import '../tv_home.dart';
 import '../together.dart';
 import 'player.dart';
+import '../self_update.dart';
 import '../updates.dart';
 import 'profiles.dart';
 import 'avatar.dart';
@@ -641,13 +645,31 @@ class _GroupState extends State<_Group> {
             text: tr('Something wrong? Describe it, add pictures, and see when it is fixed.'),
             onTap: () => _go(const DebuggingPage()),
           ),
-          if (updatesSupported)
+          if (updatesSupported) ...[
             _Row(
-              icon: Icons.system_update_rounded,
-              title: tr('Update the app'),
-              text: tr('This is version {0}. Newer versions come from your server.', [appBuild]),
-              onTap: () => checkNow(context, s),
+              icon: Icons.autorenew_rounded,
+              title: tr('Update by itself'),
+              text: SelfUpdate.explained,
+              on: s.updatesItself,
+              onTap: () {
+                setState(() => s.updatesItself = !s.updatesItself);
+                unawaited(s.updatesItself ? SelfUpdate.lookQuietly(s) : SelfUpdate.cancel());
+              },
             ),
+            ValueListenableBuilder(
+              valueListenable: SelfUpdate.ready,
+              builder: (context, ready, _) => _Row(
+                icon: Icons.system_update_rounded,
+                title: tr('Update the app'),
+                text: ready == null
+                    ? tr('This is version {0}. Newer versions come from your server.', [appBuild])
+                    : Platform.isWindows
+                        ? tr('This is version {0}. Version {1} installs when you close the app.', [appBuild, ready.build])
+                        : tr('This is version {0}. Version {1} installs a few minutes after you leave the app.', [appBuild, ready.build]),
+                onTap: () => checkNow(context, s),
+              ),
+            ),
+          ],
         ];
     }
   }

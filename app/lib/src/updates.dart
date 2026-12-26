@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'device.dart';
 import 'fetch.dart';
 import 'mine.dart' show ServerError;
 import 'rust/api/palantiri.dart' show serverBase;
+import 'self_update.dart';
 import 'session.dart';
 import 'signed.dart';
 import 'ui/theme.dart';
@@ -49,7 +51,10 @@ String? _kind() {
 }
 
 /// Where the Windows update script writes what it did.
-String get windowsUpdateLog => '${Directory.systemTemp.path}\\palantiri-update.log';
+String get windowsUpdateLog => _temp('log');
+
+final _sep = Platform.pathSeparator;
+String _temp(String end) => '${Directory.systemTemp.path}${_sep}palantiri-update.$end';
 
 /// When the last Windows update didn't go through: the end of its log.
 String? lastWindowsUpdateFailure() {
@@ -68,9 +73,12 @@ HttpClient _client() => HttpClient()..connectionTimeout = const Duration(seconds
 
 /// A newer app on the server for this device, or null (also when the
 /// server can't be asked: this runs by itself).
-Future<AppUpdate?> checkForUpdate(Session s) async {
+/// [clear]: when there is none, what is left of the last one goes.
+Future<AppUpdate?> checkForUpdate(Session s, {bool clear = false}) async {
   try {
-    return await _askForUpdate(s);
+    final u = await _askForUpdate(s);
+    if (u == null && clear && s.token != null) await clearUpdates();
+    return u;
   } catch (_) {
     return null;
   }
@@ -101,18 +109,73 @@ Future<AppUpdate?> _askForUpdate(Session s) async {
   }
 }
 
-/// Fetches the update into [dir], carrying on with what an earlier try left
-/// there. Anything else in it (older updates) is cleared away.
-Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(double) progress, void Function(bool)? lost) async {
+/// Where updates wait until they are installed.
+Future<Directory> _updatesFolder() async => Platform.isAndroid
+    ? Directory('${await _channel.invokeMethod<String>('cacheDir')}/updates')
+    : Directory('${Directory.systemTemp.path}${_sep}palantiri-update');
+
+/// Clears away what is left of updates, all but the names in [keep].
+Future<void> clearUpdates([Set<String> keep = const {}]) async {
+  try {
+    final dir = await _updatesFolder();
+    if (!await dir.exists()) return;
+    await for (final f in dir.list()) {
+      if (keep.contains(f.uri.pathSegments.lastWhere((p) => p.isNotEmpty))) continue;
+      try {
+        await f.delete(recursive: true);
+      } on FileSystemException catch (_) {} // Still in use: next time.
+    }
+  } on FileSystemException catch (_) {}
+}
+
+/// The download that is going on. There is only ever one: pressing Update
+/// while it already downloads by itself follows that one.
+class _Fetching {
+  final int build;
+  late final Future<File> file;
+  final progress = <void Function(double)>[];
+  final lost = <void Function(bool)>[];
+  _Fetching(this.build);
+}
+
+_Fetching? _fetching;
+
+/// Fetches the update, carrying on with what an earlier try left. One that
+/// has arrived already is not fetched again.
+Future<File> fetchUpdate(Session s, AppUpdate u, {void Function(double)? progress, void Function(bool)? lost}) async {
+  while (_fetching != null && _fetching!.build != u.build) {
+    try {
+      await _fetching!.file;
+    } catch (_) {}
+  }
+  var now = _fetching;
+  if (now == null) {
+    final f = now = _fetching = _Fetching(u.build);
+    f.file = _download(s, u, (p) {
+      for (final tell in f.progress) {
+        tell(p);
+      }
+    }, (l) {
+      for (final tell in f.lost) {
+        tell(l);
+      }
+    }).whenComplete(() => _fetching = null);
+  }
+  if (progress != null) now.progress.add(progress);
+  if (lost != null) now.lost.add(lost);
+  return now.file;
+}
+
+Future<File> _download(Session s, AppUpdate u, void Function(double) progress, void Function(bool) lost) async {
+  final dir = await _updatesFolder();
   await dir.create(recursive: true);
   final name = '${u.build}-${u.name}';
-  await for (final f in dir.list()) {
-    final n = f.uri.pathSegments.lastWhere((p) => p.isNotEmpty);
-    if (n != '$name.part' && n != '$name.from') await f.delete(recursive: true);
-  }
+  await clearUpdates({name, '$name.part', '$name.from', 'new-${u.build}'});
+  final whole = File('${dir.path}$_sep$name');
+  if (u.size > 0 && await whole.exists() && await whole.length() == u.size) return whole;
   return fetchFile(
     Uri.parse('${serverBase(baseUrl: s.serverUrl)}/api/app/download/${Uri.encodeComponent(u.name)}'),
-    File('${dir.path}${Platform.pathSeparator}$name'),
+    whole,
     headers: {HttpHeaders.authorizationHeader: 'Bearer ${s.token}'},
     size: u.size,
     progress: progress,
@@ -120,13 +183,91 @@ Future<File> _download(Session s, AppUpdate u, Directory dir, void Function(doub
   );
 }
 
+/// The update isn't what it should be. The text says so.
+class UpdateRefused implements Exception {
+  final String text;
+  const UpdateRefused(this.text);
+  @override
+  String toString() => text;
+}
+
+Future<String>? _unpacking;
+
+/// Windows: checks the zip and unpacks it, ready to be copied over the app.
+/// Away from the main thread, so a film that plays doesn't stutter.
+Future<String> unpackUpdate(File zip, AppUpdate u) =>
+    _unpacking ??= _unpack(zip, u).whenComplete(() => _unpacking = null);
+
+Future<String> _unpack(File zip, AppUpdate u) async {
+  final dir = zip.parent.path;
+  final (path, build, signature) = (zip.path, u.build, u.signature);
+  // Before anything of it is unpacked or run. (Android checks APKs itself.)
+  if (!await Isolate.run(() => isOurs(File(path), build, signature))) {
+    await clearUpdates();
+    throw UpdateRefused(tr('This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
+        'Try again later, and tell the Admin if it keeps happening.'));
+  }
+  final stage = '$dir${_sep}new-$build';
+  final half = '$stage.part';
+  for (final old in [Directory(half), Directory(stage)]) {
+    if (await old.exists()) await old.delete(recursive: true);
+  }
+  await Isolate.run(() => extractFileToDisk(path, half));
+  if (!File('$half$_sep${_programName()}').existsSync()) {
+    throw UpdateRefused(tr('The download doesn’t look like the Windows app. Nothing was changed.'));
+  }
+  await Directory(half).rename(stage);
+  return stage;
+}
+
+String _programName() => File(Platform.resolvedExecutable).uri.pathSegments.last;
+
+/// Windows: can the app's own folder be written to without asking? (Program
+/// Files can't.)
+bool appFolderIsOurs() {
+  try {
+    final probe = File('${File(Platform.resolvedExecutable).parent.path}$_sep.palantiri-write-test');
+    probe.writeAsStringSync('x');
+    probe.deleteSync();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// The new app itself finishes the job: it waits for this one to close,
+/// copies its files over the old ones and starts the old place again.
+/// [quietly]: this one is being closed, so it stays closed.
+/// (A batch script stalled on some PCs, and Dart handles any path.)
+Future<void> handOver(String stage, int build, {bool quietly = false}) async {
+  final name = _programName();
+  final staged = '$stage$_sep$name';
+  File(windowsUpdateLog).writeAsStringSync('Updating to $build\r\n');
+  final args = ['--finish-update', '$pid', stage, File(Platform.resolvedExecutable).parent.path, name, if (quietly) 'quietly'];
+  if (quietly || appFolderIsOurs()) {
+    await Process.start(staged, args, mode: ProcessStartMode.detached, workingDirectory: stage);
+    return;
+  }
+  // A folder like Program Files needs administrator rights: Windows asks
+  // once (UAC). The command goes base64 so no path can break the quoting.
+  String q(String v) => "'${v.replaceAll("'", "''")}'";
+  final cmd = 'Start-Process -FilePath ${q(staged)} -Verb RunAs -ArgumentList @(${args.map((a) => q('"$a"')).join(',')})';
+  final utf16 = <int>[];
+  for (final c in cmd.codeUnits) {
+    utf16..add(c & 0xff)..add(c >> 8);
+  }
+  await Process.start(
+    'powershell',
+    ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', base64.encode(utf16)],
+    mode: ProcessStartMode.detached,
+  );
+}
+
 /// Downloads the update and starts installing it. Returns a message to show,
 /// or null when the installer (Android) or the restart (Windows) took over.
 Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) progress, {void Function(bool)? lost}) async {
   if (Platform.isAndroid) {
-    final cache = await _channel.invokeMethod<String>('cacheDir');
-    final dir = Directory('$cache/updates');
-    final apk = await _download(s, u, dir, progress, lost);
+    final apk = await fetchUpdate(s, u, progress: progress, lost: lost);
     final r = await _channel.invokeMethod<String>('install', {'path': apk.path});
     if (r == 'permission') {
       return tr('Android needs to allow Lunarwave to install apps. Turn it on in the page that opened '
@@ -135,53 +276,12 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     return null;
   }
   if (Platform.isWindows) {
-    final dir = Directory('${Directory.systemTemp.path}\\palantiri-update');
-    final zip = await _download(s, u, dir, progress, lost);
-    // Before anything of it is unpacked or run. (Android checks APKs itself.)
-    if (!await isOurs(zip, u.build, u.signature)) {
-      await dir.delete(recursive: true);
-      return tr('This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
-          'Try again later, and tell the Admin if it keeps happening.');
-    }
-    // Unpack here, while the app still runs, so the script only has to copy.
-    final stage = '${dir.path}\\new';
-    await extractFileToDisk(zip.path, stage);
-    if (!File('$stage\\${File(Platform.resolvedExecutable).uri.pathSegments.last}').existsSync()) {
-      return tr('The download doesn’t look like the Windows app. Nothing was changed.');
-    }
-    final exe = Platform.resolvedExecutable;
-    final home = File(exe).parent.path;
-    final name = File(exe).uri.pathSegments.last;
-    final staged = '$stage\\$name';
-    File(windowsUpdateLog).writeAsStringSync('Updating to ${u.build}\r\n');
-    // The new app itself finishes the job: it waits for this one to close,
-    // copies its files over the old ones and starts the old place again.
-    // (A batch script stalled on some PCs, and Dart handles any path.)
-    final args = ['--finish-update', '$pid', stage, home, name];
-    var writable = true;
+    final zip = await fetchUpdate(s, u, progress: progress, lost: lost);
     try {
-      final probe = File('$home\\.palantiri-write-test');
-      probe.writeAsStringSync('x');
-      probe.deleteSync();
-    } catch (_) {
-      writable = false;
-    }
-    if (writable) {
-      await Process.start(staged, args, mode: ProcessStartMode.detached, workingDirectory: stage);
-    } else {
-      // A folder like Program Files needs administrator rights: Windows asks
-      // once (UAC). The command goes base64 so no path can break the quoting.
-      String q(String v) => "'${v.replaceAll("'", "''")}'";
-      final cmd = 'Start-Process -FilePath ${q(staged)} -Verb RunAs -ArgumentList @(${args.map((a) => q('"$a"')).join(',')})';
-      final utf16 = <int>[];
-      for (final c in cmd.codeUnits) {
-        utf16..add(c & 0xff)..add(c >> 8);
-      }
-      await Process.start(
-        'powershell',
-        ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', base64.encode(utf16)],
-        mode: ProcessStartMode.detached,
-      );
+      // Unpacked here, while the app still runs, so the rest is only copying.
+      await handOver(await unpackUpdate(zip, u), u.build);
+    } on UpdateRefused catch (e) {
+      return e.text;
     }
     exit(0);
   }
@@ -191,13 +291,15 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
 /// lunarwave.exe in [folder], if it is there. palantiri.exe, the same program
 /// under its old name, stays beside it for old shortcuts and updates.
 String? _newName(String folder) {
-  final f = File('$folder\\lunarwave.exe');
+  final f = File('$folder${_sep}lunarwave.exe');
   return f.existsSync() ? f.path : null;
 }
 
-/// Run by the NEW app from the download folder: wait for the old app (pid)
-/// to close, copy every file over the old folder, start the old folder's app.
-Future<void> finishWindowsUpdate(List<String> args) async {
+/// Run by the NEW app from the download folder: wait for the old app to
+/// close, put every file in the old folder, start the old folder's app.
+/// Quietly (the person closed the app): it isn't started again, unless they
+/// opened it meanwhile, and if the app is still open it waits for next time.
+Future<void> finishWindowsUpdate(List<String> args, {Duration pause = const Duration(seconds: 1)}) async {
   final log = File(windowsUpdateLog);
   void say(String line) {
     try {
@@ -206,45 +308,113 @@ Future<void> finishWindowsUpdate(List<String> args) async {
   }
 
   final stage = args[2], home = args[3], name = args[4];
+  final quietly = args.length > 5 && args[5] == 'quietly';
   say('Copying $stage -> $home');
-  final files = Directory(stage).listSync(recursive: true).whereType<File>().toList();
+  // Held while this goes on: an app that starts now steps aside (startsLater).
+  final busy = File(_temp('busy'));
+  RandomAccessFile? held;
+  try {
+    held = await busy.open(mode: FileMode.write);
+    await held.lock(FileLock.exclusive);
+  } catch (e) {
+    say('No lock: $e');
+  }
+
+  final files = [
+    for (final f in Directory(stage).listSync(recursive: true).whereType<File>())
+      (from: f, to: File('$home${f.path.substring(stage.length)}')),
+  ];
   Object? last;
-  // The old app may need a moment to let go of its files: retry for 2 min.
-  for (var attempt = 0; attempt < 120; attempt++) {
+  var open = true;
+  // The old app may need a moment to let go of its files.
+  for (var attempt = 0; attempt < (quietly ? 30 : 120); attempt++) {
     try {
+      // Nothing is touched before all of them are free, and the new files are
+      // all there before the first one is swapped: never half a version.
       for (final f in files) {
-        final rel = f.path.substring(stage.length);
-        final to = File('$home$rel');
-        to.parent.createSync(recursive: true);
-        f.copySync(to.path);
+        if (f.to.existsSync()) f.to.openSync(mode: FileMode.append).closeSync();
+      }
+      open = false;
+      for (final f in files) {
+        f.to.parent.createSync(recursive: true);
+        f.from.copySync('${f.to.path}.new');
+      }
+      for (final f in files) {
+        final fresh = File('${f.to.path}.new');
+        if (fresh.existsSync()) fresh.renameSync(f.to.path);
       }
       last = null;
       break;
     } catch (e) {
       last = e;
-      await Future<void>.delayed(const Duration(seconds: 1));
+      await Future<void>.delayed(pause);
     }
   }
-  if (last != null) {
-    say('FAILED: $last');
-  } else {
+  if (last == null) {
     say('DONE (${files.length} files)');
+  } else {
+    for (final f in files) {
+      try {
+        final fresh = File('${f.to.path}.new');
+        if (fresh.existsSync()) fresh.deleteSync();
+      } catch (_) {}
+    }
+    say(quietly && open ? 'LATER, the app is open: $last' : 'FAILED: $last');
   }
   try {
-    await Process.start(_newName(home) ?? '$home\\$name', const [], mode: ProcessStartMode.detached, workingDirectory: home);
+    await held?.close();
+    if (busy.existsSync()) busy.deleteSync();
+  } catch (_) {}
+  if (quietly) {
+    // (An app that just started may be on its way to ask for this.)
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final wanted = File(_temp('reopen'));
+    if (!wanted.existsSync()) return;
+    try {
+      wanted.deleteSync();
+    } catch (_) {}
+  }
+  try {
+    await Process.start(_newName(home) ?? '$home$_sep$name', const [], mode: ProcessStartMode.detached, workingDirectory: home);
   } catch (e) {
     say('FAILED to start: $e');
   }
 }
 
+/// Windows, at the very start: is an update being put in place right now?
+/// Then this app closes at once, and the update starts it when it is done.
+Future<bool> startsLater() async {
+  final busy = File(_temp('busy'));
+  if (!busy.existsSync()) return false;
+  final wanted = File(_temp('reopen'));
+  try {
+    wanted.writeAsStringSync('');
+    final f = await busy.open(mode: FileMode.append);
+    try {
+      await f.lock(FileLock.exclusive);
+    } on FileSystemException {
+      return true;
+    } finally {
+      await f.close();
+    }
+    // Left behind by one that never finished.
+    wanted.deleteSync();
+    busy.deleteSync();
+  } catch (_) {}
+  return false;
+}
+
 bool _offered = false;
 
-/// Once per start: if the server has a newer app, ask.
+/// Once per start: if the server has a newer app, get it ready to install
+/// itself, or ask when it can't.
 Future<void> offerUpdateOnce(BuildContext context, Session s) async {
   if (_offered || !updatesSupported) return;
   _offered = true;
-  final u = await checkForUpdate(s);
+  final u = await SelfUpdate.look(s);
   if (u == null || !context.mounted) return;
+  // It may have taken a while to download: not over a film or another page.
+  if (ModalRoute.of(context)?.isCurrent == false) return;
   await showUpdateDialog(context, s, u);
 }
 
