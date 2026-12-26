@@ -1,5 +1,19 @@
 [
  {
+  "id": 56,
+  "date": "2026-12-26",
+  "title": "Dolby Digital Plus in the new flow",
+  "items": [
+   "The flow Convert to HEVC, keep Dolby now leaves one sound track in Dolby Digital Plus: the film's own, with Atmos if it has it, or one made in 5.1. No TrueHD and no Opus"
+  ],
+  "sv": {
+   "title": "Dolby Digital Plus i det nya flödet",
+   "items": [
+    "Flödet Convert to HEVC, keep Dolby lämnar nu ett enda ljudspår i Dolby Digital Plus: filmens eget, med Atmos om det finns, eller ett som görs i 5.1. Ingen TrueHD och ingen Opus"
+   ]
+  }
+ },
+ {
   "id": 55,
   "date": "2026-12-26",
   "title": "A flow that keeps Dolby Vision and Dolby Atmos",
@@ -314,28 +328,6 @@
    "items": [
     "På datorer och surfplattor ligger menyn till vänster igen",
     "Fortsätt titta visar en linje för hur långt du kommit, i stället för månen"
-   ]
-  }
- },
- {
-  "id": 36,
-  "date": "2026-12-25",
-  "title": "Palantíri is now Lunarwave",
-  "items": [
-   "New name, new logo and a whole new look, in the apps, on the web page and on Samsung TVs",
-   "A small moon shows how much of a film or show you have watched",
-   "The line in the player waves while it plays and lies still when paused",
-   "Film pages show the cast and what the file on the server holds",
-   "The stone and its sound are gone"
-  ],
-  "sv": {
-   "title": "Palantíri heter nu Lunarwave",
-   "items": [
-    "Nytt namn, ny logotyp och ett helt nytt utseende, i apparna, på webbsidan och på Samsung-tv",
-    "En liten måne visar hur mycket du har sett av en film eller serie",
-    "Linjen i spelaren rör sig i vågor när det spelas och ligger still vid paus",
-    "Filmsidorna visar skådespelarna och vad filen på servern innehåller",
-    "Stenen och dess ljud är borta"
    ]
   }
  }
