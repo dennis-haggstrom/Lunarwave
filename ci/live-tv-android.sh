@@ -8,7 +8,23 @@ set -euo pipefail
 SERVER_BIN=$(realpath "$1"); APK=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
 HERE=$(dirname "$(realpath "$0")"); WORK=$(mktemp -d); PORT=8431; BASE=http://127.0.0.1:$PORT
 APP=app.palantiri.palantiri; DATA=/data/data/$APP
-cleanup() { adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || true; kill ${SRV_PID:-} ${TV_PID:-} 2>/dev/null || true; }
+# The pictures, small, in the log too.
+pictures() {
+  python3 - "$OUT" <<'P'
+import base64, io, pathlib, sys
+from PIL import Image
+for f in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+    try:
+        im = Image.open(f).convert("RGB")
+    except Exception:
+        continue
+    im.thumbnail((480, 270))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=55)
+    print(f"PICTURE {f.stem} {base64.b64encode(b.getvalue()).decode()}")
+P
+}
+cleanup() { pictures || true; adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || true; kill ${SRV_PID:-} ${TV_PID:-} 2>/dev/null || true; }
 trap cleanup EXIT
 step() { echo "== $*"; }
 shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
@@ -50,7 +66,7 @@ adb shell setenforce 0
 adb shell 'rm -rf /data/local/tmp/perm; mkdir /data/local/tmp/perm; cp -a /vendor/etc/permissions/. /data/local/tmp/perm/
   echo "<permissions><feature name=\"android.software.leanback\"/></permissions>" > /data/local/tmp/perm/tv.xml
   chmod -R a+rX /data/local/tmp/perm
-  nsenter -t 1 -m mount --bind /data/local/tmp/perm /vendor/etc/permissions
+  nsenter -t 1 -m -- mount -o bind /data/local/tmp/perm /vendor/etc/permissions
   setprop sys.boot_completed 0; stop; start'
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
 sleep 10
