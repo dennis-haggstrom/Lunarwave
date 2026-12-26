@@ -194,3 +194,5 @@ the disk is full. Make room and run it again⇒disken är full. Gör plats och k
 not enough room on the film's disk: {0} GB free, {1} GB needed ({2})⇒för lite plats på filmens disk: {0} GB ledigt, {1} GB behövs ({2})
 not enough room on the recycle bin's disk: {0} GB free, {1} GB needed ({2})⇒för lite plats på papperskorgens disk: {0} GB ledigt, {1} GB behövs ({2})
 the recycle bin takes no more files ({0}). Empty it, or lower the share's minimum free space in Unraid⇒papperskorgen tar inte emot fler filer ({0}). Töm den, eller sänk minsta lediga utrymme för delningen i Unraid
+the smaller copy could not be made⇒den mindre kopian gick inte att göra
+too many smaller copies are waiting, try again later⇒för många mindre kopior väntar, försök igen senare

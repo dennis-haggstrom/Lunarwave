@@ -300,6 +300,8 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
 
   Widget _health(Map<String, dynamic> o) {
     final failed = (o['health'] as Map)['failed_24h'] as int;
+    final refused = (o['counts'] as Map?)?['requests_failed'] as int? ?? 0;
+    final wrong = failed > 0 || refused > 0;
     final sys = o['system'] as Map;
     final cpu = (sys['cpu_percent'] as num?)?.toDouble();
     final used = sys['mem_used'] as num?, total = sys['mem_total'] as num?;
@@ -331,11 +333,11 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
               Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(failed > 0 ? tr('Needs a look') : tr('All is calm'),
+                  Text(wrong ? tr('Needs a look') : tr('All is calm'),
                       style: const TextStyle(fontFamily: 'Outfit', fontSize: 34, fontWeight: FontWeight.w600, letterSpacing: -0.6)),
                   const SizedBox(height: 4),
-                  Text(failed > 0 ? tr('{0} failed in the last day', [count(failed, 'conversion')]) : tr('Everything is running'),
-                      style: TextStyle(color: failed > 0 ? Pal.amber : Pal.soft, fontSize: 15, fontWeight: FontWeight.w500)),
+                  Text([if (failed > 0) tr('{0} failed in the last day', [count(failed, 'conversion')]), if (refused > 0) tr('{0} couldn’t be sent, see Discover', [count(refused, 'request')]), if (!wrong) tr('Everything is running')].join(' · '),
+                      style: TextStyle(color: wrong ? Pal.amber : Pal.soft, fontSize: 15, fontWeight: FontWeight.w500)),
                 ]),
               ),
             ]),

@@ -278,6 +278,26 @@ fn burn_graph(chain: &str, n: usize, down: &str, up: &str) -> String {
 }
 
 pub(crate) fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
+    let mut cmd = picture_cmd(config, path, &[], q, height, bitrate, hw, tonemap);
+    cmd.args(["-map", &format!("0:a:{}?", q.audio.unwrap_or(0))]);
+    // Audio: AAC, which every TV decodes in hardware (Opus 7.1 in a TS
+    // stream played badly or silently on the Chromecast 4K). Stereo unless
+    // the device has surround speakers.
+    cmd.args(audio_args(q, "384k"));
+    let mp4 = q.format.as_deref() == Some("mp4");
+    cmd.args(["-progress", "pipe:2", "-stats_period", "2"]);
+    if mp4 {
+        cmd.args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]);
+    } else {
+        cmd.args(["-f", "mpegts", "pipe:1"]);
+    }
+    cmd
+}
+
+/// The part of it that makes the picture: H.264 at that height and rate.
+/// `beside`: more files to read from (subtitles), as inputs 1, 2 and so on.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn picture_cmd(config: &crate::Config, path: &str, beside: &[PathBuf], q: &ConvertQuery, height: u32, bitrate: &str, hw: Hw, tonemap: bool) -> Command {
     // Burning a picture subtitle in needs the frames in memory for a moment;
     // that's only set up for VA-API (Intel Arc, AMD) and the CPU.
     let hw = if q.burn.is_some() && matches!(hw, Hw::Qsv | Hw::Nvenc) { Hw::Cpu } else { hw };
@@ -312,7 +332,10 @@ pub(crate) fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, 
     if let Some(s) = q.start.filter(|s| *s > 0.0) {
         cmd.args(["-ss", &format!("{s:.2}")]);
     }
-    cmd.arg("-i").arg(&path);
+    cmd.arg("-i").arg(path);
+    for b in beside {
+        cmd.arg("-i").arg(b);
+    }
     if let Some(t) = q.length.filter(|t| *t > 0.0) {
         cmd.args(["-t", &format!("{t:.1}")]);
     }
@@ -405,20 +428,8 @@ pub(crate) fn convert_cmd(config: &crate::Config, path: &str, q: &ConvertQuery, 
     } else {
         cmd.args(["-map", "0:v:0"]);
     }
-    cmd.args(["-map", &format!("0:a:{}?", q.audio.unwrap_or(0))]);
     cmd.args(&video);
     cmd.args(["-maxrate", bitrate, "-bufsize", "8000k"]);
-    // Audio: AAC, which every TV decodes in hardware (Opus 7.1 in a TS
-    // stream played badly or silently on the Chromecast 4K). Stereo unless
-    // the device has surround speakers.
-    cmd.args(audio_args(q, "384k"));
-    let mp4 = q.format.as_deref() == Some("mp4");
-    cmd.args(["-progress", "pipe:2", "-stats_period", "2"]);
-    if mp4 {
-        cmd.args(["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]);
-    } else {
-        cmd.args(["-f", "mpegts", "pipe:1"]);
-    }
     cmd
 }
 

@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../plain.dart';
+import '../release.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'coming_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -25,6 +27,8 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   Timer? _debounce;
   DiscoverView? _discover;
   List<RequestInfo> _requests = const [];
+  /// Release dates of the requests, and what is coming.
+  ReleaseCalendar? _calendar;
   List<FoundItem>? _results;
   bool _searching = false;
   String? _error, _searchError;
@@ -42,8 +46,16 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     super.dispose();
   }
 
+  void _openCalendar() {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ComingPage(calendar: _calendar!, onOpen: widget.onOpen)));
+  }
+
   Future<void> _load() async {
     final s = SessionScope.of(context);
+    // By itself: TMDB may take its time, and an older server has none.
+    unawaited(ReleaseCalendar.load(s).then((c) {
+      if (mounted) setState(() => _calendar = c);
+    }, onError: (_) {}));
     try {
       final r = await Future.wait([s.discover(), s.requests()]);
       if (!mounted) return;
@@ -99,7 +111,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   }
 
   Future<void> _openRequest(RequestInfo r) async {
-    final changed = await showRequestSheet(context, r, onOpen: widget.onOpen);
+    final changed = await showRequestSheet(context, r, notOut: _calendar?.notOut(r.isShow, r.tmdbId), onOpen: widget.onOpen);
     if (changed == true) _load();
   }
 
@@ -154,6 +166,10 @@ class _DiscoverSectionState extends State<DiscoverSection> {
                 ),
               ),
             ),
+            if (_calendar != null && !searching) ...[
+              const SizedBox(height: 14),
+              OutlinedButton.icon(onPressed: _openCalendar, icon: const Icon(Icons.calendar_month_rounded), label: Text(tr('Coming up'))),
+            ],
           ]),
         ),
       ),
@@ -202,7 +218,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
             pad: pad,
             height: rowHeight,
             children: [
-              for (final (i, r) in _requests.indexed) Reveal(index: i, child: RequestCard(request: r, onTap: () => _openRequest(r))),
+              for (final (i, r) in _requests.indexed) Reveal(index: i, child: RequestCard(request: r, notOut: _calendar?.notOut(r.isShow, r.tmdbId), onTap: () => _openRequest(r))),
             ],
           ),
         // Each row keeps loading (20 at a time) as it is scrolled.
@@ -300,8 +316,12 @@ class FoundCard extends StatelessWidget {
 
 class RequestCard extends StatelessWidget {
   final RequestInfo request;
+  /// "Not out yet, digital release 14 March".
+  final String? notOut;
   final VoidCallback onTap;
-  const RequestCard({required this.request, required this.onTap, super.key});
+  const RequestCard({required this.request, required this.onTap, this.notOut, super.key});
+
+  bool get _waits => notOut != null && (request.status == 'sent' || request.status == 'requested');
 
   @override
   Widget build(BuildContext context) {
@@ -313,7 +333,7 @@ class RequestCard extends StatelessWidget {
           aspectRatio: 2 / 3,
           child: Lift(
             onTap: onTap,
-            label: [r.title, tr(r.isShow ? 'show' : 'film'), statusLabel(r.status, r.isShow), if (!r.mine) tr('asked for by {0}', [r.requestedBy])].join(', '),
+            label: [r.title, tr(r.isShow ? 'show' : 'film'), statusLabel(r.status, r.isShow), if (_waits) notOut!, if (!r.mine) tr('asked for by {0}', [r.requestedBy])].join(', '),
             child: Stack(fit: StackFit.expand, children: [
               Art(r.posterUrl, label: r.posterUrl == null ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               Positioned(top: 8, right: 8, child: _Badge(statusIcon(r.status), warn: r.status == 'failed')),
@@ -325,7 +345,7 @@ class RequestCard extends StatelessWidget {
         const SizedBox(height: 10),
         Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
-          r.mine ? statusLabel(r.status, r.isShow) : '${statusLabel(r.status, r.isShow)} \u00b7 ${r.requestedBy}',
+          _waits ? notOut! : r.mine ? statusLabel(r.status, r.isShow) : '${statusLabel(r.status, r.isShow)} \u00b7 ${r.requestedBy}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(color: r.status == 'failed' ? Pal.amber : Pal.quiet, fontSize: 12.5),
@@ -467,7 +487,14 @@ class _FoundSheetState extends State<_FoundSheet> {
   void initState() {
     super.initState();
     _status = widget.item.requestStatus;
+    if (widget.item.libraryId == null) {
+      notOutYet(SessionScope.read(context), isShow: widget.item.isShow, tmdbId: widget.item.tmdbId).then((n) {
+        if (mounted && n != null) setState(() => _notOut = n);
+      }, onError: (_) {});
+    }
   }
+
+  String? _notOut;
 
   Future<void> _request() async {
     setState(() {
@@ -546,6 +573,10 @@ class _FoundSheetState extends State<_FoundSheet> {
             Text(item.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 28, fontWeight: FontWeight.w600, letterSpacing: -0.6, height: 1.1)),
             const SizedBox(height: 8),
             Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
+            if (_notOut != null) ...[
+              const SizedBox(height: 8),
+              Text(_notOut!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+            ],
             if (item.overview != null) ...[
               const SizedBox(height: 14),
               Text(item.overview!, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, height: 1.45)),
@@ -624,6 +655,7 @@ class _FoundSheetState extends State<_FoundSheet> {
 Future<bool?> showRequestSheet(
   BuildContext context,
   RequestInfo r, {
+  String? notOut,
   required void Function(bool isShow, int libraryId) onOpen,
 }) {
   final session = SessionScope.of(context);
@@ -648,6 +680,10 @@ Future<bool?> showRequestSheet(
                 const SizedBox(height: 4),
                 Text(tr('{0}  \u00b7  asked for by {1}', [statusLabel(r.status, r.isShow), r.mine ? tr('you') : r.requestedBy]),
                     style: TextStyle(color: r.status == 'failed' ? Pal.amber : Pal.quiet, fontSize: 14)),
+                if (notOut != null && r.status != 'downloading') ...[
+                  const SizedBox(height: 6),
+                  Text(notOut, style: const TextStyle(fontSize: 14)),
+                ],
                 if (r.error != null && r.status == 'failed') ...[
                   const SizedBox(height: 6),
                   Text(r.error!, style: const TextStyle(color: Pal.quiet, fontSize: 12.5)),

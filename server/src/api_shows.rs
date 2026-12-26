@@ -326,7 +326,7 @@ async fn get_episode(
     Ok(Json(EpisodePage { episode, next }))
 }
 
-async fn path_of(s: &AppState, id: i64) -> Result<String, ApiError> {
+pub(crate) async fn path_of(s: &AppState, id: i64) -> Result<String, ApiError> {
     let (path,): (String,) =
         sqlx::query_as("SELECT path FROM episodes WHERE id = ? AND missing = 0")
             .bind(id)

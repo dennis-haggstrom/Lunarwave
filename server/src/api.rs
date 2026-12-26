@@ -68,6 +68,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::preview::routes())
         .merge(crate::recap::routes())
         .merge(crate::release::routes())
+        .merge(crate::small::routes())
         .merge(crate::keyframes::routes())
         .merge(crate::picture_check::routes())
         .merge(crate::api_requests::routes())
@@ -1022,7 +1023,7 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     }))
 }
 
-async fn movie_path(s: &AppState, id: i64) -> Result<String, ApiError> {
+pub(crate) async fn movie_path(s: &AppState, id: i64) -> Result<String, ApiError> {
     let (path,): (String,) = sqlx::query_as("SELECT path FROM movies WHERE id = ? AND missing = 0")
         .bind(id)
         .fetch_optional(&s.db)

@@ -363,3 +363,59 @@ async fn a_subtitle_in_the_film_is_handed_out() {
     let kept: Vec<_> = std::fs::read_dir(s.config.data_dir.join("subtitles")).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(kept.len(), 1, "{kept:?}");
 }
+
+/// The phone asks for a smaller copy, is told to come back, and then gets
+/// it, with the subtitles from inside and from beside the film.
+#[tokio::test]
+async fn a_smaller_copy_for_the_phone() {
+    use tower::ServiceExt;
+    let (s, dir) = state().await;
+    let f = dir.path().join("films/Small (2001).mkv");
+    let srt = dir.path().join("in.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:01,500\nInside\n").unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=320x180:rate=12:duration=3", "-f", "lavfi", "-i", "sine=duration=3", "-i"])
+        .arg(&srt)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:v", "mpeg4", "-c:a", "ac3", "-c:s", "srt", "-metadata:s:s:0", "language=eng"])
+        .arg(&f)
+        .status();
+    if !made.is_ok_and(|x| x.success()) {
+        return;
+    }
+    std::fs::write(f.with_extension("sv.srt"), b"1\n00:00:00,500 --> 00:00:01,500\nH\xe4r\n").unwrap();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, size_bytes, runtime_min, added_at) VALUES (1, '{}', 'Small', 90000000000, 120, '2026')", f.display())).await;
+    let app = crate::api::router(s.clone());
+    let login = axum::http::Request::post("/api/auth/login")
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(r#"{"name":"Dennis","password":"ring","device":"t"}"#))
+        .unwrap();
+    let r = app.clone().oneshot(login).await.unwrap();
+    let r: serde_json::Value = serde_json::from_slice(&axum::body::to_bytes(r.into_body(), 99_999).await.unwrap()).unwrap();
+    let token = r["token"].as_str().unwrap().to_string();
+    let get = async |p: &str| {
+        let r = axum::http::Request::get(p).header("authorization", format!("Bearer {token}")).body(axum::body::Body::empty()).unwrap();
+        app.clone().oneshot(r).await.unwrap()
+    };
+    let sizes: serde_json::Value = serde_json::from_slice(&axum::body::to_bytes(get("/api/sizes?movie=1").await.into_body(), 9999).await.unwrap()).unwrap();
+    assert_eq!(sizes[0]["bytes"], 90_000_000_000i64);
+    let r = get("/api/movies/1/small").await;
+    assert_eq!(r.status(), 503);
+    assert!(r.headers()["retry-after"].to_str().unwrap().parse::<u64>().unwrap() >= 60);
+    let mut body = None;
+    for _ in 0..100 {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        let r = get("/api/movies/1/small").await;
+        if r.status() == 200 {
+            body = Some(axum::body::to_bytes(r.into_body(), 50_000_000).await.unwrap());
+            break;
+        }
+        assert_eq!(r.status(), 503);
+    }
+    let copy = dir.path().join("copy.mkv");
+    std::fs::write(&copy, body.expect("made in time")).unwrap();
+    let p = crate::media::probe_all(&copy.to_string_lossy()).await.unwrap();
+    let kinds: Vec<_> = p["streams"].as_array().unwrap().iter().map(|x| x["codec_name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(kinds, ["h264", "aac", "subrip", "subrip"]);
+    let left: Vec<_> = std::fs::read_dir(dir.path().join("small")).unwrap().flatten().map(|f| f.file_name()).collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+}

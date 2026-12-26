@@ -965,9 +965,9 @@ mod tests {
             std::fs::write(format!("{f}{id}"), "not really a film").unwrap();
         }
         for id in [1, 3] {
-            for p in ["movies/ID", "movies/ID/stream", "movies/ID/convert", "movies/ID/subtitles", "movies/ID/audio", "movies/ID/video",
+            for p in ["movies/ID", "movies/ID/stream", "movies/ID/small", "movies/ID/convert", "movies/ID/subtitles", "movies/ID/audio", "movies/ID/video",
                 "movies/ID/keyframes", "movies/ID/preview", "movies/ID/chapters", "movies/ID/more", "shows/ID", "shows/ID/more",
-                "episodes/ID", "episodes/ID/stream", "episodes/ID/subtitles", "episodes/ID/recap", "thumbs/movie/ID", "thumbs/movie/ID/0", "thumbs/episode/ID"] {
+                "episodes/ID", "episodes/ID/small", "episodes/ID/stream", "episodes/ID/subtitles", "episodes/ID/recap", "thumbs/movie/ID", "thumbs/movie/ID/0", "thumbs/episode/ID"] {
                 let p = format!("/api/{}", p.replace("ID", &id.to_string()));
                 assert_eq!(t.call("GET", &p, &kid, Value::Null).await.0, 404, "{p}");
                 // Written another way, or with the sign-in in the address.

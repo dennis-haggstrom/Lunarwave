@@ -44,6 +44,7 @@ pub mod safety;
 pub mod scanner;
 pub mod shows;
 pub mod sized;
+pub mod small;
 pub mod subcheck;
 pub mod subfix;
 pub mod subquality;

@@ -174,7 +174,7 @@ pub const LINK_HOURS: i64 = 24;
 pub fn plays(path: &str) -> bool {
     let p: Vec<&str> = path.trim_matches('/').split('/').collect();
     match p.as_slice() {
-        ["api", "movies" | "episodes", _, "stream" | "convert" | "preview" | "recap"] => true,
+        ["api", "movies" | "episodes", _, "stream" | "small" | "convert" | "preview" | "recap"] => true,
         ["api", "movies" | "episodes", _, "subtitles" | "picture-sub", _] => true,
         ["api", "thumbs", _, _, _] | ["api", "eye-sound"] => true,
         ["api", "livetv", "channels", _, "stream" | "archive"] => true,
@@ -400,7 +400,7 @@ mod tests {
         for p in ["/api/health", "/api/admin/activity", "/api/admin/overview", "/api/bugs", "/api/bugs/3/pictures/1", "/api/movies/1", "/api/alerts", "/api/livetv/settings"] {
             assert!(get(p), "{p}");
         }
-        for p in ["/api/movies/1/stream", "/api/episodes/1/convert", "/api/livetv/channels/1/stream", "/api/livetv/channels/1/archive",
+        for p in ["/api/movies/1/stream", "/api/movies/1/small", "/api/episodes/1/convert", "/api/livetv/channels/1/stream", "/api/livetv/channels/1/archive",
             "/api/admin/hooks", "/api/me/links", "/api/remote/players/tv/commands", "/api/movies/%31/stream"] {
             assert!(!get(p), "{p}");
         }

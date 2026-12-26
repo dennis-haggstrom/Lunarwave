@@ -7,6 +7,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../device.dart';
+import '../reconnect.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../sub_look.dart';
@@ -147,8 +148,15 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
   int _base = 0;
   double? _target;
   Timer? _commit;
-  String? _error;
   final List<StreamSubscription> _subs = [];
+
+  /// The first stream has shown a picture: what stops now is a lost
+  /// connection, not a missing recording.
+  bool _played = false;
+  /// The last place that was seen, to go on from.
+  double _seen = 0;
+  late final _link = Reconnect(open: () => _open(_target ?? _seen, again: true), gone: tr('No connection to the server.'));
+  late final _stall = StallWatch(_player, onStall: _lost, patience: (played) => Duration(seconds: played ? 12 : 25));
 
   int get _length => widget.programme.stop - widget.programme.start;
   double get _position => _target ?? _base + _player.state.position.inMilliseconds / 1000;
@@ -161,29 +169,57 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
     _session = SessionScope.of(context);
     if (Platform.isAndroid || Platform.isIOS) SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
-    // mpv reports small stream errors too; only say so if nothing plays.
+    // mpv reports small stream errors too; only those where nothing plays.
     _subs.add(_player.stream.error.listen((e) {
+      final opened = _opened;
       Timer(const Duration(seconds: 6), () {
-        if (mounted && _player.state.position == Duration.zero) setState(() => _error = tr('The provider has no recording of this.'));
+        if (mounted && opened == _opened && !_moved) _lost();
       });
     }));
-    _subs.add(_player.stream.position.listen((p) {
-      if (_error != null && p > Duration.zero && mounted) setState(() => _error = null);
+    // The stream ended: at the programme's end, or long before it.
+    _subs.add(_player.stream.completed.listen((done) {
+      if (done && _target == null && (!_moved || _seen < _length - 60)) _lost();
     }));
+    _subs.add(_player.stream.position.listen((p) {
+      if (p <= Duration.zero) return;
+      _moved = true;
+      _played = true;
+      if (_target == null) _seen = _base + p.inMilliseconds / 1000;
+      _link.fine();
+    }));
+    _stall;
     _open(0);
   }
 
-  Future<void> _open(int at) async {
+  /// Counts the streams opened, and whether this one has shown anything.
+  int _opened = 0;
+  bool _moved = false;
+
+  void _lost() {
+    if (!mounted) return;
+    // Twice nothing at all: the provider kept no recording.
+    if (!_played && _link.tries >= 2) return _link.stop(tr('The provider has no recording of this.'));
+    _link.lost();
+  }
+
+  Future<void> _open(double secs, {bool again = false}) async {
+    if (!mounted) return;
+    final at = secs.clamp(0, _length > 60 ? _length - 30 : 0).round();
     final start = widget.programme.start + at;
+    _opened++;
+    _moved = false;
     _base = at - (start % 60); // the server starts on the whole minute
-    setState(() => _error = null);
+    _seen = at.toDouble();
+    _target = null;
+    _stall.reset();
+    if (!again) _link.fine();
+    setState(() {});
     await _player.open(Media(_session.archiveUrl(widget.channel.id, start, widget.programme.stop)));
   }
 
   Future<void> _seekTo(double secs) async {
     _commit?.cancel();
-    setState(() => _target = null);
-    await _open(secs.clamp(0, _length - 30).round());
+    await _open(secs);
   }
 
   void _jump(double by) {
@@ -196,6 +232,8 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
   @override
   void dispose() {
     _commit?.cancel();
+    _stall.dispose();
+    _link.dispose();
     for (final s in _subs) {
       s.cancel();
     }
@@ -230,14 +268,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
             safe: desktop ? EdgeInsets.zero : MediaQuery.paddingOf(context) + const EdgeInsets.fromLTRB(8, 0, 8, 6),
           ),
         ),
-        if (_error != null)
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-              decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(20)),
-              child: Text(_error!, style: const TextStyle(color: Colors.white, fontSize: 15)),
-            ),
-          ),
+        Positioned.fill(child: ReconnectNote(_link)),
       ]),
     );
   }
