@@ -407,3 +407,34 @@ async fn the_flow_of_version_366_loses_only_its_opus_box() {
         assert_eq!(all, vec![("old".to_string(), av1.clone()), (flows::hevc_dolby().description, new.replace("5000,", "6000,"))]);
     }
 }
+
+#[test]
+fn one_subtitle_of_each_language_stays() {
+    use crate::subfix::Cue;
+    let said = |n: i64, sdh: bool| -> Vec<Cue> {
+        (0..n)
+            .map(|i| Cue { start: i * 3000, end: i * 3000 + 2000, text: if sdh && i % 4 == 0 { "[door creaks]\nJOHN: Who is there?".into() } else { "Who is there tonight?".into() } })
+            .collect()
+    };
+    let sub = |codec: &str, lang: &str| stream("subtitle", codec, |s| tag(s, "language", lang));
+    // Nothing says which English one is SDH, as in many MP4 releases.
+    let mut p = release();
+    p.streams.truncate(3);
+    p.streams.extend([sub("mov_text", "eng"), sub("mov_text", "eng"), sub("mov_text", "eng"), sub("hdmv_pgs_subtitle", "swe"), sub("subrip", "swe")]);
+    p.streams.push(stream("subtitle", "subrip", |s| {
+        tag(s, "language", "eng");
+        s.disposition.forced = 1;
+    }));
+    let mut plan = hevc(&p);
+    assert_eq!(plan.subs, vec![0, 1, 2, 3, 4, 5]);
+    assert_eq!(flows::subtitles_to_compare(&plan, &p), vec![0, 1, 2]);
+    // 0 = SDH, 1 = only the foreign parts, 2 = the plain one.
+    let lines = [(0, said(900, true)), (1, said(20, false)), (2, said(880, false))].into();
+    flows::one_subtitle_each(&mut plan, &p, &lines);
+    assert_eq!(plan.subs, vec![2, 4, 5]);
+    assert!(plan.changes.iter().any(|c| c.starts_with("remove subtitle 1 ")));
+    // Text that can't be read: the first one.
+    let mut plan = hevc(&p);
+    flows::one_subtitle_each(&mut plan, &p, &Default::default());
+    assert_eq!(plan.subs, vec![0, 4, 5]);
+}

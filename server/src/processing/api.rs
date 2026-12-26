@@ -460,7 +460,8 @@ async fn test_flow(
         graph: t.graph,
     });
     let start = all.last().expect("just pushed").clone();
-    let plan = super::flows::plan_at(&start, &all, &probe, path);
+    let mut plan = super::flows::plan_at(&start, &all, &probe, path);
+    super::choose_subtitles(&mut plan, &probe, path).await;
     let file = {
         let mut parts = Vec::new();
         if let Some(v) = probe.video() {

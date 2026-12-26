@@ -282,6 +282,9 @@ pub struct Plan {
     pub audio: Vec<AudioOut>,
     /// Subtitle streams kept (position among the file's subtitles).
     pub subs: Vec<usize>,
+    /// A "Keep subtitles in" box was reached: one of each language stays,
+    /// named after it (see `one_subtitle_each`).
+    pub one_sub_each: bool,
     /// What changes, in words, for the history.
     pub changes: Vec<String>,
     pub arr_import: bool,
@@ -959,6 +962,7 @@ fn audio_opus(
 }
 
 fn subtitles_keep(plan: &mut Plan, p: &Probe, languages: &[String]) {
+    plan.one_sub_each = true;
     let subs = p.subtitles();
     let mut changes = Vec::new();
     plan.subs.retain(|i| {
@@ -975,6 +979,61 @@ fn subtitles_keep(plan: &mut Plan, p: &Probe, languages: &[String]) {
         keep
     });
     plan.changes.extend(changes);
+}
+
+fn forced(s: &Stream) -> bool {
+    s.disposition.forced == 1 || s.title().is_some_and(|t| t.to_lowercase().contains("forced"))
+}
+
+fn text_subtitle(s: &Stream) -> bool {
+    !["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"].iter().any(|c| s.is_codec(c))
+}
+
+/// The kept subtitles that share a language, forced ones left out.
+fn same_language(plan: &Plan, p: &Probe) -> Vec<Vec<usize>> {
+    let subs = p.subtitles();
+    let mut by: std::collections::BTreeMap<String, Vec<usize>> = Default::default();
+    for &i in plan.subs.iter().filter(|&&i| plan.one_sub_each && !forced(subs[i])) {
+        let l = subs[i].language().unwrap_or("und");
+        let l = crate::subcheck::lang_code(l).map_or_else(|| l.to_lowercase(), String::from);
+        by.entry(l).or_default().push(i);
+    }
+    by.into_values().filter(|v| v.len() > 1).collect()
+}
+
+/// The subtitles that have to be read to choose between them.
+pub fn subtitles_to_compare(plan: &Plan, p: &Probe) -> Vec<usize> {
+    let subs = p.subtitles();
+    same_language(plan, p)
+        .into_iter()
+        .map(|v| v.into_iter().filter(|&i| text_subtitle(subs[i])).collect::<Vec<_>>())
+        .filter(|v| v.len() > 1)
+        .flatten()
+        .collect()
+}
+
+/// One subtitle of each language stays, beside a forced one: text before
+/// pictures, a whole one before one with a few lines, and the one with the
+/// fewest sound descriptions, as many releases don't say which is SDH.
+/// `lines` has the text of `subtitles_to_compare`.
+pub fn one_subtitle_each(plan: &mut Plan, p: &Probe, lines: &std::collections::HashMap<usize, Vec<crate::subfix::Cue>>) {
+    let subs = p.subtitles();
+    let len = |c: &[crate::subfix::Cue]| c.iter().map(|c| c.text.chars().count()).sum::<usize>();
+    for group in same_language(plan, p) {
+        let count = |i: usize| lines.get(&i).map_or(0, Vec::len);
+        let most = group.iter().map(|&i| count(i)).max().unwrap_or(0);
+        let described = |i: usize| {
+            let Some(c) = lines.get(&i).filter(|c| len(c) > 0) else { return 0 };
+            let percent = 100 - 100 * len(&crate::subfix::clean_sdh(c)).min(len(c)) / len(c);
+            // A song or a sign here and there is in every subtitle.
+            if percent < 2 { 0 } else { percent }
+        };
+        let best = group.iter().copied().min_by_key(|&i| (!text_subtitle(subs[i]), count(i) * 2 < most, described(i), i));
+        for i in group.into_iter().filter(|&i| Some(i) != best) {
+            plan.subs.retain(|&k| k != i);
+            plan.changes.push(format!("remove subtitle {} ({}), one of each language stays", i + 1, subs[i].describe()));
+        }
+    }
 }
 
 fn subtitles_remove(plan: &mut Plan, p: &Probe, pattern: &str) {

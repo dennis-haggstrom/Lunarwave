@@ -867,7 +867,9 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             .iter()
             .find(|f| Some(f.id) == job.flow_id)
             .ok_or_else(|| anyhow::anyhow!("the library has no flow"))?;
-        flows::plan_at(start, &all, &probe, &job.path)
+        let mut plan = flows::plan_at(start, &all, &probe, &job.path);
+        choose_subtitles(&mut plan, &probe, &job.path).await;
+        plan
     };
     let flows_used = Some(plan.flows_used.join(" → "));
     log.line(format!("Flow: {}", plan.flows_used.join(" → ")));
@@ -1234,6 +1236,14 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             format!("-c:s:{n}"),
             if mp4_text { "srt" } else { "copy" }.into(),
         ]);
+        let name = match subs.get(*i).and_then(|t| t.language()).and_then(crate::subcheck::lang_code) {
+            Some("en") => "English",
+            Some("sv") => "Swedish",
+            _ => continue,
+        };
+        if plan.one_sub_each {
+            a.extend([format!("-metadata:s:s:{n}"), format!("title={name}")]);
+        }
     }
     a.extend([
         "-c:t".into(),
@@ -1245,6 +1255,23 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     ]);
     a.push(tmp.to_string_lossy().into());
     a
+}
+
+/// Where a language has several subtitles, their text decides which stays.
+async fn choose_subtitles(plan: &mut Plan, p: &probe::Probe, path: &str) {
+    if plan.skipped.is_some() || plan.failed.is_some() {
+        return;
+    }
+    let mut lines = std::collections::HashMap::new();
+    for i in flows::subtitles_to_compare(plan, p) {
+        match crate::subfix::read_subtitle(path, Some(i)).await {
+            Ok(c) => {
+                lines.insert(i, c);
+            }
+            Err(e) => tracing::warn!("processing: subtitle {} of {path}: {e:#}", i + 1),
+        }
+    }
+    flows::one_subtitle_each(plan, p, &lines);
 }
 
 async fn convert(
