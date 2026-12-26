@@ -1,5 +1,33 @@
 [
  {
+  "id": 53,
+  "date": "2026-12-26",
+  "title": "Nineteen improvements",
+  "items": [
+   "Player: choose the speed. Shows you have already seen can be watched again from the start",
+   "Phones: a smaller copy when you download, the total size before you download a season, and your finger instead of the PIN when you switch person",
+   "Web and Samsung: skip the intro, the next episode starts by itself, and pictures on the timeline",
+   "Search finds Swedish and original titles",
+   "Requests show when a film comes out, and there is a calendar of what is coming",
+   "Google TV: what you are watching is shown on the TV's home screen",
+   "Choose the size and colour of the subtitles under Settings",
+   "TV programmes you watch afterwards reconnect by themselves"
+  ],
+  "sv": {
+   "title": "Nitton förbättringar",
+   "items": [
+    "Spelaren: välj hastighet. Serier du redan har sett kan ses om från början",
+    "Telefoner: en mindre kopia när du laddar ner, hela storleken innan du laddar ner en säsong, och fingret i stället för pinkoden när du byter person",
+    "Webben och Samsung: hoppa över introt, nästa avsnitt startar av sig själv och bilder på tidslinjen",
+    "Sökningen hittar svenska titlar och originaltitlar",
+    "Önskemål visar när en film kommer ut, och det finns en kalender över det som är på väg",
+    "Google TV: det du håller på att titta på visas på tv:ns startsida",
+    "Välj storlek och färg på undertexterna under Inställningar",
+    "Tv-program som du ser i efterhand återansluter av sig själva"
+   ]
+  }
+ },
+ {
   "id": 52,
   "date": "2026-12-26",
   "title": "The app updates itself",
@@ -324,13 +352,5 @@
     "Även aviseringar och felmeddelanden kommer på ditt språk."
    ]
   }
- },
- {
-  "id": 33,
-  "date": "2026-12-24",
-  "title": "Your own downloads",
-  "items": [
-   "Downloads belong to a person: everyone who uses the phone sees only their own. Older downloads stay with the grown-ups."
-  ]
  }
 ]
