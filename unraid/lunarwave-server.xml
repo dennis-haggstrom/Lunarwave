@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Lunarwave</Name>
-  <Repository>ghcr.io/dennis-haggstrom/palantiri-server:latest</Repository>
-  <Registry>https://github.com/dennis-haggstrom/Lunarwave/pkgs/container/palantiri-server</Registry>
+  <Repository>ghcr.io/dennis-haggstrom/lunarwave-server:latest</Repository>
+  <Registry>https://github.com/dennis-haggstrom/Lunarwave/pkgs/container/lunarwave-server</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
@@ -11,13 +11,13 @@
   <Icon>https://raw.githubusercontent.com/dennis-haggstrom/Lunarwave/claude/project-thread-uq2zzs/server/src/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8420]/</WebUI>
   <Config Name="Port" Target="8420" Default="8420" Mode="tcp" Description="Port the apps connect to" Type="Port" Display="always" Required="true">8420</Config>
-  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/palantiri" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/palantiri</Config>
+  <Config Name="Appdata" Target="/data" Default="/mnt/user/appdata/lunarwave" Mode="rw" Description="Database and artwork" Type="Path" Display="always" Required="true">/mnt/user/appdata/lunarwave</Config>
   <Config Name="Movies" Target="/media/movies" Default="/mnt/user/Movies" Mode="rw" Description="Your Movies share. Read/write so Processing can convert files (it only writes when a Processing library for it is turned on)." Type="Path" Display="always" Required="true">/mnt/user/Movies</Config>
-  <Config Name="Shows" Target="/media/tv" Default="/mnt/disk2/shows" Mode="rw" Description="Your TV shows folder. Read/write for Processing, as above." Type="Path" Display="always" Required="false">/mnt/disk2/shows</Config>
+  <Config Name="Shows" Target="/media/tv" Default="/mnt/user/Shows" Mode="rw" Description="Your TV shows folder. Read/write for Processing, as above." Type="Path" Display="always" Required="false">/mnt/user/Shows</Config>
   <Config Name="Downloads" Target="/media/downloads" Default="/mnt/user/Downloads" Mode="rw" Description="Where SABnzbd puts finished downloads, for the Processing libraries (Downloads: films / shows)" Type="Path" Display="always" Required="false">/mnt/user/Downloads</Config>
-  <Config Name="Recycle bin" Target="PALANTIRI_RECYCLE" Default="/media/downloads/recycle-bin" Mode="" Description="Where Processing puts originals it replaced. Empty = delete them once the new file checks out." Type="Variable" Display="always" Required="false">/media/downloads/recycle-bin</Config>
+  <Config Name="Recycle bin" Target="LUNARWAVE_RECYCLE" Default="/media/downloads/recycle-bin" Mode="" Description="Where Processing puts originals it replaced. Empty = delete them once the new file checks out." Type="Variable" Display="always" Required="false">/media/downloads/recycle-bin</Config>
   <Config Name="Graphics card" Target="/dev/dri" Default="/dev/dri" Mode="" Description="Intel Arc / Intel / AMD GPU for converting AV1 (e.g. for a Chromecast 4K)" Type="Device" Display="always" Required="false">/dev/dri</Config>
-  <Config Name="Video conversion" Target="PALANTIRI_HWACCEL" Default="auto" Mode="" Description="auto = use the GPU if it works, none = CPU only" Type="Variable" Display="advanced" Required="false">auto</Config>
+  <Config Name="Video conversion" Target="LUNARWAVE_HWACCEL" Default="auto" Mode="" Description="auto = use the GPU if it works, none = CPU only" Type="Variable" Display="advanced" Required="false">auto</Config>
   <Config Name="TMDB API key" Target="TMDB_API_KEY" Default="" Mode="" Description="Free key from themoviedb.org, for posters and details" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Radarr address" Target="RADARR_URL" Default="http://192.168.1.10:7878" Mode="" Description="Where film requests are sent" Type="Variable" Display="always" Required="false">http://192.168.1.10:7878</Config>
   <Config Name="OpenSubtitles API key" Target="OPENSUBTITLES_API_KEY" Default="" Mode="" Description="opensubtitles.com consumer API key (fetches missing subtitles)" Type="Variable" Display="always" Required="false" Mask="true"></Config>
@@ -25,7 +25,7 @@
   <Config Name="OpenSubtitles password" Target="OPENSUBTITLES_PASSWORD" Default="" Mode="" Description="opensubtitles.com password" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="User" Target="PUID" Default="99" Mode="" Description="The server runs as this user instead of root (99 = nobody, who owns Unraid's shares). 0 = root." Type="Variable" Display="advanced" Required="false">99</Config>
   <Config Name="Group" Target="PGID" Default="100" Mode="" Description="The group it runs as (100 = users)" Type="Variable" Display="advanced" Required="false">100</Config>
-  <Config Name="Read-only key" Target="PALANTIRI_READONLY_TOKEN" Default="" Mode="" Description="Optional. A long random key (24+ characters) that can look at everything the Keeper sees but change nothing. For Claude's cloud sessions." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
+  <Config Name="Read-only key" Target="LUNARWAVE_READONLY_TOKEN" Default="" Mode="" Description="Optional. A long random key (24+ characters) that can look at everything the Keeper sees but change nothing." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Radarr API key" Target="RADARR_API_KEY" Default="" Mode="" Description="Radarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
   <Config Name="Sonarr address" Target="SONARR_URL" Default="http://192.168.1.10:8989" Mode="" Description="Where show requests are sent" Type="Variable" Display="always" Required="false">http://192.168.1.10:8989</Config>
   <Config Name="Sonarr API key" Target="SONARR_API_KEY" Default="" Mode="" Description="Sonarr: Settings, General, API Key" Type="Variable" Display="always" Required="false" Mask="true"></Config>
@@ -33,6 +33,6 @@
   <Config Name="Radarr quality profile" Target="RADARR_QUALITY_PROFILE" Default="" Mode="" Description="Optional name or id. Blank = the first profile" Type="Variable" Display="advanced" Required="false"></Config>
   <Config Name="Sonarr root folder" Target="SONARR_ROOT_FOLDER" Default="" Mode="" Description="Optional. Blank = Sonarr's first root folder" Type="Variable" Display="advanced" Required="false"></Config>
   <Config Name="Sonarr quality profile" Target="SONARR_QUALITY_PROFILE" Default="" Mode="" Description="Optional name or id. Blank = the first profile" Type="Variable" Display="advanced" Required="false"></Config>
-  <Config Name="Keeper name" Target="PALANTIRI_ADMIN_USER" Default="Admin" Mode="" Description="First admin account (only used when there are no users)" Type="Variable" Display="always" Required="false">Admin</Config>
-  <Config Name="Keeper password" Target="PALANTIRI_ADMIN_PASSWORD" Default="" Mode="" Description="Password for the first admin account" Type="Variable" Display="always" Required="false" Mask="true"></Config>
+  <Config Name="Keeper name" Target="LUNARWAVE_ADMIN_USER" Default="Admin" Mode="" Description="First admin account (only used when there are no users)" Type="Variable" Display="always" Required="false">Admin</Config>
+  <Config Name="Keeper password" Target="LUNARWAVE_ADMIN_PASSWORD" Default="" Mode="" Description="Password for the first admin account" Type="Variable" Display="always" Required="false" Mask="true"></Config>
 </Container>

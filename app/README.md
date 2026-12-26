@@ -1,17 +1,8 @@
-# palantiri
+# The Lunarwave apps
 
-A new Flutter project.
+One Flutter app for Android phones and tablets, Google TV, Windows and Linux. What it looks like and how to build it is in the [main README](../README.md#build-it-yourself).
 
-## Getting Started
-
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- `lib/src/ui/` is what you see; `lib/src/` is the rest (casting, downloads, updates, the player on Android TV).
+- `rust/` connects the app to `core/`, the Rust code that talks to the server.
+- `assets/changes.json` is the "What's new" list in the apps and on the server's web page.
+- `lib/src/swedish.dart` holds every text in Swedish. A new text needs one there, and `flutter test` checks it.
