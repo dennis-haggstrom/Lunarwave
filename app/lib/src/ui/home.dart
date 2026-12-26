@@ -29,6 +29,7 @@ import 'backdrop.dart';
 import 'wave.dart';
 import 'theme.dart';
 import 'tv.dart';
+import '../tv_home.dart';
 import 'widgets.dart';
 import '../words.dart';
 
@@ -140,6 +141,7 @@ class _HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     Mine.instance.addListener(_mineChanged);
+    if (Device.isTv) _back;
     language.addListener(_languageChanged);
   }
 
@@ -188,6 +190,7 @@ class _HomePageState extends State<HomePage> {
           _fill(h, all, shows);
           _offline = false;
         });
+        unawaited(TvHome.show(s, h));
       }
     } catch (_) {}
   }
@@ -227,6 +230,8 @@ class _HomePageState extends State<HomePage> {
         _error = null;
         _offline = false;
       });
+      unawaited(TvHome.show(s, _home!));
+      if (_askedWho || !s.askWho) unawaited(_openPressed());
     } catch (e) {
       if (!mounted) return;
       // This sign-in waits for its PIN (the app was closed at "Who's
@@ -278,6 +283,29 @@ class _HomePageState extends State<HomePage> {
   }
 
   static bool _askedWho = false;
+
+  /// Google TV: pressed in the TV's own Continue watching, so play it, over
+  /// whatever page the app was on.
+  Future<void> _openPressed() async {
+    final s = SessionScope.read(context);
+    final what = await TvHome.opened(s);
+    if (what == null || !mounted) return;
+    try {
+      final item = what.$1 == MediaKind.movie
+          ? Playable.film(await s.film(what.$2))
+          : Playable.episode((await s.episode(what.$2)).episode);
+      if (!mounted) return;
+      final nav = Navigator.of(context)..popUntil((r) => r.isFirst);
+      await nav.push(MaterialPageRoute<void>(builder: (_) => PlayerPage(item: item, resume: true)));
+      if (mounted) unawaited(_refresh());
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(plain(e))));
+    }
+  }
+
+  late final AppLifecycleListener _back = AppLifecycleListener(onResume: () {
+    if (mounted && _home != null && (_askedWho || !SessionScope.read(context).askWho)) unawaited(_openPressed());
+  });
 
   Future<void> _openLibrary(bool isShow, int id) async {
     final s = SessionScope.of(context);
@@ -604,6 +632,7 @@ class _HomePageState extends State<HomePage> {
   void dispose() {
     Mine.instance.removeListener(_mineChanged);
     language.removeListener(_languageChanged);
+    if (Device.isTv) _back.dispose();
     _retry?.cancel();
     _scroll.dispose();
     _search.dispose();

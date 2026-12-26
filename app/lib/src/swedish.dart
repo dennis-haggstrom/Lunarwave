@@ -985,4 +985,6 @@ const swedish = <String, String>{
   'A black box': 'En svart ruta',
   'Size, colour and what is behind the letters.': 'Storlek, färg och vad som är bakom bokstäverna.',
   'For you, on all your devices. Subtitles that are pictures, as on some Blu-rays, keep their own look.': 'För dig, på alla dina enheter. Undertexter som är bilder, som på vissa Blu-ray, behåller sitt eget utseende.',
+  "On the TV's home screen": 'På tv:ns startskärm',
+  'Continue watching and next episodes show there too, before you open Lunarwave. They are those of whoever used the app last.': 'Fortsätt titta och nästa avsnitt syns där också, innan du öppnar Lunarwave. De hör till den som använde appen senast.',
 };

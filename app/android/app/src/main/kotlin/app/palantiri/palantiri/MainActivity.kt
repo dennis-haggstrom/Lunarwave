@@ -164,6 +164,12 @@ class MainActivity : FlutterActivity() {
         tv && Build.DEVICE != "sabrina"
     }
 
+    /** Pressed on the TV's home screen while the app was in the background. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun getTransparencyMode(): TransparencyMode =
         if (exoTv) TransparencyMode.transparent else TransparencyMode.opaque
     /** True while a film plays on a phone: leaving the app shrinks it into a small window. */
@@ -219,6 +225,19 @@ class MainActivity : FlutterActivity() {
                     // Without a cast session (or Google's services) there is nothing to style.
                     try { styleCastSubtitles() } catch (_: Exception) {}
                     result.success(null)
+                }
+                "tvHome" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val items = call.arguments as? List<Map<String, Any?>> ?: emptyList()
+                    // Off the screen's own thread; a box without that row just has none.
+                    if (exoTv || Build.DEVICE == "sabrina") Thread { try { TvHome.show(applicationContext, items) } catch (_: Exception) {} }.start()
+                    result.success(null)
+                }
+                "opened" -> {
+                    // Once: turning back to the app later shouldn't play it again.
+                    val what = TvHome.opened(intent)
+                    if (what != null) intent = Intent(this, MainActivity::class.java)
+                    result.success(what)
                 }
                 "capabilities" -> result.success(capabilities())
                 "playHdr" -> {

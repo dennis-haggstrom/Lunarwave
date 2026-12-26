@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import '../sub_look.dart';
+import '../tv_home.dart';
 import '../together.dart';
 import 'player.dart';
 import '../updates.dart';
@@ -519,6 +520,21 @@ class _GroupState extends State<_Group> {
         ];
       case SettingsGroup.look:
         return [
+          if (Device.isTv)
+            _Row(
+              icon: Icons.tv_rounded,
+              title: tr("On the TV's home screen"),
+              text: tr('Continue watching and next episodes show there too, before you open Lunarwave. They are those of whoever used the app last.'),
+              on: s.tvHome,
+              onTap: () {
+                setState(() => s.tvHome = !s.tvHome);
+                if (s.tvHome) {
+                  s.home().then((h) => TvHome.show(s, h)).catchError((_) {});
+                } else {
+                  TvHome.clear();
+                }
+              },
+            ),
           _Row(
             icon: Icons.ac_unit_rounded,
             title: tr('Seasonal touches'),

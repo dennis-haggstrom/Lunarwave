@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'device.dart';
 import 'later.dart';
+import 'tv_home.dart';
 import 'words.dart';
 import 'sub_look.dart';
 import 'mine.dart' show ServerError, callServer;
@@ -468,6 +469,7 @@ class Session extends ChangeNotifier {
   Future<void> signOut() async {
     if (looking) return stopLooking();
     unawaited(Device.stopRequests());
+    unawaited(TvHome.clear());
     final me = user?.id;
     _saveProfiles(profiles..removeWhere((p) => p['id'] == me));
     final t = token;
@@ -661,6 +663,11 @@ class Session extends ChangeNotifier {
   set haptics(bool v) => _prefs.setBool('haptics', v);
   bool get clicks => _prefs.getBool('clicks') ?? false;
   set clicks(bool v) => _prefs.setBool('clicks', v);
+
+  /// Google TV: half-watched films and next episodes on the TV's own home
+  /// screen.
+  bool get tvHome => _prefs.getBool('tv_home') ?? true;
+  set tvHome(bool v) => _prefs.setBool('tv_home', v);
 
   /// Ask who's watching each time the app starts (set per device).
   bool get askWho => _prefs.getBool('ask_who') ?? false;
