@@ -1,5 +1,19 @@
 [
  {
+  "id": 60,
+  "date": "2026-12-26",
+  "title": "A smarter commentary check",
+  "items": [
+   "The commentary check now tells late subtitles from a commentary"
+  ],
+  "sv": {
+   "title": "Smartare kontroll av kommentarspår",
+   "items": [
+    "Kontrollen av kommentarspår skiljer nu på undertexter ur takt och kommentarspår"
+   ]
+  }
+ },
+ {
   "id": 59,
   "date": "2026-12-26",
   "title": "Dolby badges on films",
@@ -310,20 +324,6 @@
     "På stora skärmar och 4K-skärmar växer text, affischer och menyer med fönstret",
     "På ultrabreda skärmar visas kanaler och avsnitt i två spalter, och filmbilderna beskärs inte längre till en remsa",
     "Webbsidan växer också på stora skärmar"
-   ]
-  }
- },
- {
-  "id": 40,
-  "date": "2026-12-25",
-  "title": "Subtitles that were missing on Chromecast",
-  "items": [
-   "Films with only Blu-ray picture subtitles now show them on Chromecast and when you cast"
-  ],
-  "sv": {
-   "title": "Undertexter som saknades på Chromecast",
-   "items": [
-    "Filmer som bara har bildundertexter från Blu-ray visar dem nu på Chromecast och när du castar"
    ]
   }
  }
