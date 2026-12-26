@@ -16,6 +16,7 @@ use std::process::Stdio;
 use serde::{Deserialize, Serialize};
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
+use tokio::sync::Mutex;
 
 use super::listen::{self, Track, Verdict};
 use crate::{AppState, now};
@@ -444,12 +445,18 @@ pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
     Ok(n)
 }
 
-/// After a library scan: what is new or was changed, unless a check runs
-/// already (the next scan is never far away).
+/// After a library scan: what is new or was changed. When a check runs
+/// already, it goes round once more at the end, so a file that was just fixed
+/// is looked at again.
 pub fn after_scan(s: &AppState) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static AGAIN: AtomicBool = AtomicBool::new(false);
+    AGAIN.store(true, Ordering::SeqCst);
     let s = s.clone();
     tokio::spawn(async move {
-        if s.audiocheck_lock.try_lock().is_ok() {
+        static ONE: Mutex<()> = Mutex::const_new(());
+        let Ok(_one) = ONE.try_lock() else { return };
+        while AGAIN.swap(false, Ordering::SeqCst) {
             if let Err(e) = run(&s, false).await {
                 tracing::warn!("audio check failed: {e:#}");
             }
