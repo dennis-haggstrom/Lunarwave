@@ -66,7 +66,10 @@ adb shell setenforce 0
 adb shell 'rm -rf /data/local/tmp/perm; mkdir /data/local/tmp/perm; cp -a /vendor/etc/permissions/. /data/local/tmp/perm/
   echo "<permissions><feature name=\"android.software.leanback\"/></permissions>" > /data/local/tmp/perm/tv.xml
   chmod -R a+rX /data/local/tmp/perm
-  nsenter -t 1 -m -- mount -o bind /data/local/tmp/perm /vendor/etc/permissions
+  B="mount -o bind /data/local/tmp/perm /vendor/etc/permissions"
+  $B || nsenter --mount=/proc/1/ns/mnt $B || nsenter -m/proc/1/ns/mnt $B
+  grep -q /vendor/etc/permissions /proc/1/mounts || nsenter --mount=/proc/1/ns/mnt $B
+  grep /vendor/etc/permissions /proc/1/mounts
   setprop sys.boot_completed 0; stop; start'
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
 sleep 10
