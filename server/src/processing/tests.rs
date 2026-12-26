@@ -278,3 +278,83 @@ fn a_track_is_named_after_its_own_language() {
     assert_eq!(super::flows::track_title(Some("jpn"), "eng", "English"), "Japanese");
     assert_eq!(super::flows::track_title(Some("xyz"), "eng", "English"), "XYZ");
 }
+
+fn dolby_vision(p: &mut Probe, profile: i64, kbps: &str) {
+    p.streams[0].side_data_list = vec![serde_json::json!({"side_data_type": "DOVI configuration record", "dv_profile": profile})];
+    tag(&mut p.streams[0], "BPS", kbps);
+}
+
+fn hevc(p: &Probe) -> flows::Plan {
+    let f = flows::hevc_dolby();
+    let plan = flows::plan(&f, std::slice::from_ref(&f), p);
+    assert!(plan.arr_import);
+    plan
+}
+
+#[test]
+fn hevc_flow_keeps_dolby_vision_and_truehd() {
+    for profile in [7, 8] {
+        let mut p = release();
+        dolby_vision(&mut p, profile, "60000000");
+        let plan = hevc(&p);
+        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, dolby: true });
+        // Opus 7.1 and stereo first, the TrueHD last; the commentary goes.
+        assert_eq!(plan.audio.len(), 3, "{:?}", plan.audio);
+        assert!(matches!(plan.audio[0], AudioOut::Opus { input: 0, stereo: false, .. }));
+        assert_eq!(plan.audio[2], AudioOut::Copy { input: 0 });
+        assert!(!plan.changes.iter().any(|c| c.starts_with("remove audio track 1 ")));
+        assert!(plan.changes.iter().any(|c| c.starts_with("remove audio track 2 ")));
+        assert_eq!(plan.subs, vec![0, 2]);
+    }
+}
+
+#[test]
+fn hevc_flow_leaves_its_own_work_alone() {
+    let mut p = release();
+    dolby_vision(&mut p, 8, "15900000");
+    let opus = |ch| stream("audio", "opus", |s| {
+        s.channels = Some(ch);
+        tag(s, "language", "eng");
+    });
+    p.streams.splice(1..3, [opus(8), opus(2), p.streams[1].clone()]);
+    p.streams.truncate(5);
+    let plan = hevc(&p);
+    assert!(plan.nothing_to_do(), "{:?}", plan.changes);
+}
+
+#[test]
+fn hevc_flow_keeps_the_best_of_other_files() {
+    // A show from a streaming service: profile 5, Dolby Digital Plus.
+    let mut p = release();
+    dolby_vision(&mut p, 5, "25000000");
+    p.streams[1].codec_name = Some("eac3".into());
+    p.streams[1].channels = Some(6);
+    let plan = hevc(&p);
+    assert_eq!(plan.video, VideoOut::Copy);
+    assert_eq!(plan.audio.last(), Some(&AudioOut::Copy { input: 0 }));
+    // Without Dolby: HEVC all the same, and Opus from the DTS.
+    let mut p = release();
+    p.streams[0].codec_name = Some("h264".into());
+    p.streams[0].height = Some(1080);
+    p.streams[1].codec_name = Some("dts".into());
+    let plan = hevc(&p);
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, dolby: false });
+    assert_eq!(plan.audio.len(), 2);
+    // AV1 made by the other flows isn't converted again.
+    p.streams[0].codec_name = Some("av1".into());
+    assert_eq!(hevc(&p).video, VideoOut::Copy);
+}
+
+#[test]
+fn a_commentary_in_truehd_is_not_kept() {
+    let mut p = release();
+    // The guard before a conversion marked the first track.
+    p.streams[1].disposition = Disposition { comment: 1, ..Disposition::default() };
+    p.streams.insert(2, stream("audio", "truehd", |s| {
+        s.channels = Some(6);
+        tag(s, "language", "eng");
+    }));
+    let plan = hevc(&p);
+    assert_eq!(plan.audio.last(), Some(&AudioOut::Copy { input: 1 }));
+    assert!(!plan.audio.contains(&AudioOut::Copy { input: 0 }));
+}

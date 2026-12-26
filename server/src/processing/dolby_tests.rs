@@ -1,0 +1,142 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use dolby_vision::rpu::extension_metadata::blocks::{ExtMetadataBlock, ExtMetadataBlockLevel1};
+use dolby_vision::rpu::generate::GenerateConfig;
+
+use super::*;
+
+const FRAMES: usize = 72;
+
+fn run(cmd: &str, args: &[&str]) {
+    let out = Command::new(cmd).args(args).output().unwrap();
+    assert!(matches!(out.status.code(), Some(0 | 1)), "{cmd}: {}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+}
+
+/// Data that says which picture it belongs to (its brightest spot is 2100 + n).
+fn marked(n: usize, profile: u8) -> Vec<u8> {
+    let mut rpu = DoviRpu::profile81_config(&GenerateConfig::default()).unwrap();
+    let dm = rpu.vdr_dm_data.as_mut().unwrap();
+    dm.replace_metadata_block(ExtMetadataBlock::Level1(ExtMetadataBlockLevel1::new(0, 2100 + n as u16, 1500))).unwrap();
+    if profile == 7 {
+        rpu.convert_with_mode(ConversionMode::ToMel).unwrap();
+    }
+    rpu.write_hevc_unspec62_nalu().unwrap()
+}
+
+fn mark_of(nal: &[u8]) -> (u8, usize) {
+    let rpu = DoviRpu::parse_unspec62_nalu(nal).unwrap();
+    match rpu.vdr_dm_data.as_ref().unwrap().get_block(1) {
+        Some(ExtMetadataBlock::Level1(l)) => (rpu.dovi_profile, l.max_pq as usize - 2100),
+        _ => panic!("no level 1"),
+    }
+}
+
+/// A film with B-pictures, sound, a chapterless subtitle and Dolby Vision
+/// data in every picture. Profile 7 also gets a (made-up) second layer.
+fn film(dir: &Path, profile: u8) -> PathBuf {
+    let (plain, bare, out) = (dir.join("plain.mkv"), dir.join("bare.hevc"), dir.join("film.mkv"));
+    let srt = dir.join("s.srt");
+    std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:01,500\nHello\n").unwrap();
+    run("ffmpeg", &[
+        "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=24000/1001:d=3.003",
+        "-f", "lavfi", "-i", "sine=d=3:r=48000", "-i", srt.to_str().unwrap(),
+        "-map", "0", "-map", "1", "-map", "2", "-c:v", "libx265", "-preset", "fast", "-x265-params", "log-level=error:bframes=4",
+        "-pix_fmt", "yuv420p10le", "-color_primaries", "bt2020", "-color_trc", "smpte2084", "-colorspace", "bt2020nc",
+        // TrueHD needs -strict in ffmpeg's encoder.
+        "-c:a", "truehd", "-strict", "-2", "-ac", "2", "-c:s", "srt", plain.to_str().unwrap(),
+    ]);
+    let order = shown_order(&plain, &|| false).unwrap();
+    assert_eq!(order.len(), FRAMES);
+    assert!(order.windows(2).any(|w| w[1] < w[0]), "the clip has no B-pictures");
+    let mut w = std::fs::File::create(&bare).unwrap();
+    let mut n = 0;
+    pictures(&plain, &|| false, |units| {
+        for u in units {
+            w.write_all(u)?;
+        }
+        if profile == 7 {
+            w.write_all(&[0, 0, 0, 1, ENHANCEMENT << 1, 1, 0x26, 0x01, 0xaf, 0x80])?;
+        }
+        w.write_all(&[0, 0, 0, 1])?;
+        w.write_all(&marked(order[n], profile))?;
+        n += 1;
+        Ok(())
+    })
+    .unwrap();
+    drop(w);
+    merge(&bare, &plain, "24000/1001", 0.0, &out, &|| false).unwrap();
+    out
+}
+
+#[tokio::test]
+#[ignore = "needs ffmpeg and mkvmerge"]
+async fn every_picture_gets_its_own_data_back() {
+    for profile in [8u8, 7] {
+        let dir = tempfile::tempdir().unwrap();
+        let src = film(dir.path(), profile);
+        let p = crate::processing::probe::probe(src.to_str().unwrap()).await.unwrap();
+        assert_eq!(p.video().unwrap().dolby_vision(), Some(profile as i64));
+
+        let rpus = read(&src, &|| false).unwrap();
+        let marks: Vec<_> = rpus.0.iter().map(|r| mark_of(r)).collect();
+        assert_eq!(marks, (0..FRAMES).map(|n| (8, n)).collect::<Vec<_>>());
+
+        // Another encoder, with another order of pictures.
+        let made = dir.path().join("made.mkv");
+        run("ffmpeg", &[
+            "-loglevel", "error", "-y", "-i", src.to_str().unwrap(), "-map", "0", "-c", "copy", "-c:v", "libx265", "-preset", "fast",
+            "-x265-params", "log-level=error:bframes=2:b-adapt=0", "-fps_mode", "passthrough", "-pix_fmt", "yuv420p10le", made.to_str().unwrap(),
+        ]);
+        let out = dir.path().join("out.mkv");
+        put_back(&made, &rpus, "24000/1001", &out, &|| false).unwrap();
+
+        let q = crate::processing::probe::probe(out.to_str().unwrap()).await.unwrap();
+        assert_eq!(q.video().unwrap().dolby_vision(), Some(8));
+        assert!(q.audio()[0].is_codec("truehd"));
+        assert_eq!(q.subtitles().len(), 1);
+        let again = read(&out, &|| false).unwrap();
+        assert_eq!(again.0, rpus.0);
+        // The sound is the very same.
+        let hash = |f: &Path| Command::new("ffmpeg").args(["-loglevel", "error", "-i"]).arg(f).args(["-map", "0:a", "-c", "copy", "-f", "md5", "-"]).output().unwrap().stdout;
+        assert_eq!(hash(&src), hash(&out));
+        // The commentary and subtitle fixes copy with ffmpeg: still there.
+        let fixed = dir.path().join("fixed.mkv");
+        run("ffmpeg", &["-loglevel", "error", "-y", "-i", out.to_str().unwrap(), "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "matroska", fixed.to_str().unwrap()]);
+        let f = crate::processing::probe::probe(fixed.to_str().unwrap()).await.unwrap();
+        assert_eq!(f.video().unwrap().dolby_vision(), Some(8));
+        assert_eq!(read(&fixed, &|| false).unwrap().0, rpus.0);
+        assert_eq!(hash(&fixed), hash(&src));
+        // Nothing half-made is left behind.
+        assert!(!made.with_extension("hevc").exists());
+
+        // Data of another film (one picture short) is refused.
+        let short = Rpus(rpus.0[1..].to_vec());
+        assert!(put_back(&made, &short, "24000/1001", &out, &|| false).is_err());
+        assert!(!out.exists());
+        // And so is a wrong pace.
+        assert!(put_back(&made, &rpus, "25/1", &out, &|| false).unwrap_err().to_string().contains("steady pace"));
+        // Stop stops.
+        assert!(read(&src, &|| true).err().unwrap().to_string().contains(STOPPED));
+    }
+}
+
+#[test]
+fn cuts_a_stream_into_pictures_wherever_the_chunks_end() {
+    let aud = [0, 0, 0, 1, DELIMITER << 1, 1, 0x50];
+    let slice = [0, 0, 1, 2, 1, 9, 9, 3, 7, 0, 5];
+    let stream = [&aud[..], &slice, &slice, &aud, &slice].concat();
+    for size in 1..stream.len() {
+        let mut got = Vec::new();
+        let mut each = |u: &[&[u8]]| {
+            got.push(u.iter().map(|x| kind(x).unwrap()).collect::<Vec<_>>());
+            Ok(())
+        };
+        let mut s = Splitter::default();
+        for c in stream.chunks(size) {
+            s.add(c, &mut each).unwrap();
+        }
+        s.end(&mut each).unwrap();
+        assert_eq!(got, vec![vec![DELIMITER, 1, 1], vec![DELIMITER, 1]], "chunks of {size}");
+    }
+}

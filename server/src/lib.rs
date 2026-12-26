@@ -149,6 +149,7 @@ impl AppState {
             audiocheck_lock: Arc::new(Mutex::new(())),
         };
         processing::seed(&state.db).await?;
+        processing::add_hevc_flow(&state.db).await?;
         state.ensure_admin().await?;
         Ok(state)
     }

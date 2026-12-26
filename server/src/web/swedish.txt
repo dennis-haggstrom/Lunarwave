@@ -665,6 +665,10 @@ Video check⇒Videokontroll
 Video codec is⇒Videokodek är
 Video codec is not⇒Videokodek är inte
 Video to AV1⇒Video till AV1
+Has Dolby Vision⇒Har Dolby Vision
+Dolby Vision picture⇒Bild med Dolby Vision
+Video to HEVC, keep Dolby⇒Video till HEVC, behåll Dolby
+at most {0}k · Dolby Vision + Atmos stay⇒högst {0}k · Dolby Vision + Atmos blir kvar
 Wait until a file has been still for (minutes)⇒Vänta tills en fil har varit orörd i (minuter)
 Waiting⇒Väntar
 Waiting to be converted⇒Väntar på konvertering

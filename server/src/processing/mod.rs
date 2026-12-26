@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod audio_check;
+pub mod dolby;
 pub mod flows;
 pub mod listen;
 pub mod probe;
@@ -100,6 +101,24 @@ pub async fn load_flows(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Flow>> {
             }
         })
         .collect())
+}
+
+/// Puts the HEVC flow beside the others, once: removed, it stays away.
+pub async fn add_hevc_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
+    let mut t = db.begin().await?;
+    let new = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('hevc_flow_added', '1')").execute(&mut *t).await?;
+    if new.rows_affected() > 0 {
+        let f = flows::hevc_dolby();
+        sqlx::query("INSERT INTO flows (name, description, steps, graph, updated_at) VALUES (?, ?, '[]', ?, ?)")
+            .bind(&f.name)
+            .bind(&f.description)
+            .bind(serde_json::to_string(&f.graph)?)
+            .bind(now())
+            .execute(&mut *t)
+            .await?;
+    }
+    t.commit().await?;
+    Ok(())
 }
 
 /// First start: Dennis's FileFlows flows, and libraries for the usual
@@ -882,13 +901,11 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         }
         let mut plan = plan.clone();
         // Once Quick Sync has failed, go straight to VA-API until the server restarts.
-        if let VideoOut::Av1 { encoder, .. } = &mut plan.video {
-            if encoder == "qsv" && QSV_BROKEN.load(Ordering::SeqCst) {
-                log.line("Quick Sync failed earlier, so this uses VA-API");
-                *encoder = "vaapi".into();
-            }
+        if plan.video.encoder() == Some("qsv") && QSV_BROKEN.load(Ordering::SeqCst) {
+            log.line("Quick Sync failed earlier, so this uses VA-API");
+            plan.video.set_encoder("vaapi");
         }
-        if let Some(why) = room_to_convert(s, job).await {
+        if let Some(why) = room_to_convert(s, job, &plan, duration).await {
             log.line(format!("Waits: {why}"));
             NO_ROOM.lock().unwrap().insert(job.id, std::time::Instant::now());
             return Ok(Outcome { status: "queued", note: why, output: None, flows_used });
@@ -899,14 +916,10 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 Ok(o) => break o,
                 Err(e) => {
                     let msg = format!("{e:#}");
-                    let next = match &plan.video {
-                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Admin") && !msg.contains(REPLACED) && !msg.contains(DISK_FULL) => {
-                            match encoder.as_str() {
-                                "qsv" => Some("vaapi"),
-                                "vaapi" => Some("cpu"),
-                                _ => None,
-                            }
-                        }
+                    let hopeless = ["stopped by the Admin", REPLACED, DISK_FULL, NO_DOLBY].iter().any(|w| msg.contains(w));
+                    let next = match plan.video.encoder() {
+                        Some("qsv") if !hopeless => Some("vaapi"),
+                        Some("vaapi") if !hopeless => Some("cpu"),
                         _ => None,
                     };
                     let Some(next) = next else { return Err(e) };
@@ -919,9 +932,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                         if next == "cpu" { "CPU" } else { "VA-API" }
                     ));
                     save_log(s, job.id, log).await;
-                    if let VideoOut::Av1 { encoder, .. } = &mut plan.video {
-                        *encoder = next.to_string();
-                    }
+                    plan.video.set_encoder(next);
                 }
             }
         };
@@ -991,6 +1002,10 @@ const REPLACED: &str = "the original was replaced by another file while it was b
 /// The disk filled up on the way: no other encoder helps there either.
 const DISK_FULL: &str = "the disk is full. Make room and run it again";
 
+/// The Dolby Vision data could not be read or put back: the film stays as it
+/// was, and no other encoder helps.
+const NO_DOLBY: &str = "the Dolby Vision could not be kept";
+
 /// "Film.mp4" → ".Film.palantiri.mkv" next to it (hidden while written).
 fn temp_path(src: &Path) -> PathBuf {
     let stem = src.file_stem().unwrap_or_default().to_string_lossy();
@@ -1012,8 +1027,8 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     .map(|x| x.to_string())
     .collect();
     let dev = s.config.render_device.clone();
-    if let VideoOut::Av1 { encoder, .. } = &plan.video {
-        match encoder.as_str() {
+    if let Some(encoder) = plan.video.encoder() {
+        match encoder {
             "qsv" => a.extend([
                 "-init_hw_device".into(),
                 format!("vaapi=va:{dev}"),
@@ -1093,19 +1108,35 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                     "yuv420p10le".into(),
                 ]),
             }
-            // A key picture every 4 seconds or so (encoders default to 10):
-            // jumping in the film has to decode from the last one.
-            a.extend(["-g".into(), "96".into()]);
-            // Keep HDR10's colour description.
-            if let Some(v) = p.video() {
-                for (flag, val) in [
-                    ("-color_primaries", &v.color_primaries),
-                    ("-color_trc", &v.color_transfer),
-                    ("-colorspace", &v.color_space),
-                ] {
-                    if let Some(val) = val.as_deref().filter(|x| !matches!(*x, "" | "unknown" | "reserved")) {
-                        a.extend([flag.into(), val.into()]);
-                    }
+        }
+        VideoOut::Hevc { encoder, kbps, .. } => {
+            let upload = if encoder == "qsv" { "format=p010le,hwupload=extra_hw_frames=64" } else { "format=p010le,hwupload" };
+            let made: &[&str] = match encoder.as_str() {
+                "qsv" => &["-vf", upload, "-c:v", "hevc_qsv", "-profile:v", "main10"],
+                "vaapi" => &["-vf", upload, "-c:v", "hevc_vaapi", "-profile:v", "main10"],
+                _ => &["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p10le"],
+            };
+            a.extend(made.iter().map(|x| x.to_string()));
+            for (flag, k) in [("-b:v", *kbps), ("-maxrate", kbps * 3 / 2), ("-bufsize", kbps * 2)] {
+                a.extend([flag.into(), format!("{k}k")]);
+            }
+            // Every picture has its own Dolby Vision data: none more, none less.
+            a.extend(["-fps_mode".into(), "passthrough".into()]);
+        }
+    }
+    if plan.video != VideoOut::Copy {
+        // A key picture every 4 seconds or so (encoders default to 10):
+        // jumping in the film has to decode from the last one.
+        a.extend(["-g".into(), "96".into()]);
+        // Keep HDR10's colour description.
+        if let Some(v) = p.video() {
+            for (flag, val) in [
+                ("-color_primaries", &v.color_primaries),
+                ("-color_trc", &v.color_transfer),
+                ("-colorspace", &v.color_space),
+            ] {
+                if let Some(val) = val.as_deref().filter(|x| !matches!(*x, "" | "unknown" | "reserved")) {
+                    a.extend([flag.into(), val.into()]);
                 }
             }
         }
@@ -1190,7 +1221,19 @@ async fn convert(
     let src = Path::new(&job.path);
     let before = stamp(src).await;
     let tmp = temp_path(src);
-    let args = ffmpeg_args(s, &job.path, &tmp, p, plan);
+    let dolby = matches!(plan.video, VideoOut::Hevc { dolby: true, .. });
+    // With Dolby Vision to put back, ffmpeg's file is only half-way there.
+    let made = if dolby { tmp.with_extension("dolby.mkv") } else { tmp.clone() };
+    let rpus = if dolby {
+        set_live(s, job.id, |l| l.step = "Reading the Dolby Vision data".into()).await;
+        let from = src.to_path_buf();
+        let rpus = dolby_work(s, job.id, move |stop| dolby::read(&from, stop)).await?;
+        log.line(format!("Read the Dolby Vision data of {} pictures", rpus.len()));
+        Some(rpus)
+    } else {
+        None
+    };
+    let args = ffmpeg_args(s, &job.path, &made, p, plan);
     log.line(format!("ffmpeg {}", args.join(" ")));
     set_live(s, job.id, |l| l.step = "Converting".into()).await;
     set_stage(s, job.id, "Convert").await;
@@ -1279,7 +1322,7 @@ async fn convert(
         }
         if s.processing.stopping(job.id) {
             let _ = child.kill().await;
-            let _ = tokio::fs::remove_file(&tmp).await;
+            let _ = tokio::fs::remove_file(&made).await;
             anyhow::bail!("stopped by the Admin");
         }
         // ffmpeg that hasn't moved for 3 minutes is stuck (a GPU hang, say).
@@ -1296,7 +1339,7 @@ async fn convert(
         log.line(format!("ffmpeg: {l}"));
     }
     if stalled || !status.success() {
-        let _ = tokio::fs::remove_file(&tmp).await;
+        let _ = tokio::fs::remove_file(&made).await;
         anyhow::ensure!(
             !stalled,
             "ffmpeg got stuck: {}",
@@ -1320,6 +1363,16 @@ async fn convert(
         anyhow::bail!("ffmpeg failed ({status}): {why}");
     }
 
+    if let Some(rpus) = rpus {
+        set_live(s, job.id, |l| l.step = "Putting the Dolby Vision data back".into()).await;
+        let fps = p.video().and_then(|v| v.avg_frame_rate.clone()).unwrap_or_default();
+        let (from, to) = (made.clone(), tmp.clone());
+        let done = dolby_work(s, job.id, move |stop| dolby::put_back(&from, &rpus, &fps, &to, stop)).await;
+        let _ = tokio::fs::remove_file(&made).await;
+        done?;
+        log.line("Put the Dolby Vision data back.");
+    }
+
     // Check the result before anything is replaced.
     set_stage(s, job.id, "Check the new file").await;
     set_live(s, job.id, |l| {
@@ -1331,6 +1384,10 @@ async fn convert(
         let out = probe::probe(&tmp.to_string_lossy()).await?;
         let d = out.duration().unwrap_or(0.0);
         anyhow::ensure!(out.video().is_some(), "the new file has no video");
+        anyhow::ensure!(
+            !dolby || out.video().and_then(|v| v.dolby_vision()) == Some(8),
+            "{NO_DOLBY}: the new file doesn't say it has it"
+        );
         anyhow::ensure!(
             out.audio().len() == plan.audio.len(),
             "the new file has {} audio tracks, expected {}",
@@ -1380,6 +1437,26 @@ async fn convert(
     Ok(final_path.to_string_lossy().to_string())
 }
 
+/// Runs a piece of the Dolby Vision work away from the server's own threads.
+async fn dolby_work<T: Send + 'static>(
+    s: &AppState,
+    id: i64,
+    work: impl FnOnce(dolby::Stop) -> anyhow::Result<T> + Send + 'static,
+) -> anyhow::Result<T> {
+    let st = s.clone();
+    let done = tokio::task::spawn_blocking(move || work(&|| st.processing.stopping(id))).await?;
+    done.map_err(|e| {
+        let why = format!("{e:#}");
+        if why.contains("stopped by the Admin") {
+            e
+        } else if why.contains("No space left on device") {
+            anyhow::anyhow!("{DISK_FULL}")
+        } else {
+            anyhow::anyhow!("{NO_DOLBY}: {why}")
+        }
+    })
+}
+
 /// Why a new file of that size can't be made next to `src`: not enough room
 /// there, or in the recycle bin the original goes to. None: go ahead.
 pub(crate) async fn no_room(s: &AppState, src: &Path, need: u64) -> Option<String> {
@@ -1413,9 +1490,14 @@ pub(crate) async fn no_room(s: &AppState, src: &Path, need: u64) -> Option<Strin
 /// Room for this conversion and for what the ones running beside it still
 /// have to write. The new file is nearly always smaller than the original;
 /// this counts on it becoming as big.
-async fn room_to_convert(s: &AppState, job: &Job) -> Option<String> {
+async fn room_to_convert(s: &AppState, job: &Job, plan: &Plan, secs: f64) -> Option<String> {
     let size = |p: PathBuf| async move { tokio::fs::metadata(p).await.map(|m| m.len()).unwrap_or(0) };
     let mut need = size(PathBuf::from(&job.path)).await + 500_000_000;
+    if let VideoOut::Hevc { kbps, dolby: true, .. } = &plan.video {
+        // Three files beside each other at the end: ffmpeg's, the bare
+        // picture and the finished one (8000 for the sound).
+        need = need.max(((kbps + 8000) as f64 * 125.0 * secs * 3.0) as u64);
+    }
     let others: Vec<String> = s.processing.live.lock().await.iter().filter(|l| l.job_id != job.id && l.converting).map(|l| l.path.clone()).collect();
     for p in others {
         let done = size(temp_path(Path::new(&p))).await;

@@ -32,6 +32,8 @@ pub struct Stream {
     pub color_space: Option<String>,
     pub avg_frame_rate: Option<String>,
     #[serde(default)]
+    pub side_data_list: Vec<serde_json::Value>,
+    #[serde(default)]
     pub tags: HashMap<String, String>,
     #[serde(default)]
     pub disposition: Disposition,
@@ -56,6 +58,10 @@ impl Stream {
         let (n, d) = r.split_once('/').unwrap_or((r, "1"));
         let (n, d) = (n.parse::<f64>().ok()?, d.parse::<f64>().ok()?);
         (n > 0.0 && d > 0.0).then(|| n / d)
+    }
+    /// The Dolby Vision profile (5, 7, 8 …), when the picture has it.
+    pub fn dolby_vision(&self) -> Option<i64> {
+        self.side_data_list.iter().find_map(|d| d["dv_profile"].as_i64())
     }
     pub fn is_codec(&self, c: &str) -> bool {
         self.codec_name
@@ -154,7 +160,7 @@ pub async fn probe(path: &str) -> anyhow::Result<Probe> {
             "-v",
             "error",
             "-show_entries",
-            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition",
+            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition:stream_side_data",
             "-of",
             "json",
         ])

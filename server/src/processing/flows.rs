@@ -170,6 +170,35 @@ pub fn defaults(ids: [i64; 3]) -> Vec<Flow> {
     ]
 }
 
+/// Films and shows as HEVC with their Dolby Vision and Dolby sound. Beside
+/// `defaults`; no library uses it until somebody chooses it.
+pub fn hevc_dolby() -> Flow {
+    let sizes = |id: &str, kbps: u32, x: f64| {
+        serde_json::json!({"id": id, "type": "video_hevc", "encoder": "qsv", "max_kbps": kbps, "x": x, "y": 280, "next": ["n4"]})
+    };
+    let graph = serde_json::json!({"nodes": [
+        {"id": "n0", "type": "input", "x": 220, "y": 40, "next": ["n1"]},
+        {"id": "n1", "type": "resolution", "x": 220, "y": 160, "next": ["n2", "n3", "n3", "n3"]},
+        sizes("n2", 15000, 60.0),
+        sizes("n3", 5000, 380.0),
+        {"id": "n4", "type": "audio_opus", "surround_kbps": 384, "stereo_kbps": 192, "language": "eng", "title": "English",
+         "drop_codecs": DROP_AUDIO, "x": 220, "y": 400, "next": ["n5"]},
+        {"id": "n5", "type": "subtitles_keep", "languages": ["eng", "swe"], "x": 220, "y": 520, "next": ["n6"]},
+        {"id": "n6", "type": "subtitles_remove", "pattern": SDH, "x": 220, "y": 640, "next": ["n7"]},
+        {"id": "n7", "type": "arr_import", "x": 220, "y": 760, "next": [null]},
+    ]});
+    Flow {
+        id: 0,
+        name: "Convert to HEVC, keep Dolby".into(),
+        description: "For films and shows. HEVC on the GPU (4K at most 15000k, the rest 5000k) with its Dolby Vision, \
+             the TrueHD or Dolby Digital Plus track untouched, Opus surround + stereo for other players, \
+             English and Swedish subtitles only, no SDH or commentary."
+            .into(),
+        steps: Vec::new(),
+        graph: serde_json::from_value(graph).expect("the flow's boxes"),
+    }
+}
+
 /// One audio track in the result.
 #[derive(Debug, Clone, PartialEq)]
 pub enum AudioOut {
@@ -194,12 +223,37 @@ pub enum VideoOut {
         encoder: String,
         kbps: u32,
     },
+    Hevc {
+        encoder: String,
+        kbps: u32,
+        /// Its Dolby Vision data is put back afterwards (dolby.rs).
+        dolby: bool,
+    },
+}
+
+impl VideoOut {
+    /// Which encoder makes the picture; None when it is copied.
+    pub fn encoder(&self) -> Option<&str> {
+        match self {
+            VideoOut::Copy => None,
+            VideoOut::Av1 { encoder, .. } | VideoOut::Hevc { encoder, .. } => Some(encoder),
+        }
+    }
+    pub fn set_encoder(&mut self, to: &str) {
+        if let VideoOut::Av1 { encoder, .. } | VideoOut::Hevc { encoder, .. } = self {
+            *encoder = to.into();
+        }
+    }
 }
 
 /// What the ffmpeg run will do.
 #[derive(Debug, Clone, Default)]
 pub struct Plan {
     pub video: VideoOut,
+    /// The HEVC box was reached: no other box changes the picture.
+    pub hevc: bool,
+    /// The Dolby sound track that box keeps, whatever the other boxes drop.
+    pub dolby_audio: Option<usize>,
     pub audio: Vec<AudioOut>,
     /// Subtitle streams kept (position among the file's subtitles).
     pub subs: Vec<usize>,
@@ -292,6 +346,8 @@ pub enum Kind {
     },
     /// The picture is HDR (PQ or HLG): yes / no.
     Hdr {},
+    /// The picture has Dolby Vision: yes / no.
+    DolbyVision {},
     /// There is an audio track in this language: yes / no.
     AudioLanguage {
         language: String,
@@ -314,6 +370,12 @@ pub enum Kind {
     },
     // --- changes (gathered into one ffmpeg run) ---
     VideoAv1 {
+        encoder: String,
+        max_kbps: u32,
+    },
+    /// Video to HEVC with its Dolby Vision, and the Dolby sound (TrueHD,
+    /// else Dolby Digital Plus) as it is, whatever the audio boxes drop.
+    VideoHevc {
         encoder: String,
         max_kbps: u32,
     },
@@ -353,6 +415,7 @@ impl Kind {
             Kind::Check { .. }
             | Kind::VideoCodec { .. }
             | Kind::Hdr {}
+            | Kind::DolbyVision {}
             | Kind::AudioLanguage { .. }
             | Kind::AudioCodec { .. }
             | Kind::SubtitleLanguage { .. }
@@ -559,6 +622,7 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                         Some("smpte2084" | "arib-std-b67")
                     )
                 })),
+                Kind::DolbyVision {} => yes(p.video().is_some_and(|v| v.dolby_vision().is_some())),
                 Kind::AudioLanguage { language } => yes(p.audio().iter().any(|s| {
                     s.language()
                         .is_some_and(|l| l.eq_ignore_ascii_case(language))
@@ -580,6 +644,10 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                 Kind::PathMatches { pattern } => yes(re(pattern).is_match(path)),
                 Kind::VideoAv1 { encoder, max_kbps } => {
                     video_av1(&mut plan, p, encoder, *max_kbps);
+                    0
+                }
+                Kind::VideoHevc { encoder, max_kbps } => {
+                    video_hevc(&mut plan, p, encoder, *max_kbps);
                     0
                 }
                 Kind::AudioOpus {
@@ -652,7 +720,7 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
 
 fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
     let Some(v) = p.video() else { return };
-    if v.codec_name.as_deref() == Some("av1") {
+    if plan.hevc || v.codec_name.as_deref() == Some("av1") {
         return;
     }
     let source = p.video_kbps().unwrap_or(max_kbps);
@@ -665,6 +733,57 @@ fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
         "video {} → AV1 {kbps}k ({encoder})",
         v.codec_name.as_deref().unwrap_or("?")
     ));
+}
+
+/// The HEVC box. What is small enough already stays as it is, and so do AV1
+/// (made smaller before) and the kinds of Dolby Vision that can't be put
+/// back, such as profile 5 on streaming releases: without it their colours
+/// are wrong.
+fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
+    if let Some(i) = dolby_sound(p) {
+        plan.dolby_audio = Some(i);
+        keep_sound(plan, i);
+    }
+    let Some(v) = p.video() else { return };
+    plan.hevc = true;
+    plan.video = VideoOut::Copy;
+    plan.changes.retain(|c| !c.starts_with("video "));
+    let source = p.video_kbps().unwrap_or(max_kbps);
+    let (hevc, dolby) = (v.is_codec("hevc"), v.dolby_vision());
+    // An encoder lands a little beside the bitrate it was given: a film that
+    // has been through here isn't made smaller again.
+    let small = hevc && u64::from(source) <= u64::from(max_kbps) * 115 / 100;
+    if small || v.is_codec("av1") || dolby.is_some_and(|n| !hevc || !matches!(n, 7 | 8)) {
+        return;
+    }
+    let kbps = source.min(max_kbps).max(500);
+    plan.changes.push(format!(
+        "video {} → HEVC {kbps}k{} ({encoder})",
+        v.codec_name.as_deref().unwrap_or("?"),
+        if dolby.is_some() { " with Dolby Vision" } else { "" }
+    ));
+    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, dolby: dolby.is_some() };
+}
+
+/// The film's own Dolby track: TrueHD before Dolby Digital Plus, in the main
+/// track's language, never a commentary.
+pub fn dolby_sound(p: &Probe) -> Option<usize> {
+    let audio = p.audio();
+    let language = audio[main_audio(p, "eng")?].language();
+    ["truehd", "eac3"].iter().find_map(|codec| {
+        (0..audio.len())
+            .filter(|i| audio[*i].is_codec(codec) && !is_commentary(audio[*i]) && audio[*i].language() == language)
+            .max_by_key(|i| (audio[*i].channels.unwrap_or(2), std::cmp::Reverse(*i)))
+    })
+}
+
+/// Track `i` stays, last: players that can't play it take the ones before.
+fn keep_sound(plan: &mut Plan, i: usize) {
+    if !plan.audio.contains(&AudioOut::Copy { input: i }) {
+        plan.audio.push(AudioOut::Copy { input: i });
+    }
+    let gone = format!("remove audio track {} (", i + 1);
+    plan.changes.retain(|c| !c.starts_with(&gone));
 }
 
 /// The flow's title ("English") when the track is in the flow's language
@@ -773,6 +892,9 @@ fn audio_opus(
     }
     // Our new tracks first, so players pick them.
     plan.audio = out;
+    if let Some(i) = plan.dolby_audio {
+        keep_sound(plan, i);
+    }
 }
 
 fn subtitles_keep(plan: &mut Plan, p: &Probe, languages: &[String]) {

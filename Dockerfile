@@ -40,7 +40,7 @@ FROM ubuntu:24.04
 # /usr/local/bin come first on PATH.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini hunspell hunspell-en-us hunspell-sv \
-    tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe \
+    tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe mkvtoolnix \
  && install -d /etc/apt/keyrings \
  && curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list \
@@ -50,6 +50,9 @@ RUN apt-get update \
  && ln -s /usr/lib/jellyfin-ffmpeg/ffprobe /usr/local/bin/ffprobe \
  && ffmpeg -hide_banner -encoders | grep -q av1_qsv \
  && ffmpeg -hide_banner -encoders | grep -q av1_vaapi \
+ && ffmpeg -hide_banner -encoders | grep -q hevc_qsv \
+ && ffmpeg -hide_banner -encoders | grep -q hevc_vaapi \
+ && mkvmerge --version \
  && ffmpeg -hide_banner -encoders | grep -q libsvtav1 \
  && ffmpeg -hide_banner -encoders | grep -q libopus \
  && apt-get purge -y gnupg && apt-get autoremove -y \
