@@ -625,7 +625,7 @@ class _GroupState extends State<_Group> {
               on: s.updatesItself,
               onTap: () {
                 setState(() => s.updatesItself = !s.updatesItself);
-                unawaited(s.updatesItself ? SelfUpdate.now(s) : SelfUpdate.cancel());
+                unawaited(s.updatesItself ? SelfUpdate.lookQuietly(s) : SelfUpdate.cancel());
               },
             ),
             ValueListenableBuilder(

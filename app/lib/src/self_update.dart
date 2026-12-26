@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -51,7 +50,7 @@ class SelfUpdate {
   /// without them here.
   static Future<AppUpdate?> look(Session s) async {
     // An app that is left open for days still finds new versions.
-    _again ??= Timer.periodic(const Duration(hours: 6), (_) => unawaited(now(s)));
+    _again ??= Timer.periodic(const Duration(hours: 6), (_) => unawaited(lookQuietly(s)));
     final u = await checkForUpdate(s, clear: true);
     if (u == null) return null;
     final prefs = await SharedPreferences.getInstance();
@@ -66,7 +65,7 @@ class SelfUpdate {
   }
 
   /// Looks without ever asking.
-  static Future<void> now(Session s) async {
+  static Future<void> lookQuietly(Session s) async {
     if (!s.updatesItself) return;
     final u = await checkForUpdate(s);
     if (u != null && u.build != ready.value?.build) await prepare(s, u);
