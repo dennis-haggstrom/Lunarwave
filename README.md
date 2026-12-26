@@ -9,7 +9,10 @@
 
 Lunarwave is a media server you run at home, with its own apps for TV, phone and computer. It plays your films and shows, takes requests from the family, shows live TV from your own IPTV provider, and keeps the files and subtitles in order.
 
-It is made for a household, not for the public: everyone has an account, and one or more **Keepers** look after the server.
+It is made for a household, not for the public: everyone has an account, and one or more **Admins** look after the server.
+
+> [!WARNING]
+> **Lunarwave is in alpha.** It is used every day, but things still change and can break. Keep your own backup of anything you can't lose.
 
 [What it does](#what-it-does) · [Apps](#apps) · [Install](#install) · [Settings](#settings) · [Update](#update) · [Security](#security) · [Build it yourself](#build-it-yourself)
 
@@ -39,12 +42,12 @@ It is made for a household, not for the public: everyone has an account, and one
 **Family**
 - An account for each person, with their own language (English or Swedish), subtitles, list and history
 - Choose who sees films, shows and live TV, set an age limit, and lock a profile with a PIN
-- "See it as …" shows a Keeper exactly what someone else sees
+- "See it as …" shows an Admin exactly what someone else sees
 
 **Look after the library**
-- Conversion flows you build from boxes, for example everything to AV1 and Opus. A new file is checked before it replaces the old one
+- Conversion flows you build from nodes. A new file is checked before it replaces the old one. More codecs and more nodes are on the way
 - Subtitles: finds missing ones, checks that they are in sync, and turns subtitles stored as pictures into text
-- Clean-up suggestions for films nobody has watched. Nothing is removed until a Keeper says so
+- Clean-up suggestions for films nobody has watched. Nothing is removed until an Admin says so
 - A nightly copy of the database, kept for two weeks
 
 <table>
@@ -54,7 +57,7 @@ It is made for a household, not for the public: everyone has an account, and one
   </tr>
   <tr>
     <td><img src=".github/images/server.jpg" alt="The server's overview page"><br><sub>The server's web page</sub></td>
-    <td><img src=".github/images/flows.jpg" alt="Conversion flows"><br><sub>Conversion flows</sub></td>
+    <td><img src=".github/images/film-page.jpg" alt="The page of a film"><br><sub>A film</sub></td>
   </tr>
 </table>
 
@@ -65,8 +68,8 @@ The server carries the apps that fit it. Sign in to its web page, open **Setting
 | Device | How to get it |
 | --- | --- |
 | Android phone or tablet | `Lunarwave-android-arm64.apk` |
-| Google TV Streamer and other 32-bit Android TVs | `Lunarwave-android-arm32-GoogleTVStreamer.apk` |
-| Chromecast with Google TV (4K) | `Lunarwave-android-arm32-Chromecast4K-lite.apk`, a lighter version |
+| Android TV or Google TV (32-bit) | `Lunarwave-android-arm32.apk` |
+| Slower Android TV or Google TV (32-bit) | `Lunarwave-android-arm32lite.apk`, a lighter version |
 | Windows | `Lunarwave-windows.zip`. Unpack it and start `lunarwave.exe` |
 | Samsung TV from 2017 on | `Lunarwave.wgt`, installed once with Apps2Samsung and the TV in Developer Mode |
 | Linux | [Build it yourself](#build-it-yourself) |
@@ -112,7 +115,7 @@ services:
 
 ### First start
 
-Open `http://<your server>:8420` and make the first Keeper account. The library is scanned by itself. Live TV and the other people are added on the web page.
+Open `http://<your server>:8420` and make the first Admin account. The library is scanned by itself. Live TV and the other people are added on the web page.
 
 Lunarwave only writes in the media folders when you use something that has to: converting, fixing subtitles, or removing a film. If you want none of that, add `:ro` to the media folders.
 
@@ -128,7 +131,7 @@ Set these as environment variables. All of them are optional.
 | `RADARR_ROOT_FOLDER`, `RADARR_QUALITY_PROFILE` | Folder and quality for new films. The same two exist for `SONARR_` | the first ones |
 | `OPENSUBTITLES_API_KEY`, `OPENSUBTITLES_USER`, `OPENSUBTITLES_PASSWORD` | Fetches missing subtitles | none |
 | `PUID`, `PGID` | The user and group the server runs as | `99`, `100` |
-| `LUNARWAVE_ADMIN_USER`, `LUNARWAVE_ADMIN_PASSWORD` | Makes the first Keeper without the web page | none |
+| `LUNARWAVE_ADMIN_USER`, `LUNARWAVE_ADMIN_PASSWORD` | Makes the first Admin without the web page | none |
 | `LUNARWAVE_HWACCEL` | `auto`, `qsv` (Intel), `vaapi` (Intel, AMD), `nvenc` (NVIDIA) or `none` | `auto` |
 | `LUNARWAVE_RENDER_DEVICE` | Which graphics card to use | `/dev/dri/renderD128` |
 | `LUNARWAVE_RECYCLE` | Where replaced and removed files go. Empty means they are deleted | none |
@@ -149,7 +152,7 @@ Either way, the database is copied before a new version starts. If the new versi
 ## Security
 
 - To reach the server from outside your home, put it behind a reverse proxy with HTTPS. Don't open port 8420 to the internet.
-- Turn on **two-step sign-in** under Settings, for every Keeper.
+- Turn on **two-step sign-in** under Settings, for every Admin.
 - A new sign-in shows up under Activity, and each device can be signed out on its own.
 - The server steps down from root when it starts. If a media folder can't be reached that way, it stays root and says why under Activity.
 
@@ -157,7 +160,7 @@ Either way, the database is copied before a new version starts. If the new versi
 
 - one of the ten recovery codes from when you turned it on
 - **Sign in with a code** on the new device, approved on one that is still signed in
-- another Keeper turns it off for you, under People on the web page
+- another Admin turns it off for you, under People on the web page
 - in the container's console: `lunarwave-server two-step-off "<name>"`
 
 ## Build it yourself
