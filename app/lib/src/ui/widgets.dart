@@ -654,6 +654,60 @@ class RatingBadge extends StatelessWidget {
       );
 }
 
+/// What a film's picture or sound is ("Dolby Atmos", "Opus 5.1"), with the
+/// double D in front of Dolby's own formats.
+class FormatBadge extends StatelessWidget {
+  final String text;
+  const FormatBadge(this.text, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const ink = Color(0xFFF2F2F6);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(color: const Color(0xCC1B1E2A), borderRadius: BorderRadius.circular(9)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        if (text.startsWith('Dolby ')) ...[
+          const CustomPaint(size: Size(18, 12), painter: _DoubleD(ink)),
+          const SizedBox(width: 7),
+        ],
+        Flexible(child: Text(text, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: ink))),
+      ]),
+    );
+  }
+}
+
+/// Two D's back to back: flat sides out, round sides in.
+class _DoubleD extends CustomPainter {
+  final Color color;
+  const _DoubleD(this.color);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.height / 2;
+    final paint = Paint()..color = color;
+    canvas.drawPath(
+      Path()
+        ..addArc(Rect.fromLTWH(size.width * 0.46 - 2 * r, 0, 2 * r, 2 * r), -math.pi / 2, math.pi)
+        ..lineTo(0, 2 * r)
+        ..lineTo(0, 0)
+        ..close(),
+      paint,
+    );
+    canvas.drawPath(
+      Path()
+        ..addArc(Rect.fromLTWH(size.width * 0.54, 0, 2 * r, 2 * r), math.pi / 2, math.pi)
+        ..lineTo(size.width, 0)
+        ..lineTo(size.width, 2 * r)
+        ..close(),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_DoubleD old) => old.color != color;
+}
+
 class ShowCard extends StatelessWidget {
   final ShowInfo show;
   final VoidCallback onTap;

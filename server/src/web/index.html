@@ -92,6 +92,10 @@
   .tile:hover { transform: translateY(-3px); background: var(--glass2); }
   .tile b { display: block; font-size: 30px; font-weight: 600; letter-spacing: -.02em; }
   .tile span { color: var(--quiet); font-size: 13.5px; }
+  .fmts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .fmts:empty { display: none; }
+  .fmt { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 9px; background: var(--glass2); font-size: 12.5px; font-weight: 600; }
+  .fmt svg { width: 18px; height: 12px; }
   .pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; background: var(--glass2); font-size: 12.5px; font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); box-shadow: 0 0 10px var(--good); }
   .dot.off { background: var(--faint); box-shadow: none; }
@@ -1250,10 +1254,12 @@ function nextCard(e) {
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#12141d),url('${esc(img(x.backdrop_url, 960))}')` : ''}">
   ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo">` : `<h2>${esc(x.title)}</h2>`}</div>`;
+// Dolby Vision, Atmos, Dolby Digital Plus 5.1…, with the double D for Dolby's.
+const formatBadges = list => (list || []).map(b => `<span class="fmt">${b.startsWith('Dolby ') ? '<svg viewBox="0 0 18 12" aria-hidden="true"><path fill="currentColor" d="M0 0H2.3A6 6 0 0 1 2.3 12H0ZM18 0H15.7A6 6 0 0 0 15.7 12H18Z"/></svg>' : ''}${esc(b)}</span>`).join('');
 function filmInfo(f) {
   const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, genres(f.genres)].filter(Boolean).join(' · ');
   const resume = f.position_secs > 60;
-  dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div>
+  dialog(`<div data-wide></div>${infoHead(f)}<div class="muted small" style="margin:12px 0 8px">${esc(facts)}</div><div class="fmts" id="wfmts"></div>
     ${f.tagline ? `<p style="font-style:italic;margin:0 0 6px">${esc(f.tagline)}</p>` : ''}<p class="muted" style="margin:0 0 12px">${esc(f.overview || '')}</p>${mineBtn('list', mine.list.some(x => x.kind === 'movie' && x.id === f.id))}
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">' + tr('Remove…') + '</button>' : ''}<button class="btn" value="cancel">${tr('Close')}</button>${resume ? '<button class="btn" value="start">' + tr('From the start') + '</button>' : ''}
       <button class="btn primary" value="play">${resume ? tr('Resume {0}', [clock(f.position_secs)]) : tr('Play')}</button></div>`,
@@ -1262,6 +1268,8 @@ function filmInfo(f) {
       return playItem('movie', f, v === 'play' && resume ? f.position_secs : 0);
     });
   bindMine('movie', f.id);
+  const box = $('#wfmts');
+  api(`/api/movies/${f.id}/video?file=1`).then(v => { box.innerHTML = formatBadges(v.badges); }).catch(() => {});
 }
 // Remove for good: Radarr/Sonarr delete the files and keep an exclusion, so
 // nothing downloads it again until someone requests it.

@@ -158,6 +158,18 @@ class _FilmPageState extends State<FilmPage> {
                 child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
               ),
           ]),
+        // What the picture and sound are; it comes a moment later.
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topLeft,
+          child: (_file?.badges ?? const []).isEmpty
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: EdgeInsets.only(top: tv ? 8 : 10),
+                  child: Wrap(spacing: 8, runSpacing: 6, children: [for (final b in _file!.badges) FormatBadge(b)]),
+                ),
+        ),
         if (f.tagline != null && !wide) ...[
           const SizedBox(height: 20),
           Text(f.tagline!, style: const TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: Color(0xFFCFCFD6))),
@@ -318,18 +330,20 @@ class _FilmPageState extends State<FilmPage> {
   }
 
   /// What the file on the server is; null while asking.
-  ({int height, int width, bool hdr, bool dolby, int bytes})? _file;
+  ({int height, int width, bool hdr, bool dolby, int bytes, List<String> badges})? _file;
   List<AudioInfo> _sounds = const [];
   List<SubtitleInfo> _subs = const [];
 
   Future<void> _loadFile() async {
     final s = SessionScope.read(context);
-    if (Device.isTv || s.token == null) return;
+    if (s.token == null) return;
     // Each on its own: the server looks into the file for them, which can
     // take a moment for a film nobody opened before.
     unawaited(FilmFacts.file(s, MediaKind.movie, _film.id).then((v) {
       if (mounted && v != null) setState(() => _file = v);
     }));
+    // The boxes with the rest are not on TVs.
+    if (Device.isTv) return;
     unawaited(audioStreams(baseUrl: s.serverUrl, token: s.token!, kind: MediaKind.movie, id: _film.id).then((v) {
       if (mounted) setState(() => _sounds = v);
     }, onError: (_) {}));

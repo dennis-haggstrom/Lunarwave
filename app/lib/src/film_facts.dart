@@ -39,12 +39,14 @@ class FilmFacts {
       });
 
   /// What the file on the server is, for the film's page: the picture's
-  /// height, whether it is HDR or Dolby Vision, and its size in bytes.
-  static Future<({int height, int width, bool hdr, bool dolby, int bytes})?> file(Session s, MediaKind kind, int id) =>
+  /// height, whether it is HDR or Dolby Vision, its size in bytes, and the
+  /// badges ("Dolby Vision", "Dolby Digital Plus 5.1"; none from a server
+  /// older than the app).
+  static Future<({int height, int width, bool hdr, bool dolby, int bytes, List<String> badges})?> file(Session s, MediaKind kind, int id) =>
       _ask('${_of(kind, id)}/video?file=1', s, const Duration(seconds: 20), (r) {
         if (r is! Map) return null;
         int n(String k) => (r[k] as num?)?.toInt() ?? 0;
-        return (height: n('height'), width: n('width'), hdr: r['hdr'] == true, dolby: r['dolby_vision'] == true, bytes: n('size'));
+        return (height: n('height'), width: n('width'), hdr: r['hdr'] == true, dolby: r['dolby_vision'] == true, bytes: n('size'), badges: [if (r['badges'] case final List b) for (final x in b) '$x']);
       });
 
   /// Where the key pictures are (seconds), see [nearKeyPicture].
