@@ -47,9 +47,10 @@ void main() {
 
   test('an app that is still open is left whole', () async {
     // A program that runs can't be written to.
-    File('/bin/sleep').copySync('${box.path}/home/data/code');
+    File('/bin/bash').copySync('${box.path}/home/data/code');
     Process.runSync('chmod', ['+x', '${box.path}/home/data/code']);
-    final app = await Process.start('${box.path}/home/data/code', ['30']);
+    final app = await Process.start('${box.path}/home/data/code', ['-c', 'echo up; read x']);
+    await app.stdout.first; // It runs.
     await finish();
     app.kill();
     expect(home('app'), 'one');

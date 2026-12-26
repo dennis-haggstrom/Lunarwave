@@ -23,6 +23,10 @@ jobs:
       - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
       - run: flutter pub get
+      - name: One throwaway key for both
+        run: |
+          keytool -genkeypair -keystore android/app/try.jks -storepass trying -keypass trying -alias try -keyalg RSA -keysize 2048 -validity 30 -dname CN=try
+          printf 'storeFile=try.jks\nstorePassword=trying\nkeyAlias=try\nkeyPassword=trying\n' > android/key.properties
       - run: |
           mkdir ../out
           for b in 9001 9002; do
@@ -30,6 +34,7 @@ jobs:
             cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../out/$b.apk
           done
           mv ../out/9001.apk ../out/old.apk; mv ../out/9002.apk ../out/new.apk
+          for f in ../out/*.apk; do $(ls -d $ANDROID_HOME/build-tools/* | tail -1)/apksigner verify --print-certs $f | grep SHA-256; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with: { name: try-apks, retention-days: 1, path: out/* }
   android:
