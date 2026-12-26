@@ -81,6 +81,11 @@ impl Tmdb {
         }
     }
 
+    /// Anything else TMDB knows, as it says it.
+    pub async fn json(&self, path: &str) -> Result<serde_json::Value> {
+        Ok(self.get(format!("{}/{path}", self.api)).send().await?.error_for_status()?.json().await?)
+    }
+
     pub async fn find_movie(&self, title: &str, year: Option<i32>) -> Result<Option<i64>> {
         let mut req = self
             .get(format!("{}/search/movie", self.api))
@@ -99,6 +104,19 @@ impl Tmdb {
         Ok(None)
     }
 
+    /// The film ("movie") or show ("tv") with that number at IMDb.
+    pub async fn find_imdb(&self, imdb: &str, kind: &str) -> Result<Option<i64>> {
+        let v: serde_json::Value = self
+            .get(format!("{}/find/{imdb}", self.api))
+            .query(&[("external_source", "imdb_id")])
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        Ok(v[format!("{kind}_results")][0]["id"].as_i64())
+    }
+
     pub async fn details(&self, id: i64) -> Result<MovieDetails> {
         Ok(self
             .get(format!("{}/movie/{id}", self.api))
@@ -114,7 +132,7 @@ impl Tmdb {
         Ok(self
             .get(format!("{}/movie/{id}", self.api))
             .query(&[
-                ("append_to_response", "videos,release_dates,credits,images"),
+                ("append_to_response", "videos,release_dates,credits,images,translations"),
                 ("include_image_language", "en,sv,null"),
             ])
             .send()
@@ -145,7 +163,7 @@ impl Tmdb {
         Ok(self
             .get(format!("{}/tv/{id}", self.api))
             .query(&[
-                ("append_to_response", "videos,content_ratings,aggregate_credits,images"),
+                ("append_to_response", "videos,content_ratings,aggregate_credits,images,translations"),
                 ("include_image_language", "en,sv,null"),
             ])
             .send()

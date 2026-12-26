@@ -38,7 +38,7 @@ pub struct ScanReport {
 }
 
 fn has_year_or_tag(p: &ParsedName) -> bool {
-    p.year.is_some() || p.tmdb_id.is_some()
+    p.year.is_some() || p.tmdb_id.is_some() || p.imdb_id.is_some()
 }
 
 /// Works out the film's name: the folder name when the file sits in its
@@ -55,6 +55,7 @@ pub fn name_for(root: &Path, file: &Path) -> ParsedName {
         if has_year_or_tag(&from_folder) || !has_year_or_tag(&from_file) {
             return ParsedName {
                 tmdb_id: from_folder.tmdb_id.or(from_file.tmdb_id),
+                imdb_id: from_folder.imdb_id.clone().or(from_file.imdb_id),
                 ..from_folder
             };
         }
@@ -187,13 +188,14 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     }
 
     if let Some(tmdb) = &state.tmdb {
-        let todo: Vec<(i64, String, Option<i32>, Option<i64>)> = sqlx::query_as(
-            "SELECT id, title, year, tmdb_id FROM movies WHERE matched = 0 AND missing = 0",
+        let todo: Vec<(i64, String, Option<i32>, Option<i64>, String)> = sqlx::query_as(
+            "SELECT id, title, year, tmdb_id, path FROM movies WHERE matched = 0 AND missing = 0",
         )
         .fetch_all(&state.db)
         .await?;
-        for (id, title, year, tmdb_id) in todo {
-            match match_movie(state, tmdb, id, &title, year, tmdb_id).await {
+        for (id, title, year, tmdb_id, path) in todo {
+            let imdb = state.config.movie_dirs.iter().find(|d| Path::new(&path).starts_with(d)).and_then(|d| name_for(d, Path::new(&path)).imdb_id);
+            match match_movie(state, tmdb, id, &title, year, tmdb_id, imdb).await {
                 Ok(true) => {
                     report.matched += 1;
                     crate::extras::MATCHED.notify_one();
@@ -236,6 +238,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         tracing::warn!("marking arrived requests: {e:#}");
     }
     crate::subcheck::spawn(state, false);
+    crate::media::read_new_ahead(state);
 
     tracing::info!(?report, "library scan finished");
     if report.added > 0 || report.shows_added > 0 || report.removed > 0 {
@@ -268,8 +271,13 @@ async fn match_movie(
     title: &str,
     year: Option<i32>,
     tmdb_id: Option<i64>,
+    imdb: Option<String>,
 ) -> anyhow::Result<bool> {
-    let tmdb_id = match tmdb_id {
+    let by_imdb = match (&tmdb_id, &imdb) {
+        (None, Some(i)) => tmdb.find_imdb(i, "movie").await?,
+        _ => None,
+    };
+    let tmdb_id = match tmdb_id.or(by_imdb) {
         Some(t) => t,
         None => match tmdb.find_movie(title, year).await? {
             Some(t) => t,

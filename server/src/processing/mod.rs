@@ -36,6 +36,9 @@ pub struct Live {
     /// convert, check, replace and import), and which one it is on.
     pub stages: Vec<String>,
     pub stage: usize,
+    /// It is writing a new file (and so needs room for it).
+    #[serde(skip)]
+    pub converting: bool,
 }
 
 #[derive(Default)]
@@ -486,11 +489,12 @@ pub async fn run_forever(s: AppState) {
         if running.len() < workers(&s).await {
             // Take the next waiting job; marking it running here means two
             // workers never pick the same file.
-            let next: Option<(i64,)> = sqlx::query_as(
+            let next: Option<(i64,)> = sqlx::query_as(&format!(
                 "UPDATE jobs SET status = 'running' WHERE id = \
-                 (SELECT id FROM jobs WHERE status = 'queued' \
+                 (SELECT id FROM jobs WHERE status = 'queued' AND id NOT IN ({}) \
                   AND path NOT IN (SELECT path FROM jobs WHERE status = 'running') ORDER BY priority DESC, id LIMIT 1) RETURNING id",
-            )
+                waiting_for_room()
+            ))
             .fetch_optional(&s.db)
             .await
             .ok()
@@ -626,6 +630,23 @@ pub async fn run_job(s: &AppState, id: i64) {
     let mut log = Log(String::new());
     log.line(format!("Processing {path}"));
     let result = execute(s, &job, &mut log).await;
+    if let Ok(Outcome { status: "queued", note, .. }) = &result {
+        // No room for it now: back in the queue, first in line again.
+        let known: Option<String> = sqlx::query_scalar("SELECT note FROM jobs WHERE id = ?").bind(id).fetch_optional(&s.db).await.ok().flatten();
+        let _ = sqlx::query("UPDATE jobs SET status = 'queued', note = ?, started_at = NULL, log = ? WHERE id = ?")
+            .bind(note)
+            .bind(&log.0)
+            .bind(id)
+            .execute(&s.db)
+            .await;
+        s.processing.live.lock().await.retain(|l| l.job_id != id);
+        if known.as_deref().is_none_or(str::is_empty) {
+            let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            crate::activity::log(&s.db, "convert", format!("{name} waits to be converted: {note}")).await;
+        }
+        crate::activity::changed("jobs");
+        return;
+    }
     let (status, note, output, flows_used) = match result {
         Ok(o) => (o.status, o.note, o.output, o.flows_used),
         Err(e) => {
@@ -851,13 +872,19 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 *encoder = "vaapi".into();
             }
         }
+        if let Some(why) = room_to_convert(s, job).await {
+            log.line(format!("Waits: {why}"));
+            NO_ROOM.lock().unwrap().insert(job.id, std::time::Instant::now());
+            return Ok(Outcome { status: "queued", note: why, output: None, flows_used });
+        }
+        set_live(s, job.id, |l| l.converting = true).await;
         output = loop {
             match convert(s, job, &probe, &plan, log).await {
                 Ok(o) => break o,
                 Err(e) => {
                     let msg = format!("{e:#}");
                     let next = match &plan.video {
-                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Admin") && !msg.contains(REPLACED) => {
+                        VideoOut::Av1 { encoder, .. } if !msg.contains("stopped by the Admin") && !msg.contains(REPLACED) && !msg.contains(DISK_FULL) => {
                             match encoder.as_str() {
                                 "qsv" => Some("vaapi"),
                                 "vaapi" => Some("cpu"),
@@ -944,6 +971,9 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
 
 /// Why a finished conversion is thrown away: no other encoder helps.
 const REPLACED: &str = "the original was replaced by another file while it was being converted";
+
+/// The disk filled up on the way: no other encoder helps there either.
+const DISK_FULL: &str = "the disk is full. Make room and run it again";
 
 /// "Film.mp4" → ".Film.palantiri.mkv" next to it (hidden while written).
 fn temp_path(src: &Path) -> PathBuf {
@@ -1268,6 +1298,9 @@ async fn convert(
             })
             .or_else(|| errors.lines().last())
             .unwrap_or("no message");
+        if errors.contains("No space left on device") {
+            anyhow::bail!("{DISK_FULL}");
+        }
         anyhow::bail!("ffmpeg failed ({status}): {why}");
     }
 
@@ -1329,6 +1362,62 @@ async fn convert(
     }
     log.line(format!("Saved {}", final_path.display()));
     Ok(final_path.to_string_lossy().to_string())
+}
+
+/// Why a new file of that size can't be made next to `src`: not enough room
+/// there, or in the recycle bin the original goes to. None: go ahead.
+pub(crate) async fn no_room(s: &AppState, src: &Path, need: u64) -> Option<String> {
+    let mut places = vec![("the film's disk", src.parent().unwrap_or(Path::new("/")).to_path_buf())];
+    if let Some(bin) = &s.config.recycle_dir {
+        let _ = tokio::fs::create_dir_all(bin).await;
+        places.push(("the recycle bin's disk", bin.clone()));
+    }
+    for (name, p) in places {
+        if let Some((_, free)) = crate::api_admin::disk(&p).await {
+            if free < need {
+                return Some(format!("not enough room on {name}: {:.1} GB free, {:.1} GB needed ({})", free as f64 / 1e9, need as f64 / 1e9, p.display()));
+            }
+        }
+    }
+    // An Unraid share turns new files away below its "minimum free space",
+    // while the disk still says it has room: try with a small one.
+    let bin = s.config.recycle_dir.as_ref()?;
+    let probe = bin.join(format!(".room-{}", crate::unique()));
+    let tried = tokio::fs::write(&probe, b"room?").await;
+    let _ = tokio::fs::remove_file(&probe).await;
+    match tried {
+        Err(e) if e.kind() == std::io::ErrorKind::StorageFull => Some(format!(
+            "the recycle bin takes no more files ({}). Empty it, or lower the share's minimum free space in Unraid",
+            bin.display()
+        )),
+        _ => None,
+    }
+}
+
+/// Room for this conversion and for what the ones running beside it still
+/// have to write. The new file is nearly always smaller than the original;
+/// this counts on it becoming as big.
+async fn room_to_convert(s: &AppState, job: &Job) -> Option<String> {
+    let size = |p: PathBuf| async move { tokio::fs::metadata(p).await.map(|m| m.len()).unwrap_or(0) };
+    let mut need = size(PathBuf::from(&job.path)).await + 500_000_000;
+    let others: Vec<String> = s.processing.live.lock().await.iter().filter(|l| l.job_id != job.id && l.converting).map(|l| l.path.clone()).collect();
+    for p in others {
+        let done = size(temp_path(Path::new(&p))).await;
+        need += size(PathBuf::from(p)).await.saturating_sub(done);
+    }
+    no_room(s, Path::new(&job.path), need).await
+}
+
+/// Jobs that wait for room, and when to look again.
+static NO_ROOM: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<i64, std::time::Instant>>> =
+    std::sync::LazyLock::new(Default::default);
+const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// Those still waiting, as "1,2,3" for the query that takes the next job.
+fn waiting_for_room() -> String {
+    let mut w = NO_ROOM.lock().unwrap();
+    w.retain(|_, since| since.elapsed() < LOOK_AGAIN);
+    w.keys().map(|k| k.to_string()).collect::<Vec<_>>().join(",")
 }
 
 /// Copies a file; a copy that fails half-way (a full disk) is removed.

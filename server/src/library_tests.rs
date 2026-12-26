@@ -230,6 +230,34 @@ async fn a_file_is_queued_once() {
     assert!(q().await);
 }
 
+/// Without room for the new file nothing is started: the job waits in the
+/// queue, and the film stays as it is.
+#[tokio::test]
+async fn a_conversion_waits_for_room() {
+    let (s, dir) = state().await;
+    let f = dir.path().join("films/Big (2001).mkv");
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=5:duration=2", "-f", "lavfi", "-i", "sine=duration=2"])
+        .args(["-map", "0:v", "-map", "1:a", "-map", "1:a", "-c:v", "mpeg4", "-c:a", "aac"])
+        .arg(&f)
+        .status();
+    if !made.is_ok_and(|x| x.success()) {
+        return;
+    }
+    // A file with a hole in it, which says it is bigger than the disk has room for.
+    let (_, free) = crate::api_admin::disk(dir.path()).await.unwrap();
+    if std::fs::File::options().write(true).open(&f).unwrap().set_len(free + 1_000_000_000).is_err() {
+        return;
+    }
+    crate::processing::queue(&s.db, None, None, "drop_audio:1", &f.to_string_lossy()).await.unwrap();
+    crate::processing::run_job(&s, 1).await;
+    let (status, note): (String, String) = sqlx::query_as("SELECT status, note FROM jobs WHERE id = 1").fetch_one(&s.db).await.unwrap();
+    assert_eq!(status, "queued", "{note}");
+    assert!(note.starts_with("not enough room on the film's disk"), "{note}");
+    assert!(s.processing.live.lock().await.is_empty());
+    assert_eq!(std::fs::read_dir(dir.path().join("films")).unwrap().count(), 1);
+}
+
 /// Old Swedish subtitles aren't UTF-8; no line may go missing for it.
 #[tokio::test]
 async fn old_subtitles_keep_their_letters() {

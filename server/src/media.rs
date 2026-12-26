@@ -762,6 +762,39 @@ pub async fn picture_subtitle(
     Ok(([(header::CONTENT_TYPE, "video/x-matroska")], bytes).into_response())
 }
 
+/// Reads a film's own text subtitles out of the file before anybody asks,
+/// so they are there at once when it plays. One film at a time: it is only
+/// a head start and must not get in the way of what is playing.
+pub async fn read_ahead(config: &crate::Config, path: &str) {
+    static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+    let Ok(_one) = ONE.acquire().await else { return };
+    for (i, s) in embedded_subtitles(path).await.iter().enumerate() {
+        if matches!(s.codec_name.as_deref(), Some("subrip" | "srt" | "ass" | "ssa" | "webvtt" | "mov_text")) {
+            let _ = extract_subtitle(config, path, i).await;
+        }
+    }
+}
+
+/// The same for what came in lately, after a scan: the disk is awake then.
+pub fn read_new_ahead(s: &crate::AppState) {
+    static DONE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+    let s = s.clone();
+    tokio::spawn(async move {
+        let new: Vec<(String,)> = sqlx::query_as(
+            "SELECT path FROM (SELECT path, added_at FROM movies WHERE missing = 0 UNION ALL SELECT path, added_at FROM episodes WHERE missing = 0) \
+             WHERE julianday(added_at) > julianday('now', '-2 days') ORDER BY added_at DESC LIMIT 100",
+        )
+        .fetch_all(&s.db)
+        .await
+        .unwrap_or_default();
+        for (path,) in new {
+            if DONE.lock().unwrap().insert(path.clone()) {
+                read_ahead(&s.config, &path).await;
+            }
+        }
+    });
+}
+
 /// Pulls one subtitle stream out of the file as WebVTT, and keeps it until
 /// the file changes. Where the film's index doesn't say where its lines are,
 /// ffmpeg has to read the whole film. That can take minutes, and a player

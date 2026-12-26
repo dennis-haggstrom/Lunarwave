@@ -270,31 +270,36 @@ async fn list(
     State(s): State<AppState>,
     CurrentUser(me, _): CurrentUser,
 ) -> ApiResult<Vec<Request>> {
+    Ok(Json(open_for(&s, me.id).await?))
+}
+
+/// The requests of [list], for this person.
+pub async fn open_for(s: &AppState, me: i64) -> Result<Vec<Request>, ApiError> {
     let rows = sqlx::query_as::<_, Request>(&format!(
         "{REQUEST_SELECT} WHERE r.status != 'available' ORDER BY r.created_at DESC LIMIT 200"
     ))
     .fetch_all(&s.db)
     .await?;
-    let busy = if rows.iter().any(|r| r.status == "sent") { downloading(&s).await } else { Default::default() };
-    let max = crate::kids::limit(&s, me.id).await?;
+    let busy = if rows.iter().any(|r| r.status == "sent") { downloading(s).await } else { Default::default() };
+    let max = crate::kids::limit(s, me).await?;
     let mut out = Vec::with_capacity(rows.len());
     for r in rows {
-        if let (Some(max), false) = (max, r.user_id == me.id) {
+        if let (Some(max), false) = (max, r.user_id == me) {
             let kind = if r.kind == "movie" { "movie" } else { "show" };
-            if !crate::kids::fits(&s, kind, r.tmdb_id, max).await {
+            if !crate::kids::fits(s, kind, r.tmdb_id, max).await {
                 continue;
             }
         }
-        let mut r = finish(&s, me.id, r).await?;
+        let mut r = finish(s, me, r).await?;
         if r.status == "sent" {
-            r.progress = busy.progress(&s, &r.kind, r.tmdb_id).await;
+            r.progress = busy.progress(s, &r.kind, r.tmdb_id).await;
             if r.progress.is_some() {
                 r.status = "downloading".into();
             }
         }
         out.push(r);
     }
-    Ok(Json(out))
+    Ok(out)
 }
 
 /// What Radarr (by TMDB id) and Sonarr (by TVDB id) are downloading now.

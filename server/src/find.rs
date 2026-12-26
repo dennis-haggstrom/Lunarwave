@@ -75,6 +75,16 @@ fn rank(text: &str, words: &[String]) -> Option<u32> {
     })
 }
 
+/// The best rank of a film's titles: the one shown, the original one and
+/// the Swedish one, each with the year.
+fn rank_any(title: &str, others: Option<&str>, year: Option<i64>, words: &[String]) -> Option<u32> {
+    let year = year.map(|y| y.to_string()).unwrap_or_default();
+    std::iter::once(title)
+        .chain(others.into_iter().flat_map(|o| o.split(" · ")))
+        .filter_map(|t| rank(&format!("{t} {year}"), words))
+        .min()
+}
+
 async fn find(
     State(s): State<AppState>,
     CurrentUser(user, _): CurrentUser,
@@ -91,14 +101,14 @@ async fn find(
         let all = sqlx::query_as::<_, Movie>(MOVIE_SELECT).bind(user.id).fetch_all(&s.db).await?;
         let mut hits: Vec<(u32, Movie)> = all
             .into_iter()
-            .filter_map(|m| rank(&format!("{} {}", m.title, m.year.map(|y| y.to_string()).unwrap_or_default()), &words).map(|r| (r, m)))
+            .filter_map(|m| rank_any(&m.title, m.other_titles.as_deref(), m.year, &words).map(|r| (r, m)))
             .collect();
         hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.title.cmp(&b.1.title)));
         out.films = hits.into_iter().take(30).map(|x| crate::api::finish(x.1)).collect();
     }
     if shows_ok {
         let all = sqlx::query_as::<_, Show>(SHOW_SELECT).bind(user.id).fetch_all(&s.db).await?;
-        let mut hits: Vec<(u32, Show)> = all.into_iter().filter_map(|x| rank(&x.title, &words).map(|r| (r, x))).collect();
+        let mut hits: Vec<(u32, Show)> = all.into_iter().filter_map(|x| rank_any(&x.title, x.other_titles.as_deref(), x.year, &words).map(|r| (r, x))).collect();
         hits.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.title.cmp(&b.1.title)));
         out.shows = hits.into_iter().take(20).map(|x| crate::api_shows::show_urls(x.1)).collect();
         // Episodes by their own title (not the show's: that's the show).
@@ -172,5 +182,9 @@ mod tests {
         assert_eq!(super::rank("The Lord of the Rings", &w), Some(1));
         assert_eq!(super::rank("Ringu", &w), Some(0));
         assert_eq!(super::rank("Alien", &w), None);
+        let w = vec!["sagan".to_string(), "ring".to_string()];
+        let other = Some("Le Seigneur · Sagan om ringen");
+        assert_eq!(super::rank_any("The Fellowship of the Ring", other, Some(2001), &w), Some(0));
+        assert_eq!(super::rank_any("The Fellowship of the Ring", None, Some(2001), &w), None);
     }
 }

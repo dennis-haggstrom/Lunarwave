@@ -835,3 +835,18 @@ In this browser. The apps have their own choice.⇒I den här webbläsaren. Appa
 OK plays it now · Back cancels⇒OK spelar det nu · Tillbaka avbryter
 OK plays it now · Back closes⇒OK spelar det nu · Tillbaka stänger
 Play it by itself: {0}⇒Spela det automatiskt: {0}
+{0} couldn't be sent⇒{0} kunde inte skickas
+That didn't work either⇒Det gick inte den här gången heller
+Not out yet, starts {0}⇒Inte ute än, börjar {0}
+Not out yet, digital release {0}⇒Inte ute än, kommer digitalt {0}
+Not out yet, in cinemas {0}⇒Inte ute än, på bio {0}
+In cinemas only so far⇒Bara på bio än så länge
+In cinemas⇒På bio
+Digital release⇒Digital premiär
+Coming up⇒På gång
+Tomorrow⇒I morgon
+Yesterday⇒I går
+Episodes of the shows you follow, and what has been asked for.⇒Avsnitt av serierna du följer, och det som har önskats.
+Nothing with a date right now. Follow a show in the app and its episodes are listed here.⇒Inget med datum just nu. Följ en serie i appen så visas dess avsnitt här.
+request⇒önskemål
+requests⇒önskemål

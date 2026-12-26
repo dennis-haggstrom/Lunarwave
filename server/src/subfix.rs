@@ -1363,33 +1363,9 @@ static FULL: AtomicBool = AtomicBool::new(false);
 /// Room for the new file next to the film, and for the original in the
 /// recycle bin when that is on another disk. Nothing is started otherwise.
 async fn room_for(s: &AppState, src: &Path, size: u64) -> anyhow::Result<()> {
-    let need = size + 500_000_000;
-    let dir = src.parent().unwrap_or(Path::new("/"));
-    let mut places = vec![("the film's disk", dir.to_path_buf())];
-    if let Some(bin) = &s.config.recycle_dir {
-        let _ = tokio::fs::create_dir_all(bin).await;
-        places.push(("the recycle bin's disk", bin.clone()));
-    }
-    for (name, p) in places {
-        if let Some((_, free)) = crate::api_admin::disk(&p).await {
-            if free < need {
-                FULL.store(true, Ordering::SeqCst);
-                anyhow::bail!("not enough room on {name}: {:.1} GB free, {:.1} GB needed ({})", free as f64 / 1e9, need as f64 / 1e9, p.display());
-            }
-        }
-    }
-    // An Unraid share turns new files away below its "minimum free space",
-    // while the disk still says it has room: try with a small one.
-    if let Some(bin) = &s.config.recycle_dir {
-        let probe = bin.join(format!(".room-{}", crate::unique()));
-        let tried = tokio::fs::write(&probe, b"room?").await;
-        let _ = tokio::fs::remove_file(&probe).await;
-        if let Err(e) = tried {
-            if e.kind() == std::io::ErrorKind::StorageFull {
-                FULL.store(true, Ordering::SeqCst);
-                anyhow::bail!("the recycle bin takes no more files ({}). Empty it, or lower the share's minimum free space in Unraid", bin.display());
-            }
-        }
+    if let Some(why) = crate::processing::no_room(s, src, size + 500_000_000).await {
+        FULL.store(true, Ordering::SeqCst);
+        anyhow::bail!("{why}");
     }
     Ok(())
 }

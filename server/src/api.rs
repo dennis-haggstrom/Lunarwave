@@ -67,6 +67,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::safety::routes())
         .merge(crate::preview::routes())
         .merge(crate::recap::routes())
+        .merge(crate::release::routes())
         .merge(crate::keyframes::routes())
         .merge(crate::picture_check::routes())
         .merge(crate::api_requests::routes())
@@ -634,6 +635,9 @@ pub struct Movie {
     /// The title as art (TMDB logo, transparent PNG).
     #[sqlx(skip)]
     pub logo_url: Option<String>,
+    /// Its original and Swedish titles, where they differ, for searching.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_titles: Option<String>,
     #[sqlx(flatten)]
     #[serde(flatten)]
     pub progress: Progress,
@@ -651,7 +655,7 @@ pub struct Progress {
 
 pub(crate) const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview, m.tagline, m.runtime_min, m.rating, \
     m.genres, m.poster, m.backdrop, m.added_at, m.size_bytes, m.collection_id, m.collection_name, \
-    m.trailer, m.certification, m.logo, p.position_secs, p.duration_secs, p.watched \
+    m.trailer, m.certification, m.logo, m.other_titles, p.position_secs, p.duration_secs, p.watched \
     FROM movies m JOIN users u ON u.id = ? \
     LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = u.id \
     WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
@@ -682,12 +686,13 @@ async fn list_movies(
     };
     let mut sql = MOVIE_SELECT.to_string();
     if q.q.is_some() {
-        sql.push_str(" AND m.title LIKE ?");
+        sql.push_str(" AND (m.title LIKE ? OR m.other_titles LIKE ?)");
     }
     sql.push_str(&format!(" ORDER BY {order}"));
     let mut query = sqlx::query_as::<_, Movie>(&sql).bind(user.id);
     if let Some(text) = &q.q {
-        query = query.bind(format!("%{}%", text.trim()));
+        let like = format!("%{}%", text.trim());
+        query = query.bind(like.clone()).bind(like);
     }
     Ok(Json(
         query

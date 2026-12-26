@@ -59,6 +59,7 @@ pub mod preview;
 pub mod protect;
 pub mod keyframes;
 pub mod recap;
+pub mod release;
 pub mod picture_check;
 pub mod tmdb;
 pub mod unchanged;

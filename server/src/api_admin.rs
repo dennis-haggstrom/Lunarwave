@@ -98,6 +98,8 @@ struct Counts {
     channels: i64,
     people: i64,
     requests_waiting: i64,
+    /// Radarr or Sonarr said no.
+    requests_failed: i64,
 }
 
 #[derive(Serialize)]
@@ -213,6 +215,7 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
         episodes: count(&s, "SELECT COUNT(*) FROM episodes WHERE missing = 0").await,
         channels: count(&s, "SELECT COUNT(*) FROM channels WHERE missing = 0").await,
         people: count(&s, "SELECT COUNT(*) FROM users").await,
+        requests_failed: count(&s, "SELECT COUNT(*) FROM requests WHERE status = 'failed'").await,
         requests_waiting: count(
             &s,
             "SELECT COUNT(*) FROM requests WHERE status IN ('requested','sent')",

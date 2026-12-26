@@ -189,3 +189,8 @@ it is the only audio track in the file⇒det är filens enda ljudspår
 {0} is already there next to it. Remove one of the two first⇒{0} finns redan bredvid. Ta bort en av de två först
 the original was replaced by another file while it was being converted. Run it again to convert the new file⇒originalet byttes ut mot en annan fil medan det konverterades. Kör igen för att konvertera den nya filen
 subtitles can't look like that⇒undertexter kan inte se ut så
+{0} waits to be converted: {1t}⇒{0} väntar på att konverteras: {1t}
+the disk is full. Make room and run it again⇒disken är full. Gör plats och kör den igen
+not enough room on the film's disk: {0} GB free, {1} GB needed ({2})⇒för lite plats på filmens disk: {0} GB ledigt, {1} GB behövs ({2})
+not enough room on the recycle bin's disk: {0} GB free, {1} GB needed ({2})⇒för lite plats på papperskorgens disk: {0} GB ledigt, {1} GB behövs ({2})
+the recycle bin takes no more files ({0}). Empty it, or lower the share's minimum free space in Unraid⇒papperskorgen tar inte emot fler filer ({0}). Töm den, eller sänk minsta lediga utrymme för delningen i Unraid

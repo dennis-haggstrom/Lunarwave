@@ -214,13 +214,14 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
     }
 
     if let Some(tmdb) = &state.tmdb {
-        let todo: Vec<(i64, String, Option<i32>, Option<i64>)> = sqlx::query_as(
-            "SELECT id, title, year, tmdb_id FROM shows WHERE matched = 0 AND missing = 0",
+        let todo: Vec<(i64, String, Option<i32>, Option<i64>, String)> = sqlx::query_as(
+            "SELECT id, title, year, tmdb_id, path FROM shows WHERE matched = 0 AND missing = 0",
         )
         .fetch_all(&state.db)
         .await?;
-        for (id, title, year, tmdb_id) in todo {
-            if let Err(e) = match_show(state, tmdb, id, &title, year, tmdb_id).await {
+        for (id, title, year, tmdb_id, path) in todo {
+            let imdb = std::path::Path::new(&path).file_name().and_then(|n| names::parse(&n.to_string_lossy()).imdb_id);
+            if let Err(e) = match_show(state, tmdb, id, &title, year, tmdb_id, imdb).await {
                 tracing::warn!("TMDB lookup for show {title:?} failed: {e:#}");
             } else {
                 crate::extras::MATCHED.notify_one();
@@ -266,8 +267,13 @@ async fn match_show(
     title: &str,
     year: Option<i32>,
     tmdb_id: Option<i64>,
+    imdb: Option<String>,
 ) -> anyhow::Result<()> {
-    let tmdb_id = match tmdb_id {
+    let by_imdb = match (&tmdb_id, &imdb) {
+        (None, Some(i)) => tmdb.find_imdb(i, "tv").await?,
+        _ => None,
+    };
+    let tmdb_id = match tmdb_id.or(by_imdb) {
         Some(t) => t,
         None => match tmdb.find_show(title, year).await? {
             Some(t) => t,

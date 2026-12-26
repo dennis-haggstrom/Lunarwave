@@ -63,6 +63,9 @@ pub struct Show {
     pub logo: Option<String>,
     #[sqlx(skip)]
     pub logo_url: Option<String>,
+    /// Its original and Swedish titles, where they differ, for searching.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_titles: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -95,7 +98,7 @@ pub struct Episode {
 }
 
 pub(crate) const SHOW_SELECT: &str = "SELECT s.id, s.title, s.year, s.overview, s.rating, s.genres, s.poster, s.backdrop, s.added_at, \
-    s.trailer, s.certification, s.logo, \
+    s.trailer, s.certification, s.logo, s.other_titles, \
     (SELECT COUNT(*) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0) AS episode_count, \
     (SELECT COUNT(*) FROM episodes e JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = u.id \
        WHERE e.show_id = s.id AND e.missing = 0 AND p.watched = 1) AS watched_count, \
@@ -380,6 +383,7 @@ async fn prepare(State(s): State<AppState>, _: CurrentUser, Path(id): Path<i64>)
         }
         let _ = media::probe_all(&path).await;
         let _ = media::subtitle_list(&path).await;
+        media::read_ahead(&s.config, &path).await;
     });
     Ok(StatusCode::ACCEPTED)
 }

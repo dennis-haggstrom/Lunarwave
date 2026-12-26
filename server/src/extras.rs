@@ -21,6 +21,45 @@ pub struct MovieExtras {
     pub credits: Credits,
     #[serde(default)]
     pub images: Images,
+    pub title: Option<String>,
+    pub original_title: Option<String>,
+    #[serde(default)]
+    pub translations: Translations,
+}
+
+#[derive(Debug, Deserialize, Default)]
+pub struct Translations {
+    #[serde(default)]
+    pub translations: Vec<Translation>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct Translation {
+    pub iso_639_1: String,
+    #[serde(default)]
+    pub data: TranslatedTitle,
+}
+
+/// Films say `title`, shows `name`; empty when it is the same.
+#[derive(Debug, Deserialize, Default)]
+pub struct TranslatedTitle {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// The original and Swedish titles, where they aren't the one shown, so
+/// that searching for "Sagan om ringen" finds the film.
+fn other_titles(shown: Option<&str>, original: Option<&str>, t: &Translations) -> Option<String> {
+    let mut out: Vec<&str> = Vec::new();
+    let swedish = t.translations.iter().filter(|x| x.iso_639_1 == "sv").filter_map(|x| x.data.title.as_deref().or(x.data.name.as_deref()));
+    for o in original.into_iter().chain(swedish).map(str::trim) {
+        if !o.is_empty() && Some(o) != shown && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    (!out.is_empty()).then(|| out.join(" · "))
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -77,7 +116,7 @@ pub struct Logo {
 }
 
 /// Bump to fetch every film and show's extras again (new things to fetch).
-const PASS: i64 = 4; // 3: title art must be see-through, 4: bigger backdrops
+const PASS: i64 = 5; // 3: title art must be see-through, 4: bigger backdrops, 5: other titles
 
 /// Saves the best title art that is see-through. Some on TMDB are JPEGs
 /// with a solid black background, which look like a black box on the page;
@@ -213,6 +252,10 @@ pub struct Release {
 
 #[derive(Debug, Deserialize, Default)]
 pub struct ShowExtras {
+    pub name: Option<String>,
+    pub original_name: Option<String>,
+    #[serde(default)]
+    pub translations: Translations,
     pub backdrop_path: Option<String>,
     #[serde(default)]
     pub aggregate_credits: Credits,
@@ -352,7 +395,7 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         let cast = cast_json(tmdb, &x.credits.cast, &images).await;
         sqlx::query(
             "UPDATE movies SET collection_id = ?, collection_name = ?, collection_poster = ?, collection_backdrop = ?, \
-             trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop) WHERE id = ?",
+             trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop), other_titles = ? WHERE id = ?",
         )
         .bind(x.belongs_to_collection.as_ref().map(|c| c.id))
         .bind(x.belongs_to_collection.as_ref().map(|c| c.name.clone()))
@@ -366,6 +409,7 @@ async fn movie_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         .bind(cast)
         .bind(PASS)
         .bind(backdrop)
+        .bind(other_titles(x.title.as_deref(), x.original_title.as_deref(), &x.translations))
         .bind(id)
         .execute(&s.db)
         .await?;
@@ -400,7 +444,7 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         let backdrop = save_backdrop(tmdb, x.backdrop_path.as_deref(), &x.images, &images).await;
         let cast = cast_json(tmdb, &x.aggregate_credits.cast, &images).await;
         sqlx::query(
-            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop) WHERE id = ?",
+            "UPDATE shows SET trailer = ?, certification = ?, age = ?, extras_at = ?, logo = ?, cast_json = ?, extras_v = ?, backdrop = COALESCE(?, backdrop), other_titles = ? WHERE id = ?",
         )
         .bind(pick_trailer(&x.videos))
         .bind(rating.as_ref().map(|r| r.0.clone()))
@@ -410,6 +454,7 @@ async fn show_pass(s: &AppState, tmdb: &crate::tmdb::Tmdb) -> Result<usize> {
         .bind(cast)
         .bind(PASS)
         .bind(backdrop)
+        .bind(other_titles(x.name.as_deref(), x.original_name.as_deref(), &x.translations))
         .bind(id)
         .execute(&s.db)
         .await?;

@@ -18,6 +18,10 @@ static NOISE: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TMDB_TAG: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)[\[{(]\s*tmdb(?:id)?[-=\s]*(\d+)\s*[\]})]").unwrap());
+/// `[tt0120737]`, `{imdb-tt0120737}` or `[imdbid-tt0120737]`, also without brackets.
+static IMDB_TAG: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)[\[{(]\s*(?:imdb(?:id)?[-=\s]*)?(tt\d{7,9})\s*[\]})]|(?:^|[\s._-])(tt\d{7,9})(?:$|[\s._-])").unwrap()
+});
 static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +30,8 @@ pub struct ParsedName {
     pub year: Option<i32>,
     /// A `[tmdbid-123]` tag in the name, as Radarr and Jellyfin write it.
     pub tmdb_id: Option<i64>,
+    /// IMDb's number ("tt0120737"), which names a film exactly.
+    pub imdb_id: Option<String>,
 }
 
 pub fn parse(name: &str) -> ParsedName {
@@ -33,7 +39,9 @@ pub fn parse(name: &str) -> ParsedName {
         .captures(name)
         .and_then(|c| c.get(1))
         .and_then(|m| m.as_str().parse().ok());
+    let imdb_id = IMDB_TAG.captures(name).and_then(|c| c.get(1).or(c.get(2))).map(|m| m.as_str().to_ascii_lowercase());
     let name = TMDB_TAG.replace_all(name, "");
+    let name = IMDB_TAG.replace_all(&name, " ");
     // Use the last year-like number, so "2001 A Space Odyssey (1968)" keeps its title.
     let mut year = None;
     let mut cut = name.len();
@@ -58,6 +66,7 @@ pub fn parse(name: &str) -> ParsedName {
         title,
         year,
         tmdb_id,
+        imdb_id,
     }
 }
 
@@ -111,6 +120,15 @@ mod tests {
     fn no_year() {
         assert_eq!(p("Willow"), ("Willow".into(), None));
         assert_eq!(p("Mr. Nobody"), ("Mr. Nobody".into(), None));
+    }
+
+    #[test]
+    fn imdb_tag() {
+        for n in ["The Hobbit (2012) [tt0903624]", "The Hobbit (2012) {imdb-tt0903624}", "The.Hobbit.2012.tt0903624.1080p", "The Hobbit [imdbid-tt0903624] (2012)"] {
+            let r = parse(n);
+            assert_eq!((r.title.as_str(), r.year, r.imdb_id.as_deref()), ("The Hobbit", Some(2012), Some("tt0903624")), "{n}");
+        }
+        assert_eq!(parse("Attack (2016)").imdb_id, None);
     }
 
     #[test]

@@ -51,12 +51,18 @@ pub fn warm(s: &AppState, kind: &'static str, ids: Vec<i64>) {
     if ids.is_empty() {
         return;
     }
-    let db = s.db.clone();
+    let (db, config) = (s.db.clone(), s.config.clone());
     tokio::spawn(async move {
+        let mut ready = Vec::new();
         for id in ids {
             let sql = format!("SELECT path FROM {kind} WHERE id = ? AND missing = 0");
             let Ok(Some(path)) = sqlx::query_scalar::<_, String>(&sql).bind(id).fetch_optional(&db).await else { continue };
             tokio::join!(crate::media::probe_all(&path), times_of(path.clone()));
+            ready.push(path);
+        }
+        // Then the subtitles, once every film can start.
+        for path in ready {
+            crate::media::read_ahead(&config, &path).await;
         }
     });
 }

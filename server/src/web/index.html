@@ -188,6 +188,8 @@
 
   /* Watch in the browser */
   .wh { margin: 10px 0 12px; font-size: 17px; }
+  .calday { display: grid; grid-template-columns: 190px 1fr; gap: 14px; padding: 10px 0; border-top: 1px solid var(--glass2); } .calday > b { padding-top: 12px; } .calday .row { border: 0; padding: 5px 0; }
+  @media (max-width: 700px) { .calday { grid-template-columns: 1fr; gap: 2px; } }
   .wgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; margin-bottom: 26px; }
   .wgrid.wide { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } .wide .wposter { aspect-ratio: 16/9; }
   .wcard { border: 0; background: none; color: inherit; text-align: left; padding: 0; cursor: pointer; display: flex; flex-direction: column; gap: 3px; min-width: 0; font: inherit; }
@@ -847,8 +849,8 @@ async function overview(main) {
     <div class="title"><h1>${tr('Overview')}</h1><span class="muted">${esc(new Date().toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
       <div class="actions"><button class="btn small" id="scan">${scan.scanning ? tr('Scanning…') : tr('Scan library')}</button></div></div>
     ${updatePanel(ver)}
-    <div class="panel scene"><canvas class="sea" aria-hidden="true"></canvas><div><h2>${o.health.failed_24h ? tr('Needs a look') : tr('All is calm')}</h2>
-      <div>${o.health.failed_24h ? tr('{0} failed in the last day', [o.health.failed_24h]) : tr('All systems running')}</div>
+    <div class="panel scene"><canvas class="sea" aria-hidden="true"></canvas><div><h2>${o.health.failed_24h || c.requests_failed ? tr('Needs a look') : tr('All is calm')}</h2>
+      <div>${[o.health.failed_24h ? tr('{0} failed in the last day', [o.health.failed_24h]) : '', c.requests_failed ? `<a href="#/requests">${tr('{0} couldn\'t be sent', [count(c.requests_failed, 'request')])}</a>` : ''].filter(Boolean).join(' · ') || tr('All systems running')}</div>
       <div class="muted small" style="margin-top:6px">${tr('Up {0}{1}', [esc(clock(o.uptime_secs)), ver && ver.image ? tr(' · build {0}', [ver.image]) : ''])}<br>${tr('{0} connected{1}', [services.filter(x => x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ') || tr('Nothing'), services.some(x => !x[1]) ? ` · <span style="color:#ffb59e">${tr('{0} not set up', [services.filter(x => !x[1]).map(x => x[0].replace(' (TMDB)', '')).join(', ')])}</span>` : ''])}</div></div></div>
     <div class="panel band">
       <div><div class="muted small">CPU${sys.cpus ? tr(' · {0} threads', [sys.cpus]) : ''}</div><div class="big">${sys.cpu_percent != null ? Math.round(sys.cpu_percent) + '%' : '–'}</div><div class="bar"><i data-w="${(sys.cpu_percent || 0).toFixed(1)}"></i></div></div>
@@ -884,8 +886,8 @@ async function overview(main) {
         ${proc ? `<div class="row" style="margin-top:8px"><div class="grow">${tr('Waiting to be converted')}</div><span>${proc.queued_count}</span></div>` : ''}
       </div>
       <div class="panel s6"><h3><a href="#/requests" class="plain">${tr('Requests')}</a></h3>
-        ${reqs.length ? reqs.slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
-          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}</div></div><span class="pill">${esc(r.error ? tr('Problem') : r.status === 'downloading' ? tr('Downloading{0}', [r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '']) : r.status === 'sent' ? tr('Requested') : tr('Waiting'))}</span></div>`).join('') : '<div class="muted">' + tr('Nothing waiting. Everything asked for has arrived.') + '</div>'}
+        ${reqs.length ? reqs.slice().sort((a, b) => (b.status === 'failed') - (a.status === 'failed')).slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
+          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}${r.status === 'failed' && r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div></div>${r.status === 'failed' ? `<button class="btn small" data-again="${r.id}">${tr('Try again')}</button>` : ''}<span class="pill">${esc(r.error ? tr('Problem') : r.status === 'downloading' ? tr('Downloading{0}', [r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '']) : r.status === 'sent' ? tr('Requested') : tr('Waiting'))}</span></div>`).join('') : '<div class="muted">' + tr('Nothing waiting. Everything asked for has arrived.') + '</div>'}
       </div>
       ${recent.length ? `<div class="panel s12"><h3>${tr('Just added')}</h3><div class="posters" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=200" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
       <div class="panel"><h3>${tr('Disks')} <a href="#/cleanup" class="btn small" style="margin-left:auto;text-decoration:none">${tr('Free up space')}</a></h3>
@@ -912,6 +914,7 @@ async function overview(main) {
     </div></div>`;
   main.querySelectorAll('[data-n]').forEach(el => main.classList.contains('quiet') ? el.textContent = (+el.dataset.n).toLocaleString(LOCALE) : countUp(el));
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
+  main.querySelectorAll('[data-again]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await api(`/api/requests/${b.dataset.again}/retry`, { method: 'POST' }); toast(r && r.status === 'failed' ? tr('That didn\'t work either') : tr('Sent again')); route(true); });
   if ($('#vup')) $('#vup').onclick = () => askUpdate(ver, live.length, jobs.length, o.watching.length);
   if ($('#vback')) $('#vback').onclick = () => askBack(ver, live.length, jobs.length, o.watching.length);
   if ($('#vcheck')) $('#vcheck').onclick = async () => { $('#vcheck').textContent = tr('Checking…'); const v = await version(true);
@@ -1206,7 +1209,7 @@ async function watch(main) {
     <div class="wgrid" id="wall"></div></div>`;
   const draw = () => {
     const words = fold(watchQ).split(/\s+/).filter(Boolean);
-    const list = (watchTab === 'films' ? films : shows).filter(x => words.every(w => fold(x.title + ' ' + (x.year || '') + ' ' + (x.genres || '') + ' ' + genres(x.genres)).includes(w)));
+    const list = (watchTab === 'films' ? films : shows).filter(x => words.every(w => fold(x.title + ' ' + (x.other_titles || '') + ' ' + (x.year || '') + ' ' + (x.genres || '') + ' ' + genres(x.genres)).includes(w)));
     $('#wall').innerHTML = list.length ? list.map(x => card(x, watchTab === 'films' ? 'film' : 'show')).join('') : '<div class="empty" style="grid-column:1/-1">' + tr('Nothing matches.') + '</div>';
   };
   draw();
@@ -1606,18 +1609,40 @@ async function people(main) {
 }
 
 /* ---------- requests ---------- */
+// "14 March", with the year when it isn't this one.
+const dayName = d => new Date(d + 'T12:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', ...(d.slice(0, 4) === String(new Date().getFullYear()) ? {} : { year: 'numeric' }) });
+// Why something asked for isn't here yet: it isn't out.
+function notOut(d, today) {
+  if (!d) return '';
+  if (d.starts) return d.starts > today ? tr('Not out yet, starts {0}', [dayName(d.starts)]) : '';
+  if (d.digital) return d.digital > today ? tr('Not out yet, digital release {0}', [dayName(d.digital)]) : '';
+  if (!d.cinema) return '';
+  return d.cinema > today ? tr('Not out yet, in cinemas {0}', [dayName(d.cinema)]) : Date.parse(today) - Date.parse(d.cinema) < 270 * 864e5 ? tr('In cinemas only so far') : '';
+}
+function calendarPanel(cal) {
+  if (!cal) return '';
+  const days = new Map(); for (const e of cal.entries) days.set(e.date, [...(days.get(e.date) || []), e]);
+  const name = d => { const n = Math.round((Date.parse(d) - Date.parse(cal.today)) / 864e5); return n === 0 ? tr('Today') : n === 1 ? tr('Tomorrow') : n === -1 ? tr('Yesterday') : new Date(d + 'T12:00').toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }); };
+  const what = e => e.what === 'cinema' ? tr('In cinemas') : e.what === 'digital' ? tr('Digital release') : `S${e.season} E${e.episode}${e.last ? '–' + e.last : ''}${e.episode_title ? ' · ' + e.episode_title : ''}`;
+  return `<div class="panel" style="margin-top:14px" id="cal"><h3>${tr('Coming up')}</h3>
+    <p class="muted small" style="margin-top:-6px">${tr('Episodes of the shows you follow, and what has been asked for.')}</p>
+    ${days.size ? [...days].map(([d, l]) => `<div class="calday"><b>${esc(name(d))}</b><div>${l.map(e => `<div class="row"><div class="poster" style="width:34px;height:51px;flex:none;${e.poster_url ? `background-image:url('${esc(img(e.poster_url, 160))}')` : ''}"></div><div class="grow"><div class="name ellipsis">${esc(e.title)}</div><div class="muted small ellipsis">${esc(what(e))}</div></div></div>`).join('')}</div></div>`).join('')
+      : '<div class="muted">' + tr('Nothing with a date right now. Follow a show in the app and its episodes are listed here.') + '</div>'}</div>`;
+}
+
 async function requests(main) {
-  const list = await api('/api/requests');
+  const [list, cal] = await Promise.all([api('/api/requests'), api('/api/calendar').catch(() => null)]);
+  const out = r => cal && notOut(cal.requests.find(x => x.kind === r.kind && x.tmdb_id === r.tmdb_id), cal.today);
   const hook = me.is_admin ? await api('/api/admin/hooks').catch(() => null) : null;
   const label = { requested: tr('Asked for'), sent: tr('Requested'), downloading: tr('Downloading'), available: tr('Here'), failed: tr('Problem') };
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Requests')}</h1><span class="sub">${me.is_admin ? tr('Everything the family asked for') : tr('What has been asked for')}</span></div>
     ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}?w=160')` : ''}"></div>
       <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? tr('Film') : tr('Show')}</span>
-        <div class="muted small">${esc(r.requested_by)} · ${ago(r.created_at)}${r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div></div>
+        <div class="muted small">${esc(r.requested_by)} · ${ago(r.created_at)}${r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div>${r.status !== 'downloading' && out(r) ? `<div class="small" style="color:var(--quiet)">${esc(out(r))}</div>` : ''}</div>
       <span class="pill"><i class="dot ${r.status === 'available' ? '' : 'off'}" ${r.status === 'failed' ? 'style="background:var(--ember)"' : ''}></i>${label[r.status] || esc(r.status)}</span>
       ${r.status === 'failed' && (r.mine || me.is_admin) ? `<button class="btn small" data-retry="${r.id}">${tr('Try again')}</button>` : ''}
       ${r.mine || me.is_admin ? `<button class="btn small danger" data-del="${r.id}">${tr('Remove')}</button>` : ''}</div>`).join('')}</div>`
-      : '<div class="empty">' + tr('Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.') + '</div>'}</div>`;
+      : '<div class="empty">' + tr('Nothing on its way. Ask for films and shows in the app, under Discover. Once something is here it leaves this list.') + '</div>'}${calendarPanel(cal)}</div>`;
   if (hook) {
     // The address this page was opened with: it is known to work, https and port included.
     const url = location.origin + hook.path;
