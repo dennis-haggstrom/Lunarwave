@@ -637,6 +637,9 @@ class Session extends ChangeNotifier {
   /// Phones: a light tap on presses. TVs: a click on each remote move (off by default).
   bool get haptics => _prefs.getBool('haptics') ?? true;
   set haptics(bool v) => _prefs.setBool('haptics', v);
+  /// New versions of the app install themselves (self_update.dart).
+  bool get updatesItself => _prefs.getBool('updates_itself') ?? true;
+  set updatesItself(bool v) => _prefs.setBool('updates_itself', v);
   bool get clicks => _prefs.getBool('clicks') ?? false;
   set clicks(bool v) => _prefs.setBool('clicks', v);
 

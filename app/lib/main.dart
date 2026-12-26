@@ -12,6 +12,7 @@ import 'src/cast.dart';
 import 'src/device.dart';
 import 'src/rust/api/palantiri.dart' show setCacheDir;
 import 'src/rust/frb_generated.dart';
+import 'src/self_update.dart';
 import 'src/session.dart';
 import 'src/updates.dart';
 import 'src/ui/home.dart';
@@ -28,6 +29,7 @@ Future<void> main(List<String> args) async {
     await finishWindowsUpdate(args);
     exit(0);
   }
+  if (Platform.isWindows && await startsLater()) exit(0);
   WidgetsFlutterBinding.ensureInitialized();
   // The logo waves from the first picture on, while the rest gets ready.
   runApp(const ScreenScale(child: StartCurtain()));
@@ -41,6 +43,7 @@ Future<void> main(List<String> args) async {
   } catch (_) {}
   await Device.get(); // TV or not, before the first screen
   unawaited(ensureStartMenuShortcut());
+  unawaited(SelfUpdate.init());
   if (Device.isTv) _calmTheRemote();
   // --dart-define=PALANTIRI_FRAMELOG=true prints slow frames (testing).
   if (const bool.fromEnvironment('PALANTIRI_FRAMELOG')) {

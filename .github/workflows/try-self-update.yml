@@ -1,0 +1,105 @@
+name: Try self update
+# Tries on real systems what tests can't: an app that is closed (Windows) or
+# left (Android) puts the version that waits in its place. Start it by hand
+# after changing self_update.dart, updates.dart or UpdateWorker.kt.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/project-thread-yt7dp3"]
+    paths: [".github/workflows/try-self-update.yml", "ci/try-self-update.sh", "app/lib/src/self_update.dart", "app/lib/src/updates.dart", "app/android/**", "app/tool/**"]
+env:
+  FLUTTER_VERSION: "3.50.3"
+jobs:
+  apks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with: { distribution: zulu, java-version: "21", cache: gradle }
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { targets: x86_64-linux-android }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
+      - run: flutter pub get
+      - run: |
+          mkdir ../out
+          for b in 9001 9002; do
+            flutter build apk --release --split-per-abi --target-platform android-x64 --build-number=$b
+            cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../out/$b.apk
+          done
+          mv ../out/9001.apk ../out/old.apk; mv ../out/9002.apk ../out/new.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with: { name: try-apks, retention-days: 1, path: out/* }
+  android:
+    needs: apks
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { api: [31, 34] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: { name: try-apks }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          script: ci/try-self-update.sh
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { channel: stable, flutter-version: "${{ env.FLUTTER_VERSION }}", cache: true }
+      - run: flutter pub get
+      - name: The new version and the old one
+        shell: pwsh
+        run: |
+          $r = "build\windows\x64\runner\Release"
+          flutter build windows --release
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item $r C:\new -Recurse; Copy-Item C:\new\palantiri.exe C:\new\lunarwave.exe
+          flutter build windows --release -t tool/try_closing.dart
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item $r "C:\Lunarwåve home" -Recurse; Copy-Item C:\new\lunarwave.exe "C:\Lunarwåve home\lunarwave.exe"
+          Copy-Item "C:\Lunarwåve home" C:\old -Recurse
+      - name: Close it
+        shell: pwsh
+        run: |
+          $h = "C:\Lunarwåve home"; $log = "$env:TEMP\palantiri-update.log"
+          $env:UPDATE_STAGE = "C:\new"
+          $new = (Get-FileHash C:\new\data\app.so).Hash
+          function Same { (Get-FileHash "$h\data\app.so").Hash -eq $new }
+          function Close-It($again) {
+            $p = Start-Process "$h\lunarwave.exe" -PassThru; Start-Sleep 8
+            if (Same) { throw "the same before" }
+            if (-not $p.CloseMainWindow()) { throw "no window to close" }
+            if (-not $p.WaitForExit(10000)) { throw "it did not close" }
+            if ($again) {
+              # Opened again while the update is put in place.
+              for ($i = 0; $i -lt 200 -and -not (Test-Path "$env:TEMP\palantiri-update.busy"); $i++) { Start-Sleep -Milliseconds 20 }
+              Start-Process "$h\lunarwave.exe"
+            }
+            Start-Sleep 12
+            Get-Content $log
+            if (-not (Same)) { throw "still the old one" }
+            if (Get-ChildItem $h -Recurse -Filter *.new) { throw "left files behind" }
+          }
+          Close-It $false
+          if (Get-Process lunarwave, palantiri -ErrorAction SilentlyContinue) { throw "it started again by itself" }
+          "== and opened in the middle"
+          Copy-Item C:\old\* $h -Recurse -Force
+          Close-It $true
+          $n = @(Get-Process lunarwave -ErrorAction SilentlyContinue).Count
+          "running: $n"; if ($n -ne 1) { throw "should run once" }

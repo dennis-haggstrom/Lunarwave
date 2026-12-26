@@ -190,6 +190,16 @@ class HdrPlayerActivity : Activity() {
         player?.pause()
     }
 
+    override fun onStart() {
+        super.onStart()
+        UpdateWorker.opened(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        UpdateWorker.left(this)
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(tick)
         handler.removeCallbacks(doSeek)
