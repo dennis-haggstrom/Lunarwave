@@ -1,5 +1,19 @@
 [
  {
+  "id": 63,
+  "date": "2026-12-27",
+  "title": "Dolby Vision in extended editions",
+  "items": [
+   "Long films joined from several parts, such as extended editions, now keep Dolby Vision when converted"
+  ],
+  "sv": {
+   "title": "Dolby Vision i förlängda versioner",
+   "items": [
+    "Långa filmer som satts ihop av flera delar, till exempel förlängda versioner, behåller nu Dolby Vision när de konverteras"
+   ]
+  }
+ },
+ {
   "id": 62,
   "date": "2026-12-27",
   "title": "Dolby Vision in damaged films",
@@ -302,22 +316,6 @@
    "title": "Nedladdningar fastnar inte längre på grund av namnet",
    "items": [
     "När Sonarr eller Radarr är osäker på ett filnamn slutför Lunarwave importen"
-   ]
-  }
- },
- {
-  "id": 43,
-  "date": "2026-12-25",
-  "title": "Sharper pictures",
-  "items": [
-   "Posters and backgrounds are sharper on TVs and big screens",
-   "The first time you browse, pictures may take a moment longer to appear"
-  ],
-  "sv": {
-   "title": "Skarpare bilder",
-   "items": [
-    "Affischer och bakgrunder är skarpare på TV och stora skärmar",
-    "Första gången du bläddrar kan bilderna ta lite längre tid att dyka upp"
    ]
   }
  }
