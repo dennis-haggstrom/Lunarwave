@@ -155,8 +155,12 @@ async fn hand_out(s: &AppState, path: String, req: Request) -> Result<Response, 
         let nr = NR.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let fresh = {
             let mut jobs = JOBS.lock().unwrap();
-            let fresh = !jobs.contains_key(&target);
-            jobs.entry(target.clone()).or_insert(Making { secs, done: None, since: Instant::now(), failed: None, nr });
+            // It may have been finished since the look above: a job is taken
+            // off the list only once its file is in place.
+            let fresh = !jobs.contains_key(&target) && !target.exists();
+            if fresh {
+                jobs.insert(target.clone(), Making { secs, done: None, since: Instant::now(), failed: None, nr });
+            }
             fresh
         };
         if fresh {
