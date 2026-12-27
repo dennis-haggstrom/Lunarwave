@@ -1432,8 +1432,11 @@ async fn convert(
         let (from, to) = (made.clone(), tmp.clone());
         let done = dolby_work(s, job.id, move |stop| dolby::put_back(&from, &rpus, &fps, &to, stop)).await;
         let _ = tokio::fs::remove_file(&made).await;
-        done?;
+        let lost = done?;
         log.line("Put the Dolby Vision data back.");
+        if lost > 0 {
+            log.line(format!("{lost} pictures of the original can't be decoded, so the ones before them stay up a moment longer."));
+        }
     }
 
     // Check the result before anything is replaced.
