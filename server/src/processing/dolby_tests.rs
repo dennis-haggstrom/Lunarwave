@@ -115,14 +115,23 @@ async fn every_picture_gets_its_own_data_back() {
 
         // Pictures that couldn't be decoded, in the middle and at the start:
         // the others keep their own data and their times.
-        for lost in ["between(n,20,22)+eq(n,50)", "lt(n,2)+eq(n,40)"] {
+        // With ffmpeg's notes and, without them, by their times.
+        for (lost, noted) in [("between(n,20,22)+eq(n,50)", true), ("lt(n,2)+eq(n,40)", true), ("between(n,20,22)+eq(n,50)", false), ("lt(n,2)+eq(n,40)", false)] {
             let made = dir.path().join("lost.mkv");
+            let note = note_pictures(&made);
             run("ffmpeg", &[
                 "-loglevel", "error", "-y", "-i", src.to_str().unwrap(), "-map", "0", "-c", "copy", "-c:v", "libx265", "-preset", "fast",
                 "-vf", &format!("select='not({lost})'"), "-x265-params", "log-level=error:bframes=2:b-adapt=0", "-fps_mode", "passthrough",
-                "-pix_fmt", "yuv420p10le", made.to_str().unwrap(),
+                "-pix_fmt", "yuv420p10le", &note[0], &note[1], &note[2], &note[3], made.to_str().unwrap(),
             ]);
-            put_back(&made, &rpus, "24000/1001", &out, &|| false).unwrap();
+            assert!(notes(&made).exists());
+            if !noted {
+                std::fs::remove_file(notes(&made)).unwrap();
+            }
+            let (gone, unknown) = put_back(&made, &rpus, "24000/1001", &out, &|| false).unwrap();
+            assert!(gone >= 3);
+            assert_eq!(unknown.is_none(), noted, "{unknown:?}");
+            assert!(!notes(&made).exists());
             let again = read(&out, &|| false).unwrap();
             assert!(again.len() < FRAMES);
             for (d, t) in again.data.iter().zip(&again.times) {
@@ -224,4 +233,20 @@ fn a_whole_film_is_lined_up_quickly() {
     let got = whose(&film, &rounded(&made, f), f).unwrap();
     assert_eq!(got, (0..330_000).filter(|n| !lost(*n)).collect::<Vec<_>>());
     assert!(at.elapsed().as_secs() < 30, "{:?}", at.elapsed());
+}
+
+#[test]
+fn ffmpegs_notes_say_which_pictures_are_left() {
+    // At a join two pictures lie at one time, and later the times jump.
+    let film = [0.0, 0.042, 0.083, 0.125, 0.125, 0.167, 0.23, 0.271];
+    let notes = "0 1/1000 0\n42 1/1000 1\n125 1/1000 3\n125 1/1000 3\n230 1/1000 6\n271 1/1000 7\n";
+    assert_eq!(noted(notes, &film, 6).unwrap(), [0, 1, 3, 4, 6, 7]);
+    // A film that starts later: ffmpeg starts at 0.
+    let later = film.map(|t| t + 5.0);
+    assert_eq!(noted(notes, &later, 6).unwrap(), [0, 1, 3, 4, 6, 7]);
+    // Not the same number, a time the film doesn't have, no times at all.
+    assert!(noted(notes, &film, 7).is_err());
+    assert!(noted("0 1/1000 0\n60 1/1000 1\n", &film, 2).is_err());
+    assert!(noted("9223372036854775807 1/1000 0\n", &film, 1).is_err());
+    assert!(noted("", &film, 0).is_err());
 }

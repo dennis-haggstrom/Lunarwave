@@ -1135,7 +1135,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 ]),
             }
         }
-        VideoOut::Hevc { encoder, kbps, .. } => {
+        VideoOut::Hevc { encoder, kbps, dolby } => {
             let upload = if encoder == "qsv" { "format=p010le,hwupload=extra_hw_frames=64" } else { "format=p010le,hwupload" };
             let made: &[&str] = match encoder.as_str() {
                 "qsv" => &["-vf", upload, "-c:v", "hevc_qsv", "-profile:v", "main10"],
@@ -1148,6 +1148,9 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             }
             // Every picture has its own Dolby Vision data: none more, none less.
             a.extend(["-fps_mode".into(), "passthrough".into()]);
+            if *dolby {
+                a.extend(dolby::note_pictures(tmp));
+            }
         }
     }
     if plan.video != VideoOut::Copy {
@@ -1386,6 +1389,7 @@ async fn convert(
         if s.processing.stopping(job.id) {
             let _ = child.kill().await;
             let _ = tokio::fs::remove_file(&made).await;
+            let _ = tokio::fs::remove_file(dolby::notes(&made)).await;
             anyhow::bail!("stopped by the Admin");
         }
         // ffmpeg that hasn't moved for 3 minutes is stuck (a GPU hang, say).
@@ -1403,6 +1407,7 @@ async fn convert(
     }
     if stalled || !status.success() {
         let _ = tokio::fs::remove_file(&made).await;
+        let _ = tokio::fs::remove_file(dolby::notes(&made)).await;
         anyhow::ensure!(
             !stalled,
             "ffmpeg got stuck: {}",
@@ -1432,8 +1437,11 @@ async fn convert(
         let (from, to) = (made.clone(), tmp.clone());
         let done = dolby_work(s, job.id, move |stop| dolby::put_back(&from, &rpus, &fps, &to, stop)).await;
         let _ = tokio::fs::remove_file(&made).await;
-        let lost = done?;
+        let (lost, unknown) = done?;
         log.line("Put the Dolby Vision data back.");
+        if let Some(why) = unknown {
+            log.line(format!("The pictures were told apart by their times: {why}."));
+        }
         if lost > 0 {
             log.line(format!("{lost} pictures of the original can't be decoded, so the ones before them stay up a moment longer."));
         }

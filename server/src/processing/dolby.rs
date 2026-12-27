@@ -75,8 +75,59 @@ pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
     Ok(Rpus { data: found, times })
 }
 
+/// Where ffmpeg notes the pictures it gives the encoder of `made`.
+pub fn notes(made: &Path) -> std::path::PathBuf {
+    made.with_extension("pictures.txt")
+}
+
+/// What makes ffmpeg note, for every picture the encoder of `made` gets, the
+/// time it has in the original (which the encoder then rounds).
+pub fn note_pictures(made: &Path) -> [String; 4] {
+    ["-stats_enc_pre:v:0".into(), notes(made).to_string_lossy().into(), "-stats_enc_pre_fmt:v:0".into(), "{ptsi} {tbi} {pts}".into()]
+}
+
+/// The same as `whose`, but known: from ffmpeg's notes on `made`, which has
+/// `made` pictures.
+fn noted(notes: &str, rpus: &[f64], made: usize) -> anyhow::Result<Vec<usize>> {
+    let mut given: Vec<(i64, f64)> = Vec::with_capacity(made);
+    for line in notes.lines() {
+        let read = || {
+            let mut w = line.split(' ');
+            let (at, unit, out) = (w.next()?.parse::<i64>().ok()?, w.next()?.split_once('/')?, w.next()?.parse().ok()?);
+            // Unknown is the largest number there is.
+            let t = at as f64 * unit.0.parse::<f64>().ok()? / unit.1.parse::<f64>().ok()?;
+            (at != i64::MAX && t.is_finite()).then_some((out, t))
+        };
+        given.push(read().with_context(|| format!("can't read \"{line}\""))?);
+    }
+    ensure!(given.len() == made && made > 0, "it names {} pictures, the new file has {made}", given.len());
+    // As the new file shows them.
+    given.sort_by_key(|g| g.0);
+    let mut why = String::new();
+    // ffmpeg starts at 0, also when the film doesn't.
+    for shift in [0.0, rpus[0]] {
+        let mut taken = vec![false; rpus.len()];
+        let mut at = Vec::with_capacity(made);
+        for (_, t) in &given {
+            // Whole milliseconds on both sides.
+            let from = rpus.partition_point(|r| *r < t + shift - 0.0016);
+            let mut same = (from..rpus.len()).take_while(|i| rpus[*i] < t + shift + 0.0016);
+            let Some(i) = same.find(|i| !taken[*i]) else {
+                why = format!("the original has no picture at {t:.3} s");
+                break;
+            };
+            taken[i] = true;
+            at.push(i);
+        }
+        if at.len() == made {
+            return Ok(at);
+        }
+    }
+    bail!(why)
+}
+
 /// Whose data each picture of the new file gets, both in the order they are
-/// shown. A few pictures of the original may be missing: where a film was
+/// shown, worked out from their times. A few pictures of the original may be missing: where a film was
 /// joined, or its file is damaged, some can't be decoded, by a player either.
 ///
 /// The encoder rounds a picture's time to whole pictures, and at a join the
@@ -94,22 +145,28 @@ fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
     );
     // The new file may count its time from another start. One of its ends is
     // sure to be there, or both start at the same time.
-    let mut why = None;
+    let mut best: Option<(f64, usize, Vec<usize>)> = None;
     for shift in [0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]] {
         let at = line_up(rpus, made, frame, shift);
-        let off = |n: usize| (made[n] + shift - rpus[at[n]]) / frame;
-        let Some(n) = (0..has).find(|n| off(*n).abs() > 0.8) else { return Ok(at) };
-        why.get_or_insert_with(|| {
-            format!(
-                "{} of the original's pictures can't be read, and picture {n} of the new file ({:.3} s) is {:.1} pictures away from its own ({:.3} s)",
-                had - has,
-                made[n],
-                off(n),
-                rpus[at[n]]
-            )
-        });
+        let off = |n: usize| ((made[n] + shift - rpus[at[n]]) / frame).abs();
+        let n = (0..has).max_by(|a, b| off(*a).total_cmp(&off(*b))).expect("at least one");
+        if off(n) <= 0.8 {
+            return Ok(at);
+        }
+        if best.as_ref().is_none_or(|b| off(n) < b.0) {
+            best = Some((off(n), n, at));
+        }
     }
-    bail!("{}", why.unwrap_or_default())
+    let (off, n, at) = best.expect("three tries");
+    // A little beside it at a join: nobody sees that. Another film: no.
+    ensure!(
+        off <= 3.0,
+        "{} of the original's pictures can't be read, and picture {n} of the new file ({:.3} s) is {off:.1} pictures away from its own ({:.3} s)",
+        had - has,
+        made[n],
+        rpus[at[n]]
+    );
+    Ok(at)
 }
 
 /// The best way to skip the pictures `made` doesn't have.
@@ -188,22 +245,33 @@ fn for_new_picture(nal: &[u8]) -> anyhow::Result<Vec<u8>> {
 
 /// Puts `rpus` into the pictures of `made` (same film, new encode) and saves
 /// that as `out`, with everything else `made` has. `fps` is "24000/1001".
-/// How many of the original's pictures `made` doesn't have.
-pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> anyhow::Result<usize> {
+/// How many of the original's pictures `made` doesn't have, and why its
+/// pictures had to be told apart by their times, if so.
+pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> anyhow::Result<(usize, Option<String>)> {
     let bare = made.with_extension("hevc");
+    let notes = Gone(notes(made));
     let result = (|| {
         let times = times(made, stop)?;
         let order = ranks(&times);
         let mut shown = times.clone();
         shown.sort_by(f64::total_cmp);
-        let whose = whose(&rpus.times, &shown, frame_time(fps)?)?;
+        let frame = frame_time(fps)?;
+        let known = std::fs::read_to_string(&notes.0).context("no notes").and_then(|n| noted(&n, &rpus.times, shown.len()));
+        let (whose, unknown) = match known {
+            Ok(w) => (w, None),
+            Err(e) => (whose(&rpus.times, &shown, frame)?, Some(format!("{e:#}"))),
+        };
         // The original's own times, which the encoder rounded.
         let mut off: Vec<f64> = whose.iter().zip(&shown).map(|(i, t)| t - rpus.times[*i]).collect();
         off.sort_by(f64::total_cmp);
         let shift = off[off.len() / 2];
         // The middle of what is only rounding: no shift.
-        let shift = if shift.abs() < frame_time(fps)? * 0.6 { 0.0 } else { shift };
-        let shown: Vec<f64> = whose.iter().map(|i| (rpus.times[*i] + shift).max(0.0)).collect();
+        let shift = if shift.abs() < frame * 0.6 { 0.0 } else { shift };
+        let mut shown: Vec<f64> = whose.iter().map(|i| (rpus.times[*i] + shift).max(0.0)).collect();
+        // Two at once, where a join overlaps: one after the other.
+        for i in 1..shown.len() {
+            shown[i] = shown[i].max(shown[i - 1] + frame / 2.0);
+        }
         let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&bare)?);
         let mut n = 0;
         pictures(made, stop, |units| {
@@ -228,7 +296,7 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
             shown.len() == is.len() && shown.iter().zip(&is).all(|(a, b)| (a - b).abs() < 0.03),
             "the pictures of the new file don't come when they should"
         );
-        Ok(rpus.len() - shown.len())
+        Ok((rpus.len() - shown.len(), unknown))
     })();
     let _ = std::fs::remove_file(&bare);
     if result.is_err() {
