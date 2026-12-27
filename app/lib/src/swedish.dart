@@ -1022,4 +1022,5 @@ const swedish = <String, String>{
   'Speed': 'Hastighet',
   'Normal|speed': 'Normal',
   'Everyone in a watch party plays at the same speed': 'Alla i en tittarträff spelar i samma hastighet',
+  "The subtitles couldn't be fetched. Choose them again to retry.": 'Undertexterna kunde inte hämtas. Välj dem igen för att försöka på nytt.',
 };

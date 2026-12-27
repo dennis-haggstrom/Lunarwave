@@ -25,6 +25,7 @@ import '../reconnect.dart';
 import '../remote.dart';
 import '../session.dart';
 import '../sub_look.dart';
+import '../sub_wait.dart';
 import '../together.dart';
 import 'player_controls.dart';
 import 'sub_look_dialog.dart';
@@ -182,6 +183,10 @@ class _PlayerPageState extends State<PlayerPage> {
   /// The subtitle file in use on a converted stream; it is added again
   /// each time the conversion restarts.
   SubtitleInfo? _sideSub;
+  /// Side subtitles on their way from the server, and which choice that is:
+  /// another one meanwhile, and they are not turned on.
+  SubtitleInfo? _subComing;
+  int _subAsk = 0;
   bool _badge = true;
   EpisodeInfo? _next;
   int? _countdown;
@@ -753,6 +758,7 @@ class _PlayerPageState extends State<PlayerPage> {
         _copyForNight = _copy = false;
         _height = null;
         _sideSub = null;
+        _dropSub();
         _audioPicked = _subsPicked = false;
         await _open(at);
         await _subDelay();
@@ -971,7 +977,8 @@ class _PlayerPageState extends State<PlayerPage> {
       // A new conversion starts at 0, so the subtitles move back with it.
       await _subDelay();
       final sub = _sideSub;
-      if (sub != null) await _useSideSub(sub);
+      // (Not waited for: the picture is there long before a slow answer.)
+      if (sub != null) unawaited(_useSideSub(sub));
     }
   }
 
@@ -1032,6 +1039,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_height == null || _copy) _height = Device.lite ? 720 : 1080;
     _copy = _copyForNight = false;
     _sideSub = null;
+    _dropSub();
     _burn = s;
     await _player.setSubtitleTrack(SubtitleTrack.no());
     await _open(at);
@@ -1040,14 +1048,36 @@ class _PlayerPageState extends State<PlayerPage> {
 
   /// Back to a picture without them, with [then] as text or nothing.
   Future<void> _undraw(SubtitleInfo? then) async {
+    _dropSub();
     _burn = null;
     _sideSub = then;
     await _open(_position);
     if (mounted) setState(() {});
   }
 
+  /// Whatever was on its way isn't wanted any more.
+  void _dropSub() {
+    _subAsk++;
+    _subComing = null;
+  }
+
   Future<void> _useSideSub(SubtitleInfo s) async {
     _sideSub = _height == null ? null : s;
+    _dropSub();
+    final ask = _subAsk;
+    _subComing = s;
+    // Pulling them out of a big film can take the server longer than the
+    // players wait (mpv: 5 seconds, then no subtitles at all).
+    final ready = await subtitlesReady(Uri.parse(s.url), wanted: () => mounted && ask == _subAsk);
+    if (!mounted || ask != _subAsk) return;
+    _subComing = null;
+    if (!ready) {
+      _sideSub = null;
+      _trouble.add('no subtitles from ${s.url}');
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tr("The subtitles couldn't be fetched. Choose them again to retry."))));
+      setState(() {});
+      return;
+    }
     var url = s.url;
     if (_exo) {
       // Android's player can't delay subtitles: for a stream that starts
@@ -2228,7 +2258,7 @@ class _PlayerPageState extends State<PlayerPage> {
         id: '',
         label: tr('Off'),
         // (A converted stream carries none of its own, whatever the player says.)
-        on: _burn == null && (_height == null ? current.subtitle.id == 'no' : _sideSub == null),
+        on: _burn == null && _subComing == null && (_height == null ? current.subtitle.id == 'no' : _sideSub == null),
         pick: () {
           _remember('sub', 'off');
           if (_burn != null) {
@@ -2236,6 +2266,7 @@ class _PlayerPageState extends State<PlayerPage> {
             return;
           }
           _sideSub = null;
+          _dropSub();
           _player.setSubtitleTrack(SubtitleTrack.no());
         },
       ),
@@ -2244,9 +2275,10 @@ class _PlayerPageState extends State<PlayerPage> {
         (
           id: 'e${s.id}',
           label: '${flagFor(language: s.language, title: s.title)} ${s.title ?? s.language ?? tr('Subtitle {0}', [s.id])}'.trim(),
-          on: current.subtitle.id == s.id || _pgsFor == s.id,
+          on: _subComing == null && (current.subtitle.id == s.id || _pgsFor == s.id),
           pick: () {
             _sideSub = null;
+            _dropSub();
             if (s.language != null) _remember('sub', s.language!);
             _player.setSubtitleTrack(s);
           },
@@ -2257,7 +2289,7 @@ class _PlayerPageState extends State<PlayerPage> {
         (
           id: 's${s.url}',
           label: '${flagFor(language: s.language)} ${_langName(s.language)}${s.forced ? tr(' (forced)') : ''}${s.embedded || !embedded.any((t) => !_isPicture(t) && s.language != null && isLanguage(s.language!, language: t.language)) ? '' : tr(' · file')}'.trim(),
-          on: _burn == null && current.subtitle.id == s.url,
+          on: _burn == null && (_subComing != null ? _subComing!.url == s.url : _height != null ? _sideSub?.url == s.url : current.subtitle.id == s.url),
           pick: () {
             if (s.language != null) _remember('sub', s.language!);
             _burn == null ? _useSideSub(s) : _undraw(s);

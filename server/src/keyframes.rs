@@ -222,27 +222,45 @@ pub fn subtitle_lines(path: &str, stream: usize) -> Option<Vec<crate::subfix::Cu
     }
     let number = child(track, 0xD7).map(uint)?;
     let ms = |t: u64| (t as f64 * x.scale as f64 / 1e6).round() as i64;
-    let mut out = Vec::new();
+    // Where each line is: when, its cluster, how far into it, how long.
+    let mut places = Vec::new();
     for (_, point) in children(&x.cues).filter(|c| c.0 == 0xBB) {
         let start = child(point, 0xB3).map(uint)?;
         for (_, at) in children(point).filter(|(id, t)| *id == 0xB7 && child(t, 0xF7).map(uint) == Some(number)) {
-            // The cluster, and how far into it the line is.
-            let (id, _, inside) = header_at(&mut f, x.segment + child(at, 0xF1).map(uint)?)?;
-            let (kind, size, from) = header_at(&mut f, inside.checked_add(child(at, 0xF0).map(uint)?)?)?;
-            if id != CLUSTER || kind != 0xA0 || size > 1 << 20 {
-                return None;
-            }
-            let group = body(&mut f, from, size)?;
-            let block = child(&group, 0xA1)?;
-            // Track number, two bytes of time, flags, then the text.
-            let skip = block.first()?.leading_zeros() as usize + 1 + 3;
-            let text = String::from_utf8_lossy(block.get(skip..)?).trim_matches(['\0', '\n', '\r', ' ']).replace('\r', "");
-            let long = child(&group, 0x9B).or(child(at, 0xB2)).map(uint)?;
-            if !text.is_empty() {
-                out.push(crate::subfix::Cue { start: ms(start), end: ms(start + long), text });
-            }
+            places.push((start, x.segment + child(at, 0xF1).map(uint)?, child(at, 0xF0).map(uint)?, child(at, 0xB2).map(uint)));
         }
     }
+    let line = |f: &mut File, (start, cluster, inside, long): (u64, u64, u64, Option<u64>)| {
+        let (id, _, body_at) = header_at(f, cluster)?;
+        let (kind, size, from) = header_at(f, body_at.checked_add(inside)?)?;
+        if id != CLUSTER || kind != 0xA0 || size > 1 << 20 {
+            return None;
+        }
+        let group = body(f, from, size)?;
+        let block = child(&group, 0xA1)?;
+        // Track number, two bytes of time, flags, then the text.
+        let skip = block.first()?.leading_zeros() as usize + 1 + 3;
+        let text = String::from_utf8_lossy(block.get(skip..)?).trim_matches(['\0', '\n', '\r', ' ']).replace('\r', "");
+        let long = child(&group, 0x9B).map(uint).or(long)?;
+        Some(crate::subfix::Cue { start: ms(start), end: ms(start + long), text })
+    };
+    // A long film has a couple of thousand lines, spread over all of it. One
+    // after the other that is half a minute on a hard disk; asked for many at
+    // once, the disk takes them in the order they lie.
+    let each = places.len().div_ceil(16).max(1);
+    let parts: Option<Vec<Vec<_>>> = std::thread::scope(|s| {
+        let work: Vec<_> = places
+            .chunks(each)
+            .map(|part| {
+                s.spawn(|| {
+                    let mut f = File::open(path).ok()?;
+                    part.iter().map(|p| line(&mut f, *p)).collect::<Option<Vec<_>>>()
+                })
+            })
+            .collect();
+        work.into_iter().map(|w| w.join().ok().flatten()).collect()
+    });
+    let mut out: Vec<_> = parts?.into_iter().flatten().filter(|c| !c.text.is_empty()).collect();
     out.sort_by_key(|c| c.start);
     (!out.is_empty()).then_some(out)
 }
