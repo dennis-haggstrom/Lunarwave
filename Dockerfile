@@ -55,6 +55,10 @@ RUN apt-get update \
  && mkvmerge --version \
  && ffmpeg -hide_banner -encoders | grep -q libsvtav1 \
  && ffmpeg -hide_banner -encoders | grep -q libopus \
+ && ffmpeg -loglevel error -f lavfi -i testsrc=d=1:r=24 -fps_mode passthrough -c:v libx265 -x265-params log-level=error \
+    -stats_enc_pre:v:0 /tmp/pictures.txt -stats_enc_pre_fmt:v:0 "{ptsi} {tbi} {pts}" -f null - \
+ && test "$(grep -cE '^[0-9]{1,6} 1/[0-9]+ [0-9]+$' /tmp/pictures.txt)" = 24 \
+ && rm /tmp/pictures.txt \
  && apt-get purge -y gnupg && apt-get autoremove -y \
  && rm -rf /var/lib/apt/lists/*
 # So `lunarwave-server two-step-off <name>` works in the container's console
