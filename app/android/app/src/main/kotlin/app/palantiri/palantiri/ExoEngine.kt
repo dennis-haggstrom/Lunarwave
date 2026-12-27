@@ -145,11 +145,15 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val load = DefaultLoadControl.Builder()
             // A channel arrives no faster than it plays, so it needs more in
             // hand before it starts, or it stops at every hiccup.
-            .setBufferDurationsMs(50_000, 50_000, if (live) 1_500 else 500, if (live) 4_000 else 1_500)
+            // Paused it goes on arriving, up to ten minutes or as much as the
+            // memory holds.
+            .setBufferDurationsMs(if (live) 600_000 else 50_000, if (live) 600_000 else 50_000, if (live) 1_500 else 500, if (live) 4_000 else 1_500)
             .apply {
                 if (roomy) {
                     setBackBuffer(10_000, true)
                     setTargetBufferBytes(192 * 1024 * 1024)
+                } else if (live) {
+                    setTargetBufferBytes(48 * 1024 * 1024)
                 }
             }
             .build()
