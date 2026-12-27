@@ -1965,7 +1965,7 @@ const KINDS = {
     sum: n => tr('surround {0}k + stereo {1}k, never from commentary', [n.surround_kbps, n.stereo_kbps]) },
   audio_dolby: { name: tr('Audio to Dolby Digital Plus'), g: 'audio', ic: 'DD+', outs: [''], def: { surround_kbps: 640, stereo_kbps: 256, language: 'eng', title: 'English' },
     fields: [['surround_kbps', tr('Surround kbit/s'), 'number'], ['stereo_kbps', 'Stereo kbit/s', 'number'], ['language', tr('Prefer language'), 'text'], ['title', tr('Track name'), 'text']],
-    sum: n => tr('one track, with Atmos if the film has it') },
+    sum: n => tr('one track, with Atmos if the film has it, and Dolby Digital stereo') },
   subtitles_keep: { name: tr('Keep subtitles in'), g: 'subs', ic: 'CC', outs: [''], def: { languages: ['eng', 'swe'] }, fields: [['languages', tr('Languages (e.g. eng, swe)'), 'list']], sum: n => tr('{0} only', [(n.languages || []).join(', ')]) },
   subtitles_remove: { name: tr('Remove subtitles named'), g: 'subs', ic: 'SDH', outs: [''], def: { pattern: '(?i)(SDH|\\bHI\\b|hearing|commentary|kommentar)' }, fields: [['pattern', tr('Pattern (regular expression)'), 'text']], sum: n => n.pattern },
   arr_import: { name: tr('Radarr/Sonarr import'), g: 'end', ic: 'ARR', outs: [''], fields: [], sum: () => tr('After converting a Downloads file') },

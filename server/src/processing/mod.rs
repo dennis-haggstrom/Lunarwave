@@ -118,6 +118,8 @@ pub async fn add_hevc_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
             .execute(&mut *t)
             .await?;
     }
+    // The flow's own words follow what its box does now.
+    sqlx::query("UPDATE flows SET description = ? WHERE description = ?").bind(&f.description).bind(flows::HEVC_DOLBY_415).execute(&mut *t).await?;
     // Once: Dolby Digital Plus alone, instead of TrueHD beside Opus.
     let old = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('hevc_flow_no_opus', '1')").execute(&mut *t).await?;
     if old.rows_affected() > 0 {
@@ -261,6 +263,28 @@ pub(crate) async fn queue(db: &sqlx::SqlitePool, library: Option<i64>, flow: Opt
     .execute(db)
     .await?;
     Ok(r.rows_affected() > 0)
+}
+
+/// The job that gives a finished film its Dolby Digital stereo track.
+const ADD_STEREO: &str = "add_stereo";
+
+/// Once: films and episodes that were made before the flow added a stereo
+/// track get one. Their picture and other sound are copied as they are.
+async fn add_missing_stereo(s: &AppState) -> anyhow::Result<()> {
+    const KEY: &str = "dolby_stereo_added";
+    let done: Option<(String,)> = sqlx::query_as("SELECT value FROM settings WHERE key = ?").bind(KEY).fetch_optional(&s.db).await?;
+    if done.is_some() {
+        return Ok(());
+    }
+    let paths: Vec<(String,)> = sqlx::query_as("SELECT path FROM movies WHERE missing = 0 UNION SELECT path FROM episodes WHERE missing = 0").fetch_all(&s.db).await?;
+    for (path,) in paths {
+        let Ok(p) = probe::probe(&path).await else { continue };
+        if flows::stereo_beside(&p, "eng", "English").is_some() && queue(&s.db, None, None, ADD_STEREO, &path).await? {
+            s.processing.wake.notify_one();
+        }
+    }
+    sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind(KEY).execute(&s.db).await?;
+    Ok(())
 }
 
 /// Looks through the enabled libraries and queues new or changed videos.
@@ -514,6 +538,12 @@ pub async fn run_forever(s: AppState) {
             }
         }
     }
+    let old = s.clone();
+    tokio::spawn(async move {
+        if let Err(e) = add_missing_stereo(&old).await {
+            tracing::warn!("processing: looking for films without stereo failed: {e:#}");
+        }
+    });
     let finder = s.clone();
     tokio::spawn(async move {
         // Downloads every five minutes; the film and show folders when
@@ -843,6 +873,11 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             flows_used: vec!["Remove an audio track".into()],
             ..Plan::default()
         }
+    } else if job.action == ADD_STEREO {
+        match flows::stereo_beside(&probe, "eng", "English") {
+            Some(plan) => plan,
+            None => Plan { skipped: Some("it has a stereo track, or no Dolby surround".into()), ..Plan::default() },
+        }
     } else if let Some(rest) = job.action.strip_prefix("rebuild_stereo:") {
         // The stereo track was a commentary: make it again from the surround.
         let (st, su) = rest.split_once(':').ok_or_else(|| anyhow::anyhow!("bad job"))?;
@@ -855,7 +890,15 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
             video: VideoOut::Copy,
             audio: (0..audio.len())
                 .map(|i| {
-                    if i == st {
+                    if i == st && audio[st].is_codec("ac3") {
+                        // Films with Dolby sound have no Opus.
+                        AudioOut::DolbyStereo {
+                            input: su,
+                            kbps,
+                            language: audio[st].language().unwrap_or("eng").to_string(),
+                            title: audio[st].title().unwrap_or("English").to_string(),
+                        }
+                    } else if i == st {
                         AudioOut::Opus {
                             input: su,
                             kbps,
@@ -1127,7 +1170,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     a.extend(["-map".into(), p.video().map_or("0:v:0".into(), |v| format!("0:{}", v.index))]);
     for o in &plan.audio {
         let i = match o {
-            AudioOut::Copy { input } | AudioOut::Opus { input, .. } | AudioOut::Dolby { input, .. } => *input,
+            AudioOut::Copy { input } | AudioOut::Opus { input, .. } | AudioOut::Dolby { input, .. } | AudioOut::DolbyStereo { input, .. } => *input,
         };
         a.extend(["-map".into(), format!("0:a:{i}")]);
     }
@@ -1223,6 +1266,21 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
     for (n, o) in plan.audio.iter().enumerate() {
         match o {
             AudioOut::Copy { .. } => a.extend([format!("-c:a:{n}"), "copy".into()]),
+            AudioOut::DolbyStereo { kbps, language, title, .. } => a.extend([
+                format!("-c:a:{n}"),
+                "ac3".into(),
+                format!("-b:a:{n}"),
+                format!("{kbps}k"),
+                format!("-filter:a:{n}"),
+                "aformat=channel_layouts=stereo".into(),
+                format!("-metadata:s:a:{n}"),
+                format!("title={title}"),
+                format!("-metadata:s:a:{n}"),
+                format!("language={language}"),
+                // The surround it is made from stays the first choice.
+                format!("-disposition:a:{n}"),
+                "0".into(),
+            ]),
             AudioOut::Dolby { kbps, stereo, language, title, .. } => a.extend([
                 format!("-c:a:{n}"),
                 "eac3".into(),

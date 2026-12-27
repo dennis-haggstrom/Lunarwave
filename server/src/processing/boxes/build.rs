@@ -252,6 +252,7 @@ pub(super) fn own_box(r: &mut Run<'_>, kind: &Kind) -> anyhow::Result<()> {
                 let (input, made) = match o {
                     AudioOut::Copy { input } => (*input, None),
                     AudioOut::Opus { input, kbps, stereo, channels, language, title } => (*input, Some(("opus", *kbps, if *stereo { 2 } else { *channels }, language, title))),
+                    AudioOut::DolbyStereo { input, kbps, language, title } => (*input, Some(("ac3", *kbps, 2, language, title))),
                     AudioOut::Dolby { input, kbps, stereo, language, title } => (*input, Some(("eac3", *kbps, if *stereo { 2 } else { 6 }, language, title))),
                 };
                 // A track another box has taken out stays out.

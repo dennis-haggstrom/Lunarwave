@@ -670,7 +670,7 @@ Has Dolby Vision⇒Har Dolby Vision
 Dolby Vision picture⇒Bild med Dolby Vision
 Video to HEVC, keep Dolby Vision⇒Video till HEVC, behåll Dolby Vision
 Audio to Dolby Digital Plus⇒Ljud till Dolby Digital Plus
-one track, with Atmos if the film has it⇒ett spår, med Atmos om filmen har det
+one track, with Atmos if the film has it, and Dolby Digital stereo⇒ett spår, med Atmos om filmen har det, och Dolby Digital i stereo
 at most {0}k · keeps Dolby Vision⇒högst {0}k · behåller Dolby Vision
 Wait until a file has been still for (minutes)⇒Vänta tills en fil har varit orörd i (minuter)
 Waiting⇒Väntar

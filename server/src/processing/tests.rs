@@ -313,6 +313,10 @@ fn made(input: usize) -> AudioOut {
     AudioOut::Dolby { input, kbps: 640, stereo: false, language: "eng".into(), title: "English".into() }
 }
 
+fn stereo(input: usize) -> AudioOut {
+    AudioOut::DolbyStereo { input, kbps: 256, language: "eng".into(), title: "English".into() }
+}
+
 #[test]
 fn hevc_flow_leaves_one_dolby_track() {
     for profile in [7, 8] {
@@ -324,27 +328,34 @@ fn hevc_flow_leaves_one_dolby_track() {
         p.streams.splice(3..3, [small, plus("Dolby Digital Plus"), plus(ATMOS)]);
         let plan = hevc(&p);
         assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, dolby: true });
-        assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }]);
+        assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }, stereo(4)]);
         for (n, gone) in [(1, true), (2, true), (3, true), (4, true), (5, false)] {
             assert_eq!(plan.changes.iter().any(|c| c.starts_with(&format!("remove audio track {n} "))), gone, "{n}");
         }
         assert_eq!(plan.subs, vec![0, 2]);
     }
     // Only TrueHD: Digital Plus is made from it, and it goes.
-    assert_eq!(hevc(&release()).audio, vec![made(0)]);
+    assert_eq!(hevc(&release()).audio, vec![made(0), stereo(0)]);
     // A converted file from version 366: from its TrueHD, not its Opus.
     let mut p = release();
     p.streams.splice(1..3, [opus(8), opus(2), p.streams[1].clone()]);
-    assert_eq!(hevc(&p).audio, vec![made(2)]);
+    assert_eq!(hevc(&p).audio, vec![made(2), stereo(2)]);
 }
 
 #[test]
 fn hevc_flow_leaves_finished_files_alone() {
     let mut p = release();
     dolby_vision(&mut p, 8, "15900000");
-    p.streams.splice(1..3, [plus(ATMOS)]);
-    p.streams.truncate(3);
+    let mut small = opus(2);
+    small.codec_name = Some("ac3".into());
+    p.streams.splice(1..3, [plus(ATMOS), small]);
+    p.streams.truncate(4);
     assert!(hevc(&p).nothing_to_do(), "{:?}", hevc(&p).changes);
+    assert!(flows::stereo_beside(&p, "eng", "English").is_none());
+    // Made before the stereo track: only that is added.
+    p.streams.remove(2);
+    let plan = flows::stereo_beside(&p, "eng", "English").unwrap();
+    assert_eq!((plan.video, plan.audio), (VideoOut::Copy, vec![AudioOut::Copy { input: 0 }, stereo(0)]));
     // What the AV1 flows made isn't converted again.
     p.streams[0] = stream("video", "av1", |s| s.height = Some(2160));
     p.streams.splice(1..2, [opus(8), opus(2)]);
@@ -359,7 +370,7 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     p.streams[1] = plus(ATMOS);
     let plan = hevc(&p);
     assert_eq!(plan.video, VideoOut::Copy);
-    assert_eq!(plan.audio, vec![AudioOut::Copy { input: 0 }]);
+    assert_eq!(plan.audio, vec![AudioOut::Copy { input: 0 }, stereo(0)]);
     // Without Dolby: HEVC all the same.
     let mut p = release();
     p.streams[0].codec_name = Some("h264".into());
@@ -367,10 +378,10 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     p.streams[1].codec_name = Some("dts".into());
     let plan = hevc(&p);
     assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, dolby: false });
-    assert_eq!(plan.audio, vec![made(0)]);
+    assert_eq!(plan.audio, vec![made(0), stereo(0)]);
     // Dolby Digital plays everywhere as it is; stereo stays stereo.
     p.streams[1].codec_name = Some("ac3".into());
-    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 0 }]);
+    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 0 }, stereo(0)]);
     p.streams[1].codec_name = Some("aac".into());
     p.streams[1].channels = Some(2);
     assert!(matches!(hevc(&p).audio[..], [AudioOut::Dolby { input: 0, stereo: true, kbps: 256, .. }]));
@@ -383,7 +394,7 @@ fn a_commentary_in_digital_plus_is_not_kept() {
     let mut talk = plus(ATMOS);
     talk.disposition = Disposition { comment: 1, ..Disposition::default() };
     p.streams.splice(3..3, [talk, plus("Dolby Digital Plus")]);
-    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 3 }]);
+    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 3 }, stereo(3)]);
 }
 
 #[tokio::test]

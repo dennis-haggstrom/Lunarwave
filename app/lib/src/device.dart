@@ -27,7 +27,7 @@ class Device {
   /// the server as AAC.
   bool plays(String? codec) => switch ((codec ?? '').toLowerCase()) {
         'dts' || 'truehd' || 'mlp' => false,
-        'eac3' => dolby,
+        'eac3' || 'ac3' => dolby,
         _ => true,
       };
 

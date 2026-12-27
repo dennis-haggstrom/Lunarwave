@@ -177,6 +177,11 @@ pub const HEVC_DOLBY_366: &str = "For films and shows. HEVC on the GPU (4K at mo
      the TrueHD or Dolby Digital Plus track untouched, Opus surround + stereo for other players, \
      English and Swedish subtitles only, no SDH or commentary.";
 
+/// What it said while it left one track.
+pub const HEVC_DOLBY_415: &str = "For films and shows. HEVC on the GPU (4K at most 15000k, the rest 5000k) with its Dolby Vision, \
+     one Dolby Digital Plus track (the film's own with its Atmos, else made in 5.1), \
+     English and Swedish subtitles only, no SDH or commentary.";
+
 /// The flow as version 366 made it, with the Dolby Digital Plus box where its
 /// Opus box was. Everything else somebody has changed in it stays.
 pub fn without_opus(graph: &mut Graph) -> bool {
@@ -210,7 +215,8 @@ pub fn hevc_dolby() -> Flow {
         id: 0,
         name: HEVC_DOLBY.into(),
         description: "For films and shows. HEVC on the GPU (4K at most 15000k, the rest 5000k) with its Dolby Vision, \
-             one Dolby Digital Plus track (the film's own with its Atmos, else made in 5.1), \
+             one Dolby Digital Plus track (the film's own with its Atmos, else made in 5.1) \
+             and Dolby Digital stereo beside it, \
              English and Swedish subtitles only, no SDH or commentary."
             .into(),
         steps: Vec::new(),
@@ -237,6 +243,13 @@ pub enum AudioOut {
         input: usize,
         kbps: u32,
         stereo: bool,
+        language: String,
+        title: String,
+    },
+    /// Dolby Digital in stereo, beside a surround track.
+    DolbyStereo {
+        input: usize,
+        kbps: u32,
         language: String,
         title: String,
     },
@@ -413,8 +426,9 @@ pub enum Kind {
         title: String,
         drop_codecs: Vec<String>,
     },
-    /// One Dolby Digital Plus track and no others: the film's own (with its
-    /// Atmos), else one made from the best sound.
+    /// One Dolby Digital Plus track: the film's own (with its Atmos), else one
+    /// made from the best sound. With Dolby Digital stereo beside surround, and
+    /// no others.
     AudioDolby {
         surround_kbps: u32,
         stereo_kbps: u32,
@@ -793,7 +807,49 @@ fn own_dolby(audio: &[&Stream], main: usize) -> Option<usize> {
         .max_by_key(|&i| (atmos(audio[i]), channels(i), std::cmp::Reverse(i)))
 }
 
-/// The Dolby Digital Plus box: one track is left.
+/// Dolby Digital plays on everything, but its encoder stops at 640k.
+const STEREO_KBPS: std::ops::RangeInclusive<u32> = 96..=640;
+
+/// The film's own stereo in Dolby Digital, for beside `surround`.
+fn own_stereo(audio: &[&Stream], surround: usize) -> Option<usize> {
+    (0..audio.len()).find(|&i| {
+        audio[i].is_codec("ac3") && audio[i].channels == Some(2) && !is_commentary(audio[i]) && audio[i].language() == audio[surround].language()
+    })
+}
+
+/// A finished film that only lacks the stereo track: everything as it is, and
+/// that track after the surround it is made from. None when there is nothing
+/// to add.
+pub fn stereo_beside(p: &Probe, language: &str, title: &str) -> Option<Plan> {
+    let audio = p.audio();
+    let main = main_audio(p, language)?;
+    let surround = audio[main].channels.unwrap_or(2) > 2 && (audio[main].is_codec("eac3") || audio[main].is_codec("ac3"));
+    let stereo = audio.iter().any(|s| s.channels.unwrap_or(2) <= 2 && !is_commentary(s) && s.language() == audio[main].language());
+    if !surround || stereo {
+        return None;
+    }
+    let mut plan = Plan {
+        audio: (0..audio.len()).map(|input| AudioOut::Copy { input }).collect(),
+        subs: (0..p.subtitles().len()).collect(),
+        flows_used: vec!["Add a stereo track".into()],
+        ..Plan::default()
+    };
+    plan.audio.insert(main + 1, stereo_from(&mut plan.changes, &audio, main, 256, language, title));
+    Some(plan)
+}
+
+fn stereo_from(changes: &mut Vec<String>, audio: &[&Stream], input: usize, kbps: u32, language: &str, title: &str) -> AudioOut {
+    let kbps = kbps.clamp(*STEREO_KBPS.start(), *STEREO_KBPS.end());
+    changes.push(format!("Dolby Digital {kbps}k stereo from track {} ({})", input + 1, audio[input].describe()));
+    AudioOut::DolbyStereo {
+        input,
+        kbps,
+        language: audio[input].language().unwrap_or(language).to_string(),
+        title: track_title(audio[input].language(), language, title),
+    }
+}
+
+/// The Dolby Digital Plus box: one track is left, and stereo beside surround.
 fn audio_dolby(plan: &mut Plan, p: &Probe, surround_kbps: u32, stereo_kbps: u32, language: &str, title: &str) {
     let audio = p.audio();
     let Some(main) = main_audio(p, language) else { return };
@@ -827,10 +883,23 @@ fn audio_dolby(plan: &mut Plan, p: &Probe, surround_kbps: u32, stereo_kbps: u32,
             title: track_title(audio[input].language(), language, title),
         }
     };
-    for (i, s) in audio.iter().enumerate().filter(|(i, _)| Some(*i) != keep) {
+    let input = match &made {
+        AudioOut::Copy { input } | AudioOut::Dolby { input, .. } => *input,
+        _ => main,
+    };
+    let mut out = vec![made];
+    let mut own = None;
+    if audio[input].channels.unwrap_or(2) > 2 {
+        own = own_stereo(&audio, input);
+        out.push(match own {
+            Some(input) => AudioOut::Copy { input },
+            None => stereo_from(&mut plan.changes, &audio, input, stereo_kbps, language, title),
+        });
+    }
+    for (i, s) in audio.iter().enumerate().filter(|(i, _)| Some(*i) != keep && Some(*i) != own) {
         plan.changes.push(format!("remove audio track {} ({})", i + 1, s.describe()));
     }
-    plan.audio = vec![made];
+    plan.audio = out;
 }
 
 /// The flow's title ("English") when the track is in the flow's language
