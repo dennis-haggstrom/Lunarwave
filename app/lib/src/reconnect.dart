@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' show max;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -115,6 +116,43 @@ class StallWatch {
   }
 
   void dispose() => _timer.cancel();
+}
+
+/// How far a live picture is behind: the time that went by while it stood
+/// still (a slow network, a pause). Opening the channel again is live.
+class LiveDelay {
+  /// Seconds behind, or null before the picture has started. A few seconds
+  /// happen to every stream and count as live.
+  final behind = ValueNotifier<int?>(null);
+  static const _slack = 4;
+  double _secs = 0;
+  Duration? _last;
+
+  void reset() {
+    _secs = 0;
+    _last = null;
+    behind.value = null;
+  }
+
+  /// [passed] of real time since the last tick, and where the player is now.
+  void tick(Duration passed, Duration position) {
+    final last = _last;
+    if (last == null) {
+      if (position > Duration.zero) {
+        _last = position;
+        behind.value = 0;
+      }
+      return;
+    }
+    _last = position;
+    final moved = position - last;
+    // The channel's own clock jumped (it does between programmes).
+    if (moved < Duration.zero || moved > passed + const Duration(seconds: 5)) return;
+    _secs = max(0, _secs + (passed - moved).inMilliseconds / 1000);
+    behind.value = _secs < _slack ? 0 : _secs.round();
+  }
+
+  void dispose() => behind.dispose();
 }
 
 /// What went wrong in a player, which the person only sees as a pause (or
