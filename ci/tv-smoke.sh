@@ -66,8 +66,17 @@ sleep 20; alive; shot 01-home
 xdotool search --sync --onlyvisible --class palantiri windowactivate --sync 2>/dev/null || xdotool mousemove 480 270 click 1
 sleep 1
 
+# The window opens larger than the screen: a TV shows all of it.
+xdotool search --onlyvisible --class palantiri windowmove %@ 0 0 windowsize %@ 960 540 || true
+sleep 2
+
+step "Films tab and back"
+key Down Right Return; sleep 3; alive; shot 01b-films
+key Down Down Right Down; sleep 1; alive; shot 01c-films-moved
+key Up Up Up Up Left Left Left Left Left Left Left Left Return; sleep 3; alive; shot 01d-home
+
 step "Move around Home with the arrows"
-key Down; shot 02-tabs-focused
+shot 02-tabs-focused
 key Down; shot 03-first-poster
 key Right Right; alive; shot 04-third-poster
 key Left; alive
@@ -91,11 +100,6 @@ key Escape; sleep 3; alive; shot 07-back-on-film
 played=$(curl -sf -H "Authorization: Bearer $TOKEN" "$BASE/api/movies" | python3 -c 'import json,sys; print(max(f.get("position_secs") or 0 for f in json.load(sys.stdin)))')
 echo "furthest position: $played s"
 python3 -c "import sys; sys.exit(0 if float('$played') >= 3 else 1)" || { echo "Playback never reached the server"; exit 1; }
-
-step "Back goes home, and Films tab works"
-key Escape; sleep 2; alive; shot 08-home-again
-key Up Up Up Right Return; sleep 3; alive; shot 09-films
-key Down Right Down; alive; shot 10-films-moved
 
 step "Screensaver-free idle and still alive"
 sleep 5; alive
