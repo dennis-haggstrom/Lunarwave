@@ -1148,6 +1148,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _casting = Cast.connected;
     Cast.changed.addListener(_castChanged);
     if (Cast.supported) _subs.add(Cast.state.listen(_castState));
+    _delayTick;
     _open();
   }
 
@@ -1192,6 +1193,30 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   late final _reconnect = Reconnect(open: _again, gone: tr("This channel can't be reached. Try another one, or come back later."));
   late final _stall = StallWatch(_player, onStall: () => _lost('stood still'), patience: (played) => Duration(seconds: played ? 12 : 25));
   final _trouble = PlayerTrouble();
+
+  // ---- live, or behind ----
+  final _delay = LiveDelay();
+  DateTime _ticked = DateTime.now();
+  late final Timer _delayTick = Timer.periodic(const Duration(seconds: 1), (_) {
+    final t = DateTime.now();
+    final passed = t.difference(_ticked);
+    _ticked = t;
+    if (!_casting && !passed.isNegative) _delay.tick(passed, _player.state.position);
+  });
+  /// The remote stands on the live button.
+  bool _onLive = false;
+  bool get _late => !_casting && (_delay.behind.value ?? 0) > 0;
+
+  /// Opening the channel again starts at what is sent now.
+  void _goLive() {
+    _onLive = false;
+    if (_late) {
+      _open();
+    } else {
+      _showInfo();
+    }
+  }
+
   /// Counts every opening, so a late error isn't blamed on the next channel.
   int _asked = 0;
   /// This channel has shown a picture since it was picked.
@@ -1222,6 +1247,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     if (!mounted) return;
     _asked++;
     _stall.reset();
+    _delay.reset();
     final url = SessionScope.read(context).channelUrl(_channel.id);
     if (_casting) {
       _castGaveUp?.cancel();
@@ -1261,7 +1287,12 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     // A screen reader needs time to find the buttons, so there they stay.
     if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
     _hide = Timer(const Duration(seconds: 5), () {
-      if (mounted) setState(() => _info = false);
+      if (mounted) {
+        setState(() {
+          _info = false;
+          _onLive = false;
+        });
+      }
     });
   }
 
@@ -1269,6 +1300,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   /// short pause so holding the key flicks through channels smoothly.
   void _step(int by) {
     final n = widget.channels.length;
+    _onLive = false;
     setState(() => _index = (_index + by) % n < 0 ? (_index + by) % n + n : (_index + by) % n);
     _showInfo();
     _reconnect.fine();
@@ -1287,6 +1319,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     for (final s in _subs) {
       s.cancel();
     }
+    _delayTick.cancel();
+    _delay.dispose();
     _stall.dispose();
     _reconnect.dispose();
     if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
@@ -1337,6 +1371,18 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       }
       return KeyEventResult.handled;
     }
+    // Behind: right steps onto the live button, OK goes to live, left steps
+    // off it.
+    if (_late && k == LogicalKeyboardKey.arrowRight) {
+      setState(() => _onLive = true);
+      _showInfo();
+      return KeyEventResult.handled;
+    }
+    if (_onLive && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter)) {
+      if (e is KeyDownEvent) _goLive();
+      return KeyEventResult.handled;
+    }
+    if (_onLive && k == LogicalKeyboardKey.arrowLeft) setState(() => _onLive = false);
     if ((k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter) && e is KeyDownEvent && Device.isTv) {
       _openGuide();
       return KeyEventResult.handled;
@@ -1508,6 +1554,16 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                           const SizedBox(width: 20),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                              if (!_casting)
+                                ValueListenableBuilder<int?>(
+                                  valueListenable: _delay.behind,
+                                  builder: (_, secs, _) => secs == null
+                                      ? const SizedBox.shrink()
+                                      : Padding(
+                                          padding: const EdgeInsets.only(bottom: 10),
+                                          child: LiveButton(behind: secs, selected: _onLive && secs > 0, onTap: _goLive),
+                                        ),
+                                ),
                               Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               if (now != null) ...[
@@ -1564,6 +1620,49 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
           ]),
         ),
         ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Red while the picture is live; else how far behind it is, and a press
+/// goes to live.
+class LiveButton extends StatelessWidget {
+  final int behind;
+  /// The remote stands on it.
+  final bool selected;
+  final VoidCallback onTap;
+  const LiveButton({required this.behind, required this.onTap, this.selected = false, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final live = behind <= 0;
+    final ink = selected ? Colors.black : Colors.white;
+    return Material(
+      color: selected ? Colors.white : const Color(0x99000000),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        // The keys stay with the channels.
+        canRequestFocus: false,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 9,
+              height: 9,
+              decoration: BoxDecoration(color: live ? const Color(0xFFFF3B4E) : Pal.quiet, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(live ? tr('LIVE') : tr('{0} s behind · Go to live', [behind]),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w700, letterSpacing: live ? 0.8 : 0)),
+            ),
+          ]),
         ),
       ),
     );

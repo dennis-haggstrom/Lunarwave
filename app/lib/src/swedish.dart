@@ -515,6 +515,8 @@ const swedish = <String, String>{
   'couldn’t be asked': 'gick inte att fråga',
   'Place in the film': 'Plats i filmen',
   'Leave full screen': 'Lämna helskärm',
+  'LIVE': 'LIVE',
+  '{0} s behind · Go to live': '{0} s efter · Gå till live',
   'Full screen': 'Helskärm',
   'Paused': 'Pausad',
   ' · sound from the server': ' · ljud från servern',
