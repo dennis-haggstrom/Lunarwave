@@ -364,6 +364,39 @@ async fn a_subtitle_in_the_film_is_handed_out() {
     assert_eq!(kept.len(), 1, "{kept:?}");
 }
 
+/// After a scan the subtitles inside every film are read, once for each
+/// file, and again when the file has changed.
+#[tokio::test]
+async fn subtitles_are_read_before_anyone_plays() {
+    let (s, d) = state().await;
+    let film = d.path().join("films/Old (1999).mkv");
+    let srt = d.path().join("t.srt");
+    let make = |text: &str| {
+        std::fs::write(&srt, format!("1\n00:00:00,500 --> 00:00:01,500\n{text}\n")).unwrap();
+        std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=64x64:d=2:r=5", "-i"])
+            .arg(&srt)
+            .args(["-map", "0", "-map", "1", "-c:s", "srt"])
+            .arg(&film)
+            .status()
+            .is_ok_and(|s| s.success())
+    };
+    if !make("First") {
+        return;
+    }
+    sql(&s, &format!("INSERT INTO movies (id, path, title, size_bytes, added_at) VALUES (1, '{}', 'Old', 1, '2020-01-01T00:00:00Z')", film.display())).await;
+    let dir = s.config.data_dir.join("subtitles");
+    let kept = |end: &str| std::fs::read_dir(&dir).map(|d| d.filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(end)).count()).unwrap_or(0);
+    let read = async |n: usize| {
+        crate::media::read_library(&s, || false).await;
+        assert_eq!((kept(".read"), kept(".vtt")), (n, n));
+    };
+    read(1).await;
+    read(1).await;
+    assert!(make("Second"));
+    read(2).await;
+}
+
 /// The phone asks for a smaller copy, is told to come back, and then gets
 /// it, with the subtitles from inside and from beside the film.
 #[tokio::test]

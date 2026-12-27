@@ -238,7 +238,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
         tracing::warn!("marking arrived requests: {e:#}");
     }
     crate::subcheck::spawn(state, false);
-    crate::media::read_new_ahead(state);
+    crate::media::read_library_ahead(state);
     crate::processing::audio_check::after_scan(state);
 
     tracing::info!(?report, "library scan finished");

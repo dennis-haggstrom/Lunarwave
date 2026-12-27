@@ -779,6 +779,10 @@ pub async fn picture_subtitle(
 pub async fn read_ahead(config: &crate::Config, path: &str) {
     static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let Ok(_one) = ONE.acquire().await else { return };
+    read_subtitles(config, path).await;
+}
+
+async fn read_subtitles(config: &crate::Config, path: &str) {
     for (i, s) in embedded_subtitles(path).await.iter().enumerate() {
         if matches!(s.codec_name.as_deref(), Some("subrip" | "srt" | "ass" | "ssa" | "webvtt" | "mov_text")) {
             let _ = extract_subtitle(config, path, i).await;
@@ -786,24 +790,53 @@ pub async fn read_ahead(config: &crate::Config, path: &str) {
     }
 }
 
-/// The same for what came in lately, after a scan: the disk is awake then.
-pub fn read_new_ahead(s: &crate::AppState) {
-    static DONE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+/// The same for the whole library, after a scan, newest first: whatever is
+/// played has its subtitles from the first line. It waits while anyone
+/// watches, and each file is done once, until it changes.
+pub fn read_library_ahead(s: &crate::AppState) {
+    static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let s = s.clone();
     tokio::spawn(async move {
-        let new: Vec<(String,)> = sqlx::query_as(
-            "SELECT path FROM (SELECT path, added_at FROM movies WHERE missing = 0 UNION ALL SELECT path, added_at FROM episodes WHERE missing = 0) \
-             WHERE julianday(added_at) > julianday('now', '-2 days') ORDER BY added_at DESC LIMIT 100",
-        )
-        .fetch_all(&s.db)
-        .await
-        .unwrap_or_default();
-        for (path,) in new {
-            if DONE.lock().unwrap().insert(path.clone()) {
-                read_ahead(&s.config, &path).await;
-            }
-        }
+        // The scan before is still at it; the next one takes what it missed.
+        let Ok(_busy) = BUSY.try_lock() else { return };
+        read_library(&s, playing_now).await;
     });
+}
+
+/// `wait`: not now.
+pub(crate) async fn read_library(s: &crate::AppState, wait: impl Fn() -> bool) {
+    let all: Vec<(String,)> = sqlx::query_as(
+        "SELECT path FROM (SELECT path, added_at FROM movies WHERE missing = 0 UNION ALL SELECT path, added_at FROM episodes WHERE missing = 0) \
+         ORDER BY julianday(added_at) DESC",
+    )
+    .fetch_all(&s.db)
+    .await
+    .unwrap_or_default();
+    for (path,) in all {
+        let Some(mark) = ahead_mark(&s.config, &path).await else { continue };
+        if tokio::fs::try_exists(&mark).await.unwrap_or(false) {
+            continue;
+        }
+        while wait() {
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        }
+        // Not in the queue of read_ahead: a film someone is about to
+        // play must not wait behind the library.
+        read_subtitles(&s.config, &path).await;
+        if let Some(dir) = mark.parent() {
+            let _ = tokio::fs::create_dir_all(dir).await;
+        }
+        let _ = tokio::fs::write(&mark, b"").await;
+    }
+}
+
+/// The empty file that says the subtitles of `path`, as it is now, were read.
+async fn ahead_mark(config: &crate::Config, path: &str) -> Option<PathBuf> {
+    use std::hash::{Hash, Hasher};
+    let modified = tokio::fs::metadata(path).await.ok()?.modified().ok()?;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    (path, modified).hash(&mut h);
+    Some(config.data_dir.join("subtitles").join(format!("{:016x}.read", h.finish())))
 }
 
 /// Pulls one subtitle stream out of the file as WebVTT, and keeps it until
