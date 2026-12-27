@@ -263,6 +263,20 @@ impl More {
     }
 }
 
+/// Takes passwords and keys out of a flow, and what may have one in it.
+pub fn hide_secrets(f: &mut super::flows::Flow) {
+    for n in &mut f.graph.nodes {
+        let super::flows::Kind::More(m) = &mut n.kind else { continue };
+        for (k, v) in &mut m.set {
+            let secret = CATALOG.fields.get(k).is_none_or(|x| matches!(x.how.as_str(), "secret" | "code"));
+            let may = matches!(k.as_str(), "url" | "headers" | "body" | "arguments" | "command" | "smtp" | "server");
+            if (secret || may) && v.as_str().is_some_and(|t| !t.is_empty()) {
+                *v = json!("(hidden)");
+            }
+        }
+    }
+}
+
 /// Whether a program is on the server. Looked up once.
 fn installed(program: &str) -> bool {
     static SEEN: LazyLock<std::sync::Mutex<HashMap<String, bool>>> = LazyLock::new(Default::default);

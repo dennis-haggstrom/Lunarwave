@@ -286,8 +286,13 @@ async fn retry(
 
 // ---------- flows ----------
 
-async fn list_flows(State(s): State<AppState>, _: AdminUser) -> ApiResult<Vec<Flow>> {
-    Ok(Json(super::load_flows(&s.db).await?))
+async fn list_flows(State(s): State<AppState>, _: AdminUser, headers: axum::http::HeaderMap, uri: axum::http::Uri) -> ApiResult<Vec<Flow>> {
+    let mut flows = super::load_flows(&s.db).await?;
+    // Boxes can have passwords and keys in them: not for the read-only key.
+    if crate::auth::token_of(&headers, &uri).is_some_and(|t| crate::auth::is_read_only(&t)) {
+        flows.iter_mut().for_each(super::boxes::hide_secrets);
+    }
+    Ok(Json(flows))
 }
 
 #[derive(Deserialize)]

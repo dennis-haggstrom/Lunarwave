@@ -736,7 +736,11 @@ pub fn safe_changes(old: &[String], new: &[String]) -> anyhow::Result<()> {
 
 /// Filters that open files of their own are left out.
 pub fn safe_filter(f: &str) -> anyhow::Result<()> {
-    let low = f.to_lowercase();
+    // ffmpeg reads "mo'v'ie" as "movie".
+    let low = f.to_lowercase().replace(['\\', '\'', '"'], "");
+    // "file:/x" and "../x" are files too.
+    let protocol = low.split_once(':').is_some_and(|(p, _)| matches!(p, "file" | "pipe" | "fd" | "unix" | "tcp" | "udp" | "tls" | "http" | "https" | "ftp" | "sftp" | "concat" | "subfile" | "crypto" | "cache" | "async" | "tee" | "data"));
+    ensure!(!protocol && !low.split(['/', '=', ':', '|']).any(|x| x == ".."), "{f}: files can't be named here");
     ensure!(!["movie=", "subtitles=", "ass=", "lut3d=", "lut1d="].iter().any(|x| low.contains(x)) && !low.contains("filename") && !low.contains("file=") && !low.contains("://") && !low.starts_with('/'), "{f}: files can't be named here");
     Ok(())
 }

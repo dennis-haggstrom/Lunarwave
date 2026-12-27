@@ -565,3 +565,23 @@ fn our_own_flows_stay_as_they_are() {
     own.push(other);
     assert!(wanted(&f, &own), "a flow that goes on to one with new boxes");
 }
+
+#[test]
+fn files_cannot_be_named_in_ffmpegs_settings() {
+    use super::build::safe_args;
+    let args = |t: &str| t.split(' ').map(String::from).collect::<Vec<_>>();
+    for bad in ["-xerror ../data/x.db", "-xerror file:/data/x.mkv", "-vf mo'v'ie=x.mkv", "-vf mo\\vie=x.mkv", "-af ametadata=print:fi'l'e=x", "-map 0 out.mkv"] {
+        assert!(safe_args(&args(bad)).is_err(), "{bad}");
+    }
+    for good in ["-map 0:a:0", "-force_key_frames expr:gte(t,n_forced*5)", "-crf 20 -preset slow", "-vf scale=1280:-2,setsar=1"] {
+        safe_args(&args(good)).unwrap();
+    }
+}
+
+#[test]
+fn the_read_only_key_sees_no_passwords() {
+    let mut f = chain(&[with("email", json!({"smtp": "mail.example", "password": "p1", "subject": "Hi"})), with("function", json!({"code": "p2"})), with("web_request", json!({"url": "https://x/?k=p3", "headers": "A: p4"}))]);
+    super::hide_secrets(&mut f);
+    let t = serde_json::to_string(&f).unwrap();
+    assert!(["p1", "p2", "p3", "p4"].iter().all(|p| !t.contains(p)) && t.contains("Hi"), "{t}");
+}

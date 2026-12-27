@@ -278,6 +278,7 @@ async fn email(b: &mut Set<'_, '_>, said: &str) -> anyhow::Result<()> {
     let bare = |a: &str| a.rsplit_once('<').map_or(a, |x| x.1.trim_end_matches('>')).trim().to_string();
     let port = smtp.rsplit_once(':').and_then(|p| p.1.parse::<u16>().ok());
     let url = if smtp.contains("://") { smtp.clone() } else { format!("{}://{smtp}", if port == Some(465) { "smtps" } else { "smtp" }) };
+    ensure!(url.starts_with("smtp://") || url.starts_with("smtps://"), "the mail server's address begins with smtp:// or smtps://, or is only its name");
     let mut c = format!("url = \"{}\"\nmail-from = \"{}\"\n", quote(&url), quote(&bare(&from)));
     for t in &to {
         c += &format!("mail-rcpt = \"{}\"\n", quote(&bare(t)));

@@ -1,5 +1,23 @@
 [
  {
+  "id": 65,
+  "date": "2026-12-27",
+  "title": "Many more boxes in the flow builder",
+  "items": [
+   "Every box from the latest FileFlows is there, next to our own: 289 new ones for video, sound, subtitles, pictures, files and messages",
+   "Find a box by searching or opening its group",
+   "Run a flow on one file with the new button Run on a file"
+  ],
+  "sv": {
+   "title": "Många fler rutor i flödesbyggaren",
+   "items": [
+    "Alla rutor från senaste FileFlows finns nu, bredvid våra egna: 289 nya för video, ljud, undertexter, bilder, filer och meddelanden",
+    "Hitta en ruta genom att söka eller öppna dess grupp",
+    "Kör ett flöde på en enda fil med den nya knappen Kör på en fil"
+   ]
+  }
+ },
+ {
   "id": 64,
   "date": "2026-12-27",
   "title": "Volume and full screen for live TV on computers",
@@ -300,24 +318,6 @@
    "title": "Centrerad appikon",
    "items": [
     "Appikonen på Android är centrerad"
-   ]
-  }
- },
- {
-  "id": 45,
-  "date": "2026-12-25",
-  "title": "Sharper pictures on Home",
-  "items": [
-   "Next up and episode pictures are sharp",
-   "The moving picture on Home is much clearer",
-   "Films with a small background picture get a bigger one"
-  ],
-  "sv": {
-   "title": "Skarpare bilder på Hem",
-   "items": [
-    "Bilderna i Näst på tur och på avsnitt är skarpa",
-    "Den rörliga bilden på Hem är mycket tydligare",
-    "Filmer med en liten bakgrundsbild får en större"
    ]
   }
  }
