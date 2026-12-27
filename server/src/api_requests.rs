@@ -57,15 +57,27 @@ pub struct Item {
 
 async fn library_id(s: &AppState, kind: &str, tmdb_id: i64) -> Result<Option<i64>, sqlx::Error> {
     let sql = if kind == "movie" {
-        "SELECT id FROM movies WHERE tmdb_id = ? AND missing = 0 LIMIT 1"
+        "SELECT id FROM movies WHERE tmdb_id = ? AND missing = 0 AND id NOT IN (SELECT id FROM hidden_movies) LIMIT 1"
     } else {
-        "SELECT id FROM shows WHERE tmdb_id = ? AND missing = 0 LIMIT 1"
+        "SELECT id FROM shows WHERE tmdb_id = ? AND missing = 0 AND id NOT IN (SELECT id FROM hidden_shows) LIMIT 1"
     };
     Ok(sqlx::query_as::<_, (i64,)>(sql)
         .bind(tmdb_id)
         .fetch_optional(&s.db)
         .await?
         .map(|r| r.0))
+}
+
+/// Is it here, but still having its sound and subtitles checked?
+async fn getting_ready(s: &AppState, kind: &str, tmdb_id: i64) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(if kind == "movie" {
+        "SELECT EXISTS (SELECT 1 FROM movies WHERE tmdb_id = ? AND missing = 0 AND id IN (SELECT id FROM hidden_movies))"
+    } else {
+        "SELECT EXISTS (SELECT 1 FROM shows WHERE tmdb_id = ? AND missing = 0 AND id IN (SELECT id FROM hidden_shows))"
+    })
+    .bind(tmdb_id)
+    .fetch_one(&s.db)
+    .await
 }
 
 async fn annotate(s: &AppState, found: Vec<Found>) -> Result<Vec<Item>, sqlx::Error> {
@@ -89,7 +101,10 @@ async fn annotate(s: &AppState, found: Vec<Found>) -> Result<Vec<Item>, sqlx::Er
             rating: f.rating,
             library_id,
             request_id: req.as_ref().map(|r| r.0),
-            request_status: req.map(|r| r.1),
+            request_status: match req {
+                Some((_, st)) if st == "sent" && library_id.is_none() && getting_ready(s, f.kind, f.tmdb_id).await? => Some("preparing".into()),
+                r => r.map(|r| r.1),
+            },
         });
     }
     Ok(out)
@@ -295,6 +310,8 @@ pub async fn open_for(s: &AppState, me: i64) -> Result<Vec<Request>, ApiError> {
             r.progress = busy.progress(s, &r.kind, r.tmdb_id).await;
             if r.progress.is_some() {
                 r.status = "downloading".into();
+            } else if r.library_id.is_none() && getting_ready(s, &r.kind, r.tmdb_id).await? {
+                r.status = "preparing".into();
             }
         }
         out.push(r);
@@ -643,8 +660,8 @@ pub async fn mark_arrived(s: &AppState) -> anyhow::Result<()> {
     let here: Vec<(String,)> = sqlx::query_as(
         "UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? \
          WHERE status != 'available' AND ( \
-           (kind = 'movie' AND tmdb_id IN (SELECT tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL)) OR \
-           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL))) \
+           (kind = 'movie' AND tmdb_id IN (SELECT tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL AND id NOT IN (SELECT id FROM hidden_movies))) OR \
+           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL AND id NOT IN (SELECT id FROM hidden_shows)))) \
          RETURNING title",
     )
     .bind(&t)

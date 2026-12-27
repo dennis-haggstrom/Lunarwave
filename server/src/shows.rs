@@ -143,6 +143,11 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                 continue;
             }
             crate::processing::library_changed();
+            // As for films: another file under the same name.
+            let known = before.get(&f.path);
+            let mut gone = known.is_some_and(|b| b.3);
+            let mut better = known.is_some_and(|b| b.2 != Some(f.size as i64)) && crate::prepare::replaced(state, &f.path).await;
+            let mut moved = false;
             // An upgraded episode (new file name): move the old row over,
             // so progress and "watched" stay.
             let old: Option<(i64, String)> = sqlx::query_as(
@@ -163,12 +168,15 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
                         .bind(id)
                         .execute(&state.db)
                         .await?;
+                    moved = true;
+                    gone = before.get(&old_path).is_some_and(|b| b.3);
+                    better = crate::prepare::replaced(state, &f.path).await;
                 }
             }
-            sqlx::query(
+            let (id,): (i64,) = sqlx::query_as(
                 "INSERT INTO episodes (show_id, path, season, episode, size_bytes, added_at) VALUES (?, ?, ?, ?, ?, ?) \
                  ON CONFLICT(path) DO UPDATE SET size_bytes = excluded.size_bytes, missing = 0, \
-                 season = excluded.season, episode = excluded.episode",
+                 season = excluded.season, episode = excluded.episode RETURNING id",
             )
             .bind(show_id)
             .bind(&f.path)
@@ -176,8 +184,14 @@ pub async fn scan(state: &AppState, report: &mut ScanReport) -> anyhow::Result<(
             .bind(f.episode)
             .bind(f.size as i64)
             .bind(now())
-            .execute(&state.db)
+            .fetch_one(&state.db)
             .await?;
+            // New ones are finished before they are shown (prepare.rs); not
+            // when a library is read for the first time.
+            let new = !before.contains_key(&f.path) && !moved;
+            if !before.is_empty() && (new || better) {
+                crate::prepare::add(&state.db, "episode", id, new || gone).await?;
+            }
         }
     }
 

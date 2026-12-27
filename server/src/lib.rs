@@ -56,6 +56,7 @@ pub mod kids;
 pub mod limits;
 pub mod remote;
 pub mod rights;
+pub mod prepare;
 pub mod preview;
 pub mod protect;
 pub mod keyframes;

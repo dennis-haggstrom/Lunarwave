@@ -1183,10 +1183,14 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     }
     if !changed {
         log.line(if all_pictures.is_empty() { "Nothing to change." } else { "Nothing to change in the film itself." });
+        if !missing.is_empty() {
+            log.line(format!("Still missing: {}", missing.join(", ")));
+        }
         return Ok(if unread { "skipped" } else if missing.is_empty() { "done" } else { "missing" });
     }
     if chosen.is_empty() && embedded.is_empty() {
         log.line("Nothing found to add.");
+        log.line(format!("Still missing: {}", missing.join(", ")));
         return Ok("missing");
     }
 
@@ -1476,6 +1480,14 @@ async fn run_fix(s: &AppState, kind: &str, id: i64) -> &'static str {
     }
     crate::activity::changed("subtitles");
     o.status
+}
+
+/// For a file that has just come into the library (prepare.rs).
+pub(crate) async fn fix_new(s: &AppState, kind: &str, id: i64) -> &'static str {
+    if !ALL_RUNNING.load(Ordering::SeqCst) {
+        NO_DOWNLOADS.store(false, Ordering::SeqCst);
+    }
+    run_fix(s, kind, id).await
 }
 
 async fn fix_one(

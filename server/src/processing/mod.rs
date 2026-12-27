@@ -468,6 +468,20 @@ async fn is_converted(db: &sqlx::SqlitePool, path: &str) -> bool {
     .is_ok_and(|(done, waiting)| done > 0 && waiting == 0)
 }
 
+/// Is the file in the queue, or will its library's flow want it soon?
+pub(crate) async fn is_waiting(s: &AppState, path: &str) -> anyhow::Result<bool> {
+    if sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT 1 FROM jobs WHERE path = ? AND status IN ('queued', 'running'))").bind(path).fetch_one(&s.db).await? {
+        return Ok(true);
+    }
+    let Some(lib) = library_of(s, path).await.filter(|l| l.enabled && l.flow_id.is_some()) else { return Ok(false) };
+    if !boxes::takes(&s.db, lib.flow_id).await.wants(Path::new(path)) {
+        return Ok(false);
+    }
+    let done: Option<String> = sqlx::query_scalar("SELECT stamp FROM processed WHERE path = ?").bind(path).fetch_optional(&s.db).await?;
+    let now = stamp(Path::new(path)).await;
+    Ok(now.is_some() && done != now)
+}
+
 pub async fn mark_processed(s: &AppState, path: &str) {
     if let Ok(meta) = tokio::fs::metadata(path).await {
         let _ = sqlx::query(

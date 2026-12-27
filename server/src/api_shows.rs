@@ -16,7 +16,7 @@ type ApiResult<T> = Result<Json<T>, ApiError>;
 /// Shows ordered by their newest episode's air date (or when it was
 /// added, if TMDB has no date), like Jellyfin with DateCreated = PremiereDate.
 pub const NEWEST_EPISODE: &str = "(SELECT MAX(COALESCE(NULLIF(e.air_date, ''), e.added_at)) FROM episodes e \
-     WHERE e.show_id = s.id AND e.missing = 0) DESC, s.id DESC";
+     WHERE e.show_id = s.id AND e.missing = 0 AND e.id NOT IN (SELECT id FROM hidden_episodes)) DESC, s.id DESC";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -99,11 +99,11 @@ pub struct Episode {
 
 pub(crate) const SHOW_SELECT: &str = "SELECT s.id, s.title, s.year, s.overview, s.rating, s.genres, s.poster, s.backdrop, s.added_at, \
     s.trailer, s.certification, s.logo, s.other_titles, \
-    (SELECT COUNT(*) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0) AS episode_count, \
+    (SELECT COUNT(*) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0 AND e.id NOT IN (SELECT id FROM hidden_episodes)) AS episode_count, \
     (SELECT COUNT(*) FROM episodes e JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = u.id \
-       WHERE e.show_id = s.id AND e.missing = 0 AND p.watched = 1) AS watched_count, \
-    (SELECT COUNT(DISTINCT e.season) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0 AND e.season > 0) AS season_count \
-    FROM shows s JOIN users u ON u.id = ? WHERE s.missing = 0 \
+       WHERE e.show_id = s.id AND e.missing = 0 AND e.id NOT IN (SELECT id FROM hidden_episodes) AND p.watched = 1) AS watched_count, \
+    (SELECT COUNT(DISTINCT e.season) FROM episodes e WHERE e.show_id = s.id AND e.missing = 0 AND e.id NOT IN (SELECT id FROM hidden_episodes) AND e.season > 0) AS season_count \
+    FROM shows s JOIN users u ON u.id = ? WHERE s.missing = 0 AND s.id NOT IN (SELECT id FROM hidden_shows) \
     AND (u.max_age IS NULL OR (s.age IS NOT NULL AND s.age <= u.max_age))";
 
 pub const EPISODE_SELECT: &str = "SELECT e.id, e.show_id, s.title AS show_title, e.season, e.episode, e.title, e.overview, \
@@ -112,6 +112,7 @@ pub const EPISODE_SELECT: &str = "SELECT e.id, e.show_id, s.title AS show_title,
     FROM episodes e JOIN shows s ON s.id = e.show_id JOIN users u ON u.id = ? \
     LEFT JOIN episode_progress p ON p.episode_id = e.id AND p.user_id = u.id \
     LEFT JOIN episode_markers m ON m.episode_id = e.id WHERE e.missing = 0 \
+    AND e.id NOT IN (SELECT id FROM hidden_episodes) \
     AND (u.max_age IS NULL OR (s.age IS NOT NULL AND s.age <= u.max_age))";
 
 pub(crate) fn show_urls(mut s: Show) -> Show {
