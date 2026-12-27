@@ -41,6 +41,8 @@ FROM ubuntu:24.04
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini hunspell hunspell-en-us hunspell-sv \
     tesseract-ocr tesseract-ocr-eng tesseract-ocr-swe mkvtoolnix \
+    imagemagick poppler-utils 7zip unar libimage-exiftool-perl comskip \
+    libheif-plugin-aomenc libheif-plugin-libde265 \
  && install -d /etc/apt/keyrings \
  && curl -fsSL https://repo.jellyfin.org/jellyfin_team.gpg.key | gpg --dearmor -o /etc/apt/keyrings/jellyfin.gpg \
  && echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/jellyfin.gpg] https://repo.jellyfin.org/ubuntu noble main" > /etc/apt/sources.list.d/jellyfin.list \
@@ -53,6 +55,9 @@ RUN apt-get update \
  && ffmpeg -hide_banner -encoders | grep -q hevc_qsv \
  && ffmpeg -hide_banner -encoders | grep -q hevc_vaapi \
  && mkvmerge --version \
+ && convert -size 32x32 xc:red avif:/tmp/a.avif && convert avif:/tmp/a.avif webp:/tmp/a.webp && rm /tmp/a.* && pdftotext -v && 7z i > /dev/null && unar -v && exiftool -ver \
+ && ffmpeg -hide_banner -h bsf=dovi_rpu | grep -q strip \
+ && ffmpeg -loglevel error -f lavfi -i testsrc=d=1:r=24 -vf "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc,tonemapx=tonemap=bt2390:desat=0:peak=100:t=bt709:m=bt709:p=bt709:format=yuv420p" -f null - \
  && ffmpeg -hide_banner -encoders | grep -q libsvtav1 \
  && ffmpeg -hide_banner -encoders | grep -q libopus \
  && ffmpeg -loglevel error -f lavfi -i testsrc=d=1:r=24 -fps_mode passthrough -c:v libx265 -x265-params log-level=error \

@@ -862,3 +862,15 @@ Episodes of the shows you follow, and what has been asked for.⇒Avsnitt av seri
 Nothing with a date right now. Follow a show in the app and its episodes are listed here.⇒Inget med datum just nu. Följ en serie i appen så visas dess avsnitt här.
 request⇒önskemål
 requests⇒önskemål
+other⇒annat
+Scripts are switched off on this server. Add the variable LUNARWAVE_SCRIPTS with the value 1 to the container to allow them.⇒Skript är avstängda på den här servern. Lägg till variabeln LUNARWAVE_SCRIPTS med värdet 1 i containern för att tillåta dem.
+The server doesn't have {0}, so a flow stops with an error at this box.⇒Servern saknar {0}, så ett flöde stannar med ett fel vid den här rutan.
+speech recognition⇒taligenkänning
+access to Docker⇒tillgång till Docker
+The same flow⇒Samma flöde
+Texts can have variables in them, such as {file.Name}, {folder.FullName} and {movie.Title}.⇒Texter kan innehålla variabler, som {file.Name}, {folder.FullName} och {movie.Title}.
+{0} found⇒{0} hittade
+Run on a file⇒Kör på en fil
+Save the flow first⇒Spara flödet först
+Puts the file last in the queue under Processing and runs this flow on it for real. A folder or a web address works too, if the flow starts with one.⇒Lägger filen sist i kön under Bearbetning och kör flödet på den på riktigt. En mapp eller webbadress går också bra, om flödet börjar med en sådan.
+Run⇒Kör

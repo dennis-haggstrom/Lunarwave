@@ -246,11 +246,11 @@ pub fn apply_sync(cues: &[Cue], s: Sync) -> Vec<Cue> {
 }
 
 /// Below this the fit is no better than chance.
-const MIN_SCORE: f64 = 5.0;
+pub(crate) const MIN_SCORE: f64 = 5.0;
 
 /// Speech activity per 100 ms: the centre channel of a surround track
 /// (where dialogue lives), else the first track, band-passed to voice.
-async fn speech_signal(path: &str) -> anyhow::Result<Vec<f32>> {
+pub(crate) async fn speech_signal(path: &str) -> anyhow::Result<Vec<f32>> {
     let audio = crate::media::audio_streams(path).await.unwrap_or_default();
     let (idx, pan) = match audio.iter().position(|a| a.channels.unwrap_or(2) >= 6) {
         Some(i) => (i, "pan=mono|c0=FC,"),

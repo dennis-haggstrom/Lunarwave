@@ -44,6 +44,7 @@ fn release() -> Probe {
             stream("subtitle", "subrip", |s| tag(s, "language", "fre")),
         ],
         format: Default::default(),
+        chapters: Vec::new(),
     }
 }
 
@@ -117,6 +118,7 @@ fn finished_files_are_left_alone() {
             stream("subtitle", "subrip", |s| tag(s, "language", "swe")),
         ],
         format: Default::default(),
+        chapters: Vec::new(),
     };
     let plan = flows::plan(&all[0], &all, &p);
     assert_eq!(plan.flows_used, vec!["Router", "Convert to AV1 FHD"]);

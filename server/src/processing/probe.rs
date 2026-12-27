@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use serde::Deserialize;
 use tokio::process::Command;
 
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize, Default, PartialEq)]
 pub struct Disposition {
     #[serde(default)]
     pub default: i32,
@@ -33,6 +33,9 @@ pub struct Stream {
     pub color_transfer: Option<String>,
     pub color_space: Option<String>,
     pub avg_frame_rate: Option<String>,
+    pub pix_fmt: Option<String>,
+    pub field_order: Option<String>,
+    pub sample_rate: Option<String>,
     #[serde(default)]
     pub side_data_list: Vec<serde_json::Value>,
     #[serde(default)]
@@ -64,6 +67,16 @@ impl Stream {
     /// The Dolby Vision profile (5, 7, 8 …), when the picture has it.
     pub fn dolby_vision(&self) -> Option<i64> {
         self.side_data_list.iter().find_map(|d| d["dv_profile"].as_i64())
+    }
+    /// Bits per colour: 8, 10 or 12.
+    pub fn bits(&self) -> u32 {
+        let f = self.pix_fmt.as_deref().unwrap_or_default();
+        // The digits end the name but for the byte order: "yuv420p10le", "p010le".
+        let f = f.trim_end_matches("le").trim_end_matches("be");
+        [10, 12, 14, 16].into_iter().find(|n| f.ends_with(&format!("p{n}")) || f.ends_with(&format!("p0{n}")) || f.ends_with(&format!("gray{n}"))).unwrap_or(8)
+    }
+    pub fn sample_rate(&self) -> Option<u32> {
+        self.sample_rate.as_deref()?.parse().ok()
     }
     pub fn is_codec(&self, c: &str) -> bool {
         self.codec_name
@@ -107,6 +120,30 @@ pub struct Format {
     #[serde(default)]
     pub size: Option<String>,
     pub bit_rate: Option<String>,
+    /// "matroska,webm", say.
+    pub format_name: Option<String>,
+    #[serde(default)]
+    pub tags: HashMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct Chapter {
+    pub start_time: Option<String>,
+    pub end_time: Option<String>,
+    #[serde(default)]
+    pub tags: HashMap<String, String>,
+}
+
+impl Chapter {
+    pub fn start(&self) -> f64 {
+        self.start_time.as_deref().and_then(|t| t.parse().ok()).unwrap_or(0.0)
+    }
+    pub fn end(&self) -> f64 {
+        self.end_time.as_deref().and_then(|t| t.parse().ok()).unwrap_or(0.0)
+    }
+    pub fn title(&self) -> &str {
+        self.tags.get("title").map_or("", String::as_str)
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -115,6 +152,8 @@ pub struct Probe {
     pub streams: Vec<Stream>,
     #[serde(default)]
     pub format: Format,
+    #[serde(default)]
+    pub chapters: Vec<Chapter>,
 }
 
 impl Probe {
@@ -162,7 +201,8 @@ pub async fn probe(path: &str) -> anyhow::Result<Probe> {
             "-v",
             "error",
             "-show_entries",
-            "format=duration,bit_rate,size:stream=index,codec_type,codec_name,profile,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate:stream_tags:stream_disposition:stream_side_data",
+            "format=duration,bit_rate,size,format_name:format_tags:chapter=start_time,end_time:chapter_tags=title:stream=index,codec_type,codec_name,profile,width,height,channels,channel_layout,bit_rate,color_primaries,color_transfer,color_space,avg_frame_rate,pix_fmt,field_order,sample_rate:stream_tags:stream_disposition:stream_side_data",
+            "-show_chapters",
             "-of",
             "json",
         ])

@@ -87,6 +87,23 @@ impl ArrClient {
         .map(|_| ())
     }
 
+    /// The film or show whose folder this file is in. The folders may be called
+    /// something else there, so the folder's own name counts too.
+    pub async fn by_path(&self, films: bool, path: &str) -> Result<Option<Value>> {
+        let list = self.get(if films { "movie" } else { "series" }, &[]).await?;
+        let list = list.as_array().cloned().unwrap_or_default();
+        let at = std::path::Path::new(path);
+        let folder = |m: &Value| m["path"].as_str().map(|p| std::path::PathBuf::from(p.trim_end_matches('/')));
+        let near = |m: &&Value| folder(m).and_then(|f| Some(f.file_name()?.to_owned())).is_some_and(|n| at.ancestors().skip(1).take(3).any(|a| a.file_name() == Some(&n)));
+        Ok(list.iter().find(|m| folder(m).is_some_and(|f| at.starts_with(f))).or_else(|| list.iter().find(near)).cloned())
+    }
+
+    /// Asks Radarr/Sonarr to look at one film's or show's folder again.
+    pub async fn refresh(&self, films: bool, id: i64) -> Result<()> {
+        let body = if films { json!({ "name": "RefreshMovie", "movieIds": [id] }) } else { json!({ "name": "RefreshSeries", "seriesId": id }) };
+        self.post("command", &body).await.map(|_| ())
+    }
+
     /// Deletes Radarr's file for a film and searches for it again.
     pub async fn refetch_movie(&self, tmdb_id: i64) -> Result<()> {
         let list = self

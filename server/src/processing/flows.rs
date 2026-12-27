@@ -440,6 +440,9 @@ pub enum Kind {
         #[serde(default)]
         reason: String,
     },
+    /// Any of the boxes in boxes/catalog.txt.
+    #[serde(untagged)]
+    More(super::boxes::More),
 }
 
 impl Kind {
@@ -457,7 +460,17 @@ impl Kind {
             | Kind::FileSize { .. }
             | Kind::PathMatches { .. } => 2,
             Kind::GotoFlow { .. } | Kind::Skip { .. } | Kind::Fail { .. } => 0,
+            Kind::More(m) => m.outputs(),
             _ => 1,
+        }
+    }
+
+    /// Where a file comes in.
+    pub fn is_start(&self) -> bool {
+        match self {
+            Kind::Input {} => true,
+            Kind::More(m) => m.is_start(),
+            _ => false,
         }
     }
 }
@@ -632,7 +645,7 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
         let mut at = g
             .nodes
             .iter()
-            .find(|n| matches!(n.kind, Kind::Input {}))
+            .find(|n| n.kind.is_start())
             .map(|n| n.id.clone());
         let mut visits = 0;
         while let Some(id) = at {
@@ -644,81 +657,6 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
             let Some(n) = g.node(&id) else { break };
             plan.trail.push((flow.id, n.id.clone()));
             let out = match &n.kind {
-                Kind::Input {} => 0,
-                Kind::Check { when } => yes(when.matches(p)),
-                Kind::Resolution {} => resolution(p),
-                Kind::VideoCodec { codecs } => yes(in_list(
-                    codecs,
-                    p.video().and_then(|v| v.codec_name.as_deref()),
-                )),
-                Kind::Hdr {} => yes(p.video().is_some_and(|v| {
-                    matches!(
-                        v.color_transfer.as_deref(),
-                        Some("smpte2084" | "arib-std-b67")
-                    )
-                })),
-                Kind::DolbyVision {} => yes(p.video().is_some_and(|v| v.dolby_vision().is_some())),
-                Kind::AudioLanguage { language } => yes(p.audio().iter().any(|s| {
-                    s.language()
-                        .is_some_and(|l| l.eq_ignore_ascii_case(language))
-                })),
-                Kind::AudioCodec { codecs } => yes(p
-                    .audio()
-                    .iter()
-                    .any(|s| in_list(codecs, s.codec_name.as_deref()))),
-                Kind::SubtitleLanguage { language } => yes(p.subtitles().iter().any(|s| {
-                    s.language()
-                        .is_some_and(|l| l.eq_ignore_ascii_case(language))
-                })),
-                Kind::FileSize { min_mb } => yes(p
-                    .format
-                    .size
-                    .as_deref()
-                    .and_then(|s| s.parse::<u64>().ok())
-                    .is_some_and(|b| b > min_mb * 1024 * 1024)),
-                Kind::PathMatches { pattern } => yes(re(pattern).is_match(path)),
-                Kind::VideoAv1 { encoder, max_kbps } => {
-                    video_av1(&mut plan, p, encoder, *max_kbps);
-                    0
-                }
-                Kind::VideoHevc { encoder, max_kbps } => {
-                    video_hevc(&mut plan, p, encoder, *max_kbps);
-                    0
-                }
-                Kind::AudioOpus {
-                    surround_kbps,
-                    stereo_kbps,
-                    language,
-                    title,
-                    drop_codecs,
-                } => {
-                    audio_opus(
-                        &mut plan,
-                        p,
-                        *surround_kbps,
-                        *stereo_kbps,
-                        language,
-                        title,
-                        drop_codecs,
-                    );
-                    0
-                }
-                Kind::AudioDolby { surround_kbps, stereo_kbps, language, title } => {
-                    audio_dolby(&mut plan, p, *surround_kbps, *stereo_kbps, language, title);
-                    0
-                }
-                Kind::SubtitlesKeep { languages } => {
-                    subtitles_keep(&mut plan, p, languages);
-                    0
-                }
-                Kind::SubtitlesRemove { pattern } => {
-                    subtitles_remove(&mut plan, p, pattern);
-                    0
-                }
-                Kind::ArrImport {} => {
-                    plan.arr_import = true;
-                    0
-                }
                 Kind::GotoFlow { flow: next } => {
                     hops += 1;
                     match all.iter().find(|f| f.id == *next) {
@@ -749,12 +687,54 @@ pub fn plan_at(start: &Flow, all: &[Flow], p: &Probe, path: &str) -> Plan {
                     });
                     return plan;
                 }
+                kind => answer(kind, p, path).unwrap_or_else(|| {
+                    change(&mut plan, p, kind);
+                    0
+                }),
             };
             at = n.next.get(out).cloned().flatten();
         }
         break;
     }
     plan
+}
+
+/// Which output a check sends the file to. None: the box isn't a check.
+pub fn answer(kind: &Kind, p: &Probe, path: &str) -> Option<usize> {
+    let speaks = |s: &Stream, language: &str| s.language().is_some_and(|l| l.eq_ignore_ascii_case(language));
+    Some(match kind {
+        Kind::Input {} => 0,
+        Kind::Check { when } => yes(when.matches(p)),
+        Kind::Resolution {} => resolution(p),
+        Kind::VideoCodec { codecs } => yes(in_list(codecs, p.video().and_then(|v| v.codec_name.as_deref()))),
+        Kind::Hdr {} => yes(is_hdr(p)),
+        Kind::DolbyVision {} => yes(p.video().is_some_and(|v| v.dolby_vision().is_some())),
+        Kind::AudioLanguage { language } => yes(p.audio().iter().any(|s| speaks(s, language))),
+        Kind::AudioCodec { codecs } => yes(p.audio().iter().any(|s| in_list(codecs, s.codec_name.as_deref()))),
+        Kind::SubtitleLanguage { language } => yes(p.subtitles().iter().any(|s| speaks(s, language))),
+        Kind::FileSize { min_mb } => yes(p.format.size.as_deref().and_then(|s| s.parse::<u64>().ok()).is_some_and(|b| b > min_mb * 1024 * 1024)),
+        Kind::PathMatches { pattern } => yes(re(pattern).is_match(path)),
+        _ => return None,
+    })
+}
+
+/// What one of Lunarwave's own boxes changes, added to the plan.
+pub fn change(plan: &mut Plan, p: &Probe, kind: &Kind) {
+    match kind {
+        Kind::VideoAv1 { encoder, max_kbps } => video_av1(plan, p, encoder, *max_kbps),
+        Kind::VideoHevc { encoder, max_kbps } => video_hevc(plan, p, encoder, *max_kbps),
+        Kind::AudioOpus { surround_kbps, stereo_kbps, language, title, drop_codecs } => audio_opus(plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs),
+        Kind::AudioDolby { surround_kbps, stereo_kbps, language, title } => audio_dolby(plan, p, *surround_kbps, *stereo_kbps, language, title),
+        Kind::SubtitlesKeep { languages } => subtitles_keep(plan, p, languages),
+        Kind::SubtitlesRemove { pattern } => subtitles_remove(plan, p, pattern),
+        Kind::ArrImport {} => plan.arr_import = true,
+        _ => {}
+    }
+}
+
+/// HDR10, HDR10+, Dolby Vision's HDR base, or HLG.
+pub fn is_hdr(p: &Probe) -> bool {
+    p.video().is_some_and(|v| matches!(v.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67")))
 }
 
 fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {

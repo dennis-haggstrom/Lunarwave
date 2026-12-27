@@ -32,6 +32,8 @@ pub fn routes() -> Router<AppState> {
         .route("/api/admin/flows", get(list_flows).post(add_flow))
         .route("/api/admin/flows/{id}", put(save_flow).delete(remove_flow))
         .route("/api/admin/flows/test", post(test_flow))
+        .route("/api/admin/flows/boxes", get(flow_boxes))
+        .route("/api/admin/flows/{id}/run", post(run_flow))
         .route(
             "/api/admin/libraries",
             get(list_libraries).post(add_library),
@@ -268,7 +270,7 @@ async fn retry(
             .fetch_optional(&s.db)
             .await?
             .ok_or(ApiError::NotFound)?;
-    if tokio::fs::metadata(&path).await.is_err() {
+    if !is_address(&path) && tokio::fs::metadata(&path).await.is_err() {
         return Err(ApiError::BadRequest(
             "that file is not there any more".into(),
         ));
@@ -316,10 +318,10 @@ fn check_graph(g: &Graph) -> Result<(), ApiError> {
     let inputs = g
         .nodes
         .iter()
-        .filter(|n| matches!(n.kind, Kind::Input {}))
+        .filter(|n| n.kind.is_start())
         .count();
     if inputs != 1 {
-        return bad("a flow needs exactly one Input file box".into());
+        return bad("a flow needs exactly one start box".into());
     }
     let mut ids = std::collections::HashSet::new();
     for n in &g.nodes {
@@ -339,6 +341,12 @@ fn check_graph(g: &Graph) -> Result<(), ApiError> {
                 regex::Regex::new(pattern).map_err(|_| {
                     ApiError::BadRequest(format!("{pattern:?} is not a valid pattern"))
                 })?;
+            }
+            Kind::More(m) => {
+                if super::boxes::spec(&m.kind).is_none() {
+                    return bad(format!("this server has no box called {}", m.kind));
+                }
+                m.check().map_err(|p| ApiError::BadRequest(format!("{p:?} is not a valid pattern")))?;
             }
             _ => {}
         }
@@ -430,6 +438,40 @@ struct FlowTestOut {
     file: String,
 }
 
+/// The boxes beside Lunarwave's own, for the editor to draw.
+async fn flow_boxes(State(s): State<AppState>, _: AdminUser) -> ApiResult<serde_json::Value> {
+    Ok(Json(super::boxes::for_the_editor(&s.config)))
+}
+
+#[derive(Deserialize)]
+struct RunOn {
+    path: String,
+}
+
+/// Runs a saved flow on one file, folder or web address now.
+async fn run_flow(State(s): State<AppState>, _: AdminUser, Path(id): Path<i64>, Json(r): Json<RunOn>) -> Result<StatusCode, ApiError> {
+    let path = r.path.trim().to_string();
+    if !super::load_flows(&s.db).await?.iter().any(|f| f.id == id) {
+        return Err(ApiError::NotFound);
+    }
+    if !is_address(&path) {
+        if !std::path::Path::new(&path).exists() {
+            return Err(ApiError::BadRequest(format!("there is no file at {path}")));
+        }
+        if !super::boxes::inside(&s, std::path::Path::new(&path)).await? {
+            return Err(ApiError::BadRequest("flows only work on files in the libraries' folders".into()));
+        }
+    }
+    sqlx::query("DELETE FROM processed WHERE path = ?").bind(&path).execute(&s.db).await?;
+    super::queue(&s.db, None, Some(id), "flow", &path).await?;
+    s.processing.wake.notify_one();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn is_address(p: &str) -> bool {
+    p.starts_with("http://") || p.starts_with("https://")
+}
+
 /// Runs a flow on a file without changing anything: which boxes it goes
 /// through and what it would do.
 async fn test_flow(
@@ -439,12 +481,9 @@ async fn test_flow(
 ) -> ApiResult<FlowTestOut> {
     check_graph(&t.graph)?;
     let path = t.path.trim();
-    if !std::path::Path::new(path).is_file() {
+    if !is_address(path) && !std::path::Path::new(path).exists() {
         return Err(ApiError::BadRequest(format!("there is no file at {path}")));
     }
-    let probe = super::probe::probe(path)
-        .await
-        .map_err(|e| ApiError::BadRequest(e.to_string()))?;
     let mut all = super::load_flows(&s.db).await?;
     let id = t.id.unwrap_or(-1);
     all.retain(|f| f.id != id);
@@ -460,8 +499,20 @@ async fn test_flow(
         graph: t.graph,
     });
     let start = all.last().expect("just pushed").clone();
-    let mut plan = super::flows::plan_at(&start, &all, &probe, path);
-    super::choose_subtitles(&mut plan, &probe, path).await;
+    let known = super::probe::probe(path).await;
+    let (plan, probe) = if super::boxes::wanted(&start, &all) {
+        if !is_address(path) && !super::boxes::inside(&s, std::path::Path::new(path)).await? {
+            return Err(ApiError::BadRequest("flows only work on files in the libraries' folders".into()));
+        }
+        let job = super::Job { id: 0, path: path.into(), action: "flow".into(), flow_id: Some(id), library: super::library_of(&s, path).await };
+        let mut log = super::Log(String::new());
+        (super::boxes::run(&s, &job, &all, &start, &mut log, true).await?.0, known.unwrap_or_default())
+    } else {
+        let probe = known.map_err(|e| ApiError::BadRequest(e.to_string()))?;
+        let mut plan = super::flows::plan_at(&start, &all, &probe, path);
+        super::choose_subtitles(&mut plan, &probe, path).await;
+        (plan, probe)
+    };
     let file = {
         let mut parts = Vec::new();
         if let Some(v) = probe.video() {

@@ -135,6 +135,7 @@ Set these as environment variables. All of them are optional.
 | `LUNARWAVE_HWACCEL` | `auto`, `qsv` (Intel), `vaapi` (Intel, AMD), `nvenc` (NVIDIA) or `none` | `auto` |
 | `LUNARWAVE_RENDER_DEVICE` | Which graphics card to use | `/dev/dri/renderD128` |
 | `LUNARWAVE_RECYCLE` | Where replaced and removed files go. Empty means they are deleted | none |
+| `LUNARWAVE_SCRIPTS` | `1` lets the script boxes in flows run commands in the container. With it on, anyone who gets into an Admin account can do so too | off |
 | `LUNARWAVE_MOVIES`, `LUNARWAVE_SHOWS` | Media folders inside the container, separated by `:` | `/media/movies`, `/media/tv` |
 | `LUNARWAVE_SCAN_INTERVAL_MIN` | Minutes between library scans. `0` is only at start | `60` |
 | `TV_DEFAULT_COUNTRIES` | Which countries' channels are shown first | `SE` |

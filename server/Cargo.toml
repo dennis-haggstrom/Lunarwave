@@ -37,6 +37,8 @@ qrcodegen = "1.8"
 sha2 = "0.10"
 tar = { version = "0.4", default-features = false }
 dolby_vision = "3.5.0"
+md-5 = "0.10"
+rquickjs = "0.9"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

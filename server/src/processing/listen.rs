@@ -327,6 +327,17 @@ pub async fn hear(path: &str, track: Track, places: &[f64]) -> anyhow::Result<He
 }
 
 async fn recognize(dir: &Path, files: &[PathBuf]) -> anyhow::Result<Heard> {
+    Ok(heard(said(dir, files).await?))
+}
+
+/// What is said in each of these sound files (30 seconds at most, 16 kHz
+/// mono), and in which language.
+pub async fn write_down(files: &[PathBuf]) -> anyhow::Result<Vec<(String, String)>> {
+    let dir = installed().ok_or_else(|| anyhow::anyhow!("the speech recognition isn't installed"))?;
+    Ok(said(&dir, files).await?.into_iter().map(|s| (s.text, s.lang)).collect())
+}
+
+async fn said(dir: &Path, files: &[PathBuf]) -> anyhow::Result<Vec<Said>> {
     // One at a time on the whole server, on two cores, behind everything else.
     static ONE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
     let _one = ONE.acquire().await?;
@@ -353,7 +364,7 @@ async fn recognize(dir: &Path, files: &[PathBuf]) -> anyhow::Result<Heard> {
     );
     let said = read_said(&String::from_utf8_lossy(&out.stdout));
     anyhow::ensure!(said.len() == files.len(), "listening gave {} answers for {} pieces", said.len(), files.len());
-    Ok(heard(said))
+    Ok(said)
 }
 
 /// One line of JSON for each piece, in order.

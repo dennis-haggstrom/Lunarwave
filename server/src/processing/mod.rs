@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod audio_check;
+pub mod boxes;
 pub mod dolby;
 pub mod flows;
 pub mod listen;
@@ -225,6 +226,12 @@ pub async fn libraries(db: &sqlx::SqlitePool) -> anyhow::Result<Vec<Library>> {
 
 // ---------- finding work ----------
 
+/// The library a file lies in, if any.
+async fn library_of(s: &AppState, path: &str) -> Option<Library> {
+    let all = libraries(&s.db).await.ok()?;
+    all.into_iter().filter(|l| Path::new(path).starts_with(&l.path)).max_by_key(|l| l.path.len())
+}
+
 fn stamp_of(meta: &std::fs::Metadata) -> String {
     let m = meta
         .modified()
@@ -294,7 +301,14 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
             continue;
         }
         let settle = std::time::Duration::from_secs(lib.settle_min.max(0) as u64 * 60);
+        let takes = boxes::takes(&s.db, lib.flow_id).await;
+        if takes == boxes::Takes::Nothing {
+            continue;
+        }
         let files = tokio::task::spawn_blocking(move || {
+            if takes == boxes::Takes::Folders {
+                return boxes::folders(&root, settle);
+            }
             walkdir::WalkDir::new(&root)
                 .follow_links(true)
                 .into_iter()
@@ -304,7 +318,7 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
                         && (n.starts_with('.') || n == "recycle-bin" || n == "@eadir"))
                 })
                 .filter_map(Result::ok)
-                .filter(|e| e.file_type().is_file() && crate::names::is_convertible(e.path()))
+                .filter(|e| e.file_type().is_file() && takes.wants(e.path()))
                 .filter(|e| {
                     let n = e.file_name().to_string_lossy().to_lowercase();
                     !n.starts_with('.') && !n.contains("sample")
@@ -491,7 +505,8 @@ pub async fn run_forever(s: AppState) {
     .await
     {
         for (id, path) in rows {
-            if !crate::names::is_convertible(Path::new(&path)) {
+            // Sound files, pictures and folders have flows of their own.
+            if crate::names::is_video(Path::new(&path)) && !crate::names::is_convertible(Path::new(&path)) {
                 let _ = sqlx::query("DELETE FROM jobs WHERE id = ?")
                     .bind(id)
                     .execute(&s.db)
@@ -533,7 +548,7 @@ pub async fn run_forever(s: AppState) {
             // workers never pick the same file.
             let next: Option<(i64,)> = sqlx::query_as(&format!(
                 "UPDATE jobs SET status = 'running' WHERE id = \
-                 (SELECT id FROM jobs WHERE status = 'queued' AND id NOT IN ({}) \
+                 (SELECT id FROM jobs WHERE status = 'queued' AND id NOT IN ({}) AND (not_before IS NULL OR not_before <= unixepoch()) \
                   AND path NOT IN (SELECT path FROM jobs WHERE status = 'running') ORDER BY priority DESC, id LIMIT 1) RETURNING id",
                 waiting_for_room()
             ))
@@ -754,6 +769,14 @@ struct Outcome {
 }
 
 async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outcome> {
+    let other = job.action == "flow" && !crate::names::is_video(Path::new(&job.path));
+    if job.action == "flow" && (other || crate::names::is_convertible(Path::new(&job.path))) {
+        let all = load_flows(&s.db).await?;
+        let start = all.iter().find(|f| Some(f.id) == job.flow_id).ok_or_else(|| anyhow::anyhow!("the library has no flow"))?;
+        if boxes::wanted(start, &all) {
+            return with_boxes(s, job, &all, start, log).await;
+        }
+    }
     if job.action == "flow" && !crate::names::is_convertible(Path::new(&job.path)) {
         let note = "a disc image or a piece of a Blu-ray/DVD folder: Radarr/Sonarr can't import these, so pick another release".to_string();
         log.line(format!("Skipped: {note}"));
@@ -912,7 +935,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
     }
 
     let mut output = job.path.clone();
-    let mut note;
+    let note;
     if plan.nothing_to_do() {
         log.line("Nothing to change.");
         note = "nothing to change".to_string();
@@ -965,6 +988,33 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         note = plan.changes.join("; ");
     }
 
+    after(s, job, log, &plan, output, note, flows_used).await
+}
+
+/// A flow with boxes from the catalog: gone through box by box.
+async fn with_boxes(s: &AppState, job: &Job, all: &[Flow], start: &Flow, log: &mut Log) -> anyhow::Result<Outcome> {
+    set_live(s, job.id, |l| {
+        l.stages = ["Read the file", &start.name, "Convert", "Check the new file", "Replace the original", "Done"].map(String::from).to_vec();
+        l.stage = 1;
+        // It may write a new file at any time.
+        l.converting = true;
+    })
+    .await;
+    let (plan, output) = boxes::run(s, job, all, start, log, false).await?;
+    let flows_used = Some(plan.flows_used.join(" → "));
+    log.line(format!("Flow: {}", plan.flows_used.join(" → ")));
+    if let Some(reason) = &plan.skipped {
+        log.line(format!("Skipped: {reason}"));
+        return Ok(Outcome { status: "skipped", note: reason.clone(), output: None, flows_used });
+    }
+    plan.changes.iter().for_each(|c| log.line(format!("  did {c}")));
+    let note = if plan.nothing_to_do() { "nothing to change".to_string() } else { plan.changes.join("; ") };
+    after(s, job, log, &plan, output.to_string_lossy().to_string(), note, flows_used).await
+}
+
+/// The file is as it should be: imports it if the flow says so, and has the
+/// library look for it.
+async fn after(s: &AppState, job: &Job, log: &mut Log, plan: &Plan, output: String, mut note: String, flows_used: Option<String>) -> anyhow::Result<Outcome> {
     if plan.arr_import {
         if let Some(lib) = &job.library {
             if let (Some(arr), Some(arr_root)) = (&lib.arr, &lib.arr_path) {
@@ -1277,43 +1327,17 @@ async fn choose_subtitles(plan: &mut Plan, p: &probe::Probe, path: &str) {
     flows::one_subtitle_each(plan, p, &lines);
 }
 
-async fn convert(
-    s: &AppState,
-    job: &Job,
-    p: &probe::Probe,
-    plan: &Plan,
-    log: &mut Log,
-) -> anyhow::Result<String> {
-    let src = Path::new(&job.path);
-    let before = stamp(src).await;
-    let tmp = temp_path(src);
-    let dolby = matches!(plan.video, VideoOut::Hevc { dolby: true, .. });
-    // With Dolby Vision to put back, ffmpeg's file is only half-way there.
-    let made = if dolby { tmp.with_extension("dolby.mkv") } else { tmp.clone() };
-    let rpus = if dolby {
-        set_live(s, job.id, |l| l.step = "Reading the Dolby Vision data".into()).await;
-        let from = src.to_path_buf();
-        let rpus = dolby_work(s, job.id, move |stop| dolby::read(&from, stop)).await?;
-        log.line(format!("Read the Dolby Vision data of {} pictures", rpus.len()));
-        Some(rpus)
-    } else {
-        None
-    };
-    let args = ffmpeg_args(s, &job.path, &made, p, plan);
-    log.line(format!("ffmpeg {}", args.join(" ")));
-    set_live(s, job.id, |l| l.step = "Converting".into()).await;
-    set_stage(s, job.id, "Convert").await;
-    let duration = p.duration().unwrap_or(0.0);
-    save_log(s, job.id, log).await;
+/// Runs ffmpeg and shows how far it has come. It is stopped when the Admin
+/// says so, or when it stands still.
+async fn run_ffmpeg(s: &AppState, id: i64, args: &[String], duration: f64, src_fps: f64, log: &mut Log) -> anyhow::Result<()> {
     let mut raw_logged = 0;
     let mut last_out = -1.0f64;
     let mut last_change = std::time::Instant::now();
     let mut stalled = false;
     let mut last_frame = 0u64;
-    let src_fps = p.video().and_then(|v| v.fps()).unwrap_or(0.0);
     let mut frame: Option<u64> = None;
     let mut child = Command::new("ffmpeg")
-        .args(&args)
+        .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .kill_on_drop(true)
@@ -1350,7 +1374,7 @@ async fn convert(
                         if raw_logged < 3 && started.elapsed().as_secs() >= 5 {
                             raw_logged += 1;
                             log.line(format!("progress: frame {} {k}={} speed {:?} (film is {duration:.0} s)", frame.map(|f| f.to_string()).unwrap_or_else(|| "?".into()), v.trim(), speed));
-                            save_log(s, job.id, log).await;
+                            save_log(s, id, log).await;
                         }
                         // ffmpeg 7 says N/A until every output stream has
                         // written something (a subtitle may come late): then
@@ -1373,11 +1397,11 @@ async fn convert(
                             let pct = if duration > 0.0 { (done / duration * 100.0).clamp(0.0, 100.0) } else { 0.0 };
                             let el = started.elapsed().as_secs_f64();
                             let eta = (pct > 0.5).then(|| el * (100.0 - pct) / pct);
-                            set_live(s, job.id, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
+                            set_live(s, id, |l| { l.percent = pct; l.fps = fps; l.speed = speed; l.eta_secs = eta; }).await;
                             if last_save.elapsed().as_secs() > 60 {
                                 last_save = std::time::Instant::now();
                                 log.line(format!("{pct:.1}%{}{}", speed.map(|x| format!(", {x:.2}x")).unwrap_or_default(), frame.map(|f| format!(", frame {f}")).unwrap_or_default()));
-                                save_log(s, job.id, log).await;
+                                save_log(s, id, log).await;
                             }
                         }
                     }
@@ -1386,10 +1410,8 @@ async fn convert(
             }
             _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {}
         }
-        if s.processing.stopping(job.id) {
+        if s.processing.stopping(id) {
             let _ = child.kill().await;
-            let _ = tokio::fs::remove_file(&made).await;
-            let _ = tokio::fs::remove_file(dolby::notes(&made)).await;
             anyhow::bail!("stopped by the Admin");
         }
         // ffmpeg that hasn't moved for 3 minutes is stuck (a GPU hang, say).
@@ -1406,8 +1428,6 @@ async fn convert(
         log.line(format!("ffmpeg: {l}"));
     }
     if stalled || !status.success() {
-        let _ = tokio::fs::remove_file(&made).await;
-        let _ = tokio::fs::remove_file(dolby::notes(&made)).await;
         anyhow::ensure!(
             !stalled,
             "ffmpeg got stuck: {}",
@@ -1429,6 +1449,43 @@ async fn convert(
             anyhow::bail!("{DISK_FULL}");
         }
         anyhow::bail!("ffmpeg failed ({status}): {why}");
+    }
+    Ok(())
+}
+
+async fn convert(
+    s: &AppState,
+    job: &Job,
+    p: &probe::Probe,
+    plan: &Plan,
+    log: &mut Log,
+) -> anyhow::Result<String> {
+    let src = Path::new(&job.path);
+    let before = stamp(src).await;
+    let tmp = temp_path(src);
+    let dolby = matches!(plan.video, VideoOut::Hevc { dolby: true, .. });
+    // With Dolby Vision to put back, ffmpeg's file is only half-way there.
+    let made = if dolby { tmp.with_extension("dolby.mkv") } else { tmp.clone() };
+    let rpus = if dolby {
+        set_live(s, job.id, |l| l.step = "Reading the Dolby Vision data".into()).await;
+        let from = src.to_path_buf();
+        let rpus = dolby_work(s, job.id, move |stop| dolby::read(&from, stop)).await?;
+        log.line(format!("Read the Dolby Vision data of {} pictures", rpus.len()));
+        Some(rpus)
+    } else {
+        None
+    };
+    let args = ffmpeg_args(s, &job.path, &made, p, plan);
+    log.line(format!("ffmpeg {}", args.join(" ")));
+    set_live(s, job.id, |l| l.step = "Converting".into()).await;
+    set_stage(s, job.id, "Convert").await;
+    let duration = p.duration().unwrap_or(0.0);
+    save_log(s, job.id, log).await;
+    let src_fps = p.video().and_then(|v| v.fps()).unwrap_or(0.0);
+    if let Err(e) = run_ffmpeg(s, job.id, &args, duration, src_fps, log).await {
+        let _ = tokio::fs::remove_file(&made).await;
+        let _ = tokio::fs::remove_file(dolby::notes(&made)).await;
+        return Err(e);
     }
 
     if let Some(rpus) = rpus {

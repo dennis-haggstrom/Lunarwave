@@ -208,6 +208,16 @@ fn index(f: &mut File, len: u64) -> Option<Index> {
     Some(Index { segment, scale, tracks, cues: body(f, start, size)? })
 }
 
+/// Whether an MKV file has its list of places to skip to.
+pub fn has_index(path: &str) -> bool {
+    let look = || {
+        let mut f = File::open(path).ok()?;
+        let len = f.metadata().ok()?.len();
+        read(f.try_clone().ok()?, len).filter(|t| !t.is_empty()).or_else(|| index(&mut f, len).map(|_| Vec::new()))
+    };
+    look().is_some()
+}
+
 /// The SRT lines of the film's `stream`th subtitle track (from 0), read from
 /// where the index says each one is. A few small pieces instead of the whole
 /// film. None when the file has no such index or the track isn't plain SRT.

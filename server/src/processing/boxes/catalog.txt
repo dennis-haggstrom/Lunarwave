@@ -1,0 +1,519 @@
+// The boxes of the flow editor beside Lunarwave's own (flows.rs): one for each
+// of FileFlows 26.10's flow elements. Written for Lunarwave; no FileFlows code.
+//
+// @setting|kind|English|Svenska          a setting, used by one or more boxes
+// #group|English|Svenska|colour          the boxes under it are in this group
+// type|sign|English|Svenska|outputs|needs|what it does|vad den gör|settings
+// =type|FileFlows name                   a box of Lunarwave's own that does the same
+//
+// outputs: 1, 0, yn (yes/no), cn (changed/no change), fn (found/not found),
+// a/b/c, n:setting (as many as the setting says), l:setting (a line each + else)
+@folder|text|Folder|Mapp
+@file|text|File (empty = the working file)|Fil (tomt = arbetsfilen)
+@path|text|Path|Sökväg
+@name|text|Name|Namn
+@value|text|Value|Värde
+@values|list|Values|Värden
+@text|area|Text|Text
+@pattern|text|Matches (text, *text*, or /pattern/)|Matchar (text, *text* eller /mönster/)
+@compare|text|Compare with (e.g. >=5, 2><10)|Jämför med (t.ex. >=5, 2><10)
+@keep_folders|bool|Keep the folders from the library|Behåll mapparna från biblioteket
+@delete_original|bool|Remove the original afterwards|Ta bort originalet efteråt
+@original|bool|Use the original file|Använd originalfilen
+@new_name|text|New name (e.g. {file.NameNoExtension})|Nytt namn (t.ex. {file.NameNoExtension})
+@if_empty|bool|Only when no videos are left in it|Bara när inga videor är kvar i den
+@program|text|Program|Program
+@arguments|text|Arguments|Argument
+@timeout|number|Stop after (seconds)|Avbryt efter (sekunder)
+@ok_codes|list|Exit codes that are fine|Slutkoder som är okej
+@what_date|select:modified=Changed~Ändrad,created=Created~Skapad|Which date|Vilket datum
+@min_days|number|At least this many days old|Minst så här många dagar gammal
+@max_days|number|At most this many days old|Högst så här många dagar gammal
+@min_mb|number|At least (MB)|Minst (MB)
+@max_mb|number|At most (MB)|Högst (MB)
+@min_percent|number|At least (% of the original)|Minst (% av originalet)
+@max_percent|number|At most (% of the original)|Högst (% av originalet)
+@extensions|list|Extensions (e.g. mkv, mp4)|Filändelser (t.ex. mkv, mp4)
+@replacements|area|One per line: find => replace|En per rad: sök => ersätt
+@flow|flow|Flow|Flöde
+@recursive|bool|Folders inside it too|Mappar i den också
+@only_files|text|Only files like (e.g. *.mkv)|Bara filer som (t.ex. *.mkv)
+@list|area|One per line|En per rad
+@library|text|Library name|Bibliotekets namn
+@cases|area|One output per line: value => matches|En utgång per rad: värde => matchar
+@outputs|number|Number of outputs (2 to 10)|Antal utgångar (2 till 10)
+@milliseconds|number|Milliseconds|Millisekunder
+@minutes|number|Wait this many minutes|Vänta så här många minuter
+@tags|list|Labels|Etiketter
+@code|code|Script|Skript
+@level|select:info=Information~Information,warning=Warning~Varning,error=Error~Fel|Kind|Sort
+@title|text|Title|Rubrik
+@append|bool|Add to the end of the file|Lägg till i slutet av filen
+@kbps|number|Bitrate (kbit/s)|Bithastighet (kbit/s)
+@min_minutes|number|At least (minutes)|Minst (minuter)
+@max_minutes|number|At most (minutes)|Högst (minuter)
+@percent|number|Allowed difference (%)|Tillåten skillnad (%)
+@codec_name|text|Codec (e.g. hevc, *dts*)|Kodek (t.ex. hevc, *dts*)
+@track|select:audio=Audio~Ljud,subtitle=Subtitles~Undertexter,video=Video~Video|Tracks|Spår
+@track_all|select:any=All~Alla,audio=Audio~Ljud,subtitle=Subtitles~Undertexter,video=Video~Video|Tracks|Spår
+@m_codec|text|Only with codec|Bara med kodek
+@m_language|text|Only in language (e.g. eng)|Bara på språket (t.ex. eng)
+@m_title|text|Only with title (e.g. *commentary*)|Bara med titeln (t.ex. *commentary*)
+@m_channels|text|Only with channels (e.g. >=6)|Bara med kanaler (t.ex. >=6)
+@m_index|text|Only number, from 0 (e.g. >=1)|Bara nummer, från 0 (t.ex. >=1)
+@m_kbps|text|Only with bitrate in kbit/s (e.g. >1000)|Bara med bithastighet i kbit/s (t.ex. >1000)
+@m_not|bool|The ones that don't match instead|De som inte matchar i stället
+@encoder_any|select:auto=Automatic~Automatisk,qsv=Intel GPU (QSV)~Intel-GPU (QSV),vaapi=GPU (VA-API)~GPU (VA-API),nvenc=NVIDIA GPU~NVIDIA-GPU,cpu=CPU (slow)~CPU (långsam)|Encoder|Kodare
+@video_codec|select:hevc=HEVC~HEVC,hevc10=HEVC 10-bit~HEVC 10-bit,h264=H.264~H.264,av1=AV1~AV1,av110=AV1 10-bit~AV1 10-bit,vp9=VP9~VP9|Video codec|Videokodek
+@quality|number|Quality (lower is better, 18 to 35)|Kvalitet (lägre är bättre, 18 till 35)
+@speed|select:slow=Slow and small~Långsam och mindre,medium=Medium~Mellan,fast=Fast~Snabb|Speed|Fart
+@max_size|number|Biggest new file (% of the original)|Största nya fil (% av originalet)
+@likeness|number|Likeness to keep (0 to 100)|Likhet att behålla (0 till 100)
+@samples|number|Test pieces|Provbitar
+@force|bool|Also when it already is|Även när den redan är det
+@language|text|Language (e.g. eng)|Språk (t.ex. eng)
+@languages|list|Languages (e.g. eng, swe)|Språk (t.ex. eng, swe)
+@audio_codec|select:eac3=Dolby Digital Plus~Dolby Digital Plus,ac3=Dolby Digital~Dolby Digital,aac=AAC~AAC,opus=Opus~Opus,flac=FLAC~FLAC,mp3=MP3~MP3,vorbis=OGG Vorbis~OGG Vorbis,alac=ALAC~ALAC,pcm=PCM (WAV)~PCM (WAV)|Audio codec|Ljudkodek
+@channels|select:0=As the source~Som källan,1=Mono~Mono,2=Stereo~Stereo,6=5.1~5.1,8=7.1~7.1|Channels|Kanaler
+@audio_kbps|number|Bitrate in kbit/s (0 = automatic)|Bithastighet i kbit/s (0 = automatisk)
+@channel_kbps|number|Bitrate per channel in kbit/s (0 = automatic)|Bithastighet per kanal i kbit/s (0 = automatisk)
+@sample_rate|number|Sample rate (0 = as the source)|Samplingsfrekvens (0 = som källan)
+@track_title|text|Track name|Spårets namn
+@place|number|Place among the tracks (0 = first)|Plats bland spåren (0 = först)
+@volume|number|Volume (%)|Volym (%)
+@loudness|number|Loudness (LUFS, e.g. -24)|Ljudstyrka (LUFS, t.ex. -24)
+@remove_others|bool|Remove the others|Ta bort de andra
+@codecs|list|Codecs|Kodekar
+@seconds|number|Seconds|Sekunder
+@from_code|text|From language code|Från språkkod
+@to_code|text|To language code|Till språkkod
+@parameters|text|ffmpeg parameters|ffmpeg-parametrar
+@filter|text|ffmpeg filter|ffmpeg-filter
+@strength|select:light=Light~Lätt,medium=Medium~Mellan,strong=Strong~Stark|Strength|Styrka
+@ratio|text|Aspect ratio (e.g. 16:9)|Bildformat (t.ex. 16:9)
+@ratio_how|select:stretch=Stretch~Sträck ut,pad=Black bars~Svarta kanter,crop=Cut off~Skär av|How|Hur
+@threshold|number|Smallest cut (pixels)|Minsta beskärning (pixlar)
+@start_at|text|Start at (e.g. 00:01:30)|Börja vid (t.ex. 00:01:30)
+@length|text|Length (e.g. 01:30:00)|Längd (t.ex. 01:30:00)
+@end_cut|text|Take off at the end (e.g. 00:00:30)|Ta bort i slutet (t.ex. 00:00:30)
+@fps|text|Pictures per second (e.g. 23.976)|Bilder per sekund (t.ex. 23.976)
+@device|text|GPU (e.g. /dev/dri/renderD128)|GPU (t.ex. /dev/dri/renderD128)
+@hdr_target|select:dv8=Dolby Vision 8~Dolby Vision 8,hdr=HDR~HDR,sdr=SDR~SDR|Make it|Gör den till
+@size|select:2160=4K~4K,1440=1440p~1440p,1080=1080p~1080p,720=720p~720p,576=576p~576p,480=480p~480p|Height|Höjd
+@only_smaller|bool|Never make it bigger|Gör den aldrig större
+@profile|text|Profile (e.g. main10)|Profil (t.ex. main10)
+@tag|text|Tag (e.g. hvc1)|Tagg (t.ex. hvc1)
+@image|text|Picture file|Bildfil
+@corner|select:br=Bottom right~Nere till höger,bl=Bottom left~Nere till vänster,tr=Top right~Uppe till höger,tl=Top left~Uppe till vänster,c=Middle~Mitten|Where|Var
+@opacity|number|Visible (%)|Synlighet (%)
+@width_percent|number|Width (% of the picture)|Bredd (% av bilden)
+@pools|text|Threads (e.g. 4)|Trådar (t.ex. 4)
+@hw_decode|select:off=Off~Av,auto=Automatic~Automatisk|Read the video with the GPU|Läs videon med GPU:n
+@flag_default|select:leave=Leave~Lämna,set=Set~Sätt,clear=Clear~Rensa|Default|Standard
+@flag_forced|select:leave=Leave~Lämna,set=Set~Sätt,clear=Clear~Rensa|Forced|Tvingande
+@flag_hi|select:leave=Leave~Lämna,set=Set~Sätt,clear=Clear~Rensa|For the hard of hearing (SDH)|För hörselskadade (SDH)
+@sort_by|list|Order (language:eng, codec:eac3, channels, -title:*commentary*)|Ordning (language:eng, codec:eac3, channels, -title:*commentary*)
+@min_chapter|number|Shortest chapter (seconds)|Kortaste kapitel (sekunder)
+@every_chapter|number|If none are found, one every (minutes)|Om inga hittas, ett var (minuter)
+@formats|list|Formats (e.g. hdmv_pgs_subtitle)|Format (t.ex. hdmv_pgs_subtitle)
+@service|text|Address (e.g. http://192.168.1.10:5000)|Adress (t.ex. http://192.168.1.10:5000)
+@api_key|secret|API key|API-nyckel
+@token|secret|Token|Token
+@convert_pictures|bool|Read picture subtitles into text|Läs bildundertexter till text
+@generate|bool|Write them from the sound when there are none|Skriv dem från ljudet när det inte finns några
+@remove_titles|bool|Remove titles|Ta bort titlar
+@remove_languages|bool|Remove languages|Ta bort språk
+@remove_pictures|bool|Remove covers|Ta bort omslag
+@remove_extra|bool|Remove everything else|Ta bort allt annat
+@output_file|text|Save as (empty = next to the original)|Spara som (tomt = bredvid originalet)
+@sub_format|select:srt=SRT~SRT,ass=ASS~ASS,vtt=WebVTT~WebVTT,copy=As it is~Som den är|Format|Format
+@width|number|Width|Bredd
+@height|number|Height|Höjd
+@at|text|At (e.g. 00:05:00 or 20%)|Vid (t.ex. 00:05:00 eller 20%)
+@max_gap|number|Longest gap between places to skip to (seconds)|Längsta avstånd mellan ställen att hoppa till (sekunder)
+@decode|bool|Read the whole film|Läs hela filmen
+@mb_hour|number|At most (MB per hour)|Högst (MB per timme)
+@v_codec|text|Encoder name (e.g. hevc_qsv)|Kodarens namn (t.ex. hevc_qsv)
+@count|text|How many (e.g. >=1)|Hur många (t.ex. >=1)
+@artist|text|Artist|Artist
+@album|text|Album|Album
+@year|text|Year|År
+@genre|text|Genre|Genre
+@number|text|Track number|Spårnummer
+@keep_tags|list|Tags to keep|Taggar att behålla
+@image_format|select:jpg=JPG~JPG,png=PNG~PNG,webp=WebP~WebP,avif=AVIF~AVIF,gif=GIF~GIF,tiff=TIFF~TIFF,bmp=BMP~BMP|Format|Format
+@image_quality|number|Quality (1 to 100)|Kvalitet (1 till 100)
+@flip|select:h=Sideways~I sidled,v=Upside down~Upp och ner|Direction|Riktning
+@degrees|select:90=90°~90°,180=180°~180°,270=270°~270°|Clockwise|Medurs
+@fit|select:inside=Fit inside~Få plats inuti,fill=Stretch~Sträck ut,cover=Fill and cut~Fyll och skär av|How|Hur
+@left|number|Left|Vänster
+@top|number|Top|Uppe
+@pixels|number|More than (pixels)|Fler än (pixlar)
+@tolerance|number|Tolerance (%)|Tolerans (%)
+@date|text|Date (e.g. 2024-07-01 12:00:00)|Datum (t.ex. 2024-07-01 12:00:00)
+@comic_format|select:cbz=CBZ~CBZ,cb7=CB7~CB7,pdf=PDF~PDF|Format|Format
+@book_format|select:epub=EPUB~EPUB,mobi=MOBI~MOBI,azw3=AZW3~AZW3,pdf=PDF~PDF|Format|Format
+@use_folder|bool|Use the folder's name|Använd mappens namn
+@genres|list|Genres|Genrer
+@keywords|list|Keywords|Nyckelord
+@movie_pattern|text|Name (e.g. {movie.Title} ({movie.Year})/{movie.Title}{ext})|Namn (t.ex. {movie.Title} ({movie.Year})/{movie.Title}{ext})
+@episode_pattern|text|Name (e.g. {tvepisode.Title}/Season {tvepisode.Season:00}/…{ext})|Namn (t.ex. {tvepisode.Title}/Season {tvepisode.Season:00}/…{ext})
+@s_intro|bool|Intro|Intro
+@s_recap|bool|Recap|Tidigare i serien
+@s_credits|bool|Credits|Eftertexter
+@s_post|bool|After the credits|Efter eftertexterna
+@s_preview|bool|Next episode's preview|Förhandsvisning av nästa avsnitt
+@server|text|Server address|Serverns adress
+@section|text|Library number (empty = all)|Bibliotekets nummer (tomt = alla)
+@path_there|text|The folder as that server sees it|Mappen som den servern ser den
+@webhook|secret|Webhook address|Webhook-adress
+@chat|text|Chat number|Chattens nummer
+@user_key|secret|User key|Användarnyckel
+@priority|number|Priority|Prioritet
+@smtp|text|Mail server (e.g. smtp.example.com:587)|E-postserver (t.ex. smtp.example.com:587)
+@user|text|User name|Användarnamn
+@password|secret|Password|Lösenord
+@from|text|From|Från
+@to|list|To|Till
+@subject|text|Subject|Ämne
+@url|text|Address|Adress
+@method|select:GET=GET~GET,POST=POST~POST,PUT=PUT~PUT,PATCH=PATCH~PATCH,DELETE=DELETE~DELETE|Method|Metod
+@headers|area|Headers, one per line: name: value|Rubriker, en per rad: namn: värde
+@body|area|Content|Innehåll
+@docker_image|text|Docker image|Docker-avbild
+@command|text|Command|Kommando
+@volumes|list|Folders (server:container)|Mappar (server:container)
+@remote_path|text|Folder there|Mapp där
+%match|m_codec;m_language;m_title;m_channels;m_index;m_kbps;m_not=false
+
+#start|Start|Start|#7b5cff
+=input|Input File
+input_folder|DIR|Input folder|Indatamapp|1||The flow gets a whole folder at a time.|Flödet får en hel mapp i taget.|
+input_url|URL|Input address|Indata-adress|1||The flow starts with a web address.|Flödet börjar med en webbadress.|
+video_file|VID|Video file|Videofil|1||The flow gets video files, and knows everything about them.|Flödet får videofiler och vet allt om dem.|
+audio_file|AUD|Audio file|Ljudfil|1||The flow gets music and other sound files.|Flödet får musik och andra ljudfiler.|
+image_file|IMG|Image file|Bildfil|1||The flow gets pictures.|Flödet får bilder.|
+book_input|BOK|Book input|Bokfil|1||The flow gets books and comics.|Flödet får böcker och serier.|
+
+#fcheck|File checks|Filkontroller|#e0883a
+file_date_compare|DAT|File date compare|Jämför filens datum|yn||How old is the file?|Hur gammal är filen?|file;what_date=modified;min_days;max_days
+file_exists|F?|File exists|Filen finns|yn||Is the file there?|Finns filen?|path
+file_extension|EXT|File extension|Filändelse|yn||Does the file have one of these extensions?|Har filen någon av de här ändelserna?|extensions=mkv, mp4
+file_name_matches|ABC|File name matches|Filnamnet matchar|yn||Does the file's whole path match?|Matchar filens hela sökväg?|pattern;original=true
+file_size_compare|<>|File size compare|Jämför filstorlek|smaller~mindre/same~samma/bigger~större||Is the file smaller or bigger than the original?|Är filen mindre eller större än originalet?|
+file_size_within|±%|File size within|Filstorlek inom|yn||Is the new file's size within these limits of the original?|Är den nya filens storlek inom de här gränserna av originalet?|min_percent=30;max_percent=100
+file_size_range|MB|File size|Filstorlek|yn||Is the size between these limits?|Är storleken mellan de här gränserna?|min_mb;max_mb
+folder_date_compare|DAT|Folder date compare|Jämför mappens datum|yn||How old is the folder?|Hur gammal är mappen?|folder;what_date=modified;min_days;max_days
+folder_exists|D?|Folder exists|Mappen finns|yn||Is the folder there?|Finns mappen?|folder
+has_hard_links|LNK|Has hard links|Har hårda länkar|yn||Is the same file in use somewhere else, such as a torrent?|Används samma fil någon annanstans, till exempel i en torrent?|original=true
+is_from_library|LIB|Is from library|Kommer från biblioteket|yn||Did the file come from this library?|Kom filen från det här biblioteket?|library
+is_temp_file|TMP|Is temp file|Är en tillfällig fil|yn||Is the working file a new one, not the original?|Är arbetsfilen en ny, inte originalet?|
+pattern_match|/ /|Pattern match|Matchar mönster|yn||Does the working file or the original match this regular expression?|Matchar arbetsfilen eller originalet det här reguljära uttrycket?|pattern
+file_property_exists|P?|File property exists|Filegenskap finns|yn||Has a flow saved this about the file?|Har ett flöde sparat det här om filen?|name
+file_property_matches|P=|File property matches|Filegenskap matchar|yn||Does what a flow saved about the file match?|Matchar det som ett flöde har sparat om filen?|name;pattern
+
+#logic|Flow and variables|Flöde och variabler|#c05fd0
+=goto_flow|Goto Flow
+=fail|Fail Flow
+complete_flow|✓|Complete flow|Avsluta flödet|0||The flow ends here, and what it made is saved.|Flödet slutar här och det som gjorts sparas.|
+fail_reason_matches|✕?|Fail reason matches|Felorsaken matchar|yn||Does the reason of the last failure match?|Matchar orsaken till det senaste felet?|pattern
+if_boolean|T/F|If true|Om sant|yn||Is this variable true?|Är den här variabeln sann?|name
+if_string|"="|If text|Om text|l:list||One output for each text the variable can be.|En utgång för varje text som variabeln kan vara.|name;list
+folder_iterator|↻D|Folder iterator|Varje fil i mappen|1||Runs another flow on each file in a folder.|Kör ett annat flöde på varje fil i en mapp.|folder={folder.FullName};flow;only_files;recursive=false
+list_iterator|↻L|List iterator|Varje rad i listan|1||Runs another flow for each line. The line is {item}.|Kör ett annat flöde för varje rad. Raden heter {item}.|list;flow
+is_docker|🐳|Is Docker|Är Docker|yn||Does the server run in a container?|Körs servern i en container?|
+is_linux|LNX|Is Linux|Är Linux|yn||Does the server run on Linux?|Körs servern på Linux?|
+is_macos|MAC|Is macOS|Är macOS|yn||Does the server run on a Mac?|Körs servern på en Mac?|
+is_windows|WIN|Is Windows|Är Windows|yn||Does the server run on Windows?|Körs servern på Windows?|
+is_processing_on_agent|AGT|Is processing on agent|Körs på agent|yn||Does the server with this name run the flow?|Är det servern med det här namnet som kör flödet?|name
+log|LOG|Log|Logg|1||Writes a line in the job's log.|Skriver en rad i jobbets logg.|text;level=info
+log_contains|LOG?|Log contains|Loggen innehåller|yn||Does the job's log say this?|Står det här i jobbets logg?|pattern
+log_image|LOG|Log image|Logga bild|1||Writes a picture's name and size in the log.|Skriver en bilds namn och storlek i loggen.|image
+log_variables|{..}|Log variables|Logga variabler|1||Writes every variable in the log.|Skriver alla variabler i loggen.|
+matches|⑂|Matches|Matchar|l:cases||The first line that matches decides the output.|Den första raden som matchar bestämmer utgången.|cases
+matches_all|&&|Matches all|Matchar alla|yn||Do all the lines match?|Matchar alla raderna?|cases
+random|?|Random|Slump|n:outputs||Picks an output by chance.|Väljer en utgång på måfå.|outputs=2
+reprocess|↺|Reprocess|Kör igen|1||Puts the original in the queue again, maybe with another flow.|Lägger originalet i kön igen, kanske med ett annat flöde.|flow;minutes=0
+set_file_property|P←|Set file property|Spara filegenskap|1||Saves something about the file for later flows.|Sparar något om filen till senare flöden.|name;value
+set_variable|{x}|Set variable|Sätt variabel|1||Makes or changes a variable. Use it as {name}.|Skapar eller ändrar en variabel. Använd den som {namn}.|name;value
+sleep|zZ|Sleep|Vänta|1||Waits a while.|Väntar en stund.|milliseconds=1000
+tag|#|Tag|Etikett|1||Puts labels on the file's history. The file is not changed.|Sätter etiketter på filens historik. Filen ändras inte.|tags
+variable_exists|{?}|Variable exists|Variabeln finns|yn||Is this variable set?|Är den här variabeln satt?|name
+variable_match|{=}|Variable match|Variabeln matchar|yn||Does the variable match?|Matchar variabeln?|name;pattern
+output_path|→|Output path|Utdatasökväg|1||Moves the finished file here. In FileFlows, a flow template fills in the folder.|Flyttar den färdiga filen hit. I FileFlows fyller en flödesmall i mappen.|folder
+function|JS|Function|Funktion|n:outputs||Runs JavaScript. Return the number of an output, or -1 to fail. Variables.x and Flow.Log are there.|Kör JavaScript. Returnera numret på en utgång, eller -1 för fel. Variables.x och Flow.Log finns.|outputs=2;code=return 1;
+
+#files|Files and folders|Filer och mappar|#5b8def
+copy_file|CPY|Copy file|Kopiera fil|1||Copies the working file to a folder.|Kopierar arbetsfilen till en mapp.|folder;new_name;keep_folders=false
+create_folder|+D|Create folder|Skapa mapp|1||Makes a folder.|Skapar en mapp.|folder
+delete|DEL|Delete|Ta bort|1||Removes a file or folder. It goes to the recycle bin if there is one.|Tar bort en fil eller mapp. Den hamnar i papperskorgen om det finns en.|path
+delete_original|DEL|Delete original|Ta bort originalet|1||Removes the original file. It goes to the recycle bin if there is one.|Tar bort originalfilen. Den hamnar i papperskorgen om det finns en.|
+delete_source_folder|DEL|Delete source folder|Ta bort källmappen|yn||Removes the folder the original was in, never the library itself.|Tar bort mappen som originalet låg i, aldrig själva biblioteket.|if_empty=true
+filename_pattern_replacer|A→B|Filename pattern replacer|Ersätt i filnamnet|cn||Changes parts of the file's name.|Ändrar delar av filens namn.|replacements
+library_output|LIB|Library output|Spara enligt biblioteket|1||Saves the new file in place of the original, or in this folder.|Sparar den nya filen i stället för originalet, eller i den här mappen.|folder;delete_original=false
+move_file|MOV|Move file|Flytta fil|1||Moves the finished file to a folder.|Flyttar den färdiga filen till en mapp.|folder;new_name;keep_folders=false;delete_original=false
+move_folder|MOV|Move folder|Flytta mapp|1||Moves a folder with everything in it.|Flyttar en mapp med allt i den.|path={folder.FullName};folder
+original_file|ORG|Original file|Originalfilen|1||Goes back to the original file.|Går tillbaka till originalfilen.|
+renamer|ABC|Renamer|Byt namn|1||Gives the working file another name.|Ger arbetsfilen ett annat namn.|new_name={file.NameNoExtension}
+replace_original|⇄|Replace original|Ersätt originalet|1||Puts the new file in the original's place now.|Lägger den nya filen på originalets plats nu.|
+set_working_file|SET|Set working file|Byt arbetsfil|1||Goes on with another file.|Fortsätter med en annan fil.|path
+seven_zip|7Z|7-Zip|7-Zip|1|7z|Packs the file or folder into a .7z.|Packar filen eller mappen till en .7z.|path;output_file
+touch|NOW|Touch|Ändra datum|1||Sets the file's date to now.|Sätter filens datum till nu.|file
+unpack|ZIP|Unpack|Packa upp|1|unar|Unpacks zip, rar, tar, 7z and more into a folder.|Packar upp zip, rar, tar, 7z med mera till en mapp.|file;folder
+write_text|TXT|Write text|Skriv text|1||Writes text to a file.|Skriver text till en fil.|path;text;append=false
+zip|ZIP|Zip|Zip|1|7z|Packs the file or folder into a .zip.|Packar filen eller mappen till en .zip.|path;output_file
+md5|MD5|MD5|MD5|1||Works out the MD5 checksum, as {MD5} and {Checksum}.|Räknar ut MD5-kontrollsumman, som {MD5} och {Checksum}.|
+sha1|SHA|SHA1|SHA1|1||Works out the SHA1 checksum, as {SHA1} and {Checksum}.|Räknar ut SHA1-kontrollsumman, som {SHA1} och {Checksum}.|
+sha256|SHA|SHA256|SHA256|1||Works out the SHA256 checksum, as {SHA256} and {Checksum}.|Räknar ut SHA256-kontrollsumman, som {SHA256} och {Checksum}.|
+sha512|SHA|SHA512|SHA512|1||Works out the SHA512 checksum, as {SHA512} and {Checksum}.|Räknar ut SHA512-kontrollsumman, som {SHA512} och {Checksum}.|
+
+#script|Scripts|Skript|#8d8d99
+executor|EXE|Executor|Kör program|1|scripts|Runs a program on the file.|Kör ett program på filen.|program;arguments={file.FullName};timeout=3600;ok_codes=0
+shell_script|SH|Shell script|Shell-skript|n:outputs|scripts|Runs a bash script. Exit code 1 is the first output.|Kör ett bash-skript. Slutkod 1 är den första utgången.|outputs=2;code=exit 1
+powershell_script|PS|PowerShell script|PowerShell-skript|n:outputs|scripts,pwsh|Runs a PowerShell script. Exit code 1 is the first output.|Kör ett PowerShell-skript. Slutkod 1 är den första utgången.|outputs=2;code=exit 1
+batch_script|BAT|Batch script|Batch-skript|n:outputs|scripts,cmd.exe|Runs a Windows batch file. Exit code 1 is the first output.|Kör en batchfil för Windows. Slutkod 1 är den första utgången.|outputs=2;code=exit 1
+csharp_script|C#|C# function|C#-funktion|n:outputs|scripts,dotnet-script|Runs a C# script. Exit code 1 is the first output.|Kör ett C#-skript. Slutkod 1 är den första utgången.|outputs=2;code=return 1;
+docker_execute|🐳|Docker execute|Kör i Docker|1|scripts,docker|Runs a command in another container.|Kör ett kommando i en annan container.|docker_image;command;volumes
+
+#vcheck|Video checks|Videokontroller|#e0883a
+=resolution|Video Resolution
+=hdr|Video Is HDR
+=dolby_vision|Video Is Dolby Vision
+=video_codec|Video Codec
+can_use_hardware_encoding|GPU|Can use hardware encoding|Kan koda med GPU:n|yn||Does this encoder work on the server?|Fungerar den här kodaren på servern?|v_codec=hevc_qsv
+size_per_hour|MB/h|Size per hour|Storlek per timme|yn||Is the file small enough for its length?|Är filen liten nog för sin längd?|mb_hour=3000
+video_already_processed|✓?|Video already processed|Redan bearbetad|yn||Has a flow made this file before?|Har ett flöde gjort den här filen förut?|
+video_bit_check|BIT|Video bit check|Videons bitdjup|8-bit/10-bit/12-bit/other~annat||How many bits does the picture have?|Hur många bitar har bilden?|
+video_bitrate_greater|kb>|Video bitrate greater than|Videobithastighet över|yn||Is the video's bitrate higher than this?|Är videons bithastighet högre än så här?|kbps=15000
+video_dv_profile|DV#|Video Dolby Vision profile|Dolby Vision-profil|5/7/8/none~ingen||Which kind of Dolby Vision is it?|Vilken sorts Dolby Vision är det?|
+video_duration_compare|⏱=|Video duration compare|Jämför längd med originalet|yn||Is the new file as long as the original?|Är den nya filen lika lång som originalet?|percent=1
+video_duration|⏱|Video duration|Videons längd|yn||Is the length between these limits?|Är längden mellan de här gränserna?|min_minutes;max_minutes
+video_has_audio|AUD|Video has audio|Videon har ljud|yn||Is there any audio track?|Finns det något ljudspår?|
+video_has_black_bars|▬|Video has black bars|Videon har svarta kanter|yn||Are there black bars around the picture?|Finns det svarta kanter runt bilden?|threshold=20
+video_has_chapters|CH|Video has chapters|Videon har kapitel|yn||Are there chapters?|Finns det kapitel?|
+video_has_codec|VC|Video has codec|Videon har kodek|yn||Is any track in this codec?|Är något spår i den här kodeken?|codec_name
+video_has_errors|ERR|Video has errors|Videon har fel|yn||Reads the whole film and looks for errors.|Läser hela filmen och letar efter fel.|
+video_has_stream|TRK|Video has stream|Videon har spår|yn||Is there a track like this?|Finns det ett sådant spår?|track=audio;%match;count=>=1
+video_health_check|♥|Video health check|Hälsokontroll av video|fine~bra/remux~packa om/encode~koda om||Finds what is wrong with a video, and how to fix it.|Hittar vad som är fel på en video och hur det lagas.|decode=true;max_gap=20
+video_is_10bit|10|Video is 10-bit|Videon är 10-bit|yn||Is the picture 10-bit?|Är bilden 10-bit?|
+video_is_12bit|12|Video is 12-bit|Videon är 12-bit|yn||Is the picture 12-bit?|Är bilden 12-bit?|
+video_is_8bit|8|Video is 8-bit|Videon är 8-bit|yn||Is the picture 8-bit?|Är bilden 8-bit?|
+video_is_av1|AV1|Video is AV1|Videon är AV1|yn||Is the picture in AV1?|Är bilden i AV1?|
+video_is_h264|264|Video is H.264|Videon är H.264|yn||Is the picture in H.264?|Är bilden i H.264?|
+video_is_hevc|265|Video is HEVC|Videon är HEVC|yn||Is the picture in HEVC?|Är bilden i HEVC?|
+video_is_avi|AVI|Video is AVI|Videon är AVI|yn||Is it an AVI file?|Är det en AVI-fil?|
+video_is_mkv|MKV|Video is MKV|Videon är MKV|yn||Is it an MKV file?|Är det en MKV-fil?|
+video_is_mov|MOV|Video is MOV|Videon är MOV|yn||Is it a MOV file?|Är det en MOV-fil?|
+video_is_mp4|MP4|Video is MP4|Videon är MP4|yn||Is it an MP4 file?|Är det en MP4-fil?|
+video_is_mpeg|MPG|Video is MPEG|Videon är MPEG|yn||Is it an MPEG file?|Är det en MPEG-fil?|
+video_is_mxf|MXF|Video is MXF|Videon är MXF|yn||Is it an MXF file?|Är det en MXF-fil?|
+video_is_ts|TS|Video is TS|Videon är TS|yn||Is it a TS file?|Är det en TS-fil?|
+video_is_webm|WEB|Video is WEBM|Videon är WEBM|yn||Is it a WEBM file?|Är det en WEBM-fil?|
+video_is_wmv|WMV|Video is WMV|Videon är WMV|yn||Is it a WMV file?|Är det en WMV-fil?|
+video_is_interlaced|≡|Video is interlaced|Videon är sammanflätad|yn||Is the picture sent as half pictures, as old TV was?|Skickas bilden som halvbilder, som gammal tv?|
+
+#bvideo|FFmpeg Builder: picture|FFmpeg Builder: bild|#4a7fe0
+b_aspect_ratio|▭|Aspect ratio|Bildformat|cn||Changes the shape of the picture.|Ändrar bildens form.|ratio=16:9;ratio_how=pad
+b_bitrate_encode|kb|Bitrate encode|Koda med bithastighet|cn||Encodes the video at a set bitrate.|Kodar videon med en bestämd bithastighet.|video_codec=hevc10;kbps=8000;encoder_any=auto;speed=medium;force=false
+b_crop_black_bars|▬|Crop black bars|Beskär svarta kanter|cn||Cuts off the black bars.|Skär bort de svarta kanterna.|threshold=20
+b_crop_black_bars_clustered|▬▬|Crop black bars (clustered)|Beskär svarta kanter (grupperat)|cn||Looks in many places and cuts what most of them agree on.|Tittar på många ställen och skär det som de flesta är överens om.|threshold=20;samples=30
+b_custom_video_filter|VF|Custom video filter|Eget videofilter|1||Adds a video filter of your own.|Lägger till ett eget videofilter.|filter
+b_deinterlace|≡|Deinterlace|Avflätning|cn||Makes whole pictures of half ones.|Gör hela bilder av halva.|force=false
+b_denoise|░|Denoise|Brusreducering|1||Takes away noise and grain.|Tar bort brus och korn.|strength=light
+b_gpu_selector|GPU|GPU selector|Välj GPU|1||Which GPU encodes the video.|Vilken GPU som kodar videon.|device=/dev/dri/renderD128
+b_set_device|GPU|Set device|Välj enhet|1||Which device ffmpeg uses.|Vilken enhet ffmpeg använder.|device=/dev/dri/renderD128
+b_hdr_format|HDR|HDR format|HDR-format|cn||Makes the picture play in the right colours: Dolby Vision 8, HDR or SDR.|Gör att bilden spelas i rätt färger: Dolby Vision 8, HDR eller SDR.|hdr_target=dv8
+b_hdr_to_sdr|SDR|HDR to SDR|HDR till SDR|cn||Makes an ordinary picture of an HDR one.|Gör en vanlig bild av en HDR-bild.|
+b_prores|PR|ProRes|ProRes|1||Encodes the video to ProRes, for editing.|Kodar videon till ProRes, för redigering.|
+b_set_fps|FPS|Set FPS|Ändra bilder per sekund|cn||Changes the number of pictures per second.|Ändrar antalet bilder per sekund.|fps=23.976
+b_standardize_dolby_vision|DV8|Standardize Dolby Vision|Standardisera Dolby Vision|cn||Makes Dolby Vision profile 7 into 8.1, which more players can show.|Gör Dolby Vision-profil 7 till 8.1, som fler spelare kan visa.|
+b_strip_dovi|DV✕|Strip Dolby Vision (DOVI)|Ta bort Dolby Vision|cn||Takes the Dolby Vision away and keeps the HDR.|Tar bort Dolby Vision och behåller HDR.|
+b_video_bitrate|kb|Video bitrate|Videobithastighet|1||Sets the bitrate the encoder works to.|Sätter bithastigheten som kodaren arbetar mot.|kbps=8000
+b_video_codec|VC|Video codec (builder)|Videokodek (builder)|cn||Encodes with the ffmpeg encoder you name, unless the video already is that.|Kodar med ffmpeg-kodaren du anger, om videon inte redan är det.|v_codec=hevc_qsv;parameters
+b_video_encode|ENC|Video encode|Koda video|cn||Encodes the video at a set quality.|Kodar videon med en bestämd kvalitet.|video_codec=hevc10;quality=24;encoder_any=auto;speed=medium;force=false
+b_video_encode_advanced|ENC+|Video encode advanced|Koda video, avancerat|cn||Encodes at a set quality, with a bitrate ceiling and parameters of your own.|Kodar med bestämd kvalitet, med tak för bithastigheten och egna parametrar.|video_codec=hevc10;quality=24;encoder_any=auto;speed=medium;kbps;parameters;force=false
+b_video_encode_manual|ENC✎|Video encode manual|Koda video manuellt|1||Encodes with exactly these ffmpeg parameters.|Kodar med exakt de här ffmpeg-parametrarna.|v_codec=libx265;parameters=-crf 22 -preset medium
+b_video_encode_optimized|ENC★|Video encode optimized|Koda video, optimerat|cn||Tries a few pieces and picks the smallest size that still looks the same.|Provar några bitar och väljer den minsta storleken som ändå ser likadan ut.|video_codec=hevc10;encoder_any=auto;speed=medium;likeness=95;max_size=80;samples=4
+b_video_encode_optimized_manual|ENC★|Video optimized manual|Koda optimerat, manuellt|cn||Like Video encode optimized, with the ffmpeg encoder you name.|Som Koda video, optimerat, med ffmpeg-kodaren du anger.|v_codec=hevc_qsv;parameters;likeness=95;max_size=80;samples=4
+b_video_profile|PRF|Video profile|Videoprofil|1||Sets the encoder's profile.|Sätter kodarens profil.|profile=main10
+b_video_scaler|⤡|Video scaler|Skala video|cn||Changes the size of the picture.|Ändrar bildens storlek.|size=1080;only_smaller=true
+b_video_tag|TAG|Video tag|Videotagg|1||Marks the video with a tag, such as hvc1 for Apple devices.|Märker videon med en tagg, till exempel hvc1 för Apple-enheter.|tag=hvc1
+b_watermark|©|Watermark|Vattenstämpel|1||Puts a picture on the video.|Lägger en bild på videon.|image;corner=br;width_percent=10;opacity=60
+b_x265_pools|THR|x265 pools|x265-trådar|1||How many threads x265 may use.|Hur många trådar x265 får använda.|pools=4
+
+#baudio|FFmpeg Builder: audio|FFmpeg Builder: ljud|#25a596
+b_audio_add_track|+♪|Audio add track|Lägg till ljudspår|cn||Makes a new track from the best one in the language.|Gör ett nytt spår av det bästa på språket.|audio_codec=eac3;channels=0;audio_kbps=0;language=eng;track_title;place=0
+b_audio_adjust_volume|VOL|Audio adjust volume|Ändra volym|cn||Makes the sound louder or quieter.|Gör ljudet starkare eller svagare.|volume=100;%match
+b_audio_convert|♪→|Audio convert|Konvertera ljud|cn||Converts the tracks that match to one codec.|Konverterar spåren som matchar till en kodek.|audio_codec=eac3;channels=0;audio_kbps=0;%match
+b_audio_converter|♪→|Audio converter|Ljudkonverterare|cn||Converts every track that isn't in the codec yet.|Konverterar alla spår som inte redan är i kodeken.|audio_codec=aac;channels=0;audio_kbps=0
+b_audio_detect_language|♪?|Audio detect language|Känn igen ljudets språk|cn|speech|Listens to tracks without a language and writes it in.|Lyssnar på spår utan språk och skriver in det.|force=false
+b_audio_language_converter|♪A|Audio language converter|Konvertera ljud per språk|cn||Makes a track in the codec for each language.|Gör ett spår i kodeken för varje språk.|languages=eng, swe;audio_codec=eac3;channels=0;channel_kbps=0;remove_others=false
+b_audio_normalization|LUFS|Audio normalization|Jämna ut ljudet|cn||Gives the tracks that match an even loudness.|Ger spåren som matchar en jämn ljudstyrka.|loudness=-24;%match
+
+#bsubs|FFmpeg Builder: subtitles|FFmpeg Builder: undertexter|#4fb36a
+b_image_subtitle_converter|OCR|Image subtitle converter|Bildundertexter till text|cn|tesseract|Reads English and Swedish picture subtitles into text.|Läser engelska och svenska bildundertexter till text.|remove_others=true
+b_subtitle_burn_in|▤|Subtitle burn-in|Bränn in undertext|cn||Puts a subtitle in the picture for good.|Lägger en undertext i bilden för alltid.|%match
+b_subtitle_detect_language|CC?|Subtitle detect language|Känn igen undertextens språk|cn||Reads subtitles without a language and writes it in. Knows English and Swedish.|Läser undertexter utan språk och skriver in det. Kan engelska och svenska.|force=false
+b_subtitle_format_remover|CC✕|Subtitle format remover|Ta bort undertextformat|cn||Removes subtitles in these formats.|Tar bort undertexter i de här formaten.|formats=hdmv_pgs_subtitle, dvd_subtitle
+b_subtitle_generator|CC★|Subtitle generator|Skapa undertext|cn|speech|Writes a subtitle from what is said. Takes a while, and gets words wrong now and then.|Skriver en undertext av det som sägs. Tar en stund, och några ord blir fel.|language=eng;force=false
+b_subtitle_resolver|CC↻|Subtitle resolver|Ordna undertexter|cn||Sees to that there is one in each language: kept, read from pictures, translated or written from the sound.|Ser till att det finns en på varje språk: behållen, läst från bilder, översatt eller skriven från ljudet.|languages=eng, swe;remove_others=true;convert_pictures=true;generate=false;service;api_key
+b_subtitle_sync|CC⏱|Subtitle sync|Synka undertexter|cn||Moves text subtitles so they fit what is said.|Flyttar textundertexter så att de passar det som sägs.|%match
+b_subtitle_track_merge|CC+|Subtitle track merge|Lägg in undertextfiler|cn||Puts subtitle files that lie next to the film into it.|Lägger in undertextfiler som ligger bredvid filmen.|languages;delete_original=false
+b_subtitle_translator|CC文|Subtitle translator|Översätt undertext|cn||Translates a subtitle with a LibreTranslate server.|Översätter en undertext med en LibreTranslate-server.|from_code=eng;to_code=swe;service;api_key
+
+#btracks|FFmpeg Builder: file and tracks|FFmpeg Builder: fil och spår|#4a9fc0
+b_start|▶|FFmpeg Builder: start|FFmpeg Builder: start|1||Begins a new list of changes.|Börjar en ny lista med ändringar.|
+b_executor|⚙|FFmpeg Builder: executor|FFmpeg Builder: utför|cn||Makes all the changes now. Without it, they are made when the flow ends.|Gör alla ändringar nu. Utan den görs de när flödet slutar.|hw_decode=off
+b_add_input_file|+F|Add input file|Lägg till indatafil|1||Takes the tracks of another file in too.|Tar in spåren från en annan fil också.|path;track_all=any
+b_auto_chapters|CH|Auto chapters|Automatiska kapitel|cn||Makes chapters where the scene changes, if there are none.|Gör kapitel där scenen byts, om det inte finns några.|min_chapter=300;every_chapter=10
+b_change_language_code|a→b|Change language code|Byt språkkod|cn||Changes one language code to another.|Byter en språkkod mot en annan.|from_code;to_code
+b_comskip_chapters|AD|Comskip chapters|Kapitel vid reklam|cn|comskip|Finds the adverts in a TV recording and puts chapters there.|Hittar reklamen i en tv-inspelning och sätter kapitel där.|
+b_custom_parameters|-x|Custom parameters|Egna parametrar|1||Adds ffmpeg parameters of your own.|Lägger till egna ffmpeg-parametrar.|parameters
+b_default_original_language|★A|Default original language|Originalspråket som standard|cn||Makes the track in the film's original language the default. Needs Movie lookup or TV show lookup first.|Gör spåret på filmens originalspråk till standard. Kräver Slå upp film eller Slå upp serie först.|track=audio
+b_disable_metadata|MRK|Disable FileFlows metadata|Märk inte filen|1||Leaves out the mark that Video already processed looks for.|Utelämnar märket som Redan bearbetad letar efter.|
+b_duration_start|⏱|Duration/start|Start och längd|1||Keeps only this part.|Behåller bara den här delen.|start_at;length
+b_has_audio|♪?|Has audio|Har ljud|yn||Is there an audio track left like this?|Finns det ett sådant ljudspår kvar?|%match
+b_has_subtitles|CC?|Has subtitles|Har undertexter|yn||Is there a subtitle left like this?|Finns det en sådan undertext kvar?|%match
+b_keep_original_language|A|Keep original language|Behåll originalspråket|cn||Removes tracks that aren't in the original language or these. Needs Movie lookup or TV show lookup first.|Tar bort spår som inte är på originalspråket eller de här. Kräver Slå upp film eller Slå upp serie först.|track=audio;languages=eng
+b_language_remover|A✕|Language remover|Ta bort språk|cn||Removes the tracks in these languages.|Tar bort spåren på de här språken.|track=subtitle;languages;m_not=false
+b_metadata_remover|i✕|Metadata remover|Ta bort metadata|1||Removes titles, covers and other information.|Tar bort titlar, omslag och annan information.|remove_titles=true;remove_languages=false;remove_pictures=true;remove_extra=true
+b_parameter_replacer|x→y|Parameter replacer|Ersätt parametrar|1||Changes words in the finished ffmpeg command.|Ändrar ord i det färdiga ffmpeg-kommandot.|replacements
+b_pre_execute|JS|Pre-execute|Före körningen|1||JavaScript that sees and changes the ffmpeg command, as the list args.|JavaScript som ser och ändrar ffmpeg-kommandot, som listan args.|code
+b_remove_attachments|📎✕|Remove attachments|Ta bort bilagor|cn||Removes fonts and other attached files.|Tar bort typsnitt och andra bifogade filer.|
+b_remux_mkv|MKV|Remux to MKV|Packa om till MKV|cn||Makes it an MKV file.|Gör den till en MKV-fil.|
+b_remux_mov|MOV|Remux to MOV|Packa om till MOV|cn||Makes it a MOV file.|Gör den till en MOV-fil.|
+b_remux_mp4|MP4|Remux to MP4|Packa om till MP4|cn||Makes it an MP4 file. Picture subtitles can't go along.|Gör den till en MP4-fil. Bildundertexter kan inte följa med.|
+b_remux_mxf|MXF|Remux to MXF|Packa om till MXF|cn||Makes it an MXF file.|Gör den till en MXF-fil.|
+b_remux_ts|TS|Remux to TS|Packa om till TS|cn||Makes it a TS file.|Gör den till en TS-fil.|
+b_remux_webm|WEB|Remux to WEBM|Packa om till WEBM|cn||Makes it a WEBM file.|Gör den till en WEBM-fil.|
+b_set_default_track|★|Set default track|Sätt standardspår|cn||Makes the first track that matches the default.|Gör det första spåret som matchar till standard.|track=audio;%match
+b_set_forced|!|Set forced|Sätt tvingande|cn||Marks the subtitles that match as forced.|Märker undertexterna som matchar som tvingande.|%match
+b_set_language|A←|Set language|Sätt språk|cn||Writes a language on tracks without one.|Skriver ett språk på spår som saknar det.|track_all=any;language=eng;force=false
+b_set_language_from_title|A←T|Set language from title|Språk från titeln|cn||Reads the language from the track's title.|Läser språket ur spårets titel.|force=false
+b_set_track_flags|⚑|Set track flags|Sätt spårflaggor|cn||Sets or clears default, forced and SDH.|Sätter eller rensar standard, tvingande och SDH.|track=subtitle;flag_default=leave;flag_forced=leave;flag_hi=leave;%match
+b_set_track_titles|T|Set track titles|Sätt spårtitlar|cn||Names the tracks, e.g. {lang} {codec} {channels}.|Namnger spåren, t.ex. {lang} {codec} {channels}.|track=audio;track_title={lang} {codec} {channels};%match
+b_track_remover|−|Track remover|Ta bort spår|cn||Removes the tracks that match.|Tar bort spåren som matchar.|track=audio;%match
+b_track_remover_obsolete|−|Track remover (obsolete)|Ta bort spår (äldre)|cn||Removes tracks by title or language.|Tar bort spår efter titel eller språk.|track=audio;pattern;m_not=false
+b_track_sorter|⇅|Track sorter|Sortera spår|cn||Puts the tracks in order.|Sorterar spåren.|track=audio;sort_by=language:eng, channels
+b_trim_end_credits|✂|Trim end credits|Klipp bort eftertexterna|cn||Cuts the film where the end credits begin, when Lunarwave or a chapter knows where.|Klipper filmen där eftertexterna börjar, när Lunarwave eller ett kapitel vet var.|
+b_trim_silence|✂🔇|Trim silence|Klipp bort tystnad|cn||Cuts silence at the start and end.|Klipper bort tystnad i början och slutet.|seconds=2
+b_trim|✂|Trim|Klipp|cn||Cuts time off the start and the end.|Klipper bort tid i början och slutet.|start_at;end_cut
+
+#vtools|Video tools|Videoverktyg|#4a7fe0
+audio_to_video|♪▶|Audio to video|Ljud till video|1||Makes a video of a sound file, with moving waves.|Gör en video av en ljudfil, med rörliga vågor.|width=1280;height=720
+comskip_remove_ads|AD✕|Comskip remove ads|Ta bort reklam|cn|comskip|Cuts the adverts out of a TV recording.|Klipper bort reklamen ur en tv-inspelning.|
+create_thumbnail|IMG|Create thumbnail|Skapa miniatyrbild|1||Saves a picture from the film.|Sparar en bild ur filmen.|at=20%;width=640;output_file
+mkvmerge_remux|MKV|MKVMerge remux|Packa om med MKVMerge|1|mkvmerge|Packs the film again without changing it. Fixes skipping.|Packar om filmen utan att ändra den. Lagar hopp i filmen.|
+read_video_info|i|Read video info|Läs videoinfo|1||Reads the working file again, for the checks after it.|Läser arbetsfilen igen, för kontrollerna efter.|
+subtitle_extractor|CC↓|Subtitle extractor|Ta ut undertext|fn||Saves a subtitle as a file of its own.|Sparar en undertext som en egen fil.|%match;sub_format=srt;output_file
+video_extract_audio|♪↓|Video extract audio|Ta ut ljudet|fn||Saves a sound track as a file, and goes on with it.|Sparar ett ljudspår som en fil och fortsätter med den.|language;audio_codec=aac;audio_kbps=0;output_file
+disable_amd|AMD✕|Disable AMD|Använd inte AMD|1||No AMD GPU after this.|Ingen AMD-GPU efter det här.|
+disable_intel_qsv|QSV✕|Disable Intel QSV|Använd inte Intel QSV|1||No Intel Quick Sync after this.|Ingen Intel Quick Sync efter det här.|
+disable_nvidia|NV✕|Disable NVIDIA|Använd inte NVIDIA|1||No NVIDIA GPU after this.|Ingen NVIDIA-GPU efter det här.|
+disable_vaapi|VA✕|Disable VAAPI|Använd inte VAAPI|1||No VA-API after this.|Ingen VA-API efter det här.|
+
+#afile|Audio files|Ljudfiler|#25a596
+album_art_embedder|ART|Album art embedder|Lägg in skivomslag|fn||Finds a cover in the folder, or at MusicBrainz, and puts it in the file.|Hittar ett omslag i mappen eller hos MusicBrainz och lägger in det i filen.|
+audio_bitrate_matches|kb?|Audio bitrate matches|Ljudets bithastighet matchar|yn||Does the bitrate in kbit/s match?|Matchar bithastigheten i kbit/s?|compare=>=192
+audio_duration_compare|⏱=|Audio duration compare|Jämför ljudets längd|yn||Is the new file as long as the original?|Är den nya filen lika lång som originalet?|percent=1
+audio_file_normalization|LUFS|Audio file normalization|Jämna ut ljudfil|1||Gives the file an even loudness, in two passes.|Ger filen en jämn ljudstyrka, i två omgångar.|loudness=-16
+audio_is_codec|♪=|Audio is codec|Ljudet är i kodeken|yn||Is the sound in this codec?|Är ljudet i den här kodeken?|codec_name=flac
+audio_tagger|TAG|Audio tagger|Tagga ljudfil|1||Writes artist, title and more in the file.|Skriver artist, titel med mera i filen.|title;artist;album;year;genre;number
+convert_audio|♪→|Convert audio|Konvertera ljudfil|cn||Converts the file to a codec.|Konverterar filen till en kodek.|audio_codec=mp3;audio_kbps=0;channels=0;force=false
+convert_to_aac|AAC|Convert to AAC|Konvertera till AAC|cn||Makes an AAC file.|Gör en AAC-fil.|audio_kbps=192;force=false
+convert_to_alac|ALC|Convert to ALAC|Konvertera till ALAC|cn||Makes an ALAC file.|Gör en ALAC-fil.|force=false
+convert_to_flac|FLC|Convert to FLAC|Konvertera till FLAC|cn||Makes a FLAC file.|Gör en FLAC-fil.|force=false
+convert_to_mp3|MP3|Convert to MP3|Konvertera till MP3|cn||Makes an MP3 file.|Gör en MP3-fil.|audio_kbps=256;force=false
+convert_to_ogg|OGG|Convert to OGG|Konvertera till OGG|cn||Makes an OGG file.|Gör en OGG-fil.|audio_kbps=192;force=false
+convert_to_wav|WAV|Convert to WAV|Konvertera till WAV|cn||Makes a WAV file.|Gör en WAV-fil.|force=false
+create_audio_book|M4B|Create audio book|Skapa ljudbok|1||Makes one audio book, with chapters, of the sound files in a folder.|Gör en ljudbok med kapitel av ljudfilerna i en mapp.|folder={folder.FullName};audio_kbps=96
+embed_artwork|ART|Embed artwork|Lägg in bild|1||Puts this picture in the sound file.|Lägger in den här bilden i ljudfilen.|image
+tag_normalizer|TAG|Tag normalizer|Städa taggar|1||Keeps only these tags.|Behåller bara de här taggarna.|keep_tags=title, artist, album, album_artist, date, genre, track, disc
+ab_start|▶|Audio Builder: start|Audio Builder: start|1||Begins a list of changes to a sound file.|Börjar en lista med ändringar av en ljudfil.|
+ab_codec|♪→|Audio Builder: codec|Audio Builder: kodek|cn||Which codec to make.|Vilken kodek det ska bli.|audio_codec=aac
+ab_channels|2.0|Audio Builder: channels|Audio Builder: kanaler|1||How many channels.|Hur många kanaler.|channels=2
+ab_bitrate|kb|Audio Builder: bitrate|Audio Builder: bithastighet|1||Which bitrate.|Vilken bithastighet.|audio_kbps=192
+ab_sample_rate|Hz|Audio Builder: sample rate|Audio Builder: samplingsfrekvens|1||Which sample rate.|Vilken samplingsfrekvens.|sample_rate=44100
+ab_trim_silence|✂🔇|Audio Builder: trim silence|Audio Builder: klipp tystnad|1||Cuts silence at the start and end.|Klipper bort tystnad i början och slutet.|seconds=1
+ab_normalize|LUFS|Audio Builder: normalize|Audio Builder: jämna ut|1||Gives it an even loudness.|Ger den en jämn ljudstyrka.|loudness=-16
+ab_normalize_tags|TAG|Audio Builder: normalize tags|Audio Builder: städa taggar|1||Keeps only these tags.|Behåller bara de här taggarna.|keep_tags=title, artist, album, album_artist, date, genre, track, disc
+ab_remove_metadata|i✕|Audio Builder: remove metadata|Audio Builder: ta bort metadata|1||Removes tags and covers.|Tar bort taggar och omslag.|
+ab_executor|⚙|Audio Builder: executor|Audio Builder: utför|cn||Makes the changes.|Gör ändringarna.|
+
+#images|Images|Bilder|#d9679f
+auto_crop_image|CRP|Auto crop image|Beskär bild automatiskt|cn|convert|Cuts off white or black borders.|Skär bort vita eller svarta kanter.|tolerance=5
+image_convert|IMG|Image convert|Konvertera bild|cn|convert|Makes it another kind of picture.|Gör den till en annan sorts bild.|image_format=webp;image_quality=85
+image_flip|⇋|Image flip|Spegelvänd bild|1|convert|Flips the picture.|Vänder bilden.|flip=h
+image_is_landscape|▭|Image is landscape|Bilden är liggande|yn|convert|Is it wider than it is high?|Är den bredare än den är hög?|
+image_is_portrait|▯|Image is portrait|Bilden är stående|yn|convert|Is it higher than it is wide?|Är den högre än den är bred?|
+image_resizer|⤡|Image resizer|Ändra bildstorlek|1|convert|Changes the picture's size.|Ändrar bildens storlek.|width=1920;height=1080;fit=inside;only_smaller=true
+image_rotate|⟳|Image rotate|Rotera bild|1|convert|Turns the picture.|Vrider bilden.|degrees=90
+image_to_video|▶|Image to video|Bild till video|1||Makes a video of a picture.|Gör en video av en bild.|seconds=5
+is_image|IMG?|Is image|Är en bild|yn|convert|Is the file a picture?|Är filen en bild?|
+pixel_check|PX|Pixel check|Antal pixlar|yn|convert|Does the picture have more pixels than this?|Har bilden fler pixlar än så här?|pixels=2000000
+set_photo_date|DAT|Set photo date|Sätt fotodatum|1|exiftool|Writes when the photo was taken.|Skriver när fotot togs.|date
+ib_start|▶|Image Builder: start|Image Builder: start|1|convert|Begins a list of changes to a picture.|Börjar en lista med ändringar av en bild.|
+ib_auto_orient|⤴|Image Builder: auto orient|Image Builder: vänd rätt|1|convert|Turns the picture the right way up.|Vänder bilden åt rätt håll.|
+ib_crop|CRP|Image Builder: crop|Image Builder: beskär|1|convert|Cuts out a part.|Skär ut en del.|left=0;top=0;width=1000;height=1000
+ib_flip|⇋|Image Builder: flip|Image Builder: spegelvänd|1|convert|Flips the picture.|Vänder bilden.|flip=h
+ib_format|IMG|Image Builder: format|Image Builder: format|1|convert|Which kind of picture to make, and how good.|Vilken sorts bild det ska bli, och hur bra.|image_format=webp;image_quality=85
+ib_remove_metadata|i✕|Image Builder: remove metadata|Image Builder: ta bort metadata|1|convert|Removes the place, the camera and more. Colours stay.|Tar bort platsen, kameran med mera. Färgerna blir kvar.|
+ib_resize|⤡|Image Builder: resize|Image Builder: ändra storlek|1|convert|Changes the size.|Ändrar storleken.|width=1920;height=1080;fit=inside;only_smaller=true
+ib_rotate|⟳|Image Builder: rotate|Image Builder: rotera|1|convert|Turns the picture.|Vrider bilden.|degrees=90
+ib_trim|✂|Image Builder: trim|Image Builder: ta bort kanter|1|convert|Removes borders in one colour.|Tar bort enfärgade kanter.|tolerance=5
+ib_executor|⚙|Image Builder: executor|Image Builder: utför|cn|convert|Makes the changes.|Gör ändringarna.|
+
+#books|Books and PDF|Böcker och PDF|#b08850
+comic_converter|CBZ|Comic converter|Konvertera serie|cn|7z,unar,convert|Makes a comic another kind of file.|Gör en serie till en annan sorts fil.|comic_format=cbz
+comic_extractor|CB↓|Comic extractor|Packa upp serie|1|unar|Unpacks a comic's pages into a folder.|Packar upp en series sidor till en mapp.|folder
+create_comic_info|CBi|Create comic info|Skapa serieinfo|1|7z,unar|Puts a ComicInfo.xml in the comic, from its name.|Lägger en ComicInfo.xml i serien, utifrån dess namn.|
+ebook_converter|EPB|eBook converter|Konvertera e-bok|cn|ebook-convert|Makes a book another kind of file, with Calibre.|Gör en bok till en annan sorts fil, med Calibre.|book_format=epub
+pdf_contains_text|PDF?|PDF contains text|PDF:en innehåller text|yn|pdftotext|Is this text in the PDF?|Finns den här texten i PDF:en?|text
+pdf_matches_text|PDF=|PDF matches text|PDF:en matchar text|yn|pdftotext|Does the PDF's text match?|Matchar PDF:ens text?|pattern
+pdf_to_text_file|TXT|PDF to text file|PDF till textfil|1|pdftotext|Makes a text file of the PDF and goes on with it.|Gör en textfil av PDF:en och fortsätter med den.|output_file
+
+#meta|Film and show info|Film- och serieinfo|#d6a63c
+anime_show_lookup|アニ|Anime show lookup|Slå upp anime|fn||Finds the show at AniList.|Hittar serien på AniList.|use_folder=true
+genre_matches|GEN|Genre matches|Genren matchar|yn||Is it in one of these genres? Needs a lookup first.|Är den i någon av de här genrerna? Kräver en uppslagning först.|genres
+introdb_chapters|IDB|IntroDB.app chapters|Kapitel från IntroDB.app|fn||Puts the intro, recap and credits in as chapters.|Lägger in intro, återblick och eftertexter som kapitel.|s_intro=true;s_recap=true;s_credits=true;s_post=false
+theintrodb_chapters|TIDB|TheIntroDB.org chapters|Kapitel från TheIntroDB.org|fn||Puts the intro, recap, credits and preview in as chapters.|Lägger in intro, återblick, eftertexter och förhandsvisning som kapitel.|s_intro=true;s_recap=true;s_credits=true;s_preview=false;api_key
+media_segment_detector|SEG|Media segment detector|Hitta intro och eftertexter|fn||Asks Lunarwave, TheIntroDB.org and IntroDB.app, and puts what they know in as chapters.|Frågar Lunarwave, TheIntroDB.org och IntroDB.app och lägger in det de vet som kapitel.|s_intro=true;s_recap=true;s_credits=true;s_preview=false
+movie_keyword_matches|KEY|Movie keyword matches|Filmens nyckelord matchar|yn||Does the film have one of these keywords? Needs Movie lookup first.|Har filmen något av de här nyckelorden? Kräver Slå upp film först.|keywords
+movie_lookup|TMDB|Movie lookup|Slå upp film|fn||Finds the film at TMDB. Then {movie.Title}, {movie.Year} and more can be used.|Hittar filmen på TMDB. Sedan kan {movie.Title}, {movie.Year} med mera användas.|use_folder=true
+music_meta|♪i|Music meta|Musikinfo|1||Reads artist, album and title. Then {music.Artist} and more can be used.|Läser artist, album och titel. Sedan kan {music.Artist} med mera användas.|
+nfo_file_creator|NFO|NFO file creator|Skapa NFO-fil|fn||Makes an NFO file next to the film. Needs a lookup first.|Gör en NFO-fil bredvid filmen. Kräver en uppslagning först.|output_file
+rename_episode|S01|Rename episode|Byt namn på avsnitt|fn||Moves the episode into folders by its show and season. Needs TV episode lookup first.|Flyttar avsnittet till mappar efter serie och säsong. Kräver Slå upp avsnitt först.|folder;episode_pattern={tvepisode.Title}/Season {tvepisode.Season:00}/{tvepisode.Title} - S{tvepisode.Season:00}E{tvepisode.Episode:00} - {tvepisode.Subtitle}{ext}
+rename_movie|MOV|Rename movie|Byt namn på film|fn||Moves the film into a folder with its name. Needs Movie lookup first.|Flyttar filmen till en mapp med dess namn. Kräver Slå upp film först.|folder;movie_pattern={movie.Title} ({movie.Year})/{movie.Title} ({movie.Year}){ext}
+tv_episode_lookup|TV1|TV episode lookup|Slå upp avsnitt|fn||Finds the episode at TMDB. Then {tvepisode.Title}, {tvepisode.Season} and more can be used.|Hittar avsnittet på TMDB. Sedan kan {tvepisode.Title}, {tvepisode.Season} med mera användas.|use_folder=true
+tv_show_lookup|TV|TV show lookup|Slå upp serie|fn||Finds the show at TMDB. Then {tvshow.Title}, {tvshow.Year} and more can be used.|Hittar serien på TMDB. Sedan kan {tvshow.Title}, {tvshow.Year} med mera användas.|use_folder=true
+
+#servers|Radarr, Sonarr and servers|Radarr, Sonarr och servrar|#d9534f
+radarr_original_language|RAD|Radarr: get original language|Radarr: hämta originalspråk|fn|radarr|Asks Radarr which language the film was made in.|Frågar Radarr vilket språk filmen gjordes på.|
+radarr_lookup|RAD|Radarr: lookup|Radarr: slå upp|fn|radarr|Finds the film in Radarr by its path.|Hittar filmen i Radarr efter dess sökväg.|
+radarr_manual_import|RAD|Radarr: manual import|Radarr: importera|1|radarr|Asks Radarr to import the file.|Ber Radarr importera filen.|path_there
+radarr_refresh|RAD|Radarr: refresh|Radarr: uppdatera|fn|radarr|Asks Radarr to look at the film again.|Ber Radarr titta på filmen igen.|
+sonarr_original_language|SON|Sonarr: get original language|Sonarr: hämta originalspråk|fn|sonarr|Asks Sonarr which language the show was made in.|Frågar Sonarr vilket språk serien gjordes på.|
+sonarr_lookup|SON|Sonarr: lookup|Sonarr: slå upp|fn|sonarr|Finds the show in Sonarr by its path.|Hittar serien i Sonarr efter dess sökväg.|
+sonarr_manual_import|SON|Sonarr: manual import|Sonarr: importera|1|sonarr|Asks Sonarr to import the file.|Ber Sonarr importera filen.|path_there
+sonarr_refresh|SON|Sonarr: refresh|Sonarr: uppdatera|fn|sonarr|Asks Sonarr to look at the show again.|Ber Sonarr titta på serien igen.|
+emby_updater|EMB|Emby updater|Uppdatera Emby|1||Asks an Emby server to look for new files.|Ber en Emby-server leta efter nya filer.|server;token
+jellyfin_updater|JF|Jellyfin updater|Uppdatera Jellyfin|1||Asks a Jellyfin server to look for new files.|Ber en Jellyfin-server leta efter nya filer.|server;token
+plex_updater|PLX|Plex updater|Uppdatera Plex|1||Asks a Plex server to look for new files.|Ber en Plex-server leta efter nya filer.|server;token;section;path_there
+plex_analyze|PLX|Plex analyze|Plex: analysera|1||Asks a Plex server to look closer at the film.|Ber en Plex-server titta närmare på filmen.|server;token;path_there
+
+#notify|Messages|Meddelanden|#e06fa8
+notification|🔔|Notification|Avisering|1||Shows a message to Admins in Lunarwave.|Visar ett meddelande för admin i Lunarwave.|text
+apprise|APR|Apprise|Apprise|1||Sends a message with an Apprise server.|Skickar ett meddelande med en Apprise-server.|url;title;text;tags;level=info
+discord|DIS|Discord|Discord|1||Sends a message to a Discord channel.|Skickar ett meddelande till en Discord-kanal.|webhook;title;text
+email|@|Email|E-post|1|curl|Sends an email.|Skickar e-post.|smtp;user;password;from;to;subject;text
+gotify|GOT|Gotify|Gotify|1||Sends a message with a Gotify server.|Skickar ett meddelande med en Gotify-server.|server;token;title;text;priority=5
+pushbullet|PB|Pushbullet|Pushbullet|1||Sends a message with Pushbullet.|Skickar ett meddelande med Pushbullet.|token;title;text
+pushover|PO|Pushover|Pushover|1||Sends a message with Pushover.|Skickar ett meddelande med Pushover.|user_key;token;title;text;priority=0
+telegram|TG|Telegram|Telegram|1||Sends a message with a Telegram bot.|Skickar ett meddelande med en Telegram-bot.|token;chat;text
+
+#web|Web|Webb|#4fa3a3
+downloader|↓|Downloader|Ladda ner|1||Downloads an address and goes on with that file.|Laddar ner en adress och fortsätter med den filen.|url={file.Orig.FullName};folder
+html_image_parser|<i>|HTML image parser|Bilder i HTML|fn||Finds the pictures in a web page, as the list {ImageUrls}.|Hittar bilderna i en webbsida, som listan {ImageUrls}.|file;pattern
+html_link_parser|<a>|HTML link parser|Länkar i HTML|fn||Finds the links in a web page, as the list {Links}.|Hittar länkarna i en webbsida, som listan {Links}.|file;pattern
+web_request|HTTP|Web request|Webbanrop|1||Sends a request. The answer is {web.StatusCode} and {web.Body}.|Skickar ett anrop. Svaret är {web.StatusCode} och {web.Body}.|url;method=GET;headers;body
+nextcloud_upload|NC|Upload to Nextcloud|Ladda upp till Nextcloud|1||Uploads the file to Nextcloud.|Laddar upp filen till Nextcloud.|server;user;password;remote_path

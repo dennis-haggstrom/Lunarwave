@@ -69,7 +69,9 @@ there is no earlier version to go back to⇒det finns ingen tidigare version att
 the new version doesn't answer⇒den nya versionen svarar inte
 the new version can't run on this server⇒den nya versionen kan inte köras på den här servern
 that file is not there any more⇒filen finns inte kvar
-a flow needs exactly one Input file box⇒ett flöde måste ha exakt en ruta för infilen
+a flow needs exactly one start box⇒ett flöde måste ha exakt en startruta
+flows only work on files in the libraries' folders⇒flöden arbetar bara med filer i bibliotekens mappar
+this server has no box called {0}⇒den här servern har ingen ruta som heter {0}
 two boxes are called {0}⇒två rutor heter {0}
 box {0} has more wires than outputs⇒rutan {0} har fler trådar än utgångar
 a wire goes to a box that is gone ({0})⇒en tråd går till en ruta som är borta ({0})
