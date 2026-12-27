@@ -1,5 +1,19 @@
 [
  {
+  "id": 62,
+  "date": "2026-12-27",
+  "title": "Dolby Vision in damaged films",
+  "items": [
+   "Dolby Vision is now kept in films that have a few damaged or unreadable pictures, instead of the conversion failing"
+  ],
+  "sv": {
+   "title": "Dolby Vision i skadade filmer",
+   "items": [
+    "Dolby Vision behålls nu i filmer som har några få skadade eller oläsbara bilder, i stället för att konverteringen misslyckas"
+   ]
+  }
+ },
+ {
   "id": 61,
   "date": "2026-12-27",
   "title": "Subtitles from the start",
@@ -304,22 +318,6 @@
    "items": [
     "Affischer och bakgrunder är skarpare på TV och stora skärmar",
     "Första gången du bläddrar kan bilderna ta lite längre tid att dyka upp"
-   ]
-  }
- },
- {
-  "id": 42,
-  "date": "2026-12-25",
-  "title": "No more moons on posters",
-  "items": [
-   "A check mark shows what you have watched",
-   "A thin line shows how far you have come in what you have started"
-  ],
-  "sv": {
-   "title": "Inga fler månar på affischerna",
-   "items": [
-    "En bock visar vad du har sett",
-    "En tunn linje visar hur långt du har kommit i det du har börjat på"
    ]
   }
  }
