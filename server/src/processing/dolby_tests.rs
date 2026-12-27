@@ -179,3 +179,49 @@ fn only_a_few_pictures_may_be_missing() {
     let odd: Vec<f64> = without(100..109, 0.0).iter().map(|t| t * 1.001).collect();
     assert!(whose(&film, &odd, f).is_err());
 }
+
+/// As the encoder writes them: rounded to whole pictures.
+fn rounded(times: &[f64], frame: f64) -> Vec<f64> {
+    times.iter().map(|t| ((t / frame).round() * frame * 1000.0).round() / 1000.0).collect()
+}
+
+#[test]
+fn a_joined_film_whose_times_jump_by_part_of_a_picture() {
+    let f = 1001.0 / 24000.0;
+    // The Fellowship of the Ring failed: pictures lost at joins, after which
+    // the times are up to half a picture beside the encoder's.
+    for jump in [0.1, 0.3, 0.45, 0.5, 0.55, 0.7, 0.9, 1.4] {
+        for lost in [vec![2001..2004, 5001..5004, 7001..7004], vec![2000..2001, 2003..2004, 7990..7993]] {
+            let mut t = 0.0;
+            let film: Vec<f64> = (0..8000)
+                .map(|n| {
+                    if n > 0 {
+                        t += if [2000, 5000, 7000].contains(&n) { f * (1.0 + jump) } else { f };
+                    }
+                    (t * 1000.0f64).round() / 1000.0
+                })
+                .collect();
+            let kept: Vec<usize> = (0..8000).filter(|n| !lost.iter().any(|l| l.contains(n))).collect();
+            let shown: Vec<f64> = kept.iter().map(|n| film[*n]).collect();
+            for made in [shown.clone(), rounded(&shown, f)] {
+                let got = whose(&film, &made, f).unwrap();
+                let wrong = got.iter().zip(&kept).filter(|(a, b)| a != b).count();
+                // At exactly half a picture the few right at a join are a
+                // toss-up, never the stretch after it.
+                assert!(wrong <= if jump == 0.5 { 6 } else { 0 }, "jump {jump}, lost {lost:?}: {wrong}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_whole_film_is_lined_up_quickly() {
+    let f = 1001.0 / 24000.0;
+    let film: Vec<f64> = (0..330_000).map(|n| (n as f64 * f * 1000.0).round() / 1000.0).collect();
+    let lost = |n: usize| n % 3000 < 3 && n < 300_000 && n % 2 == 0;
+    let made: Vec<f64> = film.iter().enumerate().filter(|(n, _)| !lost(*n)).map(|(_, t)| *t).collect();
+    let at = std::time::Instant::now();
+    let got = whose(&film, &rounded(&made, f), f).unwrap();
+    assert_eq!(got, (0..330_000).filter(|n| !lost(*n)).collect::<Vec<_>>());
+    assert!(at.elapsed().as_secs() < 30, "{:?}", at.elapsed());
+}

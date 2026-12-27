@@ -78,32 +78,93 @@ pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
 /// Whose data each picture of the new file gets, both in the order they are
 /// shown. A few pictures of the original may be missing: where a film was
 /// joined, or its file is damaged, some can't be decoded, by a player either.
+///
+/// The encoder rounds a picture's time to whole pictures, and at a join the
+/// original's times may jump by part of one. So a time alone can be nearly as
+/// close to the picture beside it: what counts is where the new file has a
+/// hole the original doesn't have.
 fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
     let (had, has) = (rpus.len(), made.len());
     if had == has {
         return Ok((0..has).collect());
     }
     ensure!(
-        has < had && has > 0 && had - has <= (had / 1000).max(24),
+        has < had && has > 0 && had - has <= (had / 1000).clamp(24, 200),
         "the new picture has {has} frames, the original {had}: the Dolby Vision data doesn't fit"
     );
     // The new file may count its time from another start. One of its ends is
     // sure to be there, or both start at the same time.
-    let starts = [0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]];
-    starts
-        .iter()
-        .find_map(|shift| {
-            let mut from = 0;
-            made.iter()
-                .map(|t| {
-                    let t = t + shift;
-                    let at = from + rpus[from..].iter().position(|r| *r > t - frame * 0.4)?;
-                    from = at + 1;
-                    ((rpus[at] - t).abs() < frame * 0.4).then_some(at)
-                })
-                .collect::<Option<Vec<_>>>()
-        })
-        .with_context(|| format!("{} of the original's pictures can't be read, and the times of the others don't match", had - has))
+    let mut why = None;
+    for shift in [0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]] {
+        let at = line_up(rpus, made, frame, shift);
+        let off = |n: usize| (made[n] + shift - rpus[at[n]]) / frame;
+        let Some(n) = (0..has).find(|n| off(*n).abs() > 0.8) else { return Ok(at) };
+        why.get_or_insert_with(|| {
+            format!(
+                "{} of the original's pictures can't be read, and picture {n} of the new file ({:.3} s) is {:.1} pictures away from its own ({:.3} s)",
+                had - has,
+                made[n],
+                off(n),
+                rpus[at[n]]
+            )
+        });
+    }
+    bail!("{}", why.unwrap_or_default())
+}
+
+/// The best way to skip the pictures `made` doesn't have.
+fn line_up(rpus: &[f64], made: &[f64], frame: f64, shift: f64) -> Vec<usize> {
+    let lost = rpus.len() - made.len();
+    let away = |n: usize, k: usize| (made[n] + shift - rpus[n + k]).abs();
+    // cost[k]: the pictures so far, with k of the original's skipped.
+    let mut cost: Vec<f64> = (0..=lost).map(|k| away(0, k)).collect();
+    // Where something was skipped: per picture, how many were before it.
+    let mut skips: Vec<(usize, Vec<usize>)> = Vec::new();
+    // Up to here the original's own steps are looked at for holes.
+    let uneven: Vec<usize> = (1..rpus.len()).filter(|i| ((rpus[*i] - rpus[*i - 1]) / frame - 1.0).abs() > 0.3).collect();
+    let mut next_uneven = 0;
+    for n in 1..made.len() {
+        let step = made[n] - made[n - 1];
+        while uneven.get(next_uneven).is_some_and(|u| *u < n) {
+            next_uneven += 1;
+        }
+        let hole = step > frame * 1.3 || uneven.get(next_uneven).is_some_and(|u| *u <= n + lost);
+        // Rounding is at most half a picture, and a bit for the milliseconds.
+        let far = |k: usize| (away(n, k) - frame * 0.53).max(0.0);
+        let one = |k: usize, before: usize| (step - (rpus[n + k] - rpus[n - 1 + before])).abs() + far(k);
+        if !hole {
+            // Nothing is skipped here. Its step says nothing either: summed
+            // over a film, the rounding would weigh more than the holes.
+            for (k, c) in cost.iter_mut().enumerate() {
+                *c += far(k);
+            }
+            continue;
+        }
+        let mut from = vec![0; lost + 1];
+        let new = (0..=lost)
+            .map(|k| {
+                let (c, before) = (0..=k).rev().map(|b| (cost[b] + one(k, b), b)).min_by(|a, b| a.0.total_cmp(&b.0)).expect("k is one of them");
+                from[k] = before;
+                c
+            })
+            .collect();
+        cost = new;
+        skips.push((n, from));
+    }
+    let mut k = (0..=lost).min_by(|a, b| cost[*a].total_cmp(&cost[*b])).expect("at least one");
+    let mut at = vec![0; made.len()];
+    let mut end = made.len();
+    for (n, from) in skips.into_iter().rev() {
+        for i in n..end {
+            at[i] = i + k;
+        }
+        end = n;
+        k = from[k];
+    }
+    for (i, a) in at.iter_mut().enumerate().take(end) {
+        *a = i + k;
+    }
+    at
 }
 
 /// Seconds per picture, from "24000/1001".
@@ -136,6 +197,13 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
         let mut shown = times.clone();
         shown.sort_by(f64::total_cmp);
         let whose = whose(&rpus.times, &shown, frame_time(fps)?)?;
+        // The original's own times, which the encoder rounded.
+        let mut off: Vec<f64> = whose.iter().zip(&shown).map(|(i, t)| t - rpus.times[*i]).collect();
+        off.sort_by(f64::total_cmp);
+        let shift = off[off.len() / 2];
+        // The middle of what is only rounding: no shift.
+        let shift = if shift.abs() < frame_time(fps)? * 0.6 { 0.0 } else { shift };
+        let shown: Vec<f64> = whose.iter().map(|i| (rpus.times[*i] + shift).max(0.0)).collect();
         let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&bare)?);
         let mut n = 0;
         pictures(made, stop, |units| {
@@ -214,10 +282,13 @@ fn merge(bare: &Path, rest: &Path, fps: &str, shown: &[f64], out: &Path, stop: S
 /// The times without the rounding to whole milliseconds they have in a file:
 /// mkvmerge works out the pictures per second from them.
 fn exact(shown: &[f64], frame: f64) -> Vec<f64> {
-    let Some(first) = shown.first() else { return Vec::new() };
-    let on: Vec<f64> = shown.iter().map(|t| first + ((t - first) / frame).round() * frame).collect();
-    // Not a steady film: as they are.
-    if on.iter().zip(shown).all(|(a, b)| (a - b).abs() < 0.003) { on } else { shown.to_vec() }
+    let mut out: Vec<f64> = Vec::with_capacity(shown.len());
+    for t in shown {
+        let on = out.last().map(|last| last + ((t - last) / frame).round().max(1.0) * frame);
+        // After a jump: from there on.
+        out.push(on.filter(|on| (on - t).abs() < 0.002).unwrap_or(*t));
+    }
+    out
 }
 
 fn tempfile_beside(out: &Path) -> std::path::PathBuf {
