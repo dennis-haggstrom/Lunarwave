@@ -143,7 +143,7 @@ async fn every_picture_gets_its_own_data_back() {
         }
 
         // Data of another film (one picture short) is refused.
-        let short = Rpus { data: rpus.data[1..].to_vec(), times: rpus.times[1..].to_vec() };
+        let short = Rpus { data: rpus.data[1..].to_vec(), times: rpus.times[1..].to_vec(), start: 0.0 };
         assert!(put_back(&made, &short, "24000/1001", &out, &|| false).is_err());
         assert!(!out.exists());
         // Stop stops.
@@ -177,16 +177,16 @@ fn only_a_few_pictures_may_be_missing() {
     let film: Vec<f64> = (0..5000).map(|n| n as f64 * f).collect();
     let without = |lost: std::ops::Range<usize>, shift: f64| -> Vec<f64> { film.iter().enumerate().filter(|(n, _)| !lost.contains(n)).map(|(_, t)| t + shift).collect() };
     let of = |lost: std::ops::Range<usize>| -> Vec<usize> { (0..5000).filter(|n| !lost.contains(n)).collect() };
-    assert_eq!(whose(&film, &film, f).unwrap(), of(0..0));
-    assert_eq!(whose(&film, &without(100..109, 0.0), f).unwrap(), of(100..109));
+    assert_eq!(whose(&film, 0.0, &film, f).unwrap(), of(0..0));
+    assert_eq!(whose(&film, 0.0, &without(100..109, 0.0), f).unwrap(), of(100..109));
     // The new file starts counting later, or the first pictures are gone.
-    assert_eq!(whose(&film, &without(100..109, 0.5), f).unwrap(), of(100..109));
-    assert_eq!(whose(&film, &without(0..3, 0.0), f).unwrap(), of(0..3));
-    assert_eq!(whose(&film, &without(4990..5000, 0.0), f).unwrap(), of(4990..5000));
-    assert!(whose(&film, &without(100..200, 0.0), f).is_err());
-    assert!(whose(&film[1..], &film, f).is_err());
+    assert_eq!(whose(&film, 0.0, &without(100..109, 0.5), f).unwrap(), of(100..109));
+    assert_eq!(whose(&film, 0.0, &without(0..3, 0.0), f).unwrap(), of(0..3));
+    assert_eq!(whose(&film, 0.0, &without(4990..5000, 0.0), f).unwrap(), of(4990..5000));
+    assert!(whose(&film, 0.0, &without(100..200, 0.0), f).is_err());
+    assert!(whose(&film[1..], 0.0, &film, f).is_err());
     let odd: Vec<f64> = without(100..109, 0.0).iter().map(|t| t * 1.001).collect();
-    assert!(whose(&film, &odd, f).is_err());
+    assert!(whose(&film, 0.0, &odd, f).is_err());
 }
 
 /// As the encoder writes them: rounded to whole pictures.
@@ -213,7 +213,7 @@ fn a_joined_film_whose_times_jump_by_part_of_a_picture() {
             let kept: Vec<usize> = (0..8000).filter(|n| !lost.iter().any(|l| l.contains(n))).collect();
             let shown: Vec<f64> = kept.iter().map(|n| film[*n]).collect();
             for made in [shown.clone(), rounded(&shown, f)] {
-                let got = whose(&film, &made, f).unwrap();
+                let got = whose(&film, 0.0, &made, f).unwrap();
                 let wrong = got.iter().zip(&kept).filter(|(a, b)| a != b).count();
                 // At exactly half a picture the few right at a join are a
                 // toss-up, never the stretch after it.
@@ -230,7 +230,7 @@ fn a_whole_film_is_lined_up_quickly() {
     let lost = |n: usize| n % 3000 < 3 && n < 300_000 && n % 2 == 0;
     let made: Vec<f64> = film.iter().enumerate().filter(|(n, _)| !lost(*n)).map(|(_, t)| *t).collect();
     let at = std::time::Instant::now();
-    let got = whose(&film, &rounded(&made, f), f).unwrap();
+    let got = whose(&film, 0.0, &rounded(&made, f), f).unwrap();
     assert_eq!(got, (0..330_000).filter(|n| !lost(*n)).collect::<Vec<_>>());
     assert!(at.elapsed().as_secs() < 30, "{:?}", at.elapsed());
 }
@@ -240,13 +240,22 @@ fn ffmpegs_notes_say_which_pictures_are_left() {
     // At a join two pictures lie at one time, and later the times jump.
     let film = [0.0, 0.042, 0.083, 0.125, 0.125, 0.167, 0.23, 0.271];
     let notes = "0 1/1000 0\n42 1/1000 1\n125 1/1000 3\n125 1/1000 3\n230 1/1000 6\n271 1/1000 7\n";
-    assert_eq!(noted(notes, &film, 6).unwrap(), [0, 1, 3, 4, 6, 7]);
+    assert_eq!(noted(notes, &film, 0.0, 6).unwrap(), (vec![0, 1, 3, 4, 6, 7], 0.0));
     // A film that starts later: ffmpeg starts at 0.
     let later = film.map(|t| t + 5.0);
-    assert_eq!(noted(notes, &later, 6).unwrap(), [0, 1, 3, 4, 6, 7]);
+    assert_eq!(noted(notes, &later, 5.0, 6).unwrap(), (vec![0, 1, 3, 4, 6, 7], -5.0));
+    // The Fellowship of the Ring: the sound starts before the picture, and
+    // neither at 0. Also with the first picture lost.
+    let apart = film.map(|t| t + 0.063);
+    let without = |lost: usize| film.iter().enumerate().filter(|(n, _)| ![lost, 5].contains(n)).map(|(n, t)| format!("{} 1/1000 {n}\n", ((t + 0.056) * 1000.0).round())).collect::<String>();
+    for (lost, left, start) in [(2, [0, 1, 3, 4, 6, 7], 0.007), (0, [1, 2, 3, 4, 6, 7], 0.007), (2, [0, 1, 3, 4, 6, 7], 0.0)] {
+        let (at, shift) = noted(&without(lost), &apart, start, 6).unwrap();
+        assert_eq!(at, left);
+        assert!((shift + 0.007).abs() < 1e-6, "{shift}");
+    }
     // Not the same number, a time the film doesn't have, no times at all.
-    assert!(noted(notes, &film, 7).is_err());
-    assert!(noted("0 1/1000 0\n60 1/1000 1\n", &film, 2).is_err());
-    assert!(noted("9223372036854775807 1/1000 0\n", &film, 1).is_err());
-    assert!(noted("", &film, 0).is_err());
+    assert!(noted(notes, &film, 0.0, 7).is_err());
+    assert!(noted("0 1/1000 0\n60 1/1000 1\n", &film, 0.0, 2).is_err());
+    assert!(noted("9223372036854775807 1/1000 0\n", &film, 0.0, 1).is_err());
+    assert!(noted("", &film, 0.0, 0).is_err());
 }

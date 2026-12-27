@@ -24,6 +24,9 @@ const DELIMITER: u8 = 35;
 pub struct Rpus {
     data: Vec<Vec<u8>>,
     times: Vec<f64>,
+    /// Where the film starts: ffmpeg takes that off all times. The sound may
+    /// start before the picture.
+    start: f64,
 }
 
 impl Rpus {
@@ -72,7 +75,7 @@ pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
     })?;
     ensure!(n == order.len(), "{n} pictures were read, the file says {}", order.len());
     times.sort_by(f64::total_cmp);
-    Ok(Rpus { data: found, times })
+    Ok(Rpus { data: found, times, start: start(src)? })
 }
 
 /// Where ffmpeg notes the pictures it gives the encoder of `made`.
@@ -88,7 +91,8 @@ pub fn note_pictures(made: &Path) -> [String; 4] {
 
 /// The same as `whose`, but known: from ffmpeg's notes on `made`, which has
 /// `made` pictures.
-fn noted(notes: &str, rpus: &[f64], made: usize) -> anyhow::Result<Vec<usize>> {
+/// Also how much later its times are than the original's.
+fn noted(notes: &str, rpus: &[f64], start: f64, made: usize) -> anyhow::Result<(Vec<usize>, f64)> {
     let mut given: Vec<(i64, f64)> = Vec::with_capacity(made);
     for line in notes.lines() {
         let read = || {
@@ -103,9 +107,13 @@ fn noted(notes: &str, rpus: &[f64], made: usize) -> anyhow::Result<Vec<usize>> {
     ensure!(given.len() == made && made > 0, "it names {} pictures, the new file has {made}", given.len());
     // As the new file shows them.
     given.sort_by_key(|g| g.0);
+    ensure!(made <= rpus.len(), "it names {made} pictures, the original has {}", rpus.len());
+    // ffmpeg took the film's start off. If that isn't it: whichever picture
+    // of the original the first one is, all others have to fit exactly.
+    let mut furthest = 0;
     let mut why = String::new();
-    // ffmpeg starts at 0, also when the film doesn't.
-    for shift in [0.0, rpus[0]] {
+    let others = (0..=rpus.len() - made).map(|first| rpus[first] - given[0].1);
+    for shift in [start, 0.0].into_iter().chain(others) {
         let mut taken = vec![false; rpus.len()];
         let mut at = Vec::with_capacity(made);
         for (_, t) in &given {
@@ -113,14 +121,17 @@ fn noted(notes: &str, rpus: &[f64], made: usize) -> anyhow::Result<Vec<usize>> {
             let from = rpus.partition_point(|r| *r < t + shift - 0.0016);
             let mut same = (from..rpus.len()).take_while(|i| rpus[*i] < t + shift + 0.0016);
             let Some(i) = same.find(|i| !taken[*i]) else {
-                why = format!("the original has no picture at {t:.3} s");
+                if at.len() >= furthest {
+                    furthest = at.len();
+                    why = format!("the original has no picture at {:.3} s (its first is at {:.3} s, the new file's at {:.3} s)", t + shift, rpus[0], given[0].1);
+                }
                 break;
             };
             taken[i] = true;
             at.push(i);
         }
         if at.len() == made {
-            return Ok(at);
+            return Ok((at, -shift));
         }
     }
     bail!(why)
@@ -134,7 +145,7 @@ fn noted(notes: &str, rpus: &[f64], made: usize) -> anyhow::Result<Vec<usize>> {
 /// original's times may jump by part of one. So a time alone can be nearly as
 /// close to the picture beside it: what counts is where the new file has a
 /// hole the original doesn't have.
-fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
+fn whose(rpus: &[f64], start: f64, made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
     let (had, has) = (rpus.len(), made.len());
     if had == has {
         return Ok((0..has).collect());
@@ -146,7 +157,7 @@ fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
     // The new file may count its time from another start. One of its ends is
     // sure to be there, or both start at the same time.
     let mut best: Option<(f64, usize, Vec<usize>)> = None;
-    for shift in [0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]] {
+    for shift in [start, 0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]] {
         let at = line_up(rpus, made, frame, shift);
         let off = |n: usize| ((made[n] + shift - rpus[at[n]]) / frame).abs();
         let n = (0..has).max_by(|a, b| off(*a).total_cmp(&off(*b))).expect("at least one");
@@ -157,7 +168,7 @@ fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
             best = Some((off(n), n, at));
         }
     }
-    let (off, n, at) = best.expect("three tries");
+    let (off, n, at) = best.expect("four tries");
     // A little beside it at a join: nobody sees that. Another film: no.
     ensure!(
         off <= 3.0,
@@ -256,17 +267,21 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
         let mut shown = times.clone();
         shown.sort_by(f64::total_cmp);
         let frame = frame_time(fps)?;
-        let known = std::fs::read_to_string(&notes.0).context("no notes").and_then(|n| noted(&n, &rpus.times, shown.len()));
-        let (whose, unknown) = match known {
-            Ok(w) => (w, None),
-            Err(e) => (whose(&rpus.times, &shown, frame)?, Some(format!("{e:#}"))),
+        let known = std::fs::read_to_string(&notes.0).context("no notes").and_then(|n| noted(&n, &rpus.times, rpus.start, shown.len()));
+        let (whose, shift, unknown) = match known {
+            Ok((w, shift)) => (w, shift, None),
+            Err(e) => {
+                let w = whose(&rpus.times, rpus.start, &shown, frame)?;
+                let mut off: Vec<f64> = w.iter().zip(&shown).map(|(i, t)| t - rpus.times[*i]).collect();
+                let furthest = off.iter().fold(0.0f64, |a, b| a.max(b.abs()));
+                off.sort_by(f64::total_cmp);
+                let shift = off[off.len() / 2];
+                // The middle of what is only rounding: no shift.
+                let shift = if shift.abs() < frame * 0.6 { 0.0 } else { shift };
+                (w, shift, Some(format!("{e:#}; at most {furthest:.3} s apart")))
+            }
         };
         // The original's own times, which the encoder rounded.
-        let mut off: Vec<f64> = whose.iter().zip(&shown).map(|(i, t)| t - rpus.times[*i]).collect();
-        off.sort_by(f64::total_cmp);
-        let shift = off[off.len() / 2];
-        // The middle of what is only rounding: no shift.
-        let shift = if shift.abs() < frame * 0.6 { 0.0 } else { shift };
         let mut shown: Vec<f64> = whose.iter().map(|i| (rpus.times[*i] + shift).max(0.0)).collect();
         // Two at once, where a join overlaps: one after the other.
         for i in 1..shown.len() {
@@ -361,6 +376,17 @@ fn exact(shown: &[f64], frame: f64) -> Vec<f64> {
 
 fn tempfile_beside(out: &Path) -> std::path::PathBuf {
     out.with_extension("mkvmerge.txt")
+}
+
+/// Where the file starts, picture or sound.
+fn start(path: &Path) -> anyhow::Result<f64> {
+    let said = Command::new("ffprobe")
+        .args(["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0"])
+        .arg(path)
+        .stdin(Stdio::null())
+        .output()?;
+    // Some don't say.
+    Ok(String::from_utf8_lossy(&said.stdout).trim().parse().unwrap_or(0.0))
 }
 
 /// When each picture is shown, in the order they lie in the file.
