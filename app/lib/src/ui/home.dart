@@ -416,15 +416,15 @@ class _HomePageState extends State<HomePage> {
   Widget _grid(int count, double pad, Widget Function(int) item) => SliverPadding(
         padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
         sliver: SliverGrid(
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            // Bigger posters on a big window, phone size on a phone.
-            // (TV: like the rows on Home, so a whole one fits below the details.)
-            maxCrossAxisExtent: _posterW(context) + (Device.isTv ? 0 : 20),
-            mainAxisSpacing: 26,
-            crossAxisSpacing: 22,
-            // No title under the poster on a TV.
-            childAspectRatio: Device.isTv ? 150 / (225 + 4) : 150 / (225 + 50),
-          ),
+          gridDelegate: Device.isTv
+              ? tvGrid(MediaQuery.sizeOf(context).width - pad * 2, MediaQuery.textScalerOf(context))
+              : SliverGridDelegateWithMaxCrossAxisExtent(
+                  // Bigger posters on a big window, phone size on a phone.
+                  maxCrossAxisExtent: _posterW(context) + 20,
+                  mainAxisSpacing: 26,
+                  crossAxisSpacing: 22,
+                  childAspectRatio: 150 / (225 + 50),
+                ),
           delegate: SliverChildBuilderDelegate((context, i) => Reveal(index: i % 12, child: item(i)), childCount: count),
         ),
       );
@@ -608,7 +608,7 @@ class _HomePageState extends State<HomePage> {
       else if (all.isEmpty)
         _empty(tr('No film matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
-        _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, hero: 'all${all[i].id}', onTap: () => _open(all[i], hero: 'all${all[i].id}'))),
+        _grid(all.length, pad, (i) => PosterCard(film: all[i], width: double.infinity, tvTitle: true, hero: 'all${all[i].id}', onTap: () => _open(all[i], hero: 'all${all[i].id}'))),
     ];
   }
 
@@ -625,7 +625,7 @@ class _HomePageState extends State<HomePage> {
       else if (all.isEmpty)
         _empty(tr('No show matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
-        _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, onTap: () => _openShow(all[i]))),
+        _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, tvTitle: true, onTap: () => _openShow(all[i]))),
     ];
   }
 
@@ -747,16 +747,12 @@ class _HomePageState extends State<HomePage> {
       ],
     );
 
-    // TV: what the rows start on before the remote has touched anything.
+    // TV Home: what the rows start on before the remote has touched anything.
+    // Films and Shows have no big picture, so more posters fit.
     final shown = _shownSection(session);
-    final Object? first = home == null || _error != null
+    final Object? first = home == null || _error != null || shown != 0
         ? null
-        : switch (shown) {
-            0 => spotlight.firstOrNull ?? home.recentlyAdded.firstOrNull,
-            1 => _all?.firstOrNull,
-            2 => _shows?.firstOrNull,
-            _ => null,
-          };
+        : spotlight.firstOrNull ?? home.recentlyAdded.firstOrNull;
     final hero = tv && first != null;
     final screenH = MediaQuery.sizeOf(context).height;
 

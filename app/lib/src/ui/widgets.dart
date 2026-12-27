@@ -352,6 +352,38 @@ double watchedPart(Film f) {
 /// The big heading of a page like Films or Discover.
 double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (MediaQuery.sizeOf(context).width < 600 ? 32 : 40);
 
+/// TVs, Films and Shows: seven posters across, low enough that two whole
+/// rows show at once, each with a line for the title.
+SliverGridDelegate tvGrid(double width, TextScaler text) {
+  const gap = 16.0;
+  final across = ((width + gap) / 124).round().clamp(4, 12);
+  final poster = (width - gap * (across - 1)) / across;
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: across,
+    mainAxisSpacing: 14,
+    crossAxisSpacing: gap,
+    mainAxisExtent: poster * 1.5 + TvCardTitle.height(text),
+  );
+}
+
+/// One line under a poster on a TV.
+class TvCardTitle extends StatelessWidget {
+  final String title;
+  const TvCardTitle(this.title, {super.key});
+
+  static const _size = 12.5, _line = 1.3, _above = 3.0;
+
+  static double height(TextScaler text) => (_above + text.scale(_size) * _line).ceilToDouble() + 1;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, _above, 4, 0),
+          child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: _size, height: _line, fontWeight: FontWeight.w500, color: Pal.soft)),
+        ),
+      );
+}
+
 class PosterCard extends StatelessWidget {
   final Film film;
   final VoidCallback onTap;
@@ -359,7 +391,9 @@ class PosterCard extends StatelessWidget {
   final bool autofocus;
   /// The poster flies into the film page (same tag there); unique per row.
   final String? hero;
-  const PosterCard({required this.film, required this.onTap, this.width = 150, this.autofocus = false, this.hero, super.key});
+  /// The title under it on a TV too, where nothing above the posters says it.
+  final bool tvTitle;
+  const PosterCard({required this.film, required this.onTap, this.width = 150, this.autofocus = false, this.hero, this.tvTitle = false, super.key});
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -383,6 +417,7 @@ class PosterCard extends StatelessWidget {
               ),
             ),
             // On a TV the details sit above the rows instead.
+            if (Device.isTv && tvTitle) TvCardTitle(film.title),
             if (!Device.isTv) ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SizedBox(height: 10),
               Text(film.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
@@ -712,7 +747,9 @@ class ShowCard extends StatelessWidget {
   final ShowInfo show;
   final VoidCallback onTap;
   final double width;
-  const ShowCard({required this.show, required this.onTap, this.width = 150, super.key});
+  /// The title under it on a TV too, like [PosterCard.tvTitle].
+  final bool tvTitle;
+  const ShowCard({required this.show, required this.onTap, this.width = 150, this.tvTitle = false, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -733,6 +770,7 @@ class ShowCard extends StatelessWidget {
             ]),
           ),
         ),
+        if (Device.isTv && tvTitle) TvCardTitle(show.title),
         if (!Device.isTv) ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const SizedBox(height: 10),
           Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
