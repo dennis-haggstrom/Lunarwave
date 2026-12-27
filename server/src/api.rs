@@ -87,6 +87,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_hooks::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
+        .merge(crate::prepare::routes())
         .merge(crate::processing::api::routes())
         .merge(crate::words::routes())
         .nest_service("/images", images)
@@ -659,7 +660,8 @@ pub(crate) const MOVIE_SELECT: &str = "SELECT m.id, m.title, m.year, m.overview,
     m.trailer, m.certification, m.logo, m.other_titles, p.position_secs, p.duration_secs, p.watched \
     FROM movies m JOIN users u ON u.id = ? \
     LEFT JOIN progress p ON p.movie_id = m.id AND p.user_id = u.id \
-    WHERE m.missing = 0 AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
+    WHERE m.missing = 0 AND m.id NOT IN (SELECT id FROM hidden_movies) \
+    AND (u.max_age IS NULL OR (m.age IS NOT NULL AND m.age <= u.max_age))";
 
 pub(crate) fn finish(mut m: Movie) -> Movie {
     m.logo_url = m.logo.as_ref().map(|p| crate::sized::url(&p));
@@ -943,7 +945,7 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
 
     // A decade from the library, picked by the day.
     let decades: Vec<(i64,)> = sqlx::query_as(
-        "SELECT (year / 10) * 10 AS d FROM movies WHERE missing = 0 AND year IS NOT NULL GROUP BY d HAVING COUNT(*) >= 2 ORDER BY d",
+        "SELECT (year / 10) * 10 AS d FROM movies WHERE missing = 0 AND id NOT IN (SELECT id FROM hidden_movies) AND year IS NOT NULL GROUP BY d HAVING COUNT(*) >= 2 ORDER BY d",
     )
     .fetch_all(&s.db)
     .await?;
@@ -972,10 +974,10 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         );
     }
 
-    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0")
+    let (film_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM movies WHERE missing = 0 AND id NOT IN (SELECT id FROM hidden_movies)")
         .fetch_one(&s.db)
         .await?;
-    let (show_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shows WHERE missing = 0")
+    let (show_count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM shows WHERE missing = 0 AND id NOT IN (SELECT id FROM hidden_shows)")
         .fetch_one(&s.db)
         .await?;
 

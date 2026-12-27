@@ -452,3 +452,126 @@ async fn a_smaller_copy_for_the_phone() {
     let left: Vec<_> = std::fs::read_dir(dir.path().join("small")).unwrap().flatten().map(|f| f.file_name()).collect();
     assert_eq!(left.len(), 1, "{left:?}");
 }
+
+/// Runs a tool to make a small film; the checks need a real one.
+fn make_film(path: &std::path::Path, secs: u32) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let ok = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i", &format!("testsrc=d={secs}:s=160x90:r=5"), "-f", "lavfi", "-i", &format!("sine=d={secs}")])
+        .args(["-c:v", "mpeg4", "-c:a", "aac", "-metadata:s:a:0", "language=eng"])
+        .arg(path)
+        .status()
+        .unwrap();
+    assert!(ok.success());
+}
+
+async fn texts(s: &AppState) -> Vec<String> {
+    sqlx::query_scalar("SELECT text FROM activity WHERE level = 'alert' ORDER BY id").fetch_all(&s.db).await.unwrap()
+}
+
+/// A new film stays out of the app until its sound and subtitles have been
+/// looked at, and comes in even when no subtitles can be found.
+#[tokio::test]
+async fn new_films_are_finished_before_they_are_shown() {
+    let (s, dir) = state().await;
+    let user: User = sqlx::query_as("SELECT * FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+    let films = dir.path().join("films");
+    let shown = async || {
+        let sql = format!("SELECT title FROM ({}) ORDER BY title", crate::api::MOVIE_SELECT);
+        sqlx::query_scalar::<_, String>(&sql).bind(user.id).fetch_all(&s.db).await.unwrap()
+    };
+    // The first time, a whole library is shown as it is.
+    make_film(&films.join("Old (2001)/Old (2001).mkv"), 3);
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(shown().await, ["Old"]);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM preparing").await, 0);
+
+    let new = films.join("New (2002)/New (2002).mkv");
+    make_film(&new, 3);
+    sql(&s, "INSERT INTO requests (user_id, kind, tmdb_id, title, status, created_at, updated_at) SELECT id, 'movie', 7, 'New', 'sent', '2026', '2026' FROM users LIMIT 1").await;
+    crate::scanner::scan(&s).await.unwrap();
+    sql(&s, "UPDATE movies SET tmdb_id = 7 WHERE title = 'New'").await;
+    crate::api_requests::mark_arrived(&s).await.unwrap();
+    assert_eq!(shown().await, ["Old"]);
+    let open = crate::api_requests::open_for(&s, user.id).await.unwrap();
+    assert_eq!((open[0].status.as_str(), open[0].library_id), ("preparing", None));
+
+    // Its conversion comes first.
+    let path = new.to_string_lossy().to_string();
+    assert!(crate::processing::queue(&s.db, None, None, "flow", &path).await.unwrap());
+    assert!(!crate::prepare::step(&s).await.unwrap());
+    assert_eq!(shown().await, ["Old"]);
+    sql(&s, "DELETE FROM jobs").await;
+
+    assert!(crate::prepare::step(&s).await.unwrap());
+    assert_eq!(shown().await, ["New", "Old"]);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM requests WHERE status = 'available'").await, 1);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM audio_checks WHERE path LIKE '%New%'").await, 1);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM subtitle_fixes").await, 1);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM preparing").await, 0);
+    let told = texts(&s).await;
+    assert_eq!(told, ["New (2002) is in the app, but not everything could be put right: no English subtitles, no Swedish subtitles."]);
+    assert_eq!(crate::words::swedish(&told[0]), "New (2002) finns i appen, men allt gick inte att rätta till: engelska undertexter saknas, svenska undertexter saknas.");
+    assert!(!crate::prepare::step(&s).await.unwrap());
+
+    // What this server made of it itself isn't a new film; another file is,
+    // but the film stays where it is meanwhile.
+    make_film(&new, 4);
+    crate::processing::mark_processed(&s, &path).await;
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM preparing").await, 0);
+    std::fs::remove_file(&new).unwrap();
+    make_film(&films.join("New (2002)/New (2002) Dolby.mkv"), 5);
+    crate::scanner::scan(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM preparing WHERE hidden = 0").await, 1);
+    assert_eq!(shown().await, ["New", "Old"]);
+    assert!(crate::prepare::step(&s).await.unwrap());
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM subtitle_fixes").await, 2);
+}
+
+/// A new show comes with its first finished episode, the news about new
+/// episodes waits for them, and the Admin hears about a season once.
+#[tokio::test]
+async fn new_episodes_are_finished_before_they_are_shown() {
+    let (s, dir) = state().await;
+    let user: User = sqlx::query_as("SELECT * FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+    let shows = dir.path().join("shows");
+    make_film(&shows.join("Old/Season 01/Old S01E01.mkv"), 3);
+    crate::scanner::scan(&s).await.unwrap();
+    for e in 1..=2 {
+        make_film(&shows.join(format!("New/Season 01/New S01E0{e}.mkv")), 3);
+    }
+    crate::scanner::scan(&s).await.unwrap();
+    let list = async || {
+        let sql = format!("SELECT title, episode_count FROM ({}) ORDER BY title", crate::api_shows::SHOW_SELECT);
+        sqlx::query_as::<_, (String, i64)>(&sql).bind(user.id).fetch_all(&s.db).await.unwrap()
+    };
+    assert_eq!(list().await, [("Old".into(), 1)]);
+    assert!(crate::prepare::step(&s).await.unwrap());
+    assert_eq!(list().await, [("New".into(), 1), ("Old".into(), 1)]);
+    let first: i64 = sqlx::query_scalar("SELECT e.episode FROM episodes e WHERE e.id NOT IN (SELECT id FROM hidden_episodes) AND e.show_id = 2").fetch_one(&s.db).await.unwrap();
+    assert_eq!(first, 1);
+    assert!(texts(&s).await.is_empty());
+    assert!(crate::prepare::step(&s).await.unwrap());
+    assert_eq!(list().await, [("New".into(), 2), ("Old".into(), 1)]);
+    let told = texts(&s).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert!(told[0].contains("no Swedish subtitles (S01E02)"), "{told:?}");
+    assert!(crate::words::swedish(&told[0]).contains("svenska undertexter saknas (S01E02)"));
+}
+
+/// Nothing stays hidden for ever.
+#[tokio::test]
+async fn what_takes_too_long_is_shown() {
+    let (s, _dir) = state().await;
+    sql(&s, "INSERT INTO movies (id, path, title, size_bytes, added_at) VALUES (1, '/x/a.mkv', 'A', 1, '2026'), (2, '/x/b.mkv', 'B', 1, '2026')").await;
+    for id in 1..=2 {
+        crate::prepare::add(&s.db, "movie", id, true).await.unwrap();
+    }
+    sql(&s, "UPDATE preparing SET since = '2026-01-01T00:00:00Z' WHERE item_id = 1").await;
+    crate::prepare::show_late(&s).await.unwrap();
+    assert_eq!(count(&s, "SELECT id FROM hidden_movies").await, 2);
+    assert_eq!(texts(&s).await.len(), 1);
+    crate::prepare::show_late(&s).await.unwrap();
+    assert_eq!(texts(&s).await.len(), 1);
+}

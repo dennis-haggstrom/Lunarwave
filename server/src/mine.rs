@@ -125,19 +125,21 @@ struct NewEpisodes {
 /// `after`, only where things stand now (nothing old is announced). A second
 /// file of an episode that was already here (a better copy) isn't news.
 async fn new_episodes(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Query(q): Query<After>) -> Result<Json<NewEpisodes>, ApiError> {
-    let (last,): (i64,) = sqlx::query_as("SELECT COALESCE(MAX(id), 0) FROM episodes").fetch_one(&s.db).await?;
+    // Not past one that isn't shown yet: it is news once it is.
+    let (last,): (i64,) = sqlx::query_as("SELECT COALESCE((SELECT MIN(id) - 1 FROM hidden_episodes), MAX(id), 0) FROM episodes").fetch_one(&s.db).await?;
     let Some(after) = q.after else {
         return Ok(Json(NewEpisodes { last, items: vec![] }));
     };
     let items = sqlx::query_as::<_, NewEpisode>(
         "SELECT e.id, e.show_id, s.title AS show_title, e.season, e.episode, e.title FROM episodes e \
          JOIN shows s ON s.id = e.show_id JOIN follows f ON f.show_id = e.show_id AND f.user_id = ? \
-         WHERE e.id > ? AND e.missing = 0 AND e.season > 0 AND e.added_at >= f.since \
+         WHERE e.id > ? AND e.id <= ? AND e.missing = 0 AND e.season > 0 AND e.added_at >= f.since \
          AND NOT EXISTS (SELECT 1 FROM episodes o WHERE o.show_id = e.show_id AND o.season = e.season \
            AND o.episode = e.episode AND o.id < e.id) ORDER BY e.id LIMIT 300",
     )
     .bind(u.id)
     .bind(after)
+    .bind(last)
     .fetch_all(&s.db)
     .await?;
     Ok(Json(NewEpisodes { last, items }))

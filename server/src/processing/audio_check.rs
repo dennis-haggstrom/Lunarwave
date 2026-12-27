@@ -363,82 +363,101 @@ async fn busy(db: &sqlx::SqlitePool, path: &str) -> sqlx::Result<bool> {
     Ok(hit.is_some())
 }
 
+/// Has the file changed since its last check (or could it not be listened to
+/// then)?
+async fn needs(s: &AppState, path: &str, force: bool) -> sqlx::Result<bool> {
+    // A file being converted is about to be another one.
+    if busy(&s.db, path).await? {
+        return Ok(false);
+    }
+    if force {
+        return Ok(true);
+    }
+    let known: Option<(String, i64)> =
+        sqlx::query_as("SELECT stamp, CASE WHEN json_extract(detail, '$.why') = 'not_film' THEN 0 ELSE COALESCE(json_extract(detail, '$.method'), 0) END \
+             FROM audio_checks WHERE path = ?")
+            .bind(path)
+            .fetch_optional(&s.db)
+            .await?;
+    let enough = if listen::installed().is_some() { LISTENED as i64 } else { 0 };
+    Ok(!known.is_some_and(|k| k.0 == stamp(path) && k.1 >= enough))
+}
+
+/// Checks one film or episode if it needs it. Whether a fix for it was put in
+/// the queue.
+pub(crate) async fn check_one(s: &AppState, kind: &str, path: &str, id: i64, force: bool) -> anyhow::Result<bool> {
+    if !needs(s, path, force).await? {
+        return Ok(false);
+    }
+    let st = stamp(path);
+    let (status, mut detail) = match check_file(path).await {
+        Ok(r) => r,
+        Err(e) => (
+            "unknown".to_string(),
+            Detail {
+                tracks: vec![(0, format!("{e:#}"))],
+                similarity: None,
+                commentary: None,
+                talk_over: Vec::new(),
+                method: LISTENED,
+                why: String::new(),
+                heard: Vec::new(),
+            },
+        ),
+    };
+    // Sound is only taken out when the original can be put back.
+    let fix = fix_for(&detail).filter(|f| !f.starts_with("drop_audio") || s.config.recycle_dir.is_some());
+    // Its own fix didn't help: leave it to a person, or it would go on
+    // for ever.
+    let tried = match &fix {
+        Some(action) => fixed_before(&s.db, path, action, &st).await?,
+        None => false,
+    };
+    if tried {
+        detail.why = "tried".into();
+    }
+    sqlx::query(
+        "INSERT INTO audio_checks (path, kind, item_id, stamp, status, detail, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, item_id = excluded.item_id, stamp = excluded.stamp, \
+         status = excluded.status, detail = excluded.detail, checked_at = excluded.checked_at",
+    )
+    .bind(path)
+    .bind(kind)
+    .bind(id)
+    .bind(&st)
+    .bind(&status)
+    .bind(serde_json::to_string(&detail)?)
+    .bind(now())
+    .execute(&s.db)
+    .await?;
+    let mut queued = false;
+    if let Some(action) = fix.filter(|_| !tried) {
+        queued = super::queue(&s.db, None, None, &action, path).await?;
+        if queued {
+            s.processing.wake.notify_one();
+            tracing::info!("audio check: track {:?} of {path} is a commentary: {action}", detail.commentary);
+        }
+    }
+    Ok(queued)
+}
+
 /// Checks every film and episode whose file changed since its last check, and
 /// queues the fix for those with a commentary in the film's place.
 pub async fn run(s: &AppState, force: bool) -> anyhow::Result<usize> {
     let _guard = s.audiocheck_lock.lock().await;
     let videos: Vec<(String, String, i64)> = sqlx::query_as(
-        "SELECT 'movie', path, id FROM movies WHERE missing = 0 \
-         UNION ALL SELECT 'episode', path, id FROM episodes WHERE missing = 0",
+        // What just came in is checked in prepare.rs.
+        "SELECT 'movie', path, id FROM movies WHERE missing = 0 AND id NOT IN (SELECT item_id FROM preparing WHERE kind = 'movie' AND done = 0) \
+         UNION ALL SELECT 'episode', path, id FROM episodes WHERE missing = 0 AND id NOT IN (SELECT item_id FROM preparing WHERE kind = 'episode' AND done = 0)",
     )
     .fetch_all(&s.db)
     .await?;
     let mut n = 0;
     for (kind, path, id) in videos {
-        let st = stamp(&path);
-        if !force {
-            let known: Option<(String, i64)> =
-                sqlx::query_as("SELECT stamp, CASE WHEN json_extract(detail, '$.why') = 'not_film' THEN 0 ELSE COALESCE(json_extract(detail, '$.method'), 0) END \
-                     FROM audio_checks WHERE path = ?")
-                    .bind(&path)
-                    .fetch_optional(&s.db)
-                    .await?;
-            let enough = if listen::installed().is_some() { LISTENED as i64 } else { 0 };
-            if known.is_some_and(|k| k.0 == st && k.1 >= enough) {
-                continue;
-            }
+        if needs(s, &path, force).await? {
+            check_one(s, &kind, &path, id, force).await?;
+            n += 1;
         }
-        // A file being converted is about to be another one.
-        if busy(&s.db, &path).await? {
-            continue;
-        }
-        let (status, mut detail) = match check_file(&path).await {
-            Ok(r) => r,
-            Err(e) => (
-                "unknown".to_string(),
-                Detail {
-                    tracks: vec![(0, format!("{e:#}"))],
-                    similarity: None,
-                    commentary: None,
-                    talk_over: Vec::new(),
-                    method: LISTENED,
-                    why: String::new(),
-                    heard: Vec::new(),
-                },
-            ),
-        };
-        // Sound is only taken out when the original can be put back.
-        let fix = fix_for(&detail).filter(|f| !f.starts_with("drop_audio") || s.config.recycle_dir.is_some());
-        // Its own fix didn't help: leave it to a person, or it would go on
-        // for ever.
-        let tried = match &fix {
-            Some(action) => fixed_before(&s.db, &path, action, &st).await?,
-            None => false,
-        };
-        if tried {
-            detail.why = "tried".into();
-        }
-        sqlx::query(
-            "INSERT INTO audio_checks (path, kind, item_id, stamp, status, detail, checked_at) VALUES (?, ?, ?, ?, ?, ?, ?) \
-             ON CONFLICT(path) DO UPDATE SET kind = excluded.kind, item_id = excluded.item_id, stamp = excluded.stamp, \
-             status = excluded.status, detail = excluded.detail, checked_at = excluded.checked_at",
-        )
-        .bind(&path)
-        .bind(&kind)
-        .bind(id)
-        .bind(&st)
-        .bind(&status)
-        .bind(serde_json::to_string(&detail)?)
-        .bind(now())
-        .execute(&s.db)
-        .await?;
-        if let Some(action) = fix.filter(|_| !tried) {
-            if super::queue(&s.db, None, None, &action, &path).await? {
-                s.processing.wake.notify_one();
-                tracing::info!("audio check: track {:?} of {path} is a commentary: {action}", detail.commentary);
-            }
-        }
-        n += 1;
     }
     sqlx::query(
         "DELETE FROM audio_checks WHERE path NOT IN \

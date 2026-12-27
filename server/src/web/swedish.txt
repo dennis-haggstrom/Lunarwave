@@ -874,3 +874,8 @@ Run on a file⇒Kör på en fil
 Save the flow first⇒Spara flödet först
 Puts the file last in the queue under Processing and runs this flow on it for real. A folder or a web address works too, if the flow starts with one.⇒Lägger filen sist i kön under Bearbetning och kör flödet på den på riktigt. En mapp eller webbadress går också bra, om flödet börjar med en sådan.
 Run⇒Kör
+Getting ready⇒Förbereds
+New films and episodes appear in the app once their sound and subtitles are checked.⇒Nya filmer och avsnitt visas i appen när ljud och undertexter har kontrollerats.
+Being converted⇒Konverteras
+Checking the sound⇒Ljudet kontrolleras
+Show now⇒Visa nu

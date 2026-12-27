@@ -839,10 +839,10 @@ function dialog(html, onSubmit) {
 
 /* ---------- overview ---------- */
 async function overview(main) {
-  const [o, scan, tv, live, proc, stats, acts, reqs, home, ver] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'),
+  const [o, scan, tv, live, proc, stats, acts, reqs, home, ver, ready] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'),
     api('/api/livetv/settings').catch(() => null), api('/api/streams').catch(() => []), api('/api/admin/processing').catch(() => null),
     api('/api/admin/stats').catch(() => null), api('/api/admin/activity?limit=8').catch(() => []), api('/api/requests').catch(() => []),
-    api('/api/home').catch(() => null), version()]);
+    api('/api/home').catch(() => null), version(), api('/api/admin/preparing').catch(() => [])]);
   const c = o.counts;
   const services = [[tr('Posters (TMDB)'), o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], [tr('Live TV'), tv && tv.configured]];
   const rep = scan.last_report;
@@ -893,10 +893,14 @@ async function overview(main) {
           <div class="muted small">${esc(x.step)}${x.eta_secs ? tr(' · {0} left', [dur(x.eta_secs)]) : ''}</div><div class="bar"><i style="width:${x.percent}%;"></i></div></div>`).join('')
           : `<div class="muted">${proc && proc.paused ? tr('Processing is paused.') : tr('Nothing is being converted.')}</div>`}
         ${proc ? `<div class="row" style="margin-top:8px"><div class="grow">${tr('Waiting to be converted')}</div><span>${proc.queued_count}</span></div>` : ''}
+        ${ready.length ? `<h3 style="margin-top:18px">${tr('Getting ready')}</h3><div class="muted small">${tr('New films and episodes appear in the app once their sound and subtitles are checked.')}</div>
+          ${ready.slice(0, 6).map(x => `<div class="row"><div class="grow"><div class="ellipsis">${esc(x.title)}</div><div class="muted small">${({ converting: tr('Being converted'), sound: tr('Checking the sound'), subtitles: tr('Fixing the subtitles') })[x.step] || tr('Waiting')}</div></div>
+            <button class="btn small" data-shownow="${x.kind}/${x.id}">${tr('Show now')}</button></div>`).join('')}
+          ${ready.length > 6 ? `<div class="muted small">${tr('and {0} more', [ready.length - 6])}</div>` : ''}` : ''}
       </div>
       <div class="panel s6"><h3><a href="#/requests" class="plain">${tr('Requests')}</a></h3>
         ${reqs.length ? reqs.slice().sort((a, b) => (b.status === 'failed') - (a.status === 'failed')).slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>
-          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}${r.status === 'failed' && r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div></div>${r.status === 'failed' ? `<button class="btn small" data-again="${r.id}">${tr('Try again')}</button>` : ''}<span class="pill">${esc(r.error ? tr('Problem') : r.status === 'downloading' ? tr('Downloading{0}', [r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '']) : r.status === 'sent' ? tr('Requested') : tr('Waiting'))}</span></div>`).join('') : '<div class="muted">' + tr('Nothing waiting. Everything asked for has arrived.') + '</div>'}
+          <div class="muted small">${esc(r.requested_by)} · ${esc(ago(r.created_at))}${r.status === 'failed' && r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div></div>${r.status === 'failed' ? `<button class="btn small" data-again="${r.id}">${tr('Try again')}</button>` : ''}<span class="pill">${esc(r.error ? tr('Problem') : r.status === 'downloading' ? tr('Downloading{0}', [r.progress ? ' ' + Math.round(100 * r.progress) + '%' : '']) : r.status === 'preparing' ? tr('Getting ready') : r.status === 'sent' ? tr('Requested') : tr('Waiting'))}</span></div>`).join('') : '<div class="muted">' + tr('Nothing waiting. Everything asked for has arrived.') + '</div>'}
       </div>
       ${recent.length ? `<div class="panel s12"><h3>${tr('Just added')}</h3><div class="posters" style="grid-template-columns:repeat(auto-fill,minmax(96px,1fr))">${recent.map(f => `<div class="poster" title="${esc(f.title)}">${f.poster_url ? `<img loading="lazy" src="${esc(f.poster_url)}?w=200" alt="">` : ''}<span>${esc(f.title)}</span></div>`).join('')}</div></div>` : ''}
       <div class="panel"><h3>${tr('Disks')} <a href="#/cleanup" class="btn small" style="margin-left:auto;text-decoration:none">${tr('Free up space')}</a></h3>
@@ -923,6 +927,7 @@ async function overview(main) {
     </div></div>`;
   main.querySelectorAll('[data-n]').forEach(el => main.classList.contains('quiet') ? el.textContent = (+el.dataset.n).toLocaleString(LOCALE) : countUp(el));
   requestAnimationFrame(() => main.querySelectorAll('[data-w]').forEach(i => i.style.width = i.dataset.w + '%'));
+  main.querySelectorAll('[data-shownow]').forEach(b => b.onclick = async () => { b.disabled = true; await api('/api/admin/preparing/' + b.dataset.shownow + '/show', { method: 'POST' }); route(true); });
   main.querySelectorAll('[data-again]').forEach(b => b.onclick = async () => { b.disabled = true; const r = await api(`/api/requests/${b.dataset.again}/retry`, { method: 'POST' }); toast(r && r.status === 'failed' ? tr('That didn\'t work either') : tr('Sent again')); route(true); });
   if ($('#vup')) $('#vup').onclick = () => askUpdate(ver, live.length, jobs.length, o.watching.length);
   if ($('#vback')) $('#vback').onclick = () => askBack(ver, live.length, jobs.length, o.watching.length);
@@ -1647,7 +1652,7 @@ async function requests(main) {
   const [list, cal] = await Promise.all([api('/api/requests'), api('/api/calendar').catch(() => null)]);
   const out = r => cal && notOut(cal.requests.find(x => x.kind === r.kind && x.tmdb_id === r.tmdb_id), cal.today);
   const hook = me.is_admin ? await api('/api/admin/hooks').catch(() => null) : null;
-  const label = { requested: tr('Asked for'), sent: tr('Requested'), downloading: tr('Downloading'), available: tr('Here'), failed: tr('Problem') };
+  const label = { requested: tr('Asked for'), sent: tr('Requested'), downloading: tr('Downloading'), preparing: tr('Getting ready'), available: tr('Here'), failed: tr('Problem') };
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Requests')}</h1><span class="sub">${me.is_admin ? tr('Everything the family asked for') : tr('What has been asked for')}</span></div>
     ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}?w=160')` : ''}"></div>
       <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? tr('Film') : tr('Show')}</span>

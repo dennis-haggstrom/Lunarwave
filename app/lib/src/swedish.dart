@@ -322,6 +322,7 @@ const swedish = <String, String>{
   'Here': 'Finns här',
   'Requested': 'Önskad',
   'Downloading': 'Laddas ner',
+  'Getting ready': 'Förbereds',
   'Couldn’t send': 'Kunde inte skickas',
   'Waiting for Sonarr': 'Väntar på Sonarr',
   'Waiting for Radarr': 'Väntar på Radarr',

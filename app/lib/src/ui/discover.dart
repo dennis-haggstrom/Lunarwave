@@ -251,6 +251,8 @@ String statusLabel(String status, bool isShow) => switch (status) {
       'available' => tr('Here'),
       'sent' => tr('Requested'),
       'downloading' => tr('Downloading'),
+      // It is here; its sound and subtitles are being checked.
+      'preparing' => tr('Getting ready'),
       'failed' => tr('Couldn\u2019t send'),
       _ => isShow ? tr('Waiting for Sonarr') : tr('Waiting for Radarr'),
     };
@@ -259,6 +261,7 @@ IconData statusIcon(String status) => switch (status) {
       'available' => Icons.check_rounded,
       'failed' => Icons.priority_high_rounded,
       'downloading' => Icons.downloading_rounded,
+      'preparing' => Icons.auto_fix_high_rounded,
       _ => Icons.schedule_rounded,
     };
 

@@ -105,6 +105,17 @@ a device⇒en enhet
 A sign-in as “{0}” failed (wrong name or password).⇒En inloggning som ”{0}” misslyckades (fel namn eller lösenord).
 {0} asked for {1}.⇒{0} önskade {1}.
 {0t} arrived in the library.⇒{0t} har kommit till biblioteket.
+{0} is in the app, but not everything could be put right: {1c}.⇒{0} finns i appen, men allt gick inte att rätta till: {1c}.
+{0} is in the app before its sound and subtitles are checked, because processing is paused.⇒{0} finns i appen innan ljud och undertexter har kontrollerats, eftersom bearbetningen är pausad.
+{0} is in the app before its sound and subtitles are checked, because that took more than {1} hours.⇒{0} finns i appen innan ljud och undertexter har kontrollerats, eftersom det tog mer än {1} timmar.
+{0t} (S{1}E{2})⇒{0t} (S{1}E{2})
+no English subtitles⇒engelska undertexter saknas
+no Swedish subtitles⇒svenska undertexter saknas
+fixing the subtitles failed⇒det gick inte att rätta undertexterna
+the sound couldn't be checked⇒ljudet kunde inte kontrolleras
+the sound tracks are in different languages⇒ljudspåren är på olika språk
+the sound may be a commentary⇒ljudet kan vara ett kommentarspår
+one of the sound tracks may be a commentary⇒ett av ljudspåren kan vara ett kommentarspår
 A request⇒Ett önskemål
 Database backed up ({0}).⇒Databasen säkerhetskopierad ({0}).
 The nightly database backup failed: {0}⇒Nattens säkerhetskopiering av databasen misslyckades: {0}

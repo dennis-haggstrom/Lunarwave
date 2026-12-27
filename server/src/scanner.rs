@@ -119,6 +119,9 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                 .into_iter()
                 .map(|(p, size, gone)| (p, (size, gone)))
                 .collect();
+        // New ones are finished before they are shown (prepare.rs), but not
+        // when a whole collection comes in at once.
+        let hold = !before.is_empty() && files.iter().filter(|f| !before.contains_key(&f.0)).count() <= crate::prepare::MANY_FILMS;
         for (path, size, parsed) in files {
             if before.get(&path) == Some(&(Some(size as i64), false)) {
                 report.found += 1;
@@ -128,6 +131,11 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
             crate::processing::library_changed();
             report.found += 1;
             seen.insert(path.clone());
+            // Another file under the same name. (The same one, back again:
+            // its disk was away for a while.)
+            let old = before.get(&path);
+            let mut gone = old.is_some_and(|b| b.1);
+            let mut better = old.is_some_and(|b| b.0 != Some(size as i64)) && crate::prepare::replaced(state, &path).await;
             let mut existing: Option<(i64,)> =
                 sqlx::query_as("SELECT id FROM movies WHERE path = ?")
                     .bind(&path)
@@ -138,6 +146,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                 // new name): keep the film, its progress and its date, and
                 // point it at the new file.
                 if let Some(id) = replaced_film(state, &path, &on_disk).await? {
+                    gone = sqlx::query_scalar("SELECT missing FROM movies WHERE id = ?").bind(id).fetch_one(&state.db).await?;
                     sqlx::query("UPDATE movies SET path = ? WHERE id = ?")
                         .bind(&path)
                         .bind(id)
@@ -145,16 +154,20 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                         .await?;
                     tracing::info!("film {id} now plays {path}");
                     existing = Some((id,));
+                    better = crate::prepare::replaced(state, &path).await;
                 }
             }
-            if existing.is_some() {
+            if let Some((id,)) = existing {
+                if better && hold {
+                    crate::prepare::add(&state.db, "movie", id, gone).await?;
+                }
                 sqlx::query("UPDATE movies SET size_bytes = ?, missing = 0 WHERE path = ?")
                     .bind(size as i64)
                     .bind(&path)
                     .execute(&state.db)
                     .await?;
             } else {
-                sqlx::query(
+                let id = sqlx::query(
                     "INSERT INTO movies (path, title, year, tmdb_id, size_bytes, added_at) VALUES (?, ?, ?, ?, ?, ?)",
                 )
                 .bind(&path)
@@ -164,7 +177,11 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
                 .bind(size as i64)
                 .bind(now())
                 .execute(&state.db)
-                .await?;
+                .await?
+                .last_insert_rowid();
+                if hold {
+                    crate::prepare::add(&state.db, "movie", id, true).await?;
+                }
                 report.added += 1;
             }
         }
@@ -240,6 +257,7 @@ pub async fn scan(state: &AppState) -> anyhow::Result<ScanReport> {
     crate::subcheck::spawn(state, false);
     crate::media::read_library_ahead(state);
     crate::processing::audio_check::after_scan(state);
+    crate::prepare::wake();
 
     tracing::info!(?report, "library scan finished");
     if report.added > 0 || report.shows_added > 0 || report.removed > 0 {

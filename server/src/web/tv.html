@@ -671,7 +671,7 @@ function discover() {
   } else d.then(fill).catch(function (e) { toast(e.message); focus($('.nav.sel')); });
 }
 function foundCard(it, can) {
-  var status = it.library_id ? tr('In your library') : it.request_status ? ({ pending: tr('Requested'), requested: tr('Requested'), downloading: tr('Downloading'), failed: tr('Failed'), available: tr('Here') }[it.request_status] || tr('Requested')) : '';
+  var status = it.library_id ? tr('In your library') : it.request_status ? ({ pending: tr('Requested'), requested: tr('Requested'), downloading: tr('Downloading'), preparing: tr('Getting ready'), failed: tr('Failed'), available: tr('Here') }[it.request_status] || tr('Requested')) : '';
   var c = el('<div class="card"><div class="pic" style="background-image:url(\'' + esc(it.poster_url || '') + '\')">' + (it.poster_url ? '' : esc(it.title)) + '</div>' +
     (status ? '<div class="tag">' + esc(status) + '</div>' : '') + '</div>');
   c.onfocus2 = function () { showDetail(it, it.kind === 'show'); };
