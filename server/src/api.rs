@@ -1212,10 +1212,19 @@ async fn streams(CurrentUser(who, _): CurrentUser) -> Json<Vec<crate::media::Liv
     )
 }
 
+#[derive(Deserialize)]
+struct VideoQuery {
+    /// For the film's page: with the picture's badges, which take a closer
+    /// look into the file. The players ask without it.
+    file: Option<u8>,
+}
+
 async fn movie_video(
     State(s): State<AppState>,
     _: CurrentUser,
     Path(id): Path<i64>,
+    Query(q): Query<VideoQuery>,
 ) -> ApiResult<crate::media::VideoInfo> {
-    Ok(Json(crate::media::video_info(&movie_path(&s, id).await?).await))
+    let path = movie_path(&s, id).await?;
+    Ok(Json(if q.file == Some(1) { crate::media::film_info(&path).await } else { crate::media::video_info(&path).await }))
 }

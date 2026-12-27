@@ -957,7 +957,8 @@ pub struct VideoInfo {
     /// Dolby Vision profile and its fallback (0 = none: DV-only).
     pub dv_profile: Option<i64>,
     pub dv_compat: Option<i64>,
-    /// What the film's page shows as badges: Dolby Vision, and the sound
+    /// What the film's page shows as badges: the picture ("4K", "Dolby
+    /// Vision", "HDR10") and the sound
     /// ("Dolby Atmos", "Dolby Digital Plus 5.1").
     pub badges: Vec<String>,
     /// How big the file is, in bytes.
@@ -1015,10 +1016,59 @@ pub async fn video_info(path: &str) -> VideoInfo {
         dv_compat: dovi.and_then(|d| d["dv_bl_signal_compatibility_id"].as_i64()),
         primaries: v.color_primaries,
         pix_fmt: v.pix_fmt,
-        badges: dv.then(|| "Dolby Vision".to_string()).into_iter().chain(sound_badges(&sound)).collect(),
+        badges: sound_badges(&sound),
         size: tokio::fs::metadata(path).await.ok().map(|m| m.len()),
         secs: length(path).await,
     }
+}
+
+/// video_info for a film's page: the badges start with the picture's. HDR10+
+/// is only told inside the pictures, so this looks at the first one too.
+pub async fn film_info(path: &str) -> VideoInfo {
+    let mut v = video_info(path).await;
+    let plus = v.transfer.as_deref() == Some("smpte2084") && has_hdr10_plus(path).await;
+    let mut badges = picture_badges(&v, plus);
+    badges.append(&mut v.badges);
+    v.badges = badges;
+    v
+}
+
+async fn has_hdr10_plus(path: &str) -> bool {
+    let look = Command::new("ffprobe")
+        .args(["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_frames"])
+        .args(["-show_entries", "frame=side_data_list", "-of", "json"])
+        .arg(path)
+        .kill_on_drop(true)
+        .output();
+    match tokio::time::timeout(std::time::Duration::from_secs(8), look).await {
+        Ok(Ok(out)) => String::from_utf8_lossy(&out.stdout).contains("SMPTE2094-40"),
+        _ => false,
+    }
+}
+
+/// The picture's size and HDR formats. A Dolby Vision film usually has HDR10
+/// under it, for screens without Dolby Vision: then both are told.
+fn picture_badges(v: &VideoInfo, hdr10_plus: bool) -> Vec<String> {
+    let (w, h) = (v.width.unwrap_or(0), v.height.unwrap_or(0));
+    // By the width too: a wide film in 4K is not 2160 lines high.
+    let size = match () {
+        _ if w > 3000 || h > 1600 => "4K",
+        _ if w > 1700 || h > 900 => "1080p",
+        _ if w > 1100 || h > 600 => "720p",
+        _ => "",
+    };
+    // Profile 5 and the like: nothing a screen without Dolby Vision can use.
+    let only_dv = v.dolby_vision && v.dv_compat == Some(0);
+    let hdr = match v.transfer.as_deref() {
+        _ if only_dv => "",
+        Some("smpte2084") if hdr10_plus => "HDR10+",
+        Some("smpte2084") => "HDR10",
+        Some("arib-std-b67") => "HLG",
+        _ if v.hdr && !v.dolby_vision => "HDR",
+        _ => "",
+    };
+    let dv = if v.dolby_vision { "Dolby Vision" } else { "" };
+    [size, dv, hdr].into_iter().filter(|b| !b.is_empty()).map(String::from).collect()
 }
 
 /// The best sound of a film as badges, in its first track's language and
@@ -1351,7 +1401,7 @@ mod green_tests {
 
 #[cfg(test)]
 mod badge_tests {
-    use super::sound_badges;
+    use super::{picture_badges, sound_badges, VideoInfo};
     use serde_json::{json, Value};
 
     fn badges(audio: Value) -> Vec<String> {
@@ -1375,6 +1425,30 @@ mod badge_tests {
         assert_eq!(one("aac", Some("LC"), 2), ["AAC Stereo"]);
         assert_eq!(one("opus", None, 8), ["Opus 7.1"]);
         assert!(badges(json!([])).is_empty());
+    }
+
+    #[test]
+    fn names_the_picture() {
+        let of = |width, transfer: &str, dv: Option<i64>, plus| {
+            let v = VideoInfo {
+                width: Some(width),
+                height: Some(800),
+                transfer: Some(transfer.into()),
+                hdr: transfer != "bt709",
+                dolby_vision: dv.is_some(),
+                dv_compat: dv,
+                ..Default::default()
+            };
+            picture_badges(&v, plus)
+        };
+        assert_eq!(of(3840, "smpte2084", None, false), ["4K", "HDR10"]);
+        assert_eq!(of(3840, "smpte2084", None, true), ["4K", "HDR10+"]);
+        assert_eq!(of(3840, "smpte2084", Some(1), false), ["4K", "Dolby Vision", "HDR10"]);
+        assert_eq!(of(3840, "smpte2084", Some(0), false), ["4K", "Dolby Vision"]);
+        assert_eq!(of(1920, "arib-std-b67", None, false), ["1080p", "HLG"]);
+        assert_eq!(of(1920, "bt709", None, false), ["1080p"]);
+        assert_eq!(of(3840, "unknown", None, false), ["4K", "HDR"]);
+        assert!(picture_badges(&VideoInfo::default(), false).is_empty());
     }
 
     #[test]
