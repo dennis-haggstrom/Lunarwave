@@ -19,12 +19,16 @@ const RPU: u8 = 62;
 const ENHANCEMENT: u8 = 63;
 const DELIMITER: u8 = 35;
 
-/// The Dolby Vision data of a film, in the order the pictures are shown.
-pub struct Rpus(Vec<Vec<u8>>);
+/// The Dolby Vision data of a film, in the order the pictures are shown,
+/// and when each one is.
+pub struct Rpus {
+    data: Vec<Vec<u8>>,
+    times: Vec<f64>,
+}
 
 impl Rpus {
     pub fn len(&self) -> usize {
-        self.0.len()
+        self.data.len()
     }
 }
 
@@ -43,9 +47,19 @@ impl Drop for Killed {
     }
 }
 
+/// A file that is only needed until here.
+struct Gone(std::path::PathBuf);
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Reads the Dolby Vision data of every picture in `src`.
 pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
-    let order = shown_order(src, stop)?;
+    let mut times = times(src, stop)?;
+    let order = ranks(&times);
     let mut found: Vec<Vec<u8>> = vec![Vec::new(); order.len()];
     let mut n = 0;
     pictures(src, stop, |units| {
@@ -57,7 +71,47 @@ pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
         Ok(())
     })?;
     ensure!(n == order.len(), "{n} pictures were read, the file says {}", order.len());
-    Ok(Rpus(found))
+    times.sort_by(f64::total_cmp);
+    Ok(Rpus { data: found, times })
+}
+
+/// Whose data each picture of the new file gets, both in the order they are
+/// shown. A few pictures of the original may be missing: where a film was
+/// joined, or its file is damaged, some can't be decoded, by a player either.
+fn whose(rpus: &[f64], made: &[f64], frame: f64) -> anyhow::Result<Vec<usize>> {
+    let (had, has) = (rpus.len(), made.len());
+    if had == has {
+        return Ok((0..has).collect());
+    }
+    ensure!(
+        has < had && has > 0 && had - has <= (had / 1000).max(24),
+        "the new picture has {has} frames, the original {had}: the Dolby Vision data doesn't fit"
+    );
+    // The new file may count its time from another start. One of its ends is
+    // sure to be there, or both start at the same time.
+    let starts = [0.0, rpus[0] - made[0], rpus[had - 1] - made[has - 1]];
+    starts
+        .iter()
+        .find_map(|shift| {
+            let mut from = 0;
+            made.iter()
+                .map(|t| {
+                    let t = t + shift;
+                    let at = from + rpus[from..].iter().position(|r| *r > t - frame * 0.4)?;
+                    from = at + 1;
+                    ((rpus[at] - t).abs() < frame * 0.4).then_some(at)
+                })
+                .collect::<Option<Vec<_>>>()
+        })
+        .with_context(|| format!("{} of the original's pictures can't be read, and the times of the others don't match", had - has))
+}
+
+/// Seconds per picture, from "24000/1001".
+fn frame_time(fps: &str) -> anyhow::Result<f64> {
+    let (n, d) = fps.split_once('/').unwrap_or((fps, "1"));
+    let t = d.parse::<f64>()? / n.parse::<f64>()?;
+    ensure!(t.is_finite() && t > 0.0, "the film doesn't say how many pictures it has a second");
+    Ok(t)
 }
 
 /// The same data, as profile 8 (which has no second layer).
@@ -73,17 +127,15 @@ fn for_new_picture(nal: &[u8]) -> anyhow::Result<Vec<u8>> {
 
 /// Puts `rpus` into the pictures of `made` (same film, new encode) and saves
 /// that as `out`, with everything else `made` has. `fps` is "24000/1001".
-pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> anyhow::Result<()> {
+/// How many of the original's pictures `made` doesn't have.
+pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> anyhow::Result<usize> {
     let bare = made.with_extension("hevc");
     let result = (|| {
         let times = times(made, stop)?;
         let order = ranks(&times);
-        ensure!(
-            order.len() == rpus.len(),
-            "the new picture has {} frames, the original {}: the Dolby Vision data doesn't fit",
-            order.len(),
-            rpus.len()
-        );
+        let mut shown = times.clone();
+        shown.sort_by(f64::total_cmp);
+        let whose = whose(&rpus.times, &shown, frame_time(fps)?)?;
         let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&bare)?);
         let mut n = 0;
         pictures(made, stop, |units| {
@@ -94,23 +146,21 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
             }
             // Last in its picture, as the standard says.
             w.write_all(&[0, 0, 0, 1])?;
-            w.write_all(&rpus.0[at])?;
+            w.write_all(&rpus.data[whose[at]])?;
             Ok(())
         })?;
         ensure!(n == order.len(), "{n} pictures were written, expected {}", order.len());
         w.flush()?;
         drop(w);
-        let first = times.iter().copied().fold(f64::INFINITY, f64::min);
-        merge(&bare, made, fps, first, out, stop)?;
-        // The times were worked out anew: every picture where it was?
-        let (mut was, mut is) = (times.clone(), self::times(out, stop)?);
-        was.sort_by(f64::total_cmp);
+        merge(&bare, made, fps, &shown, out, stop)?;
+        // Every picture where it was?
+        let mut is = self::times(out, stop)?;
         is.sort_by(f64::total_cmp);
         ensure!(
-            was.len() == is.len() && was.iter().zip(&is).all(|(a, b)| (a - b).abs() < 0.03),
-            "the pictures don't come at a steady pace, so the new file would drift from the sound"
+            shown.len() == is.len() && shown.iter().zip(&is).all(|(a, b)| (a - b).abs() < 0.03),
+            "the pictures of the new file don't come when they should"
         );
-        Ok(())
+        Ok(rpus.len() - shown.len())
     })();
     let _ = std::fs::remove_file(&bare);
     if result.is_err() {
@@ -119,14 +169,22 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
     result
 }
 
-fn merge(bare: &Path, rest: &Path, fps: &str, first: f64, out: &Path, stop: Stop) -> anyhow::Result<()> {
+fn merge(bare: &Path, rest: &Path, fps: &str, shown: &[f64], out: &Path, stop: Stop) -> anyhow::Result<()> {
     let said = tempfile_beside(out);
+    // A bare stream has no times: one line per picture, as they are shown.
+    let list = out.with_extension("times.txt");
+    let mut lines = String::from("# timestamp format v2\n");
+    for t in exact(shown, frame_time(fps)?) {
+        lines.push_str(&format!("{:.6}\n", t * 1000.0));
+    }
+    std::fs::write(&list, lines)?;
+    let _list = Gone(list.clone());
     let mut child = Killed(
         Command::new("mkvmerge")
             .args(["--quiet", "--output"])
             .arg(out)
             .args(["--default-duration", &format!("0:{fps}p")])
-            .args(["--sync", &format!("0:{}", (first * 1000.0).round() as i64)])
+            .args(["--timestamps", &format!("0:{}", list.display())])
             .arg(bare)
             .arg("--no-video")
             .arg(rest)
@@ -151,6 +209,15 @@ fn merge(bare: &Path, rest: &Path, fps: &str, first: f64, out: &Path, stop: Stop
     // 1 = done, with warnings.
     ensure!(matches!(status.code(), Some(0 | 1)), "mkvmerge failed: {}", words.lines().last().unwrap_or("no message"));
     Ok(())
+}
+
+/// The times without the rounding to whole milliseconds they have in a file:
+/// mkvmerge works out the pictures per second from them.
+fn exact(shown: &[f64], frame: f64) -> Vec<f64> {
+    let Some(first) = shown.first() else { return Vec::new() };
+    let on: Vec<f64> = shown.iter().map(|t| first + ((t - first) / frame).round() * frame).collect();
+    // Not a steady film: as they are.
+    if on.iter().zip(shown).all(|(a, b)| (a - b).abs() < 0.003) { on } else { shown.to_vec() }
 }
 
 fn tempfile_beside(out: &Path) -> std::path::PathBuf {
@@ -183,10 +250,6 @@ fn times(path: &Path, stop: Stop) -> anyhow::Result<Vec<f64>> {
     ensure!(child.0.wait()?.success(), "ffprobe could not read the pictures");
     ensure!(!out.is_empty(), "no pictures");
     Ok(out)
-}
-
-fn shown_order(path: &Path, stop: Stop) -> anyhow::Result<Vec<usize>> {
-    Ok(ranks(&times(path, stop)?))
 }
 
 /// The place of each picture among all, by the time it is shown.

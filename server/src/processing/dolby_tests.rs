@@ -46,7 +46,9 @@ fn film(dir: &Path, profile: u8) -> PathBuf {
         // TrueHD needs -strict in ffmpeg's encoder.
         "-c:a", "truehd", "-strict", "-2", "-ac", "2", "-c:s", "srt", plain.to_str().unwrap(),
     ]);
-    let order = shown_order(&plain, &|| false).unwrap();
+    let mut shown = times(&plain, &|| false).unwrap();
+    let order = ranks(&shown);
+    shown.sort_by(f64::total_cmp);
     assert_eq!(order.len(), FRAMES);
     assert!(order.windows(2).any(|w| w[1] < w[0]), "the clip has no B-pictures");
     let mut w = std::fs::File::create(&bare).unwrap();
@@ -65,7 +67,7 @@ fn film(dir: &Path, profile: u8) -> PathBuf {
     })
     .unwrap();
     drop(w);
-    merge(&bare, &plain, "24000/1001", 0.0, &out, &|| false).unwrap();
+    merge(&bare, &plain, "24000/1001", &shown, &out, &|| false).unwrap();
     out
 }
 
@@ -79,7 +81,7 @@ async fn every_picture_gets_its_own_data_back() {
         assert_eq!(p.video().unwrap().dolby_vision(), Some(profile as i64));
 
         let rpus = read(&src, &|| false).unwrap();
-        let marks: Vec<_> = rpus.0.iter().map(|r| mark_of(r)).collect();
+        let marks: Vec<_> = rpus.data.iter().map(|r| mark_of(r)).collect();
         assert_eq!(marks, (0..FRAMES).map(|n| (8, n)).collect::<Vec<_>>());
 
         // Another encoder, with another order of pictures.
@@ -93,10 +95,11 @@ async fn every_picture_gets_its_own_data_back() {
 
         let q = crate::processing::probe::probe(out.to_str().unwrap()).await.unwrap();
         assert_eq!(q.video().unwrap().dolby_vision(), Some(8));
+        assert_eq!(q.video().unwrap().avg_frame_rate.as_deref(), Some("24000/1001"));
         assert!(q.audio()[0].is_codec("truehd"));
         assert_eq!(q.subtitles().len(), 1);
         let again = read(&out, &|| false).unwrap();
-        assert_eq!(again.0, rpus.0);
+        assert_eq!(again.data, rpus.data);
         // The sound is the very same.
         let hash = |f: &Path| Command::new("ffmpeg").args(["-loglevel", "error", "-i"]).arg(f).args(["-map", "0:a", "-c", "copy", "-f", "md5", "-"]).output().unwrap().stdout;
         assert_eq!(hash(&src), hash(&out));
@@ -105,17 +108,35 @@ async fn every_picture_gets_its_own_data_back() {
         run("ffmpeg", &["-loglevel", "error", "-y", "-i", out.to_str().unwrap(), "-map", "0:v", "-map", "0:a", "-c", "copy", "-f", "matroska", fixed.to_str().unwrap()]);
         let f = crate::processing::probe::probe(fixed.to_str().unwrap()).await.unwrap();
         assert_eq!(f.video().unwrap().dolby_vision(), Some(8));
-        assert_eq!(read(&fixed, &|| false).unwrap().0, rpus.0);
+        assert_eq!(read(&fixed, &|| false).unwrap().data, rpus.data);
         assert_eq!(hash(&fixed), hash(&src));
         // Nothing half-made is left behind.
         assert!(!made.with_extension("hevc").exists());
 
+        // Pictures that couldn't be decoded, in the middle and at the start:
+        // the others keep their own data and their times.
+        for lost in ["between(n,20,22)+eq(n,50)", "lt(n,2)+eq(n,40)"] {
+            let made = dir.path().join("lost.mkv");
+            run("ffmpeg", &[
+                "-loglevel", "error", "-y", "-i", src.to_str().unwrap(), "-map", "0", "-c", "copy", "-c:v", "libx265", "-preset", "fast",
+                "-vf", &format!("select='not({lost})'"), "-x265-params", "log-level=error:bframes=2:b-adapt=0", "-fps_mode", "passthrough",
+                "-pix_fmt", "yuv420p10le", made.to_str().unwrap(),
+            ]);
+            put_back(&made, &rpus, "24000/1001", &out, &|| false).unwrap();
+            let again = read(&out, &|| false).unwrap();
+            assert!(again.len() < FRAMES);
+            for (d, t) in again.data.iter().zip(&again.times) {
+                assert_eq!(mark_of(d).1, (t * 24000.0 / 1001.0).round() as usize, "{lost}");
+            }
+            assert_eq!(hash(&src), hash(&out));
+            let q = crate::processing::probe::probe(out.to_str().unwrap()).await.unwrap();
+            assert_eq!(q.video().unwrap().avg_frame_rate.as_deref(), Some("24000/1001"), "{lost}");
+        }
+
         // Data of another film (one picture short) is refused.
-        let short = Rpus(rpus.0[1..].to_vec());
+        let short = Rpus { data: rpus.data[1..].to_vec(), times: rpus.times[1..].to_vec() };
         assert!(put_back(&made, &short, "24000/1001", &out, &|| false).is_err());
         assert!(!out.exists());
-        // And so is a wrong pace.
-        assert!(put_back(&made, &rpus, "25/1", &out, &|| false).unwrap_err().to_string().contains("steady pace"));
         // Stop stops.
         assert!(read(&src, &|| true).err().unwrap().to_string().contains(STOPPED));
     }
@@ -139,4 +160,22 @@ fn cuts_a_stream_into_pictures_wherever_the_chunks_end() {
         s.end(&mut each).unwrap();
         assert_eq!(got, vec![vec![DELIMITER, 1, 1], vec![DELIMITER, 1]], "chunks of {size}");
     }
+}
+
+#[test]
+fn only_a_few_pictures_may_be_missing() {
+    let f = 1.0 / 24.0;
+    let film: Vec<f64> = (0..5000).map(|n| n as f64 * f).collect();
+    let without = |lost: std::ops::Range<usize>, shift: f64| -> Vec<f64> { film.iter().enumerate().filter(|(n, _)| !lost.contains(n)).map(|(_, t)| t + shift).collect() };
+    let of = |lost: std::ops::Range<usize>| -> Vec<usize> { (0..5000).filter(|n| !lost.contains(n)).collect() };
+    assert_eq!(whose(&film, &film, f).unwrap(), of(0..0));
+    assert_eq!(whose(&film, &without(100..109, 0.0), f).unwrap(), of(100..109));
+    // The new file starts counting later, or the first pictures are gone.
+    assert_eq!(whose(&film, &without(100..109, 0.5), f).unwrap(), of(100..109));
+    assert_eq!(whose(&film, &without(0..3, 0.0), f).unwrap(), of(0..3));
+    assert_eq!(whose(&film, &without(4990..5000, 0.0), f).unwrap(), of(4990..5000));
+    assert!(whose(&film, &without(100..200, 0.0), f).is_err());
+    assert!(whose(&film[1..], &film, f).is_err());
+    let odd: Vec<f64> = without(100..109, 0.0).iter().map(|t| t * 1.001).collect();
+    assert!(whose(&film, &odd, f).is_err());
 }
