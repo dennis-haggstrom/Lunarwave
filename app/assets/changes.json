@@ -1,5 +1,21 @@
 [
  {
+  "id": 64,
+  "date": "2026-12-27",
+  "title": "Volume and full screen for live TV on computers",
+  "items": [
+   "Change the volume with the slider, the mouse wheel or + and −; M turns the sound off",
+   "Full screen with the button, F or a double click; Escape leaves it"
+  ],
+  "sv": {
+   "title": "Volym och helskärm för live-tv på datorn",
+   "items": [
+    "Ändra volymen med reglaget, mushjulet eller + och −; M stänger av ljudet",
+    "Helskärm med knappen, F eller ett dubbelklick; Escape lämnar den"
+   ]
+  }
+ },
+ {
   "id": 63,
   "date": "2026-12-27",
   "title": "Dolby Vision in extended editions",
@@ -302,20 +318,6 @@
     "Bilderna i Näst på tur och på avsnitt är skarpa",
     "Den rörliga bilden på Hem är mycket tydligare",
     "Filmer med en liten bakgrundsbild får en större"
-   ]
-  }
- },
- {
-  "id": 44,
-  "date": "2026-12-25",
-  "title": "Downloads no longer get stuck because of their name",
-  "items": [
-   "When Sonarr or Radarr is unsure about a file's name, Lunarwave finishes the import"
-  ],
-  "sv": {
-   "title": "Nedladdningar fastnar inte längre på grund av namnet",
-   "items": [
-    "När Sonarr eller Radarr är osäker på ett filnamn slutför Lunarwave importen"
    ]
   }
  }
