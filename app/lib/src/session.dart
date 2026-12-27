@@ -618,6 +618,10 @@ class Session extends ChangeNotifier {
   /// auto, surround or stereo.
   String get audioChoice => _prefs.getString('audio') ?? 'auto';
   set audioChoice(String v) => _prefs.setString('audio', v);
+  /// How loud live TV was last on this computer (never 0: a muted channel
+  /// comes back with sound next time).
+  double get tvVolume => _prefs.getDouble('tv.volume') ?? 100;
+  set tvVolume(double v) => _prefs.setDouble('tv.volume', v);
   /// Night mode: quieter bangs, clearer voices. Kept on this device until
   /// it is turned off.
   bool get nightMode => _prefs.getBool('night') ?? false;

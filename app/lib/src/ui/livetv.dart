@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent, PointerSignalEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -19,6 +20,7 @@ import '../session.dart';
 import '../sub_look.dart';
 import 'catchup.dart';
 import 'player.dart' show WarmPlayer;
+import 'player_controls.dart' show VolumeControl;
 import 'screen_scale.dart';
 import 'theme.dart';
 import 'wave.dart';
@@ -984,6 +986,39 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
 
   ChannelInfo get _channel => widget.channels[_index];
 
+  // ---- computers: sound and full screen ----
+  static final bool _desktop = !Device.isTv && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+  static const _mkChannel = MethodChannel('com.alexmercerind/media_kit_video');
+  bool _fullscreen = false;
+  late final Session _session = SessionScope.read(context);
+
+  Future<void> _toggleFullscreen() async {
+    try {
+      await _mkChannel.invokeMethod(_fullscreen ? 'Utils.ExitNativeFullscreen' : 'Utils.EnterNativeFullscreen');
+      if (mounted) setState(() => _fullscreen = !_fullscreen);
+    } catch (_) {}
+    if (mounted) _showInfo();
+  }
+
+  void _louder(double by) {
+    // While casting the sound is on the TV.
+    if (_casting) return;
+    _player.setVolume((_player.state.volume + by).clamp(0, 100));
+    _showInfo();
+  }
+
+  /// Off, or back to how loud it was.
+  void _mute() {
+    if (_casting) return;
+    _player.setVolume(_player.state.volume > 0 ? 0 : _session.tvVolume);
+    _showInfo();
+  }
+
+  void _wheel(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent || e.scrollDelta.dy == 0) return;
+    _louder(e.scrollDelta.dy < 0 ? 5 : -5);
+  }
+
   void _openGuide() {
     setState(() {
       _guide = true;
@@ -1075,6 +1110,12 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       // The speed of the last film would still be set.
       p.setRate(1);
       p.onNoSound = _noSound;
+    }
+    if (_desktop) {
+      _player.setVolume(_session.tvVolume);
+      _subs.add(_player.stream.volume.listen((v) {
+        if (v > 0) _session.tvVolume = v;
+      }));
     }
     // The TV's screensaver stays away while a channel plays.
     _subs.add(_player.stream.playing.listen((p) => screensaverHold.value = p));
@@ -1248,6 +1289,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     }
     _stall.dispose();
     _reconnect.dispose();
+    if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
     _trouble.tell('player: live TV', _channel.name);
     screensaverHold.value = false;
     _player.dispose();
@@ -1260,6 +1302,25 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     if (_digitOf(k) case final d? when e is KeyDownEvent) {
       _digit(d);
       return KeyEventResult.handled;
+    }
+    if (_desktop && e is! KeyUpEvent) {
+      if (k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) {
+        if (e is KeyDownEvent) _toggleFullscreen();
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.keyM) {
+        if (e is KeyDownEvent) _mute();
+        return KeyEventResult.handled;
+      }
+      // Up and down change channel here, so the sound has + and −.
+      if (k == LogicalKeyboardKey.add || k == LogicalKeyboardKey.equal || k == LogicalKeyboardKey.numpadAdd) {
+        _louder(5);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.minus || k == LogicalKeyboardKey.numpadSubtract) {
+        _louder(-5);
+        return KeyEventResult.handled;
+      }
     }
     if (_guide) {
       // The mini guide has the remote: up/down move, OK switches, back or
@@ -1300,7 +1361,14 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       // button is let go, so leave on the release and keep both halves:
       // leaving on the press let the release reach the list as a second
       // back, which closed the app.
-      if (e is KeyUpEvent) Navigator.of(context).maybePop();
+      if (e is KeyUpEvent) {
+        // Out of full screen first, then back to the channels.
+        if (_fullscreen) {
+          _toggleFullscreen();
+        } else {
+          Navigator.of(context).maybePop();
+        }
+      }
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -1334,6 +1402,18 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
           },
           child: Stack(fit: StackFit.expand, children: [
             if (!_exo) LookedVideo(controller: _video),
+            // Only the picture listens for a double click, not the buttons:
+            // two quick clicks on Next channel are two channels.
+            if (_desktop)
+              Listener(
+                onPointerSignal: _wheel,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  excludeFromSemantics: true,
+                  onTap: () => _guide ? setState(() => _guide = false) : _showInfo(),
+                  onDoubleTap: _toggleFullscreen,
+                ),
+              ),
             if (_casting)
               Center(
                 child: Padding(
@@ -1454,6 +1534,19 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                               ],
                             ]),
                           ),
+                          if (_desktop) ...[
+                            const SizedBox(width: 16),
+                            // The arrow keys stay with the channels after
+                            // the slider was used.
+                            if (!_casting) ExcludeFocus(child: VolumeControl(player: _player, onChange: _showInfo, onMute: _mute)),
+                            const SizedBox(width: 8),
+                            IconButton.filledTonal(
+                              tooltip: _fullscreen ? tr('Leave full screen') : tr('Full screen'),
+                              onPressed: _toggleFullscreen,
+                              icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
                           Column(mainAxisSize: MainAxisSize.min, children: [
                             IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
                             const SizedBox(height: 8),

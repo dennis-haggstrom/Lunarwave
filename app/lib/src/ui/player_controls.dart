@@ -329,7 +329,7 @@ class _PlayerControlsState extends State<PlayerControls> {
                 const Spacer(),
                 ...widget.buttons,
                 if (desktop) ...[
-                  _Volume(player: widget.player, onChange: _show),
+                  VolumeControl(player: widget.player, onChange: _show),
                   round(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded, _toggleFullscreen,
                       tip: _fullscreen ? tr('Leave full screen') : tr('Full screen')),
                 ],
@@ -496,10 +496,13 @@ class _Timeline extends StatelessWidget {
   }
 }
 
-class _Volume extends StatelessWidget {
+/// Computers: the speaker button (mute) and the volume slider.
+class VolumeControl extends StatelessWidget {
   final Player player;
   final VoidCallback onChange;
-  const _Volume({required this.player, required this.onChange});
+  /// What the speaker button does, instead of going between 0 and 100.
+  final VoidCallback? onMute;
+  const VolumeControl({required this.player, required this.onChange, this.onMute, super.key});
 
   @override
   Widget build(BuildContext context) => StreamBuilder<double>(
@@ -511,7 +514,11 @@ class _Volume extends StatelessWidget {
             IconButton(
               tooltip: v > 0 ? tr('Mute') : tr('Sound on'),
               onPressed: () {
-                player.setVolume(v > 0 ? 0 : 100);
+                if (onMute case final mute?) {
+                  mute();
+                } else {
+                  player.setVolume(v > 0 ? 0 : 100);
+                }
                 onChange();
               },
               icon: Icon(v == 0 ? Icons.volume_off_rounded : (v < 50 ? Icons.volume_down_rounded : Icons.volume_up_rounded), color: Colors.white),
