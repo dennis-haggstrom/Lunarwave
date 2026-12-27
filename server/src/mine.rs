@@ -130,6 +130,8 @@ async fn new_episodes(State(s): State<AppState>, CurrentUser(u, _): CurrentUser,
     let Some(after) = q.after else {
         return Ok(Json(NewEpisodes { last, items: vec![] }));
     };
+    // Never back: what was told once isn't told again.
+    let last = last.max(after);
     let items = sqlx::query_as::<_, NewEpisode>(
         "SELECT e.id, e.show_id, s.title AS show_title, e.season, e.episode, e.title FROM episodes e \
          JOIN shows s ON s.id = e.show_id JOIN follows f ON f.show_id = e.show_id AND f.user_id = ? \
