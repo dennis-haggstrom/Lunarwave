@@ -160,6 +160,10 @@ async fn every_box_can_run() {
             let to = l.media.join(format!("t{i}")).join(from.file_name().unwrap());
             std::fs::create_dir_all(to.parent().unwrap()).unwrap();
             std::fs::copy(&from, &to).unwrap();
+            // A cover next to the song, so the test asks nothing of MusicBrainz.
+            if kind == "album_art_embedder" {
+                l.picture(&format!("t{i}/cover.jpg"));
+            }
             // There is no GPU where this is tested.
             let more = if matches!(kind.as_str(), "b_video_codec" | "b_video_encode_optimized_manual") { json!({"v_codec": "libx265"}) } else { json!({}) };
             let (r, log) = l.go(&to, &[with(&kind, more)], false).await;
