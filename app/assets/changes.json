@@ -1,5 +1,19 @@
 [
  {
+  "id": 61,
+  "date": "2026-12-27",
+  "title": "Subtitles from the start",
+  "items": [
+   "Subtitles are there from the start of the film, also in big films on the Chromecast. The server gets them ready ahead of time"
+  ],
+  "sv": {
+   "title": "Undertexter från början",
+   "items": [
+    "Undertexterna finns där från filmens början, även i stora filmer på Chromecast. Servern förbereder dem i förväg"
+   ]
+  }
+ },
+ {
   "id": 60,
   "date": "2026-12-26",
   "title": "A smarter commentary check",
@@ -306,24 +320,6 @@
    "items": [
     "En bock visar vad du har sett",
     "En tunn linje visar hur långt du har kommit i det du har börjat på"
-   ]
-  }
- },
- {
-  "id": 41,
-  "date": "2026-12-25",
-  "title": "Looks right on every screen",
-  "items": [
-   "On big and 4K monitors, text, posters and menus grow with the window",
-   "On ultrawide monitors, channels and episodes sit in two columns and film pictures are no longer cut to a strip",
-   "The web page grows on big monitors too"
-  ],
-  "sv": {
-   "title": "Ser bra ut på alla skärmar",
-   "items": [
-    "På stora skärmar och 4K-skärmar växer text, affischer och menyer med fönstret",
-    "På ultrabreda skärmar visas kanaler och avsnitt i två spalter, och filmbilderna beskärs inte längre till en remsa",
-    "Webbsidan växer också på stora skärmar"
    ]
   }
  }

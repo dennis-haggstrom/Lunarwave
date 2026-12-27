@@ -791,20 +791,20 @@ async fn read_subtitles(config: &crate::Config, path: &str) {
 }
 
 /// The same for the whole library, after a scan, newest first: whatever is
-/// played has its subtitles from the first line. It waits while anyone
-/// watches, and each file is done once, until it changes.
+/// played has its subtitles from the first line. It goes on while someone
+/// watches (Dennis wants both at once), one file at a time, and each file is
+/// done once, until it changes.
 pub fn read_library_ahead(s: &crate::AppState) {
     static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let s = s.clone();
     tokio::spawn(async move {
         // The scan before is still at it; the next one takes what it missed.
         let Ok(_busy) = BUSY.try_lock() else { return };
-        read_library(&s, playing_now).await;
+        read_library(&s).await;
     });
 }
 
-/// `wait`: not now.
-pub(crate) async fn read_library(s: &crate::AppState, wait: impl Fn() -> bool) {
+pub(crate) async fn read_library(s: &crate::AppState) {
     let all: Vec<(String,)> = sqlx::query_as(
         "SELECT path FROM (SELECT path, added_at FROM movies WHERE missing = 0 UNION ALL SELECT path, added_at FROM episodes WHERE missing = 0) \
          ORDER BY julianday(added_at) DESC",
@@ -816,9 +816,6 @@ pub(crate) async fn read_library(s: &crate::AppState, wait: impl Fn() -> bool) {
         let Some(mark) = ahead_mark(&s.config, &path).await else { continue };
         if tokio::fs::try_exists(&mark).await.unwrap_or(false) {
             continue;
-        }
-        while wait() {
-            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
         }
         // Not in the queue of read_ahead: a film someone is about to
         // play must not wait behind the library.

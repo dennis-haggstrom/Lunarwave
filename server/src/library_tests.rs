@@ -388,7 +388,7 @@ async fn subtitles_are_read_before_anyone_plays() {
     let dir = s.config.data_dir.join("subtitles");
     let kept = |end: &str| std::fs::read_dir(&dir).map(|d| d.filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().ends_with(end)).count()).unwrap_or(0);
     let read = async |n: usize| {
-        crate::media::read_library(&s, || false).await;
+        crate::media::read_library(&s).await;
         assert_eq!((kept(".read"), kept(".vtt")), (n, n));
     };
     read(1).await;
