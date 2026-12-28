@@ -1,5 +1,35 @@
 [
  {
+  "id": 72,
+  "date": "2026-12-28",
+  "title": "Only the Dolby badges on films",
+  "items": [
+   "A film's page shows Dolby Vision, Dolby Atmos and Dolby Digital Plus, and no other formats"
+  ],
+  "sv": {
+   "title": "Bara Dolby-märken på filmer",
+   "items": [
+    "Filmens sida visar Dolby Vision, Dolby Atmos och Dolby Digital Plus, och inga andra format"
+   ]
+  }
+ },
+ {
+  "id": 71,
+  "date": "2026-12-28",
+  "title": "Pause live TV",
+  "items": [
+   "Pause a channel and go on from the same picture; space on computers, right and then OK on a remote",
+   "The live button takes you back to live"
+  ],
+  "sv": {
+   "title": "Pausa live-tv",
+   "items": [
+    "Pausa en kanal och fortsätt från samma bild; mellanslag på datorn, höger och sedan OK på fjärrkontrollen",
+    "Live-knappen tar dig tillbaka till live"
+   ]
+  }
+ },
+ {
   "id": 70,
   "date": "2026-12-27",
   "title": "Dolby stereo beside surround",
@@ -28,20 +58,6 @@
    "items": [
     "Kommentarkontrollen och undertexterna görs först, och under tiden står det Förbereds på din önskan",
     "Om något inte går att rätta visas filmen ändå och administratören får veta det"
-   ]
-  }
- },
- {
-  "id": 68,
-  "date": "2026-12-27",
-  "title": "More badges on films",
-  "items": [
-   "A film's page also shows 4K, HDR10, HDR10+ and HLG, next to the Dolby badges"
-  ],
-  "sv": {
-   "title": "Fler märken på filmer",
-   "items": [
-    "Filmens sida visar också 4K, HDR10, HDR10+ och HLG, bredvid Dolby-märkena"
    ]
   }
  },
@@ -294,22 +310,6 @@
     "Appen uppdaterar sig själv: när du stänger den i Windows, några minuter efter att du lämnat den på Android 12 och nyare. Du kan stänga av det under Inställningar",
     "På tv klipps affischer och kort inte längre av",
     "Undertexter som ligger i stora filmer visas på Chromecast och när du castar"
-   ]
-  }
- },
- {
-  "id": 51,
-  "date": "2026-12-26",
-  "title": "Keeper is now called Admin",
-  "items": [
-   "Keeper is now called Admin everywhere",
-   "The Android TV files are now called arm32 and arm32lite"
-  ],
-  "sv": {
-   "title": "Väktare heter nu admin",
-   "items": [
-    "Väktare heter nu admin överallt",
-    "Filerna för Android TV heter nu arm32 och arm32lite"
    ]
   }
  }
