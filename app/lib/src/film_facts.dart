@@ -40,7 +40,7 @@ class FilmFacts {
 
   /// What the file on the server is, for the film's page: the picture's
   /// height, whether it is HDR or Dolby Vision, its size in bytes, and the
-  /// badges ("Dolby Vision", "Dolby Digital Plus 5.1"; none from a server
+  /// badges ("Dolby Vision", "Dolby Digital Plus"; none from a server
   /// older than the app).
   static Future<({int height, int width, bool hdr, bool dolby, int bytes, List<String> badges})?> file(Session s, MediaKind kind, int id) =>
       _ask('${_of(kind, id)}/video?file=1', s, const Duration(seconds: 20), (r) {

@@ -1264,7 +1264,7 @@ function nextCard(e) {
 }
 const infoHead = x => `<div class="whero" style="${x.backdrop_url ? `background-image:linear-gradient(transparent 30%,#12141d),url('${esc(img(x.backdrop_url, 960))}')` : ''}">
   ${x.logo_url ? `<img src="${esc(img(x.logo_url, 960))}" alt="${esc(x.title)}" class="wlogo">` : `<h2>${esc(x.title)}</h2>`}</div>`;
-// Dolby Vision, Atmos, Dolby Digital Plus 5.1…, with the double D for Dolby's.
+// Dolby Vision, Atmos, Dolby Digital Plus, with the double D for Dolby's.
 const formatBadges = list => (list || []).map(b => `<span class="fmt">${b.startsWith('Dolby ') ? '<svg viewBox="0 0 18 12" aria-hidden="true"><path fill="currentColor" d="M0 0H2.3A6 6 0 0 1 2.3 12H0ZM18 0H15.7A6 6 0 0 0 15.7 12H18Z"/></svg>' : ''}${esc(b)}</span>`).join('');
 function filmInfo(f) {
   const facts = [f.year, f.runtime_min && clock(f.runtime_min * 60), f.rating && '★ ' + f.rating.toFixed(1), f.certification, genres(f.genres)].filter(Boolean).join(' · ');

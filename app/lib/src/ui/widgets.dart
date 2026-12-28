@@ -689,7 +689,7 @@ class RatingBadge extends StatelessWidget {
       );
 }
 
-/// What a film's picture or sound is ("Dolby Atmos", "Opus 5.1"), with the
+/// What a film's picture or sound is ("Dolby Atmos", "Dolby Vision"), with the
 /// double D in front of Dolby's own formats.
 class FormatBadge extends StatelessWidget {
   final String text;

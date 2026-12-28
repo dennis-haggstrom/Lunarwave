@@ -957,9 +957,7 @@ pub struct VideoInfo {
     /// Dolby Vision profile and its fallback (0 = none: DV-only).
     pub dv_profile: Option<i64>,
     pub dv_compat: Option<i64>,
-    /// What the film's page shows as badges: the picture ("4K", "Dolby
-    /// Vision", "HDR10") and the sound
-    /// ("Dolby Atmos", "Dolby Digital Plus 5.1").
+    /// What the film's page shows as badges, see [dolby_badges].
     pub badges: Vec<String>,
     /// How big the file is, in bytes.
     pub size: Option<u64>,
@@ -1016,114 +1014,31 @@ pub async fn video_info(path: &str) -> VideoInfo {
         dv_compat: dovi.and_then(|d| d["dv_bl_signal_compatibility_id"].as_i64()),
         primaries: v.color_primaries,
         pix_fmt: v.pix_fmt,
-        badges: sound_badges(&sound),
+        badges: dolby_badges(dv, &sound),
         size: tokio::fs::metadata(path).await.ok().map(|m| m.len()),
         secs: length(path).await,
     }
 }
 
-/// video_info for a film's page: the badges start with the picture's. HDR10+
-/// is only told inside the pictures, so this looks at the first one too.
-pub async fn film_info(path: &str) -> VideoInfo {
-    let mut v = video_info(path).await;
-    let plus = v.transfer.as_deref() == Some("smpte2084") && has_hdr10_plus(path).await;
-    let mut badges = picture_badges(&v, plus);
-    badges.append(&mut v.badges);
-    v.badges = badges;
-    v
-}
-
-async fn has_hdr10_plus(path: &str) -> bool {
-    let look = Command::new("ffprobe")
-        .args(["-v", "error", "-select_streams", "v:0", "-read_intervals", "%+#1", "-show_frames"])
-        .args(["-show_entries", "frame=side_data_list", "-of", "json"])
-        .arg(path)
-        .kill_on_drop(true)
-        .output();
-    match tokio::time::timeout(std::time::Duration::from_secs(8), look).await {
-        Ok(Ok(out)) => String::from_utf8_lossy(&out.stdout).contains("SMPTE2094-40"),
-        _ => false,
-    }
-}
-
-/// The picture's size and HDR formats. A Dolby Vision film usually has HDR10
-/// under it, for screens without Dolby Vision: then both are told.
-fn picture_badges(v: &VideoInfo, hdr10_plus: bool) -> Vec<String> {
-    let (w, h) = (v.width.unwrap_or(0), v.height.unwrap_or(0));
-    // By the width too: a wide film in 4K is not 2160 lines high.
-    let size = match () {
-        _ if w > 3000 || h > 1600 => "4K",
-        _ if w > 1700 || h > 900 => "1080p",
-        _ if w > 1100 || h > 600 => "720p",
-        _ => "",
-    };
-    // Profile 5 and the like: nothing a screen without Dolby Vision can use.
-    let only_dv = v.dolby_vision && v.dv_compat == Some(0);
-    let hdr = match v.transfer.as_deref() {
-        _ if only_dv => "",
-        Some("smpte2084") if hdr10_plus => "HDR10+",
-        Some("smpte2084") => "HDR10",
-        Some("arib-std-b67") => "HLG",
-        _ if v.hdr && !v.dolby_vision => "HDR",
-        _ => "",
-    };
-    let dv = if v.dolby_vision { "Dolby Vision" } else { "" };
-    [size, dv, hdr].into_iter().filter(|b| !b.is_empty()).map(String::from).collect()
-}
-
-/// The best sound of a film as badges, in its first track's language and
-/// never a commentary. Atmos and DTS:X get a badge of their own, before the
-/// format that carries them.
-fn sound_badges(audio: &[crate::processing::probe::Stream]) -> Vec<String> {
+/// Dennis wants these three badges and no others: a film with none of them
+/// shows none. The sound counts in the film's own (first) language, never a
+/// commentary.
+fn dolby_badges(vision: bool, audio: &[crate::processing::probe::Stream]) -> Vec<String> {
     use crate::processing::flows::is_commentary;
     let film: Vec<_> = audio.iter().filter(|s| !is_commentary(s)).collect();
-    let Some(first) = film.first() else { return Vec::new() };
-    let profile = |s: &crate::processing::probe::Stream| s.profile.clone().unwrap_or_default().to_lowercase();
+    let own: Vec<_> = film.iter().filter(|s| s.language() == film[0].language()).collect();
+    let is = |s: &crate::processing::probe::Stream, codec: &str| s.codec_name.as_deref() == Some(codec);
     // Older ffprobes don't tell Atmos; the track's name often does.
-    let objects = |s: &crate::processing::probe::Stream| {
-        let said = format!("{} {}", profile(s), s.title().unwrap_or_default().to_lowercase());
-        match s.codec_name.as_deref() {
-            Some("eac3" | "truehd") if said.contains("atmos") => Some("Dolby Atmos"),
-            Some("dts") if said.contains("dts:x") => Some("DTS:X"),
-            _ => None,
-        }
-    };
-    let lossless = |s: &crate::processing::probe::Stream| {
-        let codec = s.codec_name.as_deref().unwrap_or_default();
-        matches!(codec, "truehd" | "mlp" | "flac" | "alac") || codec.starts_with("pcm_") || profile(s).contains("dts-hd ma")
-    };
-    let best = film
-        .iter()
-        .enumerate()
-        .filter(|(_, s)| s.language() == first.language())
-        .max_by_key(|(i, s)| (objects(s).is_some(), s.channels.unwrap_or(2), lossless(s), std::cmp::Reverse(*i)))
-        .map_or(first, |(_, s)| s);
-    let codec = best.codec_name.as_deref().unwrap_or_default();
-    let name = match codec {
-        "ac3" => "Dolby Digital".to_string(),
-        "eac3" => "Dolby Digital Plus".into(),
-        "truehd" => "Dolby TrueHD".into(),
-        "dts" => match profile(best) {
-            p if p.contains("dts-hd ma") => "DTS-HD Master Audio",
-            p if p.contains("dts-hd hra") => "DTS-HD High Resolution",
-            _ => "DTS",
-        }
-        .into(),
-        "opus" => "Opus".into(),
-        "vorbis" => "Vorbis".into(),
-        c if c.starts_with("pcm_") => "PCM".into(),
-        c => c.to_uppercase(),
-    };
-    let speakers = match best.channels {
-        Some(8..) => "7.1",
-        Some(7) => "6.1",
-        Some(6) => "5.1",
-        Some(2) => "Stereo",
-        Some(1) => "Mono",
-        _ => "",
-    };
-    let format = format!("{name} {speakers}").trim().to_string();
-    objects(best).map(String::from).into_iter().chain((!format.is_empty()).then_some(format)).collect()
+    let atmos = own.iter().any(|s| {
+        let said = [s.profile.as_deref(), s.title()];
+        (is(s, "eac3") || is(s, "truehd")) && said.into_iter().flatten().any(|t| t.to_lowercase().contains("atmos"))
+    });
+    let plus = own.iter().any(|s| is(s, "eac3"));
+    [(vision, "Dolby Vision"), (atmos, "Dolby Atmos"), (plus, "Dolby Digital Plus")]
+        .into_iter()
+        .filter(|(has, _)| *has)
+        .map(|(_, name)| name.to_string())
+        .collect()
 }
 
 /// How long the file really is (TMDB's runtime can be minutes off).
@@ -1401,11 +1316,11 @@ mod green_tests {
 
 #[cfg(test)]
 mod badge_tests {
-    use super::{picture_badges, sound_badges, VideoInfo};
+    use super::dolby_badges;
     use serde_json::{json, Value};
 
     fn badges(audio: Value) -> Vec<String> {
-        sound_badges(&serde_json::from_value::<Vec<_>>(audio).unwrap())
+        dolby_badges(false, &serde_json::from_value::<Vec<_>>(audio).unwrap())
     }
 
     fn track(codec: &str, profile: Option<&str>, channels: u32, title: &str) -> Value {
@@ -1414,55 +1329,25 @@ mod badge_tests {
     }
 
     #[test]
-    fn names_what_the_film_has() {
+    fn only_the_three_dolby_badges() {
         let one = |c, p, n| badges(json!([track(c, p, n, "English")]));
-        assert_eq!(one("ac3", None, 6), ["Dolby Digital 5.1"]);
-        assert_eq!(one("eac3", Some("Dolby Digital Plus"), 6), ["Dolby Digital Plus 5.1"]);
-        assert_eq!(one("eac3", Some("Dolby Digital Plus + Dolby Atmos"), 6), ["Dolby Atmos", "Dolby Digital Plus 5.1"]);
-        assert_eq!(one("truehd", Some("Dolby TrueHD + Dolby Atmos"), 8), ["Dolby Atmos", "Dolby TrueHD 7.1"]);
-        assert_eq!(one("dts", Some("DTS-HD MA + DTS:X"), 8), ["DTS:X", "DTS-HD Master Audio 7.1"]);
-        assert_eq!(one("dts", Some("DTS"), 6), ["DTS 5.1"]);
-        assert_eq!(one("aac", Some("LC"), 2), ["AAC Stereo"]);
-        assert_eq!(one("opus", None, 8), ["Opus 7.1"]);
+        assert_eq!(one("eac3", Some("Dolby Digital Plus"), 6), ["Dolby Digital Plus"]);
+        assert_eq!(one("eac3", Some("Dolby Digital Plus + Dolby Atmos"), 6), ["Dolby Atmos", "Dolby Digital Plus"]);
+        assert_eq!(one("truehd", Some("Dolby TrueHD + Dolby Atmos"), 8), ["Dolby Atmos"]);
+        for other in ["ac3", "truehd", "dts", "opus", "aac"] {
+            assert!(one(other, None, 6).is_empty(), "{other}");
+        }
         assert!(badges(json!([])).is_empty());
+        assert_eq!(dolby_badges(true, &[]), ["Dolby Vision"]);
     }
 
     #[test]
-    fn names_the_picture() {
-        let of = |width, transfer: &str, dv: Option<i64>, plus| {
-            let v = VideoInfo {
-                width: Some(width),
-                height: Some(800),
-                transfer: Some(transfer.into()),
-                hdr: transfer != "bt709",
-                dolby_vision: dv.is_some(),
-                dv_compat: dv,
-                ..Default::default()
-            };
-            picture_badges(&v, plus)
-        };
-        assert_eq!(of(3840, "smpte2084", None, false), ["4K", "HDR10"]);
-        assert_eq!(of(3840, "smpte2084", None, true), ["4K", "HDR10+"]);
-        assert_eq!(of(3840, "smpte2084", Some(1), false), ["4K", "Dolby Vision", "HDR10"]);
-        assert_eq!(of(3840, "smpte2084", Some(0), false), ["4K", "Dolby Vision"]);
-        assert_eq!(of(1920, "arib-std-b67", None, false), ["1080p", "HLG"]);
-        assert_eq!(of(1920, "bt709", None, false), ["1080p"]);
-        assert_eq!(of(3840, "unknown", None, false), ["4K", "HDR"]);
-        assert!(picture_badges(&VideoInfo::default(), false).is_empty());
-    }
-
-    #[test]
-    fn picks_the_best_track_but_no_commentary_or_other_language() {
+    fn any_track_of_the_film_counts_but_no_commentary_or_other_language() {
         let mut dub = track("truehd", Some("Dolby TrueHD + Dolby Atmos"), 8, "German");
         dub["tags"]["language"] = json!("ger");
-        let all = json!([
-            track("opus", None, 2, "English"),
-            track("opus", None, 6, "English"),
-            track("eac3", Some("Dolby Digital Plus + Dolby Atmos"), 8, "Director's commentary"),
-            dub,
-        ]);
-        assert_eq!(badges(all), ["Opus 5.1"]);
+        let commentary = track("eac3", Some("Dolby Digital Plus"), 2, "Director's commentary");
+        assert!(badges(json!([track("opus", None, 6, "English"), commentary, dub])).is_empty());
         // An older ffprobe: only the track's name tells.
-        assert_eq!(badges(json!([track("ac3", None, 6, "English"), track("eac3", None, 6, "DDP Atmos")])), ["Dolby Atmos", "Dolby Digital Plus 5.1"]);
+        assert_eq!(badges(json!([track("ac3", None, 6, "English"), track("eac3", None, 6, "DDP Atmos")])), ["Dolby Atmos", "Dolby Digital Plus"]);
     }
 }
