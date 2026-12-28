@@ -360,7 +360,7 @@ SliverGridDelegate tvGrid(double width, TextScaler text) {
   final poster = (width - gap * (across - 1)) / across;
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: across,
-    mainAxisSpacing: 14,
+    mainAxisSpacing: 13,
     crossAxisSpacing: gap,
     mainAxisExtent: poster * 1.5 + TvCardTitle.height(text),
   );
@@ -371,7 +371,7 @@ class TvCardTitle extends StatelessWidget {
   final String title;
   const TvCardTitle(this.title, {super.key});
 
-  static const _size = 12.5, _line = 1.3, _above = 3.0;
+  static const _size = 12.5, _line = 1.3, _above = 5.0;
 
   static double height(TextScaler text) => (_above + text.scale(_size) * _line).ceilToDouble() + 1;
 
