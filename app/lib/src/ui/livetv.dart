@@ -1149,6 +1149,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     Cast.changed.addListener(_castChanged);
     if (Cast.supported) _subs.add(Cast.state.listen(_castState));
     _delayTick;
+    unawaited(_roomToPause());
     _open();
   }
 
@@ -1203,17 +1204,58 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _ticked = t;
     if (!_casting && !passed.isNegative) _delay.tick(passed, _player.state.position);
   });
-  /// The remote stands on the live button.
-  bool _onLive = false;
+  /// Where the remote stands: the live button, pause, or neither.
+  _Spot _spot = _Spot.none;
   bool get _late => !_casting && (_delay.behind.value ?? 0) > 0;
 
   /// Opening the channel again starts at what is sent now.
   void _goLive() {
-    _onLive = false;
-    if (_late) {
+    _spot = _Spot.none;
+    if (_late || _paused) {
       _open();
     } else {
       _showInfo();
+    }
+  }
+
+  // ---- pause ----
+  /// The person paused it. The channel goes on arriving in memory, as much
+  /// as fits; after that it goes on from live.
+  bool _paused = false;
+  /// The connection went while it was paused.
+  bool _gone = false;
+
+  void _pause() {
+    if (_casting || _paused || !_stall.played) return;
+    setState(() => _paused = true);
+    _player.pause();
+    _showInfo();
+  }
+
+  void _resume() {
+    if (!_paused) return;
+    if (_gone) return _open();
+    setState(() => _paused = false);
+    _player.play();
+    _showInfo();
+  }
+
+  void _playPause() => _paused ? _resume() : _pause();
+
+  /// Room for what arrives during a pause, and little for what was seen
+  /// (nothing here jumps back).
+  Future<void> _roomToPause() async {
+    final np = _player.platform;
+    if (np is! NativePlayer) return;
+    for (final (k, v) in [
+      ('cache-on-disk', 'no'),
+      ('demuxer-donate-buffer', 'no'),
+      ('demuxer-max-back-bytes', '${16 << 20}'),
+      ('demuxer-max-bytes', '${(_desktop ? 1024 : Device.lite ? 48 : 128) << 20}'),
+    ]) {
+      try {
+        await np.setProperty(k, v);
+      } catch (_) {}
     }
   }
 
@@ -1224,6 +1266,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
 
   void _lost(String why) {
     if (!mounted || _casting || (_zap?.isActive ?? false)) return;
+    if (_paused) {
+      // Nothing starts by itself during a pause.
+      _gone = true;
+      return;
+    }
     _trouble.add('${_channel.name}: $why');
     _reconnect.lost();
     // Not a word about reconnecting to something that never was there.
@@ -1248,6 +1295,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _asked++;
     _stall.reset();
     _delay.reset();
+    _paused = false;
+    _gone = false;
     final url = SessionScope.read(context).channelUrl(_channel.id);
     if (_casting) {
       _castGaveUp?.cancel();
@@ -1284,13 +1333,15 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     _hide?.cancel();
     // Nothing to see behind them while it plays on the TV.
     if (_casting) return;
+    // Paused: they stay until it plays again.
+    if (_paused) return;
     // A screen reader needs time to find the buttons, so there they stay.
     if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
     _hide = Timer(const Duration(seconds: 5), () {
       if (mounted) {
         setState(() {
           _info = false;
-          _onLive = false;
+          _spot = _Spot.none;
         });
       }
     });
@@ -1300,7 +1351,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   /// short pause so holding the key flicks through channels smoothly.
   void _step(int by) {
     final n = widget.channels.length;
-    _onLive = false;
+    _spot = _Spot.none;
     setState(() => _index = (_index + by) % n < 0 ? (_index + by) % n + n : (_index + by) % n);
     _showInfo();
     _reconnect.fine();
@@ -1371,18 +1422,37 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
       }
       return KeyEventResult.handled;
     }
-    // Behind: right steps onto the live button, OK goes to live, left steps
-    // off it.
-    if (_late && k == LogicalKeyboardKey.arrowRight) {
-      setState(() => _onLive = true);
+    if (k == LogicalKeyboardKey.mediaPlayPause || k == LogicalKeyboardKey.mediaPlay || k == LogicalKeyboardKey.mediaPause ||
+        (k == LogicalKeyboardKey.space && !Device.isTv)) {
+      if (e is KeyDownEvent) {
+        if (k == LogicalKeyboardKey.mediaPlay) {
+          _resume();
+        } else if (k == LogicalKeyboardKey.mediaPause) {
+          _pause();
+        } else {
+          _playPause();
+        }
+      }
+      return KeyEventResult.handled;
+    }
+    // Right steps onto the live button (when it is behind) and then pause,
+    // left steps back, OK presses.
+    if (!_casting && (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowLeft)) {
+      final right = k == LogicalKeyboardKey.arrowRight;
+      if (e is KeyDownEvent) {
+        setState(() => _spot = switch (_spot) {
+              _Spot.none => right ? (_late ? _Spot.live : _Spot.pause) : _Spot.none,
+              _Spot.live => right ? _Spot.pause : _Spot.none,
+              _Spot.pause => right ? _Spot.pause : (_late ? _Spot.live : _Spot.none),
+            });
+      }
       _showInfo();
       return KeyEventResult.handled;
     }
-    if (_onLive && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter)) {
-      if (e is KeyDownEvent) _goLive();
+    if ((_spot != _Spot.none || (_paused && Device.isTv)) && (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter)) {
+      if (e is KeyDownEvent) _spot == _Spot.live ? _goLive() : _playPause();
       return KeyEventResult.handled;
     }
-    if (_onLive && k == LogicalKeyboardKey.arrowLeft) setState(() => _onLive = false);
     if ((k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter) && e is KeyDownEvent && Device.isTv) {
       _openGuide();
       return KeyEventResult.handled;
@@ -1489,7 +1559,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       style: TextStyle(fontSize: _digitNote == null ? 44 : 18, fontWeight: FontWeight.w700, fontFeatures: const [FontFeature.tabularFigures()])),
                 ),
               ),
-            if (_buffering)
+            if (_buffering && !_paused)
               const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
             // Under the turning circle.
             Positioned.fill(child: Padding(padding: const EdgeInsets.only(top: 130), child: ReconnectNote(_reconnect))),
@@ -1561,7 +1631,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                                       ? const SizedBox.shrink()
                                       : Padding(
                                           padding: const EdgeInsets.only(bottom: 10),
-                                          child: LiveButton(behind: secs, selected: _onLive && secs > 0, onTap: _goLive),
+                                          child: Row(children: [
+                                            Flexible(child: LiveButton(behind: secs, paused: _paused, selected: _spot == _Spot.live && secs > 0, onTap: _goLive)),
+                                            const SizedBox(width: 8),
+                                            PauseButton(paused: _paused, selected: _spot == _Spot.pause, onTap: _playPause),
+                                          ]),
                                         ),
                                 ),
                               Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
@@ -1626,14 +1700,46 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   }
 }
 
+/// Where a TV remote stands over a playing channel.
+enum _Spot { none, live, pause }
+
+/// Pause, or play on from there.
+class PauseButton extends StatelessWidget {
+  final bool paused;
+  /// The remote stands on it.
+  final bool selected;
+  final VoidCallback onTap;
+  const PauseButton({required this.paused, required this.onTap, this.selected = false, super.key});
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: paused ? tr('Play') : tr('Pause'),
+        child: Material(
+          color: selected ? Colors.white : const Color(0x99000000),
+          shape: const StadiumBorder(),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            canRequestFocus: false,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Icon(paused ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 22, color: selected ? Colors.black : Colors.white),
+            ),
+          ),
+        ),
+      );
+}
+
 /// Red while the picture is live; else how far behind it is, and a press
 /// goes to live.
 class LiveButton extends StatelessWidget {
   final int behind;
+  /// Just paused: not live any more, but not behind enough to count.
+  final bool paused;
   /// The remote stands on it.
   final bool selected;
   final VoidCallback onTap;
-  const LiveButton({required this.behind, required this.onTap, this.selected = false, super.key});
+  const LiveButton({required this.behind, required this.onTap, this.paused = false, this.selected = false, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -1653,14 +1759,14 @@ class LiveButton extends StatelessWidget {
             Container(
               width: 9,
               height: 9,
-              decoration: BoxDecoration(color: live ? const Color(0xFFFF3B4E) : Pal.quiet, shape: BoxShape.circle),
+              decoration: BoxDecoration(color: live && !paused ? const Color(0xFFFF3B4E) : Pal.quiet, shape: BoxShape.circle),
             ),
             const SizedBox(width: 8),
             Flexible(
-              child: Text(live ? tr('LIVE') : tr('{0} s behind · Go to live', [behind]),
+              child: Text(live ? (paused ? tr('Paused') : tr('LIVE')) : tr('{0} s behind · Go to live', [behind]),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w700, letterSpacing: live ? 0.8 : 0)),
+                  style: TextStyle(color: ink, fontSize: 13.5, fontWeight: FontWeight.w700, letterSpacing: live && !paused ? 0.8 : 0)),
             ),
           ]),
         ),
