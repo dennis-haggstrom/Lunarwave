@@ -4,11 +4,16 @@
 # films and channels opened and closed over and over. Fails when the app
 # closes, stops answering, or keeps more and more memory.
 #
-# PART=menus, film or pause does only that part.
+# PART=menus, film, pause or memory does only that part. The memory part plays
+# a film of 20 Mbit/s, so that the player's buffer gets as full as at home.
+# memory.txt has the app's memory every 2 seconds (MB).
 # Usage: ci/tv-stress-android.sh <server binary> <x86_64 apk> <out dir>
 set -euo pipefail
 SERVER_BIN=$(realpath "$1"); APK=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
-HERE=$(dirname "$(realpath "$0")"); WORK=$(mktemp -d); PORT=8441; LIB=8442; BASE=http://127.0.0.1:$PORT
+HERE=$(dirname "$(realpath "$0")"); PART=${PART:-menus film pause memory}
+# Where there is most room.
+if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail /tmp | tail -1)" ]; then sudo install -d -o "$(id -u)" /mnt/stress; export TMPDIR=/mnt/stress; fi
+WORK=$(mktemp -d); PORT=8441; LIB=8442; BASE=http://127.0.0.1:$PORT
 APP=app.palantiri.palantiri; DATA=/data/data/$APP
 # The pictures, small, in the log too.
 pictures() {
@@ -26,9 +31,9 @@ for f in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
     print(f"PICTURE {f.stem} {base64.b64encode(b.getvalue()).decode()}")
 P
 }
-cleanup() { pictures || true; adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || true; kill ${SRV_PID:-} ${TV_PID:-} 2>/dev/null || true; }
+cleanup() { pictures || true; adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || true; kill ${SRV_PID:-} ${TV_PID:-} ${MEM_PID:-} 2>/dev/null || true; }
 trap cleanup EXIT
-step() { echo "== $*"; }
+step() { echo "== $*"; echo "$*" >"$WORK/now"; }
 shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
 key() { local k; for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
 up=19; down=20; left=21; right=22; ok=23; back=4
@@ -41,11 +46,17 @@ python3 "$WORK/library.py" "$WORK/library" "$LIB" >"$OUT/library.log" 2>&1 & TV_
 for _ in $(seq 90); do grep -q ready "$OUT/library.log" && break; sleep 1; done
 # "A Small Boat" is the first film: three hours in 1080p, with chapters.
 FILM=$(ls "$WORK"/library/movies/A\ Small\ Boat*/*.mkv)
-ffmpeg -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24:duration=60" -f lavfi -i "sine=frequency=300:sample_rate=48000:duration=60" \
-  -c:v libx264 -preset veryfast -b:v 4M -g 48 -pix_fmt yuv420p -c:a ac3 -ac 2 "$WORK/minute.mkv"
-{ echo ";FFMETADATA1"; for i in $(seq 0 17); do printf '[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=Part %d\n' $((i*600)) $((i*600+600)) $((i+1)); done; } >"$WORK/chapters.txt"
+RATE=4M MINUTES=180 NOISE=
+case $PART in *memory*)
+  RATE=20M NOISE=",noise=alls=30:allf=t"
+  MINUTES=$(( ($(df --output=avail "$WORK" | tail -1) / 1024 - 8000) / 155 )); [ $MINUTES -lt 170 ] || MINUTES=170 ;;
+esac
+df -h "$WORK"; echo "A film of $MINUTES minutes"
+ffmpeg -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24:duration=60$NOISE" -f lavfi -i "sine=frequency=300:sample_rate=48000:duration=60" \
+  -c:v libx264 -preset veryfast -b:v $RATE -maxrate $RATE -bufsize $RATE -g 48 -pix_fmt yuv420p -c:a ac3 -ac 2 "$WORK/minute.mkv"
+{ echo ";FFMETADATA1"; for i in $(seq 0 $((MINUTES / 10 - 1))); do printf '[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=Part %d\n' $((i*600)) $((i*600+600)) $((i+1)); done; } >"$WORK/chapters.txt"
 rm "$FILM"
-ffmpeg -loglevel error -stream_loop 179 -i "$WORK/minute.mkv" -i "$WORK/chapters.txt" -map 0 -map_metadata 1 -map_chapters 1 -c copy "$FILM"
+ffmpeg -loglevel error -stream_loop $((MINUTES - 1)) -i "$WORK/minute.mkv" -i "$WORK/chapters.txt" -map 0 -map_metadata 1 -map_chapters 1 -c copy "$FILM"
 ls -la "$FILM"
 
 step "Server"
@@ -62,6 +73,7 @@ curl -sf -X POST "$BASE/api/livetv/refresh" "${auth[@]}" >/dev/null || true
 films() { curl -sf "${auth[@]}" "$BASE/api/movies"; }
 for _ in $(seq 120); do [ "$(films | python3 -c 'import json,sys; print(sum(1 for f in json.load(sys.stdin) if f["poster_url"]))')" -ge 270 ] && break; sleep 1; done
 ID=$(films | python3 -c 'import json,sys; print(next(f["id"] for f in json.load(sys.stdin) if f["title"]=="A Small Boat"))')
+for _ in $(seq 150); do curl -s "${auth[@]}" "$BASE/api/thumbs/movie/$ID" | grep -qE '"ready": ?true' && break; sleep 2; done
 curl -s "${auth[@]}" "$BASE/api/thumbs/movie/$ID"; echo
 
 step "Make the emulator a TV"
@@ -74,6 +86,7 @@ adb shell 'rm -rf /data/local/tmp/perm; mkdir /data/local/tmp/perm; cp -a /vendo
   $B || nsenter --mount=/proc/1/ns/mnt $B || nsenter -m/proc/1/ns/mnt $B
   grep -q /vendor/etc/permissions /proc/1/mounts || nsenter --mount=/proc/1/ns/mnt $B
   grep /vendor/etc/permissions /proc/1/mounts
+  setprop dalvik.vm.heapsize 512m; setprop dalvik.vm.heapgrowthlimit 192m
   setprop sys.boot_completed 0; stop; start'
 for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
 sleep 10
@@ -138,6 +151,15 @@ if ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).getbbox() i
 P
 }
 mem start
+# The app's memory every 2 seconds. What the pictures take on the graphics
+# chip lies outside Android in an emulator, so the emulator's own is there too.
+QEMU=$(pgrep -f qemu-system | head -1)
+( while :; do
+    m=$(adb shell dumpsys meminfo $APP 2>/dev/null | awk '/TOTAL PSS:/{p=$3} /Graphics:/{g=$2} /Native Heap:/{n=$3} /Java Heap:/{j=$3} END{printf "pss %d java %d native %d graphics %d",p/1024,j/1024,n/1024,g/1024}')
+    echo "$(date +%T) $m emulator $(awk '/VmRSS/{print int($2/1024)}' /proc/$QEMU/status) | $(cat "$WORK/now" 2>/dev/null)"
+    sleep 1.5
+  done >>"$OUT/memory.txt" 2>/dev/null ) & MEM_PID=$!
+now() { echo "$*" >"$WORK/now"; }
 
 moving() {
   shot "$1-a"; sleep 2; shot "$1-b"
@@ -150,7 +172,6 @@ print(f"{sys.argv[3]}: moved {moved:.2f}")
 if moved < 0.3: print("STANDS STILL:", sys.argv[3]); sys.exit(1)
 P
 }
-PART=${PART:-menus film pause}
 case $PART in *menus*)
 step "Home: race through the rows"
 R tap $D 3 0.3; R hold $RT 6; R hold $L 6; R tap $D 20 0; R tap $U 20 0; sleep 3; mem home; answers home $D
@@ -212,7 +233,35 @@ for i in 1 2 3; do
   mem "home button $i"
 done
 ;; esac
+case $PART in *memory*)
+play() { adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true; }
+now "Home"; key $up; sleep 10
+now "film plays"; play; sleep 60; shot memory-film
+for i in 1 2 3; do
+  now "held forward $i"; R hold $RT 20; now "after held forward $i"; sleep 20; shot "memory-forward-$i"
+  now "held back $i"; R hold $L 15; now "after held back $i"; sleep 20
+  now "30 presses $i"; R tap $RT 30 0.2; now "after presses $i"; sleep 15
+  now "pause and play $i"; for w in 2 5 10; do R tap 28 1 0; sleep $w; R tap 28 1 0; sleep 4; done
+  mem "memory round $i"
+done
+now "paused two minutes"; R tap 28 1 0; sleep 120; shot memory-paused; R tap 28 1 0; now "plays again"; sleep 15; moving memory-plays
+now "film left"; key $back; sleep 40; shot memory-left; mem "left the film"
+for i in 1 2 3; do now "opened again $i"; play; sleep 15; now "left again $i"; key $back; sleep 15; done; mem "left it again"
+;; esac
 sleep 5; mem end
+kill $MEM_PID 2>/dev/null || true
+echo "Memory in MB, the most and the last of each stretch:"
+python3 - "$OUT/memory.txt" <<'P'
+import re, sys
+from itertools import groupby
+rows = []
+for l in open(sys.argv[1]):
+    m = re.match(r"\S+ pss (\d+) java (\d+) native (\d+) graphics (\d+) emulator (\d+) \| (.*)", l)
+    if m and int(m[1]): rows.append(m.groups())
+for name, g in groupby(rows, key=lambda r: r[5]):
+    g = list(g)
+    print("STRETCH %-32s %3d looks, " % (name[:32], len(g)) + ", ".join(f"{n} {max(int(r[i]) for r in g)}/{g[-1][i]}" for i, n in enumerate(["pss", "java", "native", "graphics", "emulator"])))
+P
 
 adb logcat -d >"$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" "$OUT/logcat.txt" | head -20 && bad=1

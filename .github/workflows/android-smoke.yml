@@ -6,6 +6,9 @@ on:
       run_id:
         description: App run id whose APKs to test
         required: true
+      parts:
+        description: Parts of the hard TV test
+        default: '["menus", "film", "pause", "memory"]'
 jobs:
   smoke:
     runs-on: ubuntu-latest
@@ -81,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [menus, film, pause]
+        part: ${{ fromJSON(inputs.parts) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
