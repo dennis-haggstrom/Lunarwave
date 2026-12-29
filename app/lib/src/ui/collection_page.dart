@@ -52,7 +52,9 @@ class _CollectionPageState extends State<CollectionPage> {
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > 820;
     final pad = wide ? 56.0 : 22.0;
-    final pw = Device.isTv ? 128.0 : (wide ? 170.0 : 140.0);
+    // Phones: as many as fit fill the width.
+    final room = size.width - pad * 2, across = ((room + 18) / (140 + 18)).floor().clamp(2, 20);
+    final pw = Device.isTv ? 128.0 : (wide ? 170.0 : ((room - 18 * (across - 1)) / across).floorToDouble());
     final backdrop = c?.backdropUrl ?? c?.films.firstOrNull?.backdropUrl;
     final watched = c?.films.where((f) => f.watched).length ?? 0;
     return Scaffold(
@@ -63,7 +65,8 @@ class _CollectionPageState extends State<CollectionPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * 0.7,
+              // (Whole pixels: a part of one stays outside the fade, as a line.)
+              height: (size.height * 0.7).floorToDouble(),
               child: ShaderMask(
                 shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,

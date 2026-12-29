@@ -35,6 +35,9 @@ ThemeData lunarwaveTheme() {
     primary: Colors.white,
     onPrimary: Colors.black,
     secondary: Color(0xFFBDC3D3),
+    // Round buttons over a picture.
+    secondaryContainer: Color(0xCC1B1E2A),
+    onSecondaryContainer: Colors.white,
     surfaceContainerHigh: Pal.panel,
     surfaceContainerHighest: Pal.panelHigh,
     surfaceContainer: Pal.panel,
@@ -85,9 +88,19 @@ ThemeData lunarwaveTheme() {
     ),
     textButtonTheme: TextButtonThemeData(style: ButtonStyle(side: _ring)),
     iconButtonTheme: IconButtonThemeData(style: ButtonStyle(side: _ring)),
+    // Pills like all other buttons; the chosen one is white.
     chipTheme: base.chipTheme.copyWith(
+      shape: const StadiumBorder(),
+      showCheckmark: false,
+      color: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Colors.white : Pal.glass),
+      labelStyle: TextStyle(
+        fontFamily: 'Inter',
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: WidgetStateColor.resolveWith((s) => s.contains(WidgetState.selected) ? Pal.black : Pal.text),
+      ),
       side: WidgetStateBorderSide.resolveWith(
-        (s) => s.contains(WidgetState.focused) ? const BorderSide(color: Colors.white, width: 2.5) : const BorderSide(color: Pal.line),
+        (s) => s.contains(WidgetState.focused) ? const BorderSide(color: Color(0xFF9DB4FF), width: 2.5) : const BorderSide(color: Colors.transparent),
       ),
     ),
     dialogTheme: DialogThemeData(

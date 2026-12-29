@@ -457,23 +457,24 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
 /// First run only: creates the Admin (admin) account.
 async fn setup(State(s): State<AppState>, crate::safety::From(from): crate::safety::From, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
-    let mut tx = s.db.begin().await?;
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
-        .fetch_one(&mut *tx)
-        .await?;
-    if count > 0 {
+    let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)").fetch_one(&s.db).await?;
+    if taken {
         return Err(ApiError::Forbidden);
     }
-    let id = sqlx::query(
-        "INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
+    // Looks and writes in one go: a transaction that looks first fails with "database is
+    // locked" while the first scan writes, as it does on a new server.
+    let made = sqlx::query(
+        "INSERT INTO users (name, password_hash, is_admin, created_at) SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
     )
     .bind(c.name.trim())
     .bind(auth::hash_password(&c.password)?)
     .bind(now())
-    .execute(&mut *tx)
-    .await?
-    .last_insert_rowid();
-    tx.commit().await?;
+    .execute(&s.db)
+    .await?;
+    if made.rows_affected() == 0 {
+        return Err(ApiError::Forbidden);
+    }
+    let id = made.last_insert_rowid();
     let user = auth::user_by_id(&s.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;

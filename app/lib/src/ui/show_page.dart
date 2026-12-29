@@ -10,6 +10,7 @@ import '../rust/api/palantiri.dart';
 import '../mine.dart';
 import '../plain.dart';
 import '../session.dart';
+import '../downloads.dart';
 import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
 import 'player.dart';
@@ -167,7 +168,8 @@ class _ShowPageState extends State<ShowPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * (Device.isTv ? 0.7 : 0.9),
+              // (Whole pixels: a part of one stays outside the fade, as a line.)
+              height: (size.height * (Device.isTv ? 0.7 : 0.9)).floorToDouble(),
               child: ShaderMask(
                 shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
@@ -200,7 +202,8 @@ class _ShowPageState extends State<ShowPage> {
                 padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
                 sliver: SliverToBoxAdapter(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
+                    // (A remote has its own Back.)
+                    if (!Device.isTv) Row(children: [
                       IconButton.filledTonal(
                         tooltip: tr('Back'),
                         onPressed: () => Navigator.of(context).pop(),
@@ -288,7 +291,18 @@ class _ShowPageState extends State<ShowPage> {
                               Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
                             ]),
                             const SizedBox(height: 22),
-                            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
+                            // TV: back on the buttons = back at the top.
+                            Builder(builder: (context) => Focus(
+                              canRequestFocus: false,
+                              skipTraversal: true,
+                              onFocusChange: (has) {
+                                if (!has || !Device.isTv) return;
+                                WidgetsBinding.instance.addPostFrameCallback((_) {
+                                  final p = context.mounted ? Scrollable.maybeOf(context)?.position : null;
+                                  if (p != null && p.pixels > 0) p.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+                                });
+                              },
+                              child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
                               if (next != null)
                                 FilledButton.icon(
                                   autofocus: true,
@@ -306,7 +320,7 @@ class _ShowPageState extends State<ShowPage> {
                               ),
                               MyListButton(kind: 'show', id: show.id),
                               FollowButton(showId: show.id),
-                              if (season != null)
+                              if (season != null && Downloads.supported)
                                 SeasonDownloadButton(
                                     episodes: season.episodes, label: season.season == 0 ? tr('Specials') : tr('Season {0}', [season.season])),
                               if (show.trailer != null)
@@ -316,7 +330,7 @@ class _ShowPageState extends State<ShowPage> {
                                   label: Text(tr('Trailer')),
                                 ),
                               Thumbs(kind: 'show', id: show.id),
-                            ]),
+                            ]))),
                           ]),
                         ),
                       ]),

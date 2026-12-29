@@ -118,6 +118,49 @@ class _LiftState extends State<Lift> {
   }
   bool _focus = false;
 
+  Widget _inside(String? label) =>
+      ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: ExcludeSemantics(excluding: label != null, child: widget.child));
+
+  // The lite build (Chromecast 4K) skips the soft shadow: big blurs are what
+  // that chip struggles with.
+  static List<BoxShadow>? _shadow(bool up) => Device.lite
+      ? null
+      : [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
+            blurRadius: up ? 30 : 14,
+            offset: Offset(0, up ? 14 : 6),
+          ),
+        ];
+
+  Border get _ring => Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5);
+
+  /// TVs: room for the ring around the card.
+  Widget _ringed(bool up, Widget child) => AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius + 3), border: _ring, boxShadow: _shadow(up)),
+        padding: const EdgeInsets.all(2),
+        child: child,
+      );
+
+  /// Elsewhere the card fills its place, in line with the headings and the
+  /// texts under it. The ring (keyboards) lies outside.
+  Widget _bare(bool up, Widget child) => Stack(clipBehavior: Clip.none, fit: StackFit.passthrough, children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius), boxShadow: _shadow(up)),
+          child: child,
+        ),
+        if (_focus)
+          Positioned(
+            left: -4.5,
+            top: -4.5,
+            right: -4.5,
+            bottom: -4.5,
+            child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius + 4.5), border: _ring))),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final up = _hover || _focus;
@@ -156,26 +199,7 @@ class _LiftState extends State<Lift> {
           scale: up ? widget.grow : 1,
           duration: Duration(milliseconds: Device.lite ? 160 : 260),
           curve: Device.lite ? Curves.easeOut : Curves.easeOutBack,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.radius + 3),
-              border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
-              // The lite build (Chromecast 4K) skips the soft shadow: big
-              // blurs are what that chip struggles with.
-              boxShadow: Device.lite
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
-                        blurRadius: up ? 30 : 14,
-                        offset: Offset(0, up ? 14 : 6),
-                      ),
-                    ],
-            ),
-            padding: const EdgeInsets.all(2),
-            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: ExcludeSemantics(excluding: label != null, child: widget.child)),
-          ),
+          child: Device.isTv ? _ringed(up, _inside(label)) : _bare(up, _inside(label)),
         ),
       ),
     ),

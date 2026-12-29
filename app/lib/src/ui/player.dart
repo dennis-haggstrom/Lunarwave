@@ -1799,7 +1799,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   if (_seekTarget != null && len != null && len > 0)
                     LayoutBuilder(builder: (context, c) {
                       const w = 200.0;
-                      final barW = c.maxWidth - 48 - 144;
+                      final barW = c.maxWidth - 48 - 72 - 96;
                       final x = 72 + barW * (pos / len).clamp(0, 1) - w / 2;
                       return Padding(
                         padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - 48 - w).toDouble(), bottom: 10),
@@ -1842,9 +1842,10 @@ class _PlayerPageState extends State<PlayerPage> {
                             : _tvBar(pos, len, focused: paused && _row < 0, shown: show),
                       ),
                       SizedBox(
-                        width: 72,
-                        child: Text(len == null ? '' : _endsAt(len - pos),
+                        width: 96,
+                        child: Text(len == null ? '' : tr('Ends {0}', [_endsAt(len - pos)]),
                             textAlign: TextAlign.right,
+                            maxLines: 1,
                             style: const TextStyle(color: Pal.quiet, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
                     ]),

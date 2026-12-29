@@ -252,7 +252,7 @@ class _FilmPageState extends State<FilmPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * 0.92,
+              height: (size.height * 0.92).floorToDouble(),
               child: ShaderMask(
                 shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,

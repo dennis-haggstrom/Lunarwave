@@ -1614,7 +1614,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
               const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
             // Under the turning circle.
             Positioned.fill(child: Padding(padding: const EdgeInsets.only(top: 130), child: ReconnectNote(_reconnect))),
-            Positioned(
+            // A remote can't reach these; it has a key for each.
+            if (!Device.isTv) Positioned(
               top: 0,
               left: 0,
               child: SafeArea(
@@ -1632,7 +1633,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                 ),
               ),
             ),
-            Positioned(
+            if (!Device.isTv) Positioned(
               top: 0,
               right: 0,
               child: SafeArea(
@@ -1710,7 +1711,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                           const SizedBox(width: 16),
                           // One line: live, pause, sound, full screen.
                           if (!narrow) ...[_liveAndPause(), if (_desktop) _soundAndScreen()],
-                          Column(mainAxisSize: MainAxisSize.min, children: [
+                          if (!Device.isTv) Column(mainAxisSize: MainAxisSize.min, children: [
                             IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
                             const SizedBox(height: 8),
                             IconButton.filledTonal(tooltip: tr('Previous channel'), onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),

@@ -745,6 +745,7 @@ const swedish = <String, String>{
   'Goes through every film and episode: takes sound descriptions out, checks spelling and the translation, and turns tracks into SRT. A bad track is swapped only for a clearly better one. It runs in the background and takes a while.': 'Går igenom varje film och avsnitt: tar bort ljudbeskrivningar, kontrollerar stavning och översättning och gör om spår till SRT. Ett dåligt spår byts bara mot ett som är klart bättre. Det sker i bakgrunden och tar ett tag.',
   'Start': 'Starta',
   'Cleaning every subtitle, one file at a time.': 'Rensar alla undertexter, en fil i taget.',
+  'Ends {0}': 'Slut {0}',
   'English and Swedish, one of each, for everything.': 'Engelska och svenska, en av varje, till allt.',
   'Stops after the one it is on.': 'Stannar efter den som pågår.',
   'Stop fixing': 'Sluta rätta',
