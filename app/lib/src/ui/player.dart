@@ -963,7 +963,7 @@ class _PlayerPageState extends State<PlayerPage> {
   /// Plays from [start]. The file as it is starts at the key picture just
   /// before that, up to 10 seconds earlier, which shows at once; [exact]
   /// first decodes up to the very spot.
-  Future<void> _open(double start, {bool exact = false}) async {
+  Future<void> _open(double start, {bool exact = false, bool play = true}) async {
     final item = widget.item;
     final mpv = _player.platform;
     _goOn = start;
@@ -1001,7 +1001,7 @@ class _PlayerPageState extends State<PlayerPage> {
           if (!_desktop) await np.setProperty('demuxer-max-back-bytes', Device.lite ? '48MiB' : Device.isPhone ? '64MiB' : '160MiB');
         } catch (_) {}
       }
-      await _player.open(Media(url));
+      await _player.open(Media(url), play: play);
       // A new conversion starts at 0, so the subtitles move back with it.
       await _subDelay();
       final sub = _sideSub;
@@ -2637,7 +2637,8 @@ class _PlayerPageState extends State<PlayerPage> {
       await _player.seek(Duration(milliseconds: (local * 1000).round()));
       return;
     }
-    await _open(target);
+    // Paused just before the jump was made, it stays paused.
+    await _open(target, play: !_exo || _player.state.playing);
   }
 
   Widget _phoneAndDesktop(List<Widget> top, List<Widget> buttons, bool converted) {
