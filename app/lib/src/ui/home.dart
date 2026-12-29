@@ -12,6 +12,7 @@ import 'search.dart';
 import '../downloads.dart';
 import '../problems.dart';
 import '../rust/api/palantiri.dart';
+import '../home_rows.dart';
 import '../mine.dart';
 import 'hero_clip.dart';
 import 'letters.dart';
@@ -196,12 +197,14 @@ class _HomePageState extends State<HomePage> {
     super.didChangeDependencies();
     if (_home == null && _error == null) _load();
     Mine.instance.load(SessionScope.of(context));
+    HomeRows.instance.load(SessionScope.of(context));
   }
 
   @override
   void initState() {
     super.initState();
     Mine.instance.addListener(_mineChanged);
+    HomeRows.instance.addListener(_mineChanged);
     if (Device.isTv) _back;
     language.addListener(_languageChanged);
   }
@@ -223,6 +226,7 @@ class _HomePageState extends State<HomePage> {
     _home = home;
     _all = all;
     _shows = shows;
+    HomeRows.named(home.shelves);
     homeReady.value = true;
     // Continue watching plays straight from here: have a player ready.
     if (!Device.isTv) WarmPlayer.warm();
@@ -540,6 +544,102 @@ class _HomePageState extends State<HomePage> {
     // heading fits below the details (a 1080p TV is 960x540 for the app).
     final pw = _posterW(context);
     final posterRow = pw * 1.5 + (Device.isTv ? 4 : posterText(context) + 6);
+    final rows = <String, Widget>{
+      if (home.continueWatching.isNotEmpty)
+        'continue': _Row(
+          title: tr('Continue watching'),
+          pad: pad,
+          height: resumeW * 9 / 16 + 12,
+          children: [
+            for (final (i, f) in home.continueWatching.indexed)
+              Reveal(
+                index: i,
+                child: HoldMenu(
+                  title: f.title,
+                  onTap: () => _play(f),
+                  actions: [
+                    (Icons.play_arrow_rounded, tr('Resume'), () => _play(f)),
+                    (Icons.info_outline_rounded, tr('About the film'), () => _open(f)),
+                    (Icons.check_circle_outline_rounded, tr('Mark watched'), () => _finish(f, true)),
+                    (Icons.remove_circle_outline_rounded, tr('Remove from Continue watching'), () => _finish(f, f.watched)),
+                  ],
+                  child: ResumeCard(
+                    film: f,
+                    width: resumeW,
+                    onTap: () => _play(f),
+                    onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.film(f)),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      if (_myList().isNotEmpty)
+        'mylist': _Row(
+          title: tr('My list'),
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, x) in _myList().indexed)
+              Reveal(
+                index: i,
+                child: switch (x) {
+                  Film f => PosterCard(film: f, width: pw, hero: 'my${f.id}', onTap: () => _open(f, hero: 'my${f.id}')),
+                  ShowInfo sh => ShowCard(show: sh, width: pw, onTap: () => _openShow(sh)),
+                  _ => const SizedBox.shrink(),
+                },
+              ),
+          ],
+        ),
+      if (Downloads.supported) 'downloads': SliverToBoxAdapter(child: DownloadsRow(pad: pad)),
+      if (home.nextUp.isNotEmpty)
+        'nextup': _Row(
+          title: tr('Next up'),
+          pad: pad,
+          height: 300 * 9 / 16 + 12,
+          children: [
+            for (final (i, e) in home.nextUp.indexed) Reveal(index: i, child: EpisodeCard(episode: e, onTap: () => _playEpisode(e), onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.episode(e)))),
+          ],
+        ),
+      if (home.recentlyAdded.isNotEmpty)
+        'recent': _Row(
+          title: tr('Recently added films'),
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: 'new${f.id}', onTap: () => _open(f, hero: 'new${f.id}'))),
+          ],
+        ),
+      if (home.newShows.isNotEmpty)
+        'newshows': _Row(
+          title: tr('New shows'),
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, width: pw, onTap: () => _openShow(s))),
+          ],
+        ),
+      if (home.collections.isNotEmpty)
+        'collections': _Row(
+          title: tr('Collections'),
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, c) in home.collections.indexed)
+              Reveal(index: i, child: CollectionCard(collection: c, width: pw, onTap: () => _openCollection(c))),
+          ],
+        ),
+      for (final shelf in home.shelves)
+        shelf.id: _Row(
+          title: shelf.title,
+          pad: pad,
+          height: posterRow,
+          children: [
+            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: '${shelf.id}${f.id}', onTap: () => _open(f, hero: '${shelf.id}${f.id}'))),
+          ],
+        ),
+    };
+    // (A row from a newer server than this app comes last.)
+    final order = [...HomeRows.instance.order, for (final id in rows.keys) if (!HomeRows.all.contains(id)) id];
     return [
       for (final r in _arrived)
         SliverToBoxAdapter(
@@ -568,98 +668,8 @@ class _HomePageState extends State<HomePage> {
                 : null,
           ),
         ),
-      if (home.continueWatching.isNotEmpty)
-        _Row(
-          title: tr('Continue watching'),
-          pad: pad,
-          height: resumeW * 9 / 16 + 12,
-          children: [
-            for (final (i, f) in home.continueWatching.indexed)
-              Reveal(
-                index: i,
-                child: HoldMenu(
-                  title: f.title,
-                  onTap: () => _play(f),
-                  actions: [
-                    (Icons.play_arrow_rounded, tr('Resume'), () => _play(f)),
-                    (Icons.info_outline_rounded, tr('About the film'), () => _open(f)),
-                    (Icons.check_circle_outline_rounded, tr('Mark watched'), () => _finish(f, true)),
-                    (Icons.remove_circle_outline_rounded, tr('Remove from Continue watching'), () => _finish(f, f.watched)),
-                  ],
-                  child: ResumeCard(
-                    film: f,
-                    width: resumeW,
-                    onTap: () => _play(f),
-                    onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.film(f)),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      if (_myList().isNotEmpty)
-        _Row(
-          title: tr('My list'),
-          pad: pad,
-          height: posterRow,
-          children: [
-            for (final (i, x) in _myList().indexed)
-              Reveal(
-                index: i,
-                child: switch (x) {
-                  Film f => PosterCard(film: f, width: pw, hero: 'my${f.id}', onTap: () => _open(f, hero: 'my${f.id}')),
-                  ShowInfo sh => ShowCard(show: sh, width: pw, onTap: () => _openShow(sh)),
-                  _ => const SizedBox.shrink(),
-                },
-              ),
-          ],
-        ),
-      if (Downloads.supported) SliverToBoxAdapter(child: DownloadsRow(pad: pad)),
-      if (home.nextUp.isNotEmpty)
-        _Row(
-          title: tr('Next up'),
-          pad: pad,
-          height: 300 * 9 / 16 + 12,
-          children: [
-            for (final (i, e) in home.nextUp.indexed) Reveal(index: i, child: EpisodeCard(episode: e, onTap: () => _playEpisode(e), onRest: () => WarmPlayer.load(SessionScope.read(context), Playable.episode(e)))),
-          ],
-        ),
-      if (home.recentlyAdded.isNotEmpty)
-        _Row(
-          title: tr('Recently added films'),
-          pad: pad,
-          height: posterRow,
-          children: [
-            for (final (i, f) in home.recentlyAdded.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: 'new${f.id}', onTap: () => _open(f, hero: 'new${f.id}'))),
-          ],
-        ),
-      if (home.newShows.isNotEmpty)
-        _Row(
-          title: tr('New shows'),
-          pad: pad,
-          height: posterRow,
-          children: [
-            for (final (i, s) in home.newShows.indexed) Reveal(index: i, child: ShowCard(show: s, width: pw, onTap: () => _openShow(s))),
-          ],
-        ),
-      if (home.collections.isNotEmpty)
-        _Row(
-          title: tr('Collections'),
-          pad: pad,
-          height: posterRow,
-          children: [
-            for (final (i, c) in home.collections.indexed)
-              Reveal(index: i, child: CollectionCard(collection: c, width: pw, onTap: () => _openCollection(c))),
-          ],
-        ),
-      for (final shelf in home.shelves)
-        _Row(
-          title: shelf.title,
-          pad: pad,
-          height: posterRow,
-          children: [
-            for (final (i, f) in shelf.films.indexed) Reveal(index: i, child: PosterCard(film: f, width: pw, hero: '${shelf.id}${f.id}', onTap: () => _open(f, hero: '${shelf.id}${f.id}'))),
-          ],
-        ),
+      for (final id in order)
+        if (HomeRows.instance.shows(id)) ?rows[id],
       const SliverToBoxAdapter(child: SizedBox(height: 48)),
     ];
   }
@@ -730,6 +740,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     Mine.instance.removeListener(_mineChanged);
+    HomeRows.instance.removeListener(_mineChanged);
     language.removeListener(_languageChanged);
     if (Device.isTv) _back.dispose();
     _retry?.cancel();

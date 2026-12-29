@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../device.dart';
 import '../plain.dart';
 import '../release.dart';
 import '../rust/api/palantiri.dart';
@@ -131,10 +132,62 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     final d = _discover;
     final results = _results;
     final searching = _query.text.trim().isNotEmpty;
-    final rowHeight = 150 * 1.5 + posterText(context) + 10;
+    final tv = Device.isTv;
+    final rowHeight = tv ? _tvPoster * 1.5 + TvCardTitle.height(MediaQuery.textScalerOf(context)) - 8 : 150 * 1.5 + posterText(context) + 10;
+    final field = TvField(
+      controller: _query,
+      onChanged: _onQuery,
+      textInputAction: TextInputAction.search,
+      style: TextStyle(fontSize: tv ? 14.5 : 16),
+      decoration: InputDecoration(
+        hintText: tr('Search for a film or show'),
+        isDense: tv,
+        prefixIcon: Icon(Icons.search_rounded, color: Pal.quiet, size: tv ? 20 : null),
+        suffixIcon: searching && !tv
+            ? IconButton(
+                tooltip: tr('Clear'),
+                icon: const Icon(Icons.close_rounded, color: Pal.quiet),
+                onPressed: () {
+                  _query.clear();
+                  _onQuery('');
+                },
+              )
+            : null,
+        filled: true,
+        fillColor: Pal.glass,
+        constraints: tv ? const BoxConstraints(minHeight: 40, maxHeight: 40) : null,
+        contentPadding: EdgeInsets.symmetric(vertical: tv ? 10 : 16),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
+      ),
+    );
 
     return SliverMainAxisGroup(slivers: [
-      SliverToBoxAdapter(
+      // TVs: all on one line, so two whole rows of posters fit below.
+      if (tv)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(pad, 6, widget.end, 0),
+            child: Row(children: [
+              Text(tr('Discover'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+              const Spacer(),
+              SizedBox(width: 290, child: field),
+              if (_calendar != null && !searching) ...[
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  style: withFocusRing(OutlinedButton.styleFrom(
+                    minimumSize: const Size(0, 40),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14, fontFamily: 'Inter'),
+                  )),
+                  onPressed: _openCalendar,
+                  icon: const Icon(Icons.calendar_month_rounded, size: 19),
+                  label: Text(tr('Coming up')),
+                ),
+              ],
+            ]),
+          ),
+        )
+      else SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsets.fromLTRB(pad, context.low ? 0 : 22, widget.end, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -143,33 +196,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
             Text(tr('Find any film or show. If it isn\u2019t here yet, ask for it and it will be fetched.'),
                 style: TextStyle(color: Pal.quiet, fontSize: 14.5)),
             const SizedBox(height: 16),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 620),
-              child: TvField(
-                controller: _query,
-                onChanged: _onQuery,
-                textInputAction: TextInputAction.search,
-                style: const TextStyle(fontSize: 16),
-                decoration: InputDecoration(
-                  hintText: tr('Search for a film or show'),
-                  prefixIcon: const Icon(Icons.search_rounded, color: Pal.quiet),
-                  suffixIcon: searching
-                      ? IconButton(
-                          tooltip: tr('Clear'),
-                          icon: const Icon(Icons.close_rounded, color: Pal.quiet),
-                          onPressed: () {
-                            _query.clear();
-                            _onQuery('');
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: Pal.glass,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 16),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
-                ),
-              ),
-            ),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 620), child: field),
             if (_calendar != null && !searching) ...[
               const SizedBox(height: 14),
               OutlinedButton.icon(onPressed: _openCalendar, icon: const Icon(Icons.calendar_month_rounded), label: Text(tr('Coming up'))),
@@ -198,7 +225,9 @@ class _DiscoverSectionState extends State<DiscoverSection> {
           SliverPadding(
             padding: EdgeInsets.fromLTRB(pad, 16, widget.end, 48),
             sliver: SliverLayoutBuilder(builder: (context, box) => SliverGrid(
-              gridDelegate: posterGrid(box.crossAxisExtent, largest: 170, text: posterText(context)),
+              gridDelegate: tv
+                  ? tvGrid(box.crossAxisExtent, MediaQuery.textScalerOf(context))
+                  : posterGrid(box.crossAxisExtent, largest: 170, text: posterText(context), three: context.narrow && context.textGrowth < 1.4 && !SessionScope.of(context).bigPosters),
               delegate: SliverChildBuilderDelegate(
                 (context, i) => Reveal(
                   index: i % 12,
@@ -246,6 +275,16 @@ class _DiscoverSectionState extends State<DiscoverSection> {
   }
 }
 
+/// Posters on TVs: small enough for two whole rows on the screen.
+const _tvPoster = 90.0;
+double get _cardWidth => Device.isTv ? _tvPoster : 150;
+
+/// The heading of a row.
+Widget _rowTitle(String title, double pad) => Padding(
+      padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 6, pad, 0) : EdgeInsets.fromLTRB(pad, 28, pad, 14),
+      child: Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: Device.isTv ? 16 : 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+    );
+
 String statusLabel(String status, bool isShow) => switch (status) {
       'available' => tr('Here'),
       'sent' => tr('Requested'),
@@ -282,14 +321,15 @@ class _Badge extends StatelessWidget {
 class FoundCard extends StatelessWidget {
   final FoundItem item;
   final VoidCallback onTap;
-  final double width;
-  const FoundCard({required this.item, required this.onTap, this.width = 150, super.key});
+  /// Without one it is as wide as the cards of a row.
+  final double? width;
+  const FoundCard({required this.item, required this.onTap, this.width, super.key});
 
   @override
   Widget build(BuildContext context) {
     final status = item.libraryId != null ? 'available' : item.requestStatus;
     return SizedBox(
-      width: width,
+      width: width ?? _cardWidth,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(
           aspectRatio: 2 / 3,
@@ -297,13 +337,13 @@ class FoundCard extends StatelessWidget {
             onTap: onTap,
             label: [item.title, tr(item.isShow ? 'show' : 'film'), if (item.year != null) '${item.year}', if (status != null) statusLabel(status, item.isShow)].join(', '),
             child: Stack(fit: StackFit.expand, children: [
-              Art(item.posterUrl, label: item.posterUrl == null ? item.title : null, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined),
+              Art(item.posterUrl, label: item.posterUrl == null && !Device.isTv ? item.title : null, icon: item.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               if (status != null) Positioned(top: 8, right: 8, child: _Badge(statusIcon(status), warn: status == 'failed')),
             ]),
           ),
         ),
         // The card itself says all this.
-        ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (Device.isTv) TvCardTitle(item.title) else ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 10),
         Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
@@ -329,7 +369,7 @@ class RequestCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = request;
     return SizedBox(
-      width: 150,
+      width: _cardWidth,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(
           aspectRatio: 2 / 3,
@@ -337,13 +377,13 @@ class RequestCard extends StatelessWidget {
             onTap: onTap,
             label: [r.title, tr(r.isShow ? 'show' : 'film'), statusLabel(r.status, r.isShow), if (_waits) notOut!, if (!r.mine) tr('asked for by {0}', [r.requestedBy])].join(', '),
             child: Stack(fit: StackFit.expand, children: [
-              Art(r.posterUrl, label: r.posterUrl == null ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
+              Art(r.posterUrl, label: r.posterUrl == null && !Device.isTv ? r.title : null, icon: r.isShow ? Icons.tv_rounded : Icons.movie_outlined),
               Positioned(top: 8, right: 8, child: _Badge(statusIcon(r.status), warn: r.status == 'failed')),
             ]),
           ),
         ),
         // The card itself says all this.
-        ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (Device.isTv) TvCardTitle(r.title) else ExcludeSemantics(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 10),
         Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14)),
         Text(
@@ -409,10 +449,7 @@ class _PagedRowState extends State<_PagedRow> {
     if (_items.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
     return SliverToBoxAdapter(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: EdgeInsets.fromLTRB(widget.pad, 28, widget.pad, 14),
-          child: Text(widget.title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-        ),
+        _rowTitle(widget.title, widget.pad),
         SideRow(
           height: widget.height,
           pad: widget.pad,
@@ -440,10 +477,7 @@ class _HRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SliverToBoxAdapter(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(pad, 28, pad, 14),
-            child: Text(title, style: const TextStyle(fontFamily: 'Outfit', fontSize: 20, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-          ),
+          _rowTitle(title, pad),
           SideRow(height: height, pad: pad, itemCount: children.length, itemBuilder: (_, i) => children[i]),
         ]),
       );
