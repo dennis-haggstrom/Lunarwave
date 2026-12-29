@@ -1,5 +1,53 @@
 [
  {
+  "id": 77,
+  "date": "2026-12-29",
+  "title": "Fits every screen",
+  "items": [
+   "Nothing is cut off or covered any more on phones, tablets, small windows and TVs, also with large text",
+   "Phones held sideways show more, and lists use the whole width",
+   "Softer colour fades behind films and shows"
+  ],
+  "sv": {
+   "title": "Passar alla skärmar",
+   "items": [
+    "Inget är avklippt eller övertäckt längre på telefoner, surfplattor, små fönster och tv, även med stor text",
+    "Telefoner på sidan visar mer, och listorna använder hela bredden",
+    "Mjukare färgtoningar bakom filmer och serier"
+   ]
+  }
+ },
+ {
+  "id": 76,
+  "date": "2026-12-29",
+  "title": "Missing subtitles are searched for again every day",
+  "items": [
+   "Lunarwave keeps looking for English and Swedish subtitles that couldn't be found when a film arrived"
+  ],
+  "sv": {
+   "title": "Undertexter som saknas söks igen varje dag",
+   "items": [
+    "Lunarwave fortsätter leta efter engelska och svenska undertexter som inte gick att hitta när filmen kom"
+   ]
+  }
+ },
+ {
+  "id": 75,
+  "date": "2026-12-29",
+  "title": "Speed for converting",
+  "items": [
+   "The quality flow now converts at very slow, for a slightly better picture",
+   "You can choose another speed in the flow's HEVC box"
+  ],
+  "sv": {
+   "title": "Hastighet för konvertering",
+   "items": [
+    "Kvalitetsflödet konverterar nu på mycket långsam, för en lite bättre bild",
+    "Du kan välja en annan hastighet i flödets HEVC-ruta"
+   ]
+  }
+ },
+ {
   "id": 74,
   "date": "2026-12-29",
   "title": "Live TV buttons in one line",
@@ -250,50 +298,6 @@
    "title": "Live-TV på Google TV",
    "items": [
     "TV-kanaler spelas nu i samma spelare som filmer på Google TV, så de ska inte längre stanna efter en sekund"
-   ]
-  }
- },
- {
-  "id": 56,
-  "date": "2026-12-26",
-  "title": "Dolby Digital Plus in the new flow",
-  "items": [
-   "The flow Convert to HEVC, keep Dolby now leaves one sound track in Dolby Digital Plus: the film's own, with Atmos if it has it, or one made in 5.1. No TrueHD and no Opus"
-  ],
-  "sv": {
-   "title": "Dolby Digital Plus i det nya flödet",
-   "items": [
-    "Flödet Convert to HEVC, keep Dolby lämnar nu ett enda ljudspår i Dolby Digital Plus: filmens eget, med Atmos om det finns, eller ett som görs i 5.1. Ingen TrueHD och ingen Opus"
-   ]
-  }
- },
- {
-  "id": 55,
-  "date": "2026-12-26",
-  "title": "A flow that keeps Dolby Vision and Dolby Atmos",
-  "items": [
-   "A new flow, Convert to HEVC, keep Dolby, makes films and shows smaller and keeps Dolby Vision and Dolby Atmos",
-   "Your old flows are still there, and nothing changes until you choose it under Processing, Libraries"
-  ],
-  "sv": {
-   "title": "Ett flöde som behåller Dolby Vision och Dolby Atmos",
-   "items": [
-    "Ett nytt flöde, Convert to HEVC, keep Dolby, gör filmer och serier mindre och behåller Dolby Vision och Dolby Atmos",
-    "Dina gamla flöden finns kvar, och inget ändras förrän du väljer det under Bearbetning, Bibliotek"
-   ]
-  }
- },
- {
-  "id": 54,
-  "date": "2026-12-26",
-  "title": "The commentary check works by itself",
-  "items": [
-   "The server listens to the sound tracks, compares them with the subtitles and fixes films where a commentary took the film's place"
-  ],
-  "sv": {
-   "title": "Kontrollen av kommentarspår sköter sig själv",
-   "items": [
-    "Servern lyssnar på ljudspåren, jämför dem med undertexterna och rättar filmer där en kommentar tagit filmens plats"
    ]
   }
  }
