@@ -78,6 +78,10 @@ jobs:
     # Hard use in TV mode: held buttons, fast forward, opening and closing films.
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [menus, film, pause]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -101,10 +105,10 @@ jobs:
           ram-size: 3072M
           cores: 4
           target: google_apis
-          script: ci/tv-stress-android.sh target/release/palantiri-server "$(ls apk/*x86_64*.apk | head -1)" tv-stress
+          script: PART=${{ matrix.part }} ci/tv-stress-android.sh target/release/palantiri-server "$(ls apk/*x86_64*.apk | head -1)" tv-stress
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: tv-stress
+          name: tv-stress-${{ matrix.part }}
           retention-days: 3
           path: tv-stress/*

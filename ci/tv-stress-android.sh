@@ -4,6 +4,7 @@
 # films and channels opened and closed over and over. Fails when the app
 # closes, stops answering, or keeps more and more memory.
 #
+# PART=menus, film or pause does only that part.
 # Usage: ci/tv-stress-android.sh <server binary> <x86_64 apk> <out dir>
 set -euo pipefail
 SERVER_BIN=$(realpath "$1"); APK=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
@@ -136,25 +137,6 @@ P
 }
 mem start
 
-step "Home: race through the rows"
-R tap $D 3 0.3; R hold $RT 6; R hold $L 6; R tap $D 20 0; R tap $U 20 0; sleep 3; mem home; answers home $D
-
-step "Films: up and down, three times"
-key $back; sleep 2; key $up $up $up $up; R tap $L 9 0.1; key $right $ok; sleep 5; shot films
-R tap $D 3 0.5
-for i in 1 2 3; do R hold $D 12; shot "films-down-$i"; R hold $U 12; shot "films-up-$i"; R tap $D 25 0; R tap $U 12 0; sleep 2; mem "films $i"; done
-answers films $D
-shot films-end
-
-step "The long film: held fast forward, quick presses, pause, back out"
-adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
-sleep 12; shot film-1; mem "film open"
-for i in 1 2 3 4; do
-  R hold $RT 15; sleep 4; shot "film-forward-$i"; mem "forward $i"
-  R hold $L 8; sleep 4; R tap $RT 25 0; sleep 5; shot "film-taps-$i"
-  key $ok; sleep 3; shot "film-pause-$i"; key $ok; sleep 2
-  mem "round $i"
-done
 moving() {
   shot "$1-a"; sleep 2; shot "$1-b"
   python3 - "$OUT/$1-a.png" "$OUT/$1-b.png" "$1" <<'P' || bad=1
@@ -166,6 +148,37 @@ print(f"{sys.argv[3]}: moved {moved:.2f}")
 if moved < 0.3: print("STANDS STILL:", sys.argv[3]); sys.exit(1)
 P
 }
+PART=${PART:-menus film pause}
+case $PART in *menus*)
+step "Home: race through the rows"
+R tap $D 3 0.3; R hold $RT 6; R hold $L 6; R tap $D 20 0; R tap $U 20 0; sleep 3; mem home; answers home $D
+
+step "Films: up and down, three times"
+key $back; sleep 2; key $up $up $up $up; R tap $L 9 0.1; key $right $ok; sleep 5; shot films
+R tap $D 3 0.5
+for i in 1 2 3; do R hold $D 12; shot "films-down-$i"; R hold $U 12; shot "films-up-$i"; R tap $D 25 0; R tap $U 12 0; sleep 2; mem "films $i"; done
+answers films $D
+shot films-end
+
+step "Every tab"
+key $back $back; sleep 1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 4; shot tabs
+for t in shows live discover; do
+  key $up $up $up $up; R tap $L 9 0.1
+  case $t in shows) n=2 ;; live) n=3 ;; *) n=4 ;; esac
+  for _ in $(seq $n); do key $right; done; key $ok; sleep 5; shot "tab-$t"
+  R tap $D 2 0.4; R hold $D 5; R hold $RT 5; R hold $U 6; sleep 2; shot "tab-$t-after"; mem "$t"
+done
+;; esac
+case $PART in *film*)
+step "The long film: held fast forward, quick presses, pause, back out"
+adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
+sleep 12; shot film-1; mem "film open"
+for i in 1 2 3 4; do
+  R hold $RT 15; sleep 4; shot "film-forward-$i"; mem "forward $i"
+  R hold $L 8; sleep 4; R tap $RT 25 0; sleep 5; shot "film-taps-$i"
+  key $ok; sleep 3; shot "film-pause-$i"; key $ok; sleep 2
+  mem "round $i"
+done
 moving film-still-plays
 
 step "Open and leave the film ten times, in the middle of a jump"
@@ -177,18 +190,23 @@ done
 moving film-opened-again
 key $back $back; sleep 3; shot after-film; mem "film left"
 
-step "Every tab"
-key $back $back; sleep 1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 4; shot tabs
-for t in shows live discover; do
-  key $up $up $up $up; R tap $L 9 0.1
-  case $t in shows) n=2 ;; live) n=3 ;; *) n=4 ;; esac
-  for _ in $(seq $n); do key $right; done; key $ok; sleep 5; shot "tab-$t"
-  R tap $D 2 0.4; R hold $D 5; R hold $RT 5; R hold $U 6; sleep 2; shot "tab-$t-after"; mem "$t"
-done
+;; esac
+case $PART in *pause*)
+step "Pause and play 36 times, some right after a held jump"
+adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
+sleep 12; shot pause-start; n=0
+for w in 1 2 5 1 3 12 1 2 20 1 4 8; do for j in none tap hold; do
+  n=$((n+1))
+  case $j in tap) R tap $RT 2 0.1 ;; hold) R hold $RT 3 ;; esac
+  R tap 28 1 0; sleep $w; [ $n = 6 ] && shot paused; R tap 28 1 0; sleep 3
+  moving "play-$n-$j-$w"
+  [ $((n % 9)) = 0 ] && mem "paused $n times"
+done; done
+;; esac
 sleep 5; mem end
 
 adb logcat -d >"$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" "$OUT/logcat.txt" | head -20 && bad=1
 grep -c "Skipped .* frames" "$OUT/logcat.txt" || true
-curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" | head -c 3000 || true
+echo "What the app told the server:"; curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" | head -c 3000 || true
 exit $bad
