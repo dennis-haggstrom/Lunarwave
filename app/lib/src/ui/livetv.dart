@@ -1169,6 +1169,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     Cast.changed.addListener(_castChanged);
     if (Cast.supported) _subs.add(Cast.state.listen(_castState));
     _delayTick;
+    _sight = AppLifecycleListener(onHide: Device.isTv ? _outOfSight : null, onShow: _inSight);
     unawaited(_roomToPause());
     _open();
   }
@@ -1262,6 +1263,23 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
 
   void _playPause() => _paused ? _resume() : _pause();
 
+  /// A TV's own menu came up, or it was turned off: the channel's sound
+  /// mustn't go on with nothing to see. Back here it is live again.
+  late final AppLifecycleListener _sight;
+  bool _left = false;
+  void _outOfSight() {
+    if (_casting || _paused) return;
+    _left = true;
+    _pause();
+    if (!_paused) _player.pause();
+  }
+
+  void _inSight() {
+    if (!_left) return;
+    _left = false;
+    if (mounted && !_casting) _open();
+  }
+
   /// Room for what arrives during a pause, and little for what was seen
   /// (nothing here jumps back).
   Future<void> _roomToPause() async {
@@ -1311,7 +1329,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   }
 
   void _again() {
-    if (!mounted) return;
+    // (Out of sight nothing is opened: [_inSight] does that.)
+    if (!mounted || _left) return;
     _asked++;
     _stall.reset();
     _delay.reset();
@@ -1382,6 +1401,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   @override
   void dispose() {
     Cast.changed.removeListener(_castChanged);
+    _sight.dispose();
     _castGaveUp?.cancel();
     _hide?.cancel();
     _zap?.cancel();

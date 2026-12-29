@@ -140,6 +140,7 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     if (Device.isTv) PictureRoom.filmStarts();
+    _sight = AppLifecycleListener(onHide: Device.isTv ? _outOfSight : null, onShow: () => _away = false);
   }
 
   late final (Player, VideoController?, LoadedFilm?) _pv = WarmPlayer.take();
@@ -1378,6 +1379,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!auto) return;
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) return t.cancel();
+      if (_away) return; // nothing starts behind the TV's own menu
       if ((_countdown ?? 0) <= 1) {
         t.cancel();
         _playNext(alone: true);
@@ -2257,6 +2259,17 @@ class _PlayerPageState extends State<PlayerPage> {
     ));
   }
 
+  /// A TV has no small window: leaving for its own menu, or turning it off,
+  /// pauses. Otherwise the sound went on with nothing to see.
+  late final AppLifecycleListener _sight;
+  bool _away = false;
+  void _outOfSight() {
+    _away = true;
+    // One that is being opened again comes back paused.
+    if (_reconnect.busy) _pausedThen = true;
+    _pipClosed();
+  }
+
   /// The small window was swiped away: pause, so it doesn't play on unseen.
   void _pipClosed() {
     _player.pause();
@@ -2295,6 +2308,7 @@ class _PlayerPageState extends State<PlayerPage> {
     Device.pipClosed.removeListener(_pipClosed);
     _trick?.dispose();
     if (Device.isTv) PictureRoom.filmEnds();
+    _sight.dispose();
     // It has read where we are; the sound mustn't go on until the server
     // has answered.
     _save();
