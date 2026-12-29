@@ -272,7 +272,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _rate = Party.active.value == null ? _rateOn : 1;
     _rateOn = 1;
     _fill = Device.isPhone && _session.lastPick('fill2', 'all') == 'yes';
-    if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
+    if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id, ahead: _big);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -1429,17 +1429,27 @@ class _PlayerPageState extends State<PlayerPage> {
     _commitSoon(600);
   }
 
-  /// The first press jumps at once; more presses right after it, or a drag
-  /// along the bar, are gathered into one jump. A converted stream always
-  /// waits [converted] ms, as every jump there starts a new conversion.
+  /// The first press jumps at once; more presses right after it, a held
+  /// button, or a drag along the bar are gathered into one jump, made when
+  /// they stop: every jump has the TV start its picture and sound over, and
+  /// one after another they brought it to a standstill. A converted stream
+  /// always waits [converted] ms, as every jump there starts a new conversion.
   void _commitSoon(int converted) {
     _seekCommit?.cancel();
-    if (_height == null && _seeking == null && DateTime.now().difference(_landedAt) > const Duration(milliseconds: 400)) {
+    final now = DateTime.now();
+    final alone = !_held && now.difference(_lastStep) > const Duration(milliseconds: 600);
+    _lastStep = now;
+    if (_height == null && _seeking == null && alone) {
       _commitSeek();
       return;
     }
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 180 : converted), _commitSeek);
+    // (Letting go of a held button jumps at once, see [_onKey].)
+    _seekCommit = Timer(Duration(milliseconds: _held ? 900 : _height == null ? 350 : converted), _commitSeek);
   }
+
+  /// When the target was last moved, and whether by a button held down.
+  DateTime _lastStep = DateTime(2000);
+  bool _held = false;
 
   Future<void>? _seeking;
   DateTime _lastRepeat = DateTime(2000);
@@ -1472,6 +1482,13 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent && _held) {
+      _held = false;
+      if (_seekTarget != null) {
+        _seekCommit?.cancel();
+        _commitSeek();
+      }
+    }
     if (!_big || e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final repeat = e is KeyRepeatEvent;
@@ -1576,6 +1593,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (now.difference(_lastRepeat) < const Duration(milliseconds: 150)) return KeyEventResult.handled;
       _lastRepeat = now;
     }
+    _held = repeat && (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight ||
+        k == LogicalKeyboardKey.mediaRewind || k == LogicalKeyboardKey.mediaFastForward);
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
       _seekBy(repeat ? -30 : -10);
       return KeyEventResult.handled;

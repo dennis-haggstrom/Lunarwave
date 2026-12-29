@@ -90,6 +90,10 @@ fn fresh(meta: &Meta, path: &str) -> bool {
         .unwrap_or(true)
 }
 
+fn same_length(m: &Meta, duration: f64) -> bool {
+    duration > 0.0 && ((duration / m.interval).floor() as i64 + 1 - m.count as i64).abs() <= 1
+}
+
 async fn meta(
     State(s): State<AppState>,
     CurrentUser(_, _): CurrentUser,
@@ -97,10 +101,11 @@ async fn meta(
 ) -> Result<Json<Answer>, ApiError> {
     let path = path_of(&s, &kind, id).await?;
     let dir = dir_for(&s, &kind, id);
-    if let Some(m) = read_meta(&dir).filter(|m| fresh(m, &path)) {
+    let made = read_meta(&dir);
+    if let Some(m) = made.as_ref().filter(|m| fresh(m, &path)) {
         return Ok(Json(Answer {
             ready: true,
-            meta: Some(m),
+            meta: Some(m.clone()),
         }));
     }
     // Not made yet: this one goes to the front of the line.
@@ -110,6 +115,14 @@ async fn meta(
         w.push_front((kind, id));
     }
     WAKE.notify_one();
+    // The film was converted or got other subtitles: the old file's pictures
+    // are still right if it is just as long, and do until the new are there.
+    if let Some(m) = made
+        && let Ok(p) = probe::probe(&path).await
+        && same_length(&m, p.duration().unwrap_or(0.0))
+    {
+        return Ok(Json(Answer { ready: true, meta: Some(m) }));
+    }
     Ok(Json(Answer {
         ready: false,
         meta: None,
@@ -278,6 +291,14 @@ pub async fn run_forever(s: AppState) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn old_pictures_only_for_a_film_as_long() {
+        let m = Meta { version: 1, interval: 10.0, width: 320, height: 180, cols: 10, rows: 10, count: 1369, sheets: 14, source_size: 1 };
+        assert!(same_length(&m, 13689.99));
+        assert!(!same_length(&m, 10680.0));
+        assert!(!same_length(&m, 0.0));
+    }
 
     #[tokio::test]
     async fn makes_sheets() {
