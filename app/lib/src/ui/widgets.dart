@@ -357,6 +357,31 @@ class Poster extends StatelessWidget {
   }
 }
 
+/// How much memory a TV may use for pictures it has shown. While a film plays
+/// almost nothing: the posters behind it aren't seen, and the film needs it.
+class PictureRoom {
+  static int _full = 100 << 20;
+  static int _films = 0;
+
+  static void set(int bytes) {
+    _full = bytes;
+    _apply();
+  }
+
+  // (Counted: the next episode's page opens before the one before it closes.)
+  static void filmStarts() {
+    _films++;
+    _apply();
+  }
+
+  static void filmEnds() {
+    if (_films > 0) _films--;
+    _apply();
+  }
+
+  static void _apply() => PaintingBinding.instance.imageCache.maximumSizeBytes = _films > 0 ? math.min(_full, 12 << 20) : _full;
+}
+
 /// Pixels wide for a picture that fills the screen's width: sharp on a big
 /// monitor (the server fetches TMDB's full size above 1280), smaller on the
 /// Chromecast.

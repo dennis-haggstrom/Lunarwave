@@ -20,6 +20,7 @@ import 'src/ui/player.dart' show WarmPlayer;
 import 'src/ui/screen_scale.dart';
 import 'src/ui/sign_in.dart';
 import 'src/ui/wave.dart';
+import 'src/ui/widgets.dart' show PictureRoom;
 import 'src/ui/theme.dart';
 import 'src/ui/tv.dart';
 import 'src/words.dart';
@@ -530,9 +531,8 @@ void _spareThePhone() {
 
 /// TVs have little memory: pictures are kept to a size one can hold.
 void _spareTheTv() {
-  final cache = PaintingBinding.instance.imageCache;
-  cache.maximumSizeBytes = (Device.lite ? 48 : 80) << 20;
-  cache.maximumSize = Device.lite ? 300 : 400;
+  PictureRoom.set((Device.lite || Device.tight ? 48 : 80) << 20);
+  PaintingBinding.instance.imageCache.maximumSize = Device.lite ? 300 : 400;
 }
 
 RemotePace? _pace;

@@ -1,6 +1,8 @@
 package app.palantiri.palantiri
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
@@ -142,6 +144,14 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         // two). With memory to spare, what was just played is kept too, so a
         // short jump back doesn't have to ask the server again.
         val roomy = Runtime.getRuntime().maxMemory() >= 384L * 1024 * 1024
+        // Many big TVs have only 2 or 3 GB for everything. Filling it up doesn't
+        // just close the app: the whole TV stands still. So less is kept there.
+        // What was just played counts too, so it has to stay well below the
+        // whole, or there is no room left for what comes next.
+        val tight = ActivityManager.MemoryInfo().let {
+            (activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(it)
+            it.totalMem < 3_500L * 1024 * 1024
+        }
         val load = DefaultLoadControl.Builder()
             // A channel arrives no faster than it plays, so it needs more in
             // hand before it starts, or it stops at every hiccup.
@@ -150,8 +160,8 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
             .setBufferDurationsMs(if (live) 600_000 else 50_000, if (live) 600_000 else 50_000, if (live) 1_500 else 500, if (live) 4_000 else 1_500)
             .apply {
                 if (roomy) {
-                    setBackBuffer(10_000, true)
-                    setTargetBufferBytes(128 * 1024 * 1024)
+                    setBackBuffer(if (tight) 3_000 else 10_000, true)
+                    setTargetBufferBytes((if (tight) 80 else 128) * 1024 * 1024)
                 } else if (live) {
                     setTargetBufferBytes(48 * 1024 * 1024)
                 }

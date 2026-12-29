@@ -1,4 +1,4 @@
-import 'dart:io' show Platform;
+import 'dart:io' show File, Platform;
 import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
@@ -76,6 +76,20 @@ class Device {
   /// The lite build for slow TV sticks (Chromecast 4K): a still stone, no
   /// big blurs, fewer animations. Built with --dart-define=PALANTIRI_LITE=true.
   static const lite = bool.fromEnvironment('PALANTIRI_LITE');
+
+  /// Little memory for a TV that size (under 3.5 GB in all, like most Google
+  /// TVs). When it runs out the whole TV stands still, not just the app.
+  static final bool tight = _android && _memoryKb() < 3500 * 1024;
+
+  static int _memoryKb() {
+    try {
+      final m = RegExp(r'MemTotal:\s+(\d+)').firstMatch(File('/proc/meminfo').readAsStringSync());
+      return int.parse(m!.group(1)!);
+    } catch (_) {
+      return 1 << 40;
+    }
+  }
+
   static const _channel = MethodChannel('palantiri/device');
 
   /// True while the app shows as a small picture-in-picture window.
