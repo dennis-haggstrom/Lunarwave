@@ -435,7 +435,7 @@
   #rays.in .rays { opacity: 1; transition-delay: .7s; }
 
   /* The floating menu: a white highlight slides to where you are. */
-  #app { grid-template-columns: 106px 1fr; }
+  #app { grid-template-columns: 106px minmax(0, 1fr); }
   .side { height: calc(100vh / var(--big, 1) - 28px); top: 14px; margin: 14px 0 14px 14px; padding: 18px 0 14px; border: 0; border-radius: 34px; background: #1a1d28; gap: 10px; }
   .side .logo { font-size: 38px; width: auto; height: auto; background: none; border-radius: 0; margin: 0 0 6px; line-height: 0; }
   #nav { position: relative; overflow-y: auto; scrollbar-width: none; min-height: 0; padding: 0; gap: 2px; }
@@ -517,6 +517,9 @@
   #wplayer .wspin { width: auto; height: auto; border: 0; border-radius: 0; animation: none; font-size: 90px; }
 
   @media (max-width: 1100px) { .band { grid-template-columns: repeat(2, 1fr); } }
+  /* Between a phone and a laptop: a wide table scrolls inside its own box,
+     never the whole page. */
+  @media (max-width: 1100px) { .panel:has(table) { overflow-x: auto; } td select { max-width: 190px; } }
   @media (max-width: 700px) {
     #app { grid-template-columns: minmax(0, 1fr); }
     .side { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: 10px; right: 10px; height: auto; margin: 0; padding: 6px; border-radius: 32px; background: rgba(26,29,40,.98); box-shadow: 0 10px 40px rgba(0,0,0,.66); }
@@ -1690,7 +1693,7 @@ async function livetv(main) {
   const draw = () => {
     const f = filter.toLowerCase();
     $('#gt').innerHTML = g.groups.filter(x => !f || x.name.toLowerCase().includes(f) || countryName(x.country || x.detected_country).toLowerCase().includes(f)).map(x => `
-      <tr class="${x.hidden ? 'dim' : ''}" data-g="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small ellipsis" style="max-width:420px">${esc(x.samples.join(', '))}</div></td>
+      <tr class="${x.hidden ? 'dim' : ''}" data-g="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small ellipsis" style="max-width:min(420px,24vw)">${esc(x.samples.join(', '))}</div></td>
       <td>${x.count}</td>
       <td><select data-k="country"><option value="">${tr('Automatic ({0})', [esc(countryName(x.detected_country))])}</option>${g.countries.map(c => `<option value="${esc(c.code)}" ${x.country === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td>
       <td><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>

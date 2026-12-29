@@ -9,6 +9,7 @@ import 'wave.dart';
 import 'trickplay.dart';
 import 'widgets.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// Lunarwave's own controls for phones and computers (TVs have theirs):
 /// a timeline that shows a picture of where you would land, big buttons
@@ -249,7 +250,7 @@ class _PlayerControlsState extends State<PlayerControls> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Color(0xA6000000), Color(0x00000000), Color(0x00000000), Color(0xC7000000)],
-              stops: [0, 0.22, 0.6, 1],
+              stops: [0, 0.22, 0.6, 1], transform: SoftFade(),
             ),
           ),
           padding: EdgeInsets.fromLTRB(safe.left + 12, safe.top + 8, safe.right + 12, safe.bottom + 10),

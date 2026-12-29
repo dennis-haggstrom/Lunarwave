@@ -253,7 +253,7 @@ class _FilmPageState extends State<FilmPage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.45, 1],
+                  stops: [0.45, 1], transform: SoftFade(),
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(
@@ -273,7 +273,7 @@ class _FilmPageState extends State<FilmPage> {
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x2208090D)],
-                      stops: [0, 0.55, 1],
+                      stops: [0, 0.55, 1], transform: SoftFade(),
                     ),
                   ),
                 ),
@@ -308,7 +308,7 @@ class _FilmPageState extends State<FilmPage> {
                 // TV: everything on one screen, the cast beside the details
                 // and more like this below them. Elsewhere the picture gets
                 // the top of the page, and the boxes come below.
-                SizedBox(height: tv ? size.height * 0.06 : size.height * (wide ? 0.24 : 0.26)),
+                SizedBox(height: tv ? size.height * 0.06 : size.height * (context.low ? 0.02 : wide ? 0.24 : 0.26)),
                 Reveal(
                   index: 0,
                   child: tv && wide && (_more?.cast.isNotEmpty ?? false)
@@ -510,7 +510,7 @@ class _FilmPageState extends State<FilmPage> {
       if (m.similar.isNotEmpty) ...[
         heading(tr('More like this')),
         SideRow(
-          height: (Device.isTv ? 104 : 128) * 1.5 + 46,
+          height: (Device.isTv ? 104 : 128) * 1.5 + posterText(context) - 4,
           pad: 0,
           itemCount: m.similar.length,
           itemBuilder: (_, i) {
@@ -551,7 +551,7 @@ class _FilmPageState extends State<FilmPage> {
       if (m.similar.isNotEmpty && !wide) ...[
         heading(tr('More like this')),
         SideRow(
-          height: (Device.isTv ? 128 : 140) * 1.5 + 50,
+          height: (Device.isTv ? 128 : 140) * 1.5 + posterText(context),
           pad: 0,
           itemCount: m.similar.length,
           itemBuilder: (_, i) {

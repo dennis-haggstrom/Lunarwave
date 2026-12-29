@@ -69,7 +69,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.3, 1],
+                  stops: [0.3, 1], transform: SoftFade(),
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(opacity: 0.5, child: WideArt(child: Art(backdrop))),

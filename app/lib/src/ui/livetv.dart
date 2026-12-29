@@ -241,14 +241,52 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     final l = _list;
     final admin = SessionScope.of(context).user?.isAdmin ?? false;
 
+    // Not enough width for the tabs and these on one line: they go up beside
+    // the heading, so nothing lies on top of the tabs.
+    final compact = !Device.isTv && MediaQuery.sizeOf(context).width - (context.narrow ? 0 : 84) < 640 * context.textGrowth;
+    final tools = <Widget>[
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        style: withFocusRing(SegmentedButton.styleFrom(
+          backgroundColor: Pal.glass,
+          selectedBackgroundColor: Colors.white,
+          selectedForegroundColor: Colors.black,
+          side: BorderSide.none,
+        )),
+        // A phone has little room on this line: icons only there.
+        segments: [
+          ButtonSegment(value: false, label: compact ? null : Text(tr('Channels')), icon: const Icon(Icons.list_rounded), tooltip: tr('Channels')),
+          ButtonSegment(value: true, label: compact ? null : Text(tr('Guide')), icon: const Icon(Icons.grid_view_rounded), tooltip: tr('Guide')),
+        ],
+        selected: {_guideMode},
+        onSelectionChanged: (v) {
+          setState(() => _guideMode = v.first);
+          if (_guideMode && _guide == null) _loadGuide();
+        },
+      ),
+      if (admin) ...[
+        const SizedBox(width: 4),
+        IconButton(tooltip: tr('Live TV settings'), onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
+      ],
+    ];
+    final ready = l != null && l.configured && l.channels.isNotEmpty;
+
     final header = SliverToBoxAdapter(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
+        padding: EdgeInsets.fromLTRB(pad, context.low ? 0 : 22, compact && ready ? pad - 8 : pad, 6),
         child: Row(children: [
-          Text(tr('Live TV'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
-          const SizedBox(width: 12),
-          if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
-          const Spacer(),
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(children: [
+                Text(tr('Live TV'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+                const SizedBox(width: 12),
+                if (l != null && l.configured) Text('${l.channels.length}', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
+              ]),
+            ),
+          ),
+          if (compact && ready) ...tools,
           // Not set up yet: the Admin's settings button sits here; once
           // there are channels it moves to the row with the tabs.
           if (admin && (l == null || !l.configured || l.channels.isEmpty))
@@ -325,7 +363,6 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           onSelected: (_) => onTap(),
         );
     final hint = !l.filtered && l.countries.length > 3;
-    final narrow = MediaQuery.sizeOf(context).width < 600;
     final pills = SliverToBoxAdapter(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (hint)
@@ -386,29 +423,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
           ),
             ),
           ),
-          SegmentedButton<bool>(
-            showSelectedIcon: false,
-            style: withFocusRing(SegmentedButton.styleFrom(
-              backgroundColor: Pal.glass,
-              selectedBackgroundColor: Colors.white,
-              selectedForegroundColor: Colors.black,
-              side: BorderSide.none,
-            )),
-            // A phone has little room on this line: icons only there.
-            segments: [
-              ButtonSegment(value: false, label: narrow ? null : Text(tr('Channels')), icon: const Icon(Icons.list_rounded), tooltip: tr('Channels')),
-              ButtonSegment(value: true, label: narrow ? null : Text(tr('Guide')), icon: const Icon(Icons.grid_view_rounded), tooltip: tr('Guide')),
-            ],
-            selected: {_guideMode},
-            onSelectionChanged: (v) {
-              setState(() => _guideMode = v.first);
-              if (_guideMode && _guide == null) _loadGuide();
-            },
-          ),
-          if (admin) ...[
-            const SizedBox(width: 4),
-            IconButton(tooltip: tr('Live TV settings'), onPressed: _settings, icon: const Icon(Icons.tune_rounded, color: Pal.quiet)),
-          ],
+          if (!compact) ...tools,
           SizedBox(width: pad - 8),
         ]),
         if (groupsIn.isNotEmpty)
@@ -439,9 +454,9 @@ class _LiveTvSectionState extends State<LiveTvSection> {
     );
 
     // On top: what the mouse is on, or the first channel that shows something.
-    // (Not on a TV, where the rows need the height.)
+    // (Not on a TV or a phone on its side, where the rows need the height.)
     final peek = shown.where((c) => c.id == _peek).firstOrNull ?? shown.where((c) => c.now != null).firstOrNull;
-    final now = Device.isTv || peek == null || peek.now == null
+    final now = Device.isTv || context.low || peek == null || peek.now == null
         ? const SliverToBoxAdapter()
         : SliverToBoxAdapter(
             child: Padding(
@@ -522,11 +537,11 @@ class _NowPanel extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(32),
       child: SizedBox(
-        height: narrow ? 230 : 280,
+        height: (narrow ? 230 : 280) + (context.textGrowth - 1).clamp(0.0, 1.0) * 120,
         child: Stack(fit: StackFit.expand, children: [
           MoonSea(moon: Alignment(narrow ? .72 : .6, -.4), radius: narrow ? 34 : 62, horizon: .72),
           const DecoratedBox(
-            decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x0008090D)], stops: [0, .5, .8])),
+            decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x0008090D)], stops: [0, .5, .8], transform: SoftFade())),
           ),
           Padding(
             padding: EdgeInsets.all(narrow ? 22 : 32),
@@ -730,7 +745,7 @@ class _ChannelRowState extends State<ChannelRow> {
                 Text(c.group ?? tr('No guide'), style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ]),
           ),
-          if (c.next != null && MediaQuery.sizeOf(context).width > 700)
+          if (c.next != null && MediaQuery.sizeOf(context).width > 900 * context.textGrowth)
             SizedBox(
               width: 260,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1806,7 +1821,7 @@ class _MiniGuide extends StatelessWidget {
     return Container(
       width: 420,
       decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xF2000000), Color(0xCC000000), Color(0x00000000)], stops: [0, 0.75, 1]),
+        gradient: LinearGradient(colors: [Color(0xF2000000), Color(0xCC000000), Color(0x00000000)], stops: [0, 0.75, 1], transform: SoftFade()),
       ),
       padding: const EdgeInsets.fromLTRB(28, 40, 40, 40),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

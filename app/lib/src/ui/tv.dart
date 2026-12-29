@@ -10,6 +10,7 @@ import '../rust/api/palantiri.dart';
 import 'wave.dart';
 import 'widgets.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 String? _backdropOf(Object? item) => switch (item) {
       Film f => f.backdropUrl ?? f.posterUrl,
@@ -102,7 +103,7 @@ class _TvBackdropState extends State<TvBackdrop> {
                   begin: Alignment.centerLeft,
                   end: Alignment.centerRight,
                   colors: [Color(0xF008090D), Color(0x9908090D), Color(0x0008090D)],
-                  stops: [0, 0.42, 0.78],
+                  stops: [0, 0.42, 0.78], transform: SoftFade(),
                 ),
               ),
             ),
@@ -119,7 +120,7 @@ class _TvBackdropState extends State<TvBackdrop> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Color(0x9908090D), Color(0x0008090D), Color(0xCC08090D), Color(0xFF08090D)],
-                  stops: [0, 0.25, 0.75, 1],
+                  stops: [0, 0.25, 0.75, 1], transform: SoftFade(),
                 ),
               ),
             ),
@@ -462,7 +463,7 @@ class _SaverState extends State<_Saver> {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Color(0x66000000), Colors.transparent, Colors.transparent, Color(0xCC000000)],
-              stops: [0, 0.25, 0.6, 1],
+              stops: [0, 0.25, 0.6, 1], transform: SoftFade(),
             ),
           ),
         ),

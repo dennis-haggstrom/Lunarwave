@@ -12,6 +12,7 @@ import 'server_work.dart';
 import 'theme.dart';
 import 'wave.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// The Admin's server from the phone: how it is doing, who is watching,
 /// a new version, and the way to everything it works on.
@@ -329,7 +330,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
             height: 200,
             child: Stack(fit: StackFit.expand, children: [
               const MoonSea(moon: Alignment(.62, -.42), radius: 40, horizon: .7),
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xB308090D), Color(0x0008090D)], stops: [0, .75]))),
+              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xB308090D), Color(0x0008090D)], stops: [0, .75], transform: SoftFade()))),
               Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [

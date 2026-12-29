@@ -97,13 +97,21 @@ class _HomePageState extends State<HomePage> {
   /// The Films/Shows heading line: search beside A–Z / New / Year; on a
   /// phone the search gets its own line below.
   List<Widget> _headingWithSearch(String title, int count, double pad, Widget sort) {
-    final narrow = MediaQuery.sizeOf(context).width < 600;
-    final tools = narrow
-        ? sort
-        : Row(mainAxisSize: MainAxisSize.min, children: [_searchField(width: 240), const SizedBox(width: 12), sort]);
+    final room = MediaQuery.sizeOf(context).width - (context.narrow || Device.isTv ? 0 : _Rail.width) - pad * 2;
+    final grown = context.textGrowth;
+    // One line for all of it, the search below, or the sorting below too.
+    final oneLine = room > 330 + 300 * grown;
+    final tools = oneLine
+        ? Row(mainAxisSize: MainAxisSize.min, children: [_searchField(width: 240), const SizedBox(width: 12), sort])
+        : room > 290 * grown ? sort : null;
     return [
       SliverToBoxAdapter(child: _heading(title, count, pad, tools)),
-      if (narrow) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, 16), child: _searchField())),
+      if (!oneLine) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, 16), child: _searchField())),
+      if (tools == null)
+        SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.fromLTRB(pad, 0, pad, 16),
+          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: sort),
+        )),
     ];
   }
   HomeView? _home;
@@ -403,7 +411,7 @@ class _HomePageState extends State<HomePage> {
       );
 
   Widget _heading(String title, int? count, double pad, Widget? trailing) => Padding(
-        padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 8, pad, 10) : EdgeInsets.fromLTRB(pad, 22, pad, 20),
+        padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 8, pad, 10) : EdgeInsets.fromLTRB(pad, context.low ? 0 : 22, pad, context.low ? 12 : 20),
         child: Row(children: [
           Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
@@ -415,18 +423,13 @@ class _HomePageState extends State<HomePage> {
 
   Widget _grid(int count, double pad, Widget Function(int) item) => SliverPadding(
         padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
-        sliver: SliverGrid(
+        sliver: SliverLayoutBuilder(builder: (context, box) => SliverGrid(
           gridDelegate: Device.isTv
-              ? tvGrid(MediaQuery.sizeOf(context).width - pad * 2, MediaQuery.textScalerOf(context))
-              : SliverGridDelegateWithMaxCrossAxisExtent(
-                  // Bigger posters on a big window, phone size on a phone.
-                  maxCrossAxisExtent: _posterW(context) + 20,
-                  mainAxisSpacing: 26,
-                  crossAxisSpacing: 22,
-                  childAspectRatio: 150 / (225 + 50),
-                ),
+              ? tvGrid(box.crossAxisExtent, MediaQuery.textScalerOf(context))
+              // Bigger posters on a big window, phone size on a phone.
+              : posterGrid(box.crossAxisExtent, largest: _posterW(context) + 20, text: posterText(context)),
           delegate: SliverChildBuilderDelegate((context, i) => Reveal(index: i % 12, child: item(i)), childCount: count),
-        ),
+        )),
       );
 
   /// An empty page says why, and offers the way on: Discover, where
@@ -466,19 +469,20 @@ class _HomePageState extends State<HomePage> {
     ];
   }
 
-  List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad) {
+  List<Widget> _homeSlivers(HomeView home, List<Film> spotlight, double pad, double end) {
     final session = SessionScope.of(context);
     final resumeW = Device.isTv || MediaQuery.sizeOf(context).width < 900 ? 300.0 : 380.0;
     // On a TV the posters are a little smaller, so a whole row with its
     // heading fits below the details (a 1080p TV is 960x540 for the app).
     final pw = _posterW(context);
-    final posterRow = pw * 1.5 + (Device.isTv ? 4 : 56);
+    final posterRow = pw * 1.5 + (Device.isTv ? 4 : posterText(context) + 6);
     return [
       for (final r in _arrived)
         SliverToBoxAdapter(
           child: _ArrivedBanner(
             request: r,
             pad: pad,
+            end: end,
             onOpen: () => _dismissArrived(r, open: true),
             onDismiss: () => _dismissArrived(r),
           ),
@@ -491,10 +495,11 @@ class _HomePageState extends State<HomePage> {
           child: _Spotlight(
             films: spotlight,
             pad: pad,
+            end: end,
             onPlay: _play,
             onMore: _open,
             // Phones: the top bar lies on the picture and scrolls away with it.
-            top: MediaQuery.sizeOf(context).width < 600
+            top: context.narrow
                 ? _TopBar(name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: true, onSearch: _openSearch)
                 : null,
           ),
@@ -670,8 +675,17 @@ class _HomePageState extends State<HomePage> {
         });
       }
       restore();
+    } else {
+      // A list not seen before opens at its top, however far down the page
+      // before it was.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scroll.hasClients && _section == i) _scroll.jumpTo(0);
+      });
     }
   }
+
+  static List<Widget> _beside(bool rail, List<Widget> slivers) =>
+      rail ? [SliverPadding(padding: const EdgeInsets.only(left: _Rail.width), sliver: SliverMainAxisGroup(slivers: slivers))] : slivers;
 
   @override
   Widget build(BuildContext context) {
@@ -685,11 +699,12 @@ class _HomePageState extends State<HomePage> {
     final width = MediaQuery.sizeOf(context).width;
     final tv = Device.isTv;
     final ready = home != null && _error == null;
-    final wide = width >= 600;
+    final wide = !context.narrow;
     // The side menu lies over the left edge; the rows start clear of it
     // while the big picture runs underneath.
     final rail = !tv && ready && wide;
-    final pad = (width > 900 ? 56.0 : 22.0) + (rail ? _Rail.width : 0);
+    final end = width > 900 ? 56.0 : 22.0;
+    final pad = end + (rail ? _Rail.width : 0);
 
     final topBar = _TopBar(
         name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600,
@@ -734,11 +749,13 @@ class _HomePageState extends State<HomePage> {
           // the tabs need the whole width, so it stays in the top corner).
           if (_offline) SliverToBoxAdapter(child: _OfflineNote(pad: tv ? 12 : pad, onRetry: _load)),
           ...switch (_shownSection(session)) {
-            1 => _filmSlivers(pad),
-            2 => _showSlivers(pad),
-            3 => [LiveTvSection(pad: pad)],
-            4 => [DiscoverSection(pad: pad, onOpen: _openLibrary)],
-            _ => _homeSlivers(home, spotlight, pad),
+            // These start beside the side menu and use the rest of the width.
+            1 => _beside(rail, _filmSlivers(end)),
+            2 => _beside(rail, _showSlivers(end)),
+            3 => _beside(rail, [LiveTvSection(pad: end)]),
+            // Here pictures run on under the menu as the rows are scrolled.
+            4 => [DiscoverSection(pad: pad, end: end, onOpen: _openLibrary)],
+            _ => _homeSlivers(home, spotlight, pad, end),
           },
           if (tv) const SliverToBoxAdapter(child: SizedBox(height: 240)),
           // Phones: the last row clears the menu that floats at the bottom.
@@ -802,7 +819,7 @@ class _HomePageState extends State<HomePage> {
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: const [Colors.transparent, Colors.black],
-                              stops: [0, (12 / r.height).clamp(0.0, 1.0)],
+                              stops: [0, (12 / r.height).clamp(0.0, 1.0)], transform: const SoftFade(),
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,
@@ -857,9 +874,9 @@ class _TopBar extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(pad, 14, pad, 6),
           child: Row(children: [
             const WaveLogo(size: 32),
-            const SizedBox(width: 12),
-            const Wordmark(size: 25),
-            const Spacer(),
+            SizedBox(width: MediaQuery.sizeOf(context).width < 360 ? 6 : 12),
+            const Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Wordmark(size: 25))),
+            const SizedBox(width: 8),
             // Wide windows have it on the tabs line instead.
             if (account) const CastButton(),
             if (onSearch != null) ...[_SearchButton(onTap: onSearch!), const SizedBox(width: 10)],
@@ -977,7 +994,9 @@ class _Spotlight extends StatefulWidget {
   final void Function(Film) onPlay;
   final void Function(Film) onMore;
   final Widget? top;
-  const _Spotlight({required this.films, required this.pad, required this.onPlay, required this.onMore, this.top});
+  /// Free at the right edge ([pad] also clears the side menu).
+  final double end;
+  const _Spotlight({required this.films, required this.pad, required this.end, required this.onPlay, required this.onMore, this.top});
 
   @override
   State<_Spotlight> createState() => _SpotlightState();
@@ -1024,9 +1043,11 @@ class _SpotlightState extends State<_Spotlight> {
   Widget build(BuildContext context) {
     final film = widget.films[_i % widget.films.length];
     final size = MediaQuery.sizeOf(context);
-    final phone = size.width < 700;
-    final h = phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0);
-    final left = phone ? 22.0 : widget.pad;
+    final low = context.low;
+    // Small text and buttons; the page may still have the side menu.
+    final phone = size.width < 700 || low;
+    final h = _spotlightHeight(context);
+    final left = widget.pad;
     final resume = film.positionSecs > 0;
     return MouseRegion(
       onEnter: (_) => _paused = true,
@@ -1085,7 +1106,7 @@ class _SpotlightState extends State<_Spotlight> {
                     colors: phone
                         ? const [Color(0x9908090D), Colors.transparent]
                         : const [Color(0xF008090D), Color(0x9908090D), Colors.transparent],
-                    stops: phone ? const [0, 0.7] : const [0, 0.38, 0.72],
+                    stops: phone ? const [0, 0.7] : const [0, 0.38, 0.72], transform: const SoftFade(),
                   ),
                 ),
               ),
@@ -1095,14 +1116,14 @@ class _SpotlightState extends State<_Spotlight> {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Color(0x6608090D), Colors.transparent, Color(0xCC08090D), Color(0xFF08090D)],
-                    stops: [0, 0.22, 0.78, 1],
+                    stops: [0, 0.22, 0.78, 1], transform: SoftFade(),
                   ),
                 ),
               ),
               Positioned(
                 left: left,
-                bottom: phone ? 30 : 64,
-                right: left,
+                bottom: low ? 14 : phone ? 30 : 64,
+                right: widget.end,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 600),
                   // Keep the text at the left (the default centred it on wide screens).
@@ -1118,17 +1139,17 @@ class _SpotlightState extends State<_Spotlight> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(resume ? tr('Continue watching') : tr('For tonight'),
                           style: const TextStyle(color: Pal.soft, fontSize: 15.5, fontWeight: FontWeight.w500)),
-                      const SizedBox(height: 10),
+                      SizedBox(height: low ? 4 : 10),
                       if (film.logoUrl != null)
                         TitleArt(
                           url: film.logoUrl!,
                           title: film.title,
                           maxWidth: phone ? 300 : 520,
-                          height: phone ? 100 : 150,
+                          height: low ? 56 : phone ? 100 : 150,
                           style: TextStyle(fontFamily: 'Outfit', fontSize: phone ? 36 : 56, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
                         )
                       else
-                        Text(film.title, maxLines: 2, style: TextStyle(fontFamily: 'Outfit', fontSize: phone ? 36 : 56, fontWeight: FontWeight.w600, letterSpacing: -1.4, height: 1.05)),
+                        Text(film.title, maxLines: low ? 1 : 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontFamily: 'Outfit', fontSize: phone ? (low ? 32 : 36) : 56, fontWeight: FontWeight.w600, letterSpacing: -1.4, height: 1.05)),
                       const SizedBox(height: 10),
                       Wrap(spacing: 8, runSpacing: 6, children: [
                         for (final m in [
@@ -1136,7 +1157,7 @@ class _SpotlightState extends State<_Spotlight> {
                           if (film.certification != null && film.certification!.isNotEmpty) film.certification!,
                           if (film.runtimeMin != null) '${film.runtimeMin! ~/ 60} h ${film.runtimeMin! % 60} min',
                           if (film.rating != null && film.rating! > 0) '★ ${film.rating!.toStringAsFixed(1)}',
-                          if (film.genres != null) ...film.genres!.split(', ').map(genreName).take(phone ? 1 : 2),
+                          if (film.genres != null) ...film.genres!.split(', ').map(genreName).take(phone && !low ? 1 : 2),
                         ])
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
@@ -1145,10 +1166,10 @@ class _SpotlightState extends State<_Spotlight> {
                           ),
                       ]),
                       if (film.overview != null) ...[
-                        const SizedBox(height: 12),
-                        Text(film.overview!, maxLines: phone ? 2 : 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFD5D5DB))),
+                        SizedBox(height: low ? 8 : 12),
+                        Text(film.overview!, maxLines: low ? 1 : phone ? 2 : 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, height: 1.45, color: Color(0xFFD5D5DB))),
                       ],
-                      const SizedBox(height: 22),
+                      SizedBox(height: low ? 12 : 22),
                       Row(children: [
                         FilledButton.icon(onPressed: () => widget.onPlay(film), icon: const Icon(Icons.play_arrow_rounded, size: 26), label: Text(resume ? tr('Resume') : tr('Play'))),
                         const SizedBox(width: 12),
@@ -1162,8 +1183,8 @@ class _SpotlightState extends State<_Spotlight> {
               if (widget.films.length > 1)
                 // On a phone the dots sit below, clear of the buttons.
                 Positioned(
-                  right: left,
-                  bottom: phone ? 6 : 66,
+                  right: widget.end,
+                  bottom: low ? 20 : phone ? 6 : 66,
                   child: Row(children: [
                     for (var j = 0; j < widget.films.length; j++)
                       Semantics(container: true, button: true, selected: j == _i, label: tr('Picture {0} of {1}', [j + 1, widget.films.length]), child: GestureDetector(
@@ -1183,6 +1204,14 @@ class _SpotlightState extends State<_Spotlight> {
       ),
     );
   }
+}
+
+/// How high the big picture on Home is. Large text needs more of it.
+double _spotlightHeight(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  final more = (context.textGrowth - 1).clamp(0.0, 1.0) * 160;
+  if (context.low) return (size.height * 0.7).clamp(256.0, 460.0) + more;
+  return (size.width < 700 ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0)) + more;
 }
 
 /// The ring that closes while a picture is on show (8 seconds).
@@ -1293,11 +1322,12 @@ class _ArrivedBanner extends StatelessWidget {
   final double pad;
   final VoidCallback onOpen;
   final VoidCallback onDismiss;
-  const _ArrivedBanner({required this.request, required this.pad, required this.onOpen, required this.onDismiss});
+  final double end;
+  const _ArrivedBanner({required this.request, required this.pad, required this.end, required this.onOpen, required this.onDismiss});
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
+        padding: EdgeInsets.fromLTRB(pad, 14, end, 0),
         child: Reveal(
           index: 0,
           child: Material(
@@ -1412,7 +1442,8 @@ class _SlidingPillState extends State<_SlidingPill> {
       final face = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(icon, size: 22, color: c),
         const SizedBox(height: 2),
-        Text(label, maxLines: 1, softWrap: false, overflow: TextOverflow.fade, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)),
+        // Smaller rather than cut off, on a narrow phone or with large text.
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, softWrap: false, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: c)))),
       ]);
       final button = Semantics(
         container: true,
@@ -1633,8 +1664,8 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (widget.hero)
           Container(
-            height: phone ? (size.height * 0.68).clamp(420.0, 640.0) : (size.height * 0.8).clamp(460.0, 860.0),
-            padding: EdgeInsets.fromLTRB(phone ? 22 : pad, 0, 0, phone ? 30 : 64),
+            height: _spotlightHeight(context),
+            padding: EdgeInsets.fromLTRB(pad, 0, 0, phone ? 30 : 64),
             decoration: const BoxDecoration(
               gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x0FFFFFFF), Color(0x00FFFFFF)]),
             ),

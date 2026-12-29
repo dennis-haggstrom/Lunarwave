@@ -373,8 +373,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
       resizeToAvoidBottomInset: false,
       body: Stack(fit: StackFit.expand, children: [
         MoonSea(
-          moon: wide ? const Alignment(.44, -.28) : const Alignment(0, -.62),
-          radius: wide ? math.min(size.width * .11, size.height * .2) : math.min(size.width * .17, size.height * .09),
+          // A small phone: the form needs nearly all of it, so the moon goes
+          // up into the corner, clear of the logo.
+          moon: wide ? const Alignment(.44, -.28) : low ? const Alignment(.8, -.88) : const Alignment(0, -.62),
+          radius: wide ? math.min(size.width * .11, size.height * .2) : low ? 22 : math.min(size.width * .17, size.height * .09),
           horizon: wide ? .64 : .36,
           rays: wide ? 22 : 3,
         ),

@@ -57,6 +57,40 @@ class ScreenScale extends StatelessWidget {
   }
 }
 
+/// The room there is, in words the pages share.
+extension Room on BuildContext {
+  Size get _room => MediaQuery.sizeOf(this);
+
+  /// A phone held upright, or a window that narrow: the menu is at the bottom.
+  bool get narrow => _room.width < sideMenuFrom;
+
+  /// A phone on its side: wide, but so low that a big picture on top would
+  /// leave nothing else on the screen.
+  bool get low => !Device.isTv && _room.height < 500 && !narrow;
+
+  /// How much bigger than normal the person has set text (1 = normal).
+  double get textGrowth => MediaQuery.textScalerOf(this).scale(16) / 16;
+
+  /// The side menu needs this much width.
+  static const sideMenuFrom = 600.0;
+}
+
+/// Colour fades with three colours or stops come out as hard bands on some
+/// graphics drivers when they run straight along a plain box: the driver's
+/// shortcut for that. Turned by a hair they are drawn the ordinary way.
+class SoftFade extends GradientTransform {
+  const SoftFade();
+
+  @override
+  Matrix4 transform(Rect bounds, {TextDirection? textDirection}) => Matrix4.rotationZ(1e-5);
+
+  @override
+  bool operator ==(Object other) => other is SoftFade;
+
+  @override
+  int get hashCode => 7;
+}
+
 /// A film's wide picture on an ultrawide window: at the right, fading out to
 /// the left, instead of blown up until only a strip of it is left.
 class WideArt extends StatelessWidget {
@@ -76,7 +110,7 @@ class WideArt extends StatelessWidget {
             child: wide
                 ? ShaderMask(
                     blendMode: BlendMode.dstIn,
-                    shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.white], stops: [0, .4]).createShader(r),
+                    shaderCallback: (r) => const LinearGradient(colors: [Colors.transparent, Colors.white], stops: [0, .4], transform: SoftFade()).createShader(r),
                     child: child,
                   )
                 : child,

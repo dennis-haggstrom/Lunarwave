@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpClient, HttpHeaders;
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,7 @@ import 'wave.dart';
 import 'trickplay.dart';
 import 'tv.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// Something that plays: a film or an episode.
 class Playable {
@@ -1759,7 +1761,7 @@ class _PlayerPageState extends State<PlayerPage> {
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [Color(0xD9000000), Color(0x73000000), Color(0x00000000)],
-                        stops: [0, 0.32, 0.56],
+                        stops: [0, 0.32, 0.56], transform: SoftFade(),
                       ),
                     ),
                   ),
@@ -1772,13 +1774,13 @@ class _PlayerPageState extends State<PlayerPage> {
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
                       colors: const [Color(0xEB000000), Color(0x66000000), Color(0x00000000)],
-                      stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32],
+                      stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32], transform: const SoftFade(),
                     ),
                   ),
                 )),
               ),
               if (_desktop) Positioned(left: 20, right: 20, top: 14, child: _deskTop()),
-              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: _desktop ? 380 : 330, child: _tvPausedInfo(pos)),
+              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: math.min(_desktop ? 380.0 : 330.0, MediaQuery.sizeOf(context).width - 48 - 20), child: _tvPausedInfo(pos)),
               Positioned(
                 left: 48,
                 right: 0,

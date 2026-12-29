@@ -94,7 +94,7 @@ class _ShowPageState extends State<ShowPage> {
           if (m.similar.isNotEmpty) ...[
             heading(tr('More like this')),
             SideRow(
-              height: w * 1.5 + 50,
+              height: w * 1.5 + posterText(context),
               pad: 0,
               itemCount: m.similar.length,
               itemBuilder: (_, i) {
@@ -172,7 +172,7 @@ class _ShowPageState extends State<ShowPage> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.4, 1],
+                  stops: [0.4, 1], transform: SoftFade(),
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: WideArt(child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover))),
@@ -187,7 +187,7 @@ class _ShowPageState extends State<ShowPage> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [Color(0xCC08090D), Color(0x5508090D), Color(0x1108090D)],
-                      stops: [0, 0.55, 1],
+                      stops: [0, 0.55, 1], transform: SoftFade(),
                     ),
                   ),
                 ),
@@ -209,7 +209,7 @@ class _ShowPageState extends State<ShowPage> {
                       const Spacer(),
                       const CastButton(filled: true),
                     ]),
-                    SizedBox(height: Device.isTv ? (wide ? size.height * 0.14 : 20) : size.height * (wide ? 0.30 : 0.24)),
+                    SizedBox(height: Device.isTv ? (wide ? size.height * 0.14 : 20) : size.height * (context.low ? 0.02 : wide ? 0.30 : 0.24)),
                     Reveal(
                       index: 0,
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -421,7 +421,7 @@ class _EpisodeRow extends StatelessWidget {
     final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
     final part = total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : 0.0;
     final still = SizedBox(
-      width: wide ? 260 : 150,
+      width: wide ? 260 : (MediaQuery.sizeOf(context).width < 480 ? 120 : 150),
       child: AspectRatio(
         aspectRatio: 16 / 9,
         child: Stack(fit: StackFit.expand, children: [
@@ -434,6 +434,13 @@ class _EpisodeRow extends StatelessWidget {
         ]),
       ),
     );
+    const small = TextStyle(color: Pal.quiet, fontSize: 13);
+    final minutes = e.runtimeMin == null ? null : '${e.runtimeMin} min';
+    final upNext = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Text(tr('Up next'), style: const TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
     return Lift(
       onTap: onPlay,
       radius: 28,
@@ -443,29 +450,39 @@ class _EpisodeRow extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         child: Row(children: [
           ClipRRect(borderRadius: BorderRadius.circular(20), child: still),
-          const SizedBox(width: 18),
+          SizedBox(width: wide ? 18 : 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const SizedBox(height: 4),
-              Row(children: [
+              // A phone: the title gets the whole line, two if it is long, and
+              // Up next goes to the line below.
+              if (!wide)
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(text: '${e.episode}  ', style: const TextStyle(color: Pal.quiet)),
+                    TextSpan(text: e.title ?? tr('Episode {0}', [e.episode])),
+                  ]),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16, height: 1.25),
+                )
+              else Row(children: [
                 Text('${e.episode}', style: const TextStyle(color: Pal.quiet, fontWeight: FontWeight.w600, fontSize: 15)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(e.title ?? tr('Episode {0}', [e.episode]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16.5)),
                 ),
-                if (isNext)
-                  Container(
-                    margin: const EdgeInsets.only(left: 8),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
-                    child: Text(tr('Up next'), style: TextStyle(color: Colors.black, fontSize: 12, fontWeight: FontWeight.w600)),
-                  ),
+                if (isNext) Padding(padding: const EdgeInsets.only(left: 8), child: upNext),
               ]),
               const SizedBox(height: 4),
-              Text(
-                [if (e.runtimeMin != null) '${e.runtimeMin} min', if (e.airDate != null) e.airDate!].join('  ·  '),
-                style: const TextStyle(color: Pal.quiet, fontSize: 13),
-              ),
+              if (wide)
+                Text([?minutes, ?e.airDate].join('  ·  '), style: small)
+              else
+                Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  if (minutes != null) Text(minutes, style: small),
+                  if (e.airDate != null) Text(e.airDate!, style: small),
+                  if (isNext) upNext,
+                ]),
               if (e.overview != null && wide) ...[
                 const SizedBox(height: 8),
                 Text(e.overview!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFC8C8CF), fontSize: 14, height: 1.45)),

@@ -13,6 +13,7 @@ import '../session.dart';
 import 'theme.dart';
 import 'wave.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// On a TV: the film, show or episode the remote is on. The home page
 /// shows its backdrop and details above the rows, like Jellyfin and
@@ -350,7 +351,26 @@ double watchedPart(Film f) {
 }
 
 /// The big heading of a page like Films or Discover.
-double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (MediaQuery.sizeOf(context).width < 600 ? 32 : 40);
+double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (context.narrow || context.low ? 32 : 40);
+
+/// Room for the title and the year under a poster, also with large text.
+double posterText(BuildContext context) {
+  final t = MediaQuery.textScalerOf(context);
+  return (10 + (t.scale(14) + t.scale(12.5)) * 1.5).ceilToDouble();
+}
+
+/// Posters across a page [width] wide, each at most [largest], with exactly
+/// the room their text needs whatever their size.
+SliverGridDelegate posterGrid(double width, {required double largest, required double text}) {
+  const gap = 22.0;
+  final across = math.max(1, (width / (largest + gap)).ceil());
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: across,
+    mainAxisSpacing: 26,
+    crossAxisSpacing: gap,
+    mainAxisExtent: (width - gap * (across - 1)) / across * 1.5 + text,
+  );
+}
 
 /// TVs, Films and Shows: seven posters across, low enough that two whole
 /// rows show at once, each with a line for the title.
@@ -539,7 +559,7 @@ class ResumeCard extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Colors.transparent, Color(0xE6000000)],
-                    stops: [0.4, 1],
+                    stops: [0.4, 1], transform: SoftFade(),
                   ),
                 ),
               ),
@@ -814,7 +834,7 @@ class EpisodeCard extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.transparent, Color(0xE6000000)],
-                  stops: [0.35, 1],
+                  stops: [0.35, 1], transform: SoftFade(),
                 ),
               ),
             ),
