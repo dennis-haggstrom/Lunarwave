@@ -654,8 +654,6 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The big Home picture plays a short silent clip. Off on phones until
-  /// turned on (it fetches a few MB per film, maybe over mobile data).
   /// This person's rows of Home, as they were last.
   String? get savedHomeRows => _prefs.getString('home_rows:${user?.id}');
   set savedHomeRows(String? v) => v == null ? _prefs.remove('home_rows:${user?.id}') : _prefs.setString('home_rows:${user?.id}', v);
@@ -671,6 +669,8 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The big Home picture plays a short silent clip. Off on phones until
+  /// turned on (it fetches a few MB per film, maybe over mobile data).
   bool get movingHome => !Device.isTv && !Device.lite && (_prefs.getBool('moving_home') ?? !Device.isPhone);
   set movingHome(bool v) {
     _prefs.setBool('moving_home', v);

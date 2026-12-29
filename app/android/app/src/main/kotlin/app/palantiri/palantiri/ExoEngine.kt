@@ -160,6 +160,10 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val p = ExoPlayer.Builder(activity, renderers).setLoadControl(load)
             .apply { if (live) setMediaSourceFactory(channelSources()) }
             .build()
+        // Off: by default the player tells the TV the film's frame rate each time
+        // it starts and takes it back each time it stops, so every pause and every
+        // jump could have the TV switch its picture over in the middle of a film.
+        p.videoChangeFrameRateStrategy = C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
         val v = PlayerView(activity)
         v.useController = false
         styleSubtitles(v)
@@ -211,10 +215,58 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(activity, http), formats)
     }
 
+    /** Pictures shown so far, how long there has been no new one, and what was done about it. */
+    private var shown = -1
+    private var stillMs = 0L
+    private var movingMs = 0L
+    private var rescues = 0
+
+    /**
+     * The sound goes on but the picture stands still, or neither moves though
+     * it says it plays: a TV's decoder can get stuck after a pause or a jump.
+     * First it is emptied (a jump to where it is), then started anew.
+     */
+    private fun watchPicture() {
+        val p = player ?: return
+        val counters = p.videoDecoderCounters
+        val left = p.duration - p.currentPosition
+        if (live || !p.isPlaying || counters == null || p.videoFormat == null || p.duration == C.TIME_UNSET || left < 15_000) {
+            shown = -1
+            stillMs = 0
+            return
+        }
+        counters.ensureUpdated()
+        val now = counters.renderedOutputBufferCount
+        if (now != shown) {
+            // Moving again for a minute: the next time counts from the start.
+            movingMs += TICK_MS
+            if (movingMs >= 60_000) rescues = 0
+            shown = now
+            stillMs = 0
+            return
+        }
+        stillMs += TICK_MS
+        if (stillMs < 2_500 || rescues >= 4) return
+        stillMs = 0
+        movingMs = 0
+        rescues++
+        val at = p.currentPosition
+        send(mapOf("still" to at, "try" to rescues))
+        if (rescues % 2 == 1) {
+            p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+            p.seekTo(at)
+        } else {
+            p.stop()
+            p.seekTo(at)
+            p.prepare()
+        }
+    }
+
     private val ticker = object : Runnable {
         override fun run() {
             tick()
-            handler.postDelayed(this, 250)
+            watchPicture()
+            handler.postDelayed(this, TICK_MS)
         }
     }
 
@@ -352,6 +404,13 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         view = null
         url = null
         preparedMs = null
+        shown = -1
+        stillMs = 0
+        rescues = 0
         subs = mutableListOf()
+    }
+
+    private companion object {
+        const val TICK_MS = 250L
     }
 }

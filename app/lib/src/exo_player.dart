@@ -19,6 +19,9 @@ class ExoPlatformPlayer extends PlatformPlayer {
   /// This device can't play the sound of the channel at this address.
   void Function(String url)? onNoSound;
 
+  /// The picture stood still while it played, and was started anew.
+  void Function(double secs)? onStill;
+
   ExoPlatformPlayer({this.live = false}) : super(configuration: const PlayerConfiguration()) {
     _listening ??= _events.receiveBroadcastStream().listen((e) => _current?._onEvent(e), onError: (_) {});
     completer.complete();
@@ -88,6 +91,7 @@ class ExoPlatformPlayer extends PlatformPlayer {
       trackController.add(s.track);
     }
     if (e['noSound'] is String) onNoSound?.call(e['noSound'] as String);
+    if (e['still'] is num) onStill?.call((e['still'] as num) / 1000);
     if (e['error'] is String) errorController.add(e['error'] as String);
     state = s;
   }
