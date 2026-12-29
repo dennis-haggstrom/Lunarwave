@@ -51,6 +51,6 @@ case $AS in
   phone) AS_ONE=(--dart-define=PALANTIRI_FORCE_PHONE=true) ;;
   *) AS_ONE=() ;;
 esac
-timeout -k 20 25m xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/every_screen_test.dart -d linux "${AS_ONE[@]}" 2>&1 | tee "$OUT/app.log" | grep -vE "libEGL|MESA" || {
+timeout -k 20 20m xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/every_screen_test.dart -d linux "${AS_ONE[@]}" 2>&1 | tee "$OUT/app.log" | grep --line-buffered -vE "libEGL|MESA|VideoOutput|^\{handle|Texture ID" || {
   echo; grep "DOES NOT FIT" "$OUT/app.log" || { grep "LOOKING AT" "$OUT/app.log" | tail -1; echo "It stopped or stood still there."; }; exit 1
 }
