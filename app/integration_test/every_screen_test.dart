@@ -153,6 +153,7 @@ void main() {
     /// Goes on with the next page when one can't be opened, and says so.
     Future<void> visit(String name, Future<void> Function() page) async {
       at = name;
+      debugPrint('LOOKING AT  $name');
       try {
         await page();
       } catch (e, where) {
