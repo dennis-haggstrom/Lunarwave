@@ -4,6 +4,7 @@
 // server with a made-up library running.
 //
 // It runs as the Linux app, told to be a phone, a computer or a TV.
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -109,6 +110,16 @@ void main() {
       }
     };
     addTearDown(() => FlutterError.onError = before);
+
+    // Says what the app waits for when no picture has been drawn for a while.
+    var frames = 0, seen = 0;
+    tester.binding.addPersistentFrameCallback((_) => frames++);
+    final watch = Timer.periodic(const Duration(seconds: 15), (_) {
+      final b = tester.binding;
+      if (frames == seen) debugPrint('NO FRAMES  $at: asked for one: ${b.hasScheduledFrame}, allowed: ${b.framesEnabled}, app is ${b.lifecycleState}, ${b.schedulerPhase}');
+      seen = frames;
+    });
+    addTearDown(watch.cancel);
 
     final view = tester.view;
     addTearDown(view.reset);
