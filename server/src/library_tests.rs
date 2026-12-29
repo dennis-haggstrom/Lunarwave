@@ -873,3 +873,23 @@ async fn new_versions_that_do_not_replace_anything() {
     sql(&s, "UPDATE jobs SET status = 'done', output = path, size_after = 5, finished_at = '2026-01-01T00:00:00Z' WHERE status = 'queued'").await;
     assert_eq!(states().await[1], is("bad film (2002)", "gone"));
 }
+
+/// Cut off by a restart: a checked copy is put in the film's place only when
+/// the original is already in the recycle bin.
+#[tokio::test]
+async fn a_fix_cut_off_halfway_never_loses_the_film() {
+    let (s, dir) = state().await;
+    let film = dir.path().join("films/Film.mkv");
+    let copy = dir.path().join("films/.Film.subtitles.mkv");
+    for (there, log, left) in [(true, "Hashes match (3 streams).", "old"), (false, "Hashes match (3 streams).", "new"), (false, "Writing the new file", "")] {
+        let _ = std::fs::remove_file(&film);
+        if there {
+            std::fs::write(&film, "old").unwrap();
+        }
+        std::fs::write(&copy, "new").unwrap();
+        sql(&s, &format!("INSERT INTO subtitle_fixes (kind, item_id, path, status, log, started_at) VALUES ('movie', 1, '{}', 'running', '{log}', '2026')", film.display())).await;
+        crate::subfix::after_restart(&s).await;
+        assert_eq!(std::fs::read_to_string(&film).unwrap_or_default(), left);
+        assert!(!copy.exists());
+    }
+}

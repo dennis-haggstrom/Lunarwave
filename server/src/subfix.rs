@@ -1999,7 +1999,13 @@ pub async fn after_restart(s: &AppState) {
         let p = Path::new(&path);
         if let (Some(dir), Some(stem)) = (p.parent(), p.file_stem()) {
             let tmp = dir.join(format!(".{}.subtitles.mkv", stem.to_string_lossy()));
-            let _ = tokio::fs::remove_file(tmp).await;
+            // Cut off between the original going to the recycle bin and the
+            // checked new file taking its place: then it is the film.
+            if log.contains("Hashes match") && matches!(tokio::fs::try_exists(p).await, Ok(false)) {
+                let _ = tokio::fs::rename(&tmp, p).await;
+            } else {
+                let _ = tokio::fs::remove_file(&tmp).await;
+            }
         }
         let _ = sqlx::query("UPDATE subtitle_fixes SET status = 'failed', log = ?, finished_at = ? WHERE id = ?")
             .bind(format!("{log}\nStopped: the server restarted. The file was left as it was; press Fix to run it again."))
