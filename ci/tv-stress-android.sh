@@ -1,0 +1,194 @@
+#!/usr/bin/env bash
+# Hard use of the app on Android in TV mode, in an emulator that is already
+# running: 280 films, buttons held down and pressed fast, held fast forward,
+# films and channels opened and closed over and over. Fails when the app
+# closes, stops answering, or keeps more and more memory.
+#
+# Usage: ci/tv-stress-android.sh <server binary> <x86_64 apk> <out dir>
+set -euo pipefail
+SERVER_BIN=$(realpath "$1"); APK=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
+HERE=$(dirname "$(realpath "$0")"); WORK=$(mktemp -d); PORT=8441; LIB=8442; BASE=http://127.0.0.1:$PORT
+APP=app.palantiri.palantiri; DATA=/data/data/$APP
+# The pictures, small, in the log too.
+pictures() {
+  python3 - "$OUT" <<'P'
+import base64, io, pathlib, sys
+from PIL import Image
+for f in sorted(pathlib.Path(sys.argv[1]).glob("*.png")):
+    try:
+        im = Image.open(f).convert("RGB")
+    except Exception:
+        continue
+    im.thumbnail((480, 270))
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=55)
+    print(f"PICTURE {f.stem} {base64.b64encode(b.getvalue()).decode()}")
+P
+}
+cleanup() { pictures || true; adb logcat -d >"$OUT/logcat.txt" 2>/dev/null || true; kill ${SRV_PID:-} ${TV_PID:-} 2>/dev/null || true; }
+trap cleanup EXIT
+step() { echo "== $*"; }
+shot() { adb exec-out screencap -p >"$OUT/$1.png"; }
+key() { local k; for k in "$@"; do adb shell input keyevent "$k"; sleep 1; done; }
+up=19; down=20; left=21; right=22; ok=23; back=4
+
+step "Library: 280 films, one of them long, 8 shows, 60 channels"
+mkdir -p "$WORK/data"
+sed 's/^SHOWS = """/FILMS += [f"{a} {b}" for a in "Amber Blue Copper Dark Silver Golden Broken Quiet Lost Wild Hollow Winter".split() for b in "River Tower Garden Letter Station Mirror Horse Window Forest Engine Harbor Crown Mountain Street Valley Signal Voyage Anchor Meadowlark Compass Bridge".split()]\n&/' \
+  "$HERE/pretend-library.py" >"$WORK/library.py"
+python3 "$WORK/library.py" "$WORK/library" "$LIB" >"$OUT/library.log" 2>&1 & TV_PID=$!
+for _ in $(seq 90); do grep -q ready "$OUT/library.log" && break; sleep 1; done
+# "A Small Boat" is the first film: three hours in 1080p, with chapters.
+FILM=$(ls "$WORK"/library/movies/A\ Small\ Boat*/*.mkv)
+ffmpeg -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24:duration=60" -f lavfi -i "sine=frequency=300:sample_rate=48000:duration=60" \
+  -c:v libx264 -preset veryfast -b:v 4M -g 48 -pix_fmt yuv420p -c:a ac3 -ac 2 "$WORK/minute.mkv"
+{ echo ";FFMETADATA1"; for i in $(seq 0 17); do printf '[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=Part %d\n' $((i*600)) $((i*600+600)) $((i+1)); done; } >"$WORK/chapters.txt"
+rm "$FILM"
+ffmpeg -loglevel error -stream_loop 179 -i "$WORK/minute.mkv" -i "$WORK/chapters.txt" -map 0 -map_metadata 1 -map_chapters 1 -c copy "$FILM"
+ls -la "$FILM"
+
+step "Server"
+LUNARWAVE_LISTEN=0.0.0.0:$PORT LUNARWAVE_DATA="$WORK/data" LUNARWAVE_HWACCEL=none RUST_LOG=info,tower_http=debug \
+  LUNARWAVE_MOVIES="$WORK/library/movies" LUNARWAVE_SHOWS="$WORK/library/shows" \
+  TMDB_API_KEY=pretend TMDB_API_URL="http://127.0.0.1:$LIB/3" TMDB_IMAGE_URL="http://127.0.0.1:$LIB/t/p" \
+  "$SERVER_BIN" >"$OUT/server.log" 2>&1 & SRV_PID=$!
+for _ in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1; done
+TOKEN=$(curl -sf --retry 20 --retry-all-errors --retry-delay 1 -X POST "$BASE/api/setup" -H 'Content-Type: application/json' \
+  -d '{"name":"Admin","password":"tv-stress-test","device":"ci"}' | python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+auth=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
+curl -sf -X PUT "$BASE/api/livetv/settings" "${auth[@]}" -d "{\"mode\":\"m3u\",\"m3u_url\":\"http://127.0.0.1:$LIB/list.m3u\",\"xmltv_url\":\"http://127.0.0.1:$LIB/guide.xml\"}" >/dev/null
+curl -sf -X POST "$BASE/api/livetv/refresh" "${auth[@]}" >/dev/null || true
+films() { curl -sf "${auth[@]}" "$BASE/api/movies"; }
+for _ in $(seq 120); do [ "$(films | python3 -c 'import json,sys; print(sum(1 for f in json.load(sys.stdin) if f["poster_url"]))')" -ge 270 ] && break; sleep 1; done
+ID=$(films | python3 -c 'import json,sys; print(next(f["id"] for f in json.load(sys.stdin) if f["title"]=="A Small Boat"))')
+curl -s "${auth[@]}" "$BASE/api/thumbs/movie/$ID"; echo
+
+step "Make the emulator a TV"
+adb root; sleep 3; adb wait-for-device
+adb shell setenforce 0
+adb shell 'rm -rf /data/local/tmp/perm; mkdir /data/local/tmp/perm; cp -a /vendor/etc/permissions/. /data/local/tmp/perm/
+  echo "<permissions><feature name=\"android.software.leanback\"/></permissions>" > /data/local/tmp/perm/tv.xml
+  chmod -R a+rX /data/local/tmp/perm
+  B="mount -o bind /data/local/tmp/perm /vendor/etc/permissions"
+  $B || nsenter --mount=/proc/1/ns/mnt $B || nsenter -m/proc/1/ns/mnt $B
+  grep -q /vendor/etc/permissions /proc/1/mounts || nsenter --mount=/proc/1/ns/mnt $B
+  grep /vendor/etc/permissions /proc/1/mounts
+  setprop sys.boot_completed 0; stop; start'
+for i in $(seq 120); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 2; done
+sleep 10
+adb shell pm list features | grep leanback
+adb shell wm size 1920x1080; adb shell wm density 320
+adb shell settings put system user_rotation 0
+adb shell settings put system accelerometer_rotation 0
+
+step "App, signed in"
+adb install -r "$APK"
+cat >"$WORK/prefs.xml" <<XML
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+<string name="flutter.server">http://10.0.2.2:$PORT</string>
+<string name="flutter.token">$TOKEN</string>
+<long name="flutter.seen_change" value="9999" />
+<boolean name="flutter.ask_who" value="false" />
+<boolean name="flutter.seasonal" value="false" />
+</map>
+XML
+adb push "$WORK/prefs.xml" /data/local/tmp/prefs.xml
+adb shell "mkdir -p $DATA/shared_prefs && cp /data/local/tmp/prefs.xml $DATA/shared_prefs/FlutterSharedPreferences.xml && chown -R \$(stat -c %u:%g $DATA) $DATA/shared_prefs"
+adb logcat -c
+adb shell am start -W -n $APP/.MainActivity
+sleep 30; shot 01-home
+
+
+cat >"$WORK/remote.sh" <<'R'
+# The remote as a real keyboard device, so that Android itself repeats a held
+# button. remote.sh tap <code> <times> <pause s> | hold <code> <seconds>
+for e in /dev/input/event*; do getevent -pl $e | grep -qw KEY_RIGHT && { D=$e; break; }; done
+down() { sendevent $D 1 $1 1; sendevent $D 0 0 0; }
+up() { sendevent $D 1 $1 0; sendevent $D 0 0 0; }
+case $1 in
+  tap) i=0; while [ $i -lt $3 ]; do down $2; up $2; sleep $4; i=$((i+1)); done ;;
+  hold) down $2; sleep $3; up $2 ;;
+  which) echo "the remote: $D"; [ -n "$D" ] ;;
+esac
+R
+adb push "$WORK/remote.sh" /data/local/tmp/remote.sh
+adb shell sh /data/local/tmp/remote.sh which
+R() { adb shell sh /data/local/tmp/remote.sh "$@"; }
+U=103 D=108 L=105 RT=106
+PID=$(adb shell pidof $APP | tr -d '\r'); bad=0
+mem() {
+  local now; now=$(adb shell pidof $APP | tr -d '\r')
+  if [ "$now" != "$PID" ]; then echo "THE APP CLOSED during: $1"; adb logcat -d | grep -E "FATAL|ANR in|lowmemorykiller|Fatal signal|Process app.palantiri" | tail -20; PID=$now; bad=1; [ -n "$now" ] || { adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 15; PID=$(adb shell pidof $APP | tr -d '\r'); }; fi
+  local m; m=$(adb shell dumpsys meminfo $APP | awk '/TOTAL PSS:/{p=$3} /Graphics:/{g=$2} /Native Heap:/{n=$3} /Java Heap:/{j=$3} END{printf "pss %d MB, native %d, java %d, graphics %d",p/1024,n/1024,j/1024,g/1024}')
+  echo "MEM $1: $m, free $(adb shell cat /proc/meminfo | awk '/MemAvailable/{printf "%d",$2/1024}') MB"
+}
+# Does it still answer? The picture must change when an arrow is pressed.
+answers() {
+  shot "$1-x"; R tap $2 1 0; sleep 2; shot "$1-y"
+  python3 - "$OUT/$1-x.png" "$OUT/$1-y.png" "$1" <<'P' || bad=1
+import sys
+from PIL import Image, ImageChops
+a, b = (Image.open(f).convert("L") for f in sys.argv[1:3])
+if ImageChops.difference(a, b).point(lambda v: 255 if v > 40 else 0).getbbox() is None:
+    print("NO ANSWER to the remote after:", sys.argv[3]); sys.exit(1)
+P
+}
+mem start
+
+step "Home: race through the rows"
+R tap $D 3 0.3; R hold $RT 6; R hold $L 6; R tap $D 20 0; R tap $U 20 0; sleep 3; mem home; answers home $D
+
+step "Films: up and down, three times"
+key $back; sleep 2; key $up $up $up $up; R tap $L 9 0.1; key $right $ok; sleep 5; shot films
+R tap $D 3 0.5
+for i in 1 2 3; do R hold $D 12; shot "films-down-$i"; R hold $U 12; shot "films-up-$i"; R tap $D 25 0; R tap $U 12 0; sleep 2; mem "films $i"; done
+answers films $D
+shot films-end
+
+step "The long film: held fast forward, quick presses, pause, back out"
+adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
+sleep 12; shot film-1; mem "film open"
+for i in 1 2 3 4; do
+  R hold $RT 15; sleep 4; shot "film-forward-$i"; mem "forward $i"
+  R hold $L 8; sleep 4; R tap $RT 25 0; sleep 5; shot "film-taps-$i"
+  key $ok; sleep 3; shot "film-pause-$i"; key $ok; sleep 2
+  mem "round $i"
+done
+moving() {
+  shot "$1-a"; sleep 2; shot "$1-b"
+  python3 - "$OUT/$1-a.png" "$OUT/$1-b.png" "$1" <<'P' || bad=1
+import sys
+from PIL import Image, ImageChops, ImageStat
+a, b = (Image.open(f).convert("L").crop((480, 200, 1440, 800)) for f in sys.argv[1:3])
+moved = ImageStat.Stat(ImageChops.difference(a, b)).mean[0]
+print(f"{sys.argv[3]}: moved {moved:.2f}")
+if moved < 0.3: print("STANDS STILL:", sys.argv[3]); sys.exit(1)
+P
+}
+moving film-still-plays
+
+step "Open and leave the film ten times, in the middle of a jump"
+for i in $(seq 10); do
+  R tap $RT 4 0; key $back; sleep 2; [ $i = 1 ] && shot left-film
+  adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true; sleep 5
+  [ $((i % 5)) = 0 ] && mem "opened $i times"
+done
+moving film-opened-again
+key $back $back; sleep 3; shot after-film; mem "film left"
+
+step "Every tab"
+key $back $back; sleep 1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 4; shot tabs
+for t in shows live discover; do
+  key $up $up $up $up; R tap $L 9 0.1
+  case $t in shows) n=2 ;; live) n=3 ;; *) n=4 ;; esac
+  for _ in $(seq $n); do key $right; done; key $ok; sleep 5; shot "tab-$t"
+  R tap $D 2 0.4; R hold $D 5; R hold $RT 5; R hold $U 6; sleep 2; shot "tab-$t-after"; mem "$t"
+done
+sleep 5; mem end
+
+adb logcat -d >"$OUT/logcat.txt"
+grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" "$OUT/logcat.txt" | head -20 && bad=1
+grep -c "Skipped .* frames" "$OUT/logcat.txt" || true
+curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" | head -c 3000 || true
+exit $bad
