@@ -218,7 +218,7 @@ pub fn hevc_quality() -> Flow {
         "Like Convert to HEVC, keep Dolby, but every scene gets the bitrate it needs to look equally good: \
          easy films get smaller, grainy ones bigger. A lower quality number looks better. \
          The highest bitrate stops a film from getting huge, and HEVC below it is left as it is.",
-        [(25000, Some(22)), (8000, Some(20))],
+        [(25000, Some(20)), (8000, Some(20))],
     )
 }
 
