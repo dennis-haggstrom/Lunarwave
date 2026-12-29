@@ -230,7 +230,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val p = player ?: return
         val counters = p.videoDecoderCounters
         val left = p.duration - p.currentPosition
-        if (live || !p.isPlaying || counters == null || p.videoFormat == null || p.duration == C.TIME_UNSET || left < 15_000) {
+        // (With the app out of sight there is no picture to wait for.)
+        val seen = view?.let { it.isShown && it.windowVisibility == View.VISIBLE } == true
+        if (live || !seen || !p.isPlaying || counters == null || p.videoFormat == null || p.duration == C.TIME_UNSET || left < 15_000) {
             shown = -1
             stillMs = 0
             return
@@ -252,8 +254,9 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         rescues++
         val at = p.currentPosition
         send(mapOf("still" to at, "try" to rescues))
+        // To the key picture before: a few seconds again rather than some missed.
+        p.setSeekParameters(SeekParameters.PREVIOUS_SYNC)
         if (rescues % 2 == 1) {
-            p.setSeekParameters(SeekParameters.CLOSEST_SYNC)
             p.seekTo(at)
         } else {
             p.stop()
