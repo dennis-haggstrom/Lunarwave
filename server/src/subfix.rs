@@ -1289,7 +1289,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 maps.push(format!("0:s:{i}"));
             }
             Source::New(cues, _) => {
-                let f = std::env::temp_dir().join(format!("palantiri-sub-{}-{}-{}.srt", std::process::id(), w.code, out_i));
+                let f = std::env::temp_dir().join(format!("palantiri-sub-{}.srt", crate::unique()));
                 tokio::fs::write(&f, write_srt(cues)).await?;
                 args.push("-i".into());
                 args.push(f.to_string_lossy().into());
