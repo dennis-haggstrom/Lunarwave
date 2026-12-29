@@ -1,5 +1,37 @@
 [
  {
+  "id": 81,
+  "date": "2026-12-29",
+  "title": "Smoother menus on TV",
+  "items": [
+   "Moving fast with the remote no longer freezes the app or jumps to the top of the list",
+   "Less lag when you go through films and shows"
+  ],
+  "sv": {
+   "title": "Smidigare menyer på tv",
+   "items": [
+    "Appen fryser inte längre och hoppar inte till början av listan när du går fort med fjärrkontrollen",
+    "Mindre lagg när du bläddrar bland filmer och serier"
+   ]
+  }
+ },
+ {
+  "id": 80,
+  "date": "2026-12-29",
+  "title": "Remove deletes everything",
+  "items": [
+   "A film you remove is deleted for good, also from the downloads and the recycle bin",
+   "It isn't downloaded again until someone requests it"
+  ],
+  "sv": {
+   "title": "Ta bort raderar allt",
+   "items": [
+    "En film du tar bort raderas för gott, även bland nedladdningarna och i papperskorgen",
+    "Den laddas inte ner igen förrän någon önskar den"
+   ]
+  }
+ },
+ {
   "id": 79,
   "date": "2026-12-29",
   "title": "See when a converted film is ready",
@@ -272,34 +304,6 @@
    "title": "Undertexter från början",
    "items": [
     "Undertexterna finns där från filmens början, även i stora filmer på Chromecast. Servern förbereder dem i förväg"
-   ]
-  }
- },
- {
-  "id": 60,
-  "date": "2026-12-26",
-  "title": "A smarter commentary check",
-  "items": [
-   "The commentary check now tells late subtitles from a commentary"
-  ],
-  "sv": {
-   "title": "Smartare kontroll av kommentarspår",
-   "items": [
-    "Kontrollen av kommentarspår skiljer nu på undertexter ur takt och kommentarspår"
-   ]
-  }
- },
- {
-  "id": 59,
-  "date": "2026-12-26",
-  "title": "Dolby badges on films",
-  "items": [
-   "A film's page shows Dolby Vision, Dolby Atmos and the sound it has, such as Dolby Digital Plus 5.1"
-  ],
-  "sv": {
-   "title": "Dolby-märken på filmer",
-   "items": [
-    "Filmens sida visar Dolby Vision, Dolby Atmos och vilket ljud den har, till exempel Dolby Digital Plus 5.1"
    ]
   }
  }

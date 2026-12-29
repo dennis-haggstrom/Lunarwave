@@ -175,7 +175,7 @@ impl ArrClient {
 
     /// The names of everything Radarr ever fetched for the film, and where
     /// those files were, as Radarr sees them.
-    pub async fn fetched_for(&self, movie: i64) -> Result<(Vec<String>, Vec<String>)> {
+    pub async fn all_fetched_for(&self, movie: i64) -> Result<(Vec<String>, Vec<String>)> {
         let h = self.get("history/movie", &[("movieId", movie.to_string())]).await?;
         let (mut names, mut paths) = (Vec::new(), Vec::new());
         for r in h.as_array().into_iter().flatten().filter(|r| r["movieId"].as_i64() == Some(movie)) {

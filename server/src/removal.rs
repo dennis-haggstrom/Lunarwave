@@ -84,7 +84,7 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
         if let Some(m) = movie {
             radarr.stop_movie(&m).await.map_err(radarrs)?;
             let known = m["id"].as_i64().unwrap_or_default();
-            match radarr.fetched_for(known).await {
+            match radarr.all_fetched_for(known).await {
                 Ok((names, paths)) => film.fetched(names, &paths),
                 Err(e) => tracing::warn!("what Radarr fetched for {title}: {e:#}"),
             }
@@ -140,7 +140,7 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
     let data = &s.config.data_dir;
     let _ = tokio::fs::remove_file(data.join("previews").join(crate::preview::name(id))).await;
     let _ = tokio::fs::remove_dir_all(data.join("thumbs").join(format!("movie-{id}"))).await;
-    for table in ["subtitle_fixes", "subtitle_tried", "preparing", "audio_checks"] {
+    for table in ["subtitle_fixes", "subtitle_tried", "preparing", "audio_checks", "new_versions"] {
         let _ = sqlx::query(&format!("DELETE FROM {table} WHERE kind = 'movie' AND item_id = ?")).bind(id).execute(&s.db).await;
     }
     if let Some(t) = tmdb_id.filter(|_| !stays) {
@@ -692,6 +692,7 @@ mod tests {
         sql(&s, "INSERT INTO requests (user_id, kind, tmdb_id, title, status, created_at, updated_at) SELECT id, 'movie', 7, 'Seven', 'available', '2026', '2026' FROM users LIMIT 1").await;
         let job = dl.join("Seven.1995.1080p.BluRay-X/file.mkv").display().to_string();
         sql(&s, &format!("INSERT INTO jobs (path, status, created_at) VALUES ('{job}', 'queued', '2026'), ('/other.mkv', 'queued', '2026')")).await;
+        sql(&s, "INSERT INTO new_versions (job_id, job_at, path, kind, item_id, title) SELECT 90 + id, '2026', 'x', 'movie', id, title FROM movies").await;
         sql(&s, &format!("INSERT INTO processed (path, stamp, at) VALUES ('{job}', '1', '2026'), ('/other.mkv', '1', '2026')")).await;
         let id = count(&s, "SELECT id FROM movies WHERE title = 'Seven'").await;
 
@@ -707,7 +708,7 @@ mod tests {
             assert!(p.exists(), "{} went", p.display());
         }
         assert!(bin.exists() && dl.exists());
-        for (q, n) in [("movies WHERE title = 'Seven'", 0), ("movies", 1), ("requests", 0), ("jobs", 1), ("processed", 1)] {
+        for (q, n) in [("movies WHERE title = 'Seven'", 0), ("movies", 1), ("requests", 0), ("jobs", 1), ("processed", 1), ("new_versions", 1)] {
             assert_eq!(count(&s, &format!("SELECT COUNT(*) FROM {q}")).await, n, "{q}");
         }
         crate::scanner::scan(&s).await.unwrap();
