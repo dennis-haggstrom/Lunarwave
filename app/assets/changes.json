@@ -1,5 +1,19 @@
 [
  {
+  "id": 85,
+  "date": "2026-12-29",
+  "title": "Read all the news on TV",
+  "items": [
+   "The What's new window scrolls with up and down on the remote"
+  ],
+  "sv": {
+   "title": "Läs alla nyheter på tv",
+   "items": [
+    "Fönstret med nyheter går att bläddra i med upp och ner på fjärrkontrollen"
+   ]
+  }
+ },
+ {
   "id": 84,
   "date": "2026-12-29",
   "title": "New look on phones and TV",
@@ -306,22 +320,6 @@
     "Alla rutor från senaste FileFlows finns nu, bredvid våra egna: 289 nya för video, ljud, undertexter, bilder, filer och meddelanden",
     "Hitta en ruta genom att söka eller öppna dess grupp",
     "Kör ett flöde på en enda fil med den nya knappen Kör på en fil"
-   ]
-  }
- },
- {
-  "id": 64,
-  "date": "2026-12-27",
-  "title": "Volume and full screen for live TV on computers",
-  "items": [
-   "Change the volume with the slider, the mouse wheel or + and −; M turns the sound off",
-   "Full screen with the button, F or a double click; Escape leaves it"
-  ],
-  "sv": {
-   "title": "Volym och helskärm för live-tv på datorn",
-   "items": [
-    "Ändra volymen med reglaget, mushjulet eller + och −; M stänger av ljudet",
-    "Helskärm med knappen, F eller ett dubbelklick; Escape lämnar den"
    ]
   }
  }
