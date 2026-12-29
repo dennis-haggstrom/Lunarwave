@@ -40,6 +40,10 @@ for _ in $(seq 60); do
 done
 for _ in $(seq 60); do curl -sf "${auth[@]}" "$BASE/api/collections" | grep -q Northern && break; sleep 1; done
 
+# GitHub's machines have PipeWire's library but no sound service. mpv then stops
+# its PipeWire thread as it starts, now and then waits for it for good, and the
+# app stands still with it. Without PipeWire's plugins mpv passes it by.
+export SPA_PLUGIN_DIR=/nonexistent
 # The app signed in, as it is on somebody's device.
 export XDG_DATA_HOME="$WORK/xdg"; mkdir -p "$XDG_DATA_HOME/app.palantiri.palantiri"
 cat >"$XDG_DATA_HOME/app.palantiri.palantiri/shared_preferences.json" <<JSON
@@ -58,7 +62,7 @@ esac
     grep -q "LOOKING AT" "$OUT/app.log" 2>/dev/null || continue
     [ $(($(date +%s) - $(stat -c %Y "$OUT/app.log"))) -gt 90 ] || continue
     app=$(pgrep -f "$PWD/build/linux.*/palantiri" | head -1)
-    { date; top -b -n1 | head -20; [ -z "$app" ] || ! command -v gdb >/dev/null || sudo -n timeout 60 gdb -p "$app" -batch -ex "thread apply all bt 25"; } >"$OUT/stands-still.log" 2>&1 || true
+    { date; top -b -n1 | head -20; [ -z "$app" ] || ! command -v gdb >/dev/null || sudo -n timeout 60 gdb -p "$app" -batch -ex "thread 1" -ex "bt 45" -ex "thread apply all bt 25"; } >"$OUT/stands-still.log" 2>&1 || true
     [ -z "$app" ] || kill -9 "$app"
     break
   done
