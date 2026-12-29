@@ -202,11 +202,20 @@ for w in 1 2 5 1 3 12 1 2 20 1 4 8; do for j in none tap hold; do
   moving "play-$n-$j-$w"
   [ $((n % 9)) = 0 ] && mem "paused $n times"
 done; done
+step "The Home button while the film plays, and back again"
+sound() { adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -oE "state:[a-z]+" | sort | uniq -c | tr '\n' ' '; echo "($1)"; }
+for i in 1 2 3; do
+  sound "in the film"; adb shell input keyevent 3; sleep 12; shot "home-button-$i"; sound "after the Home button"
+  adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; shot "back-in-app-$i"; sound "back in the app"
+  mem "home button $i"
+done
 ;; esac
 sleep 5; mem end
 
 adb logcat -d >"$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" "$OUT/logcat.txt" | head -20 && bad=1
 grep -c "Skipped .* frames" "$OUT/logcat.txt" || true
-echo "What the app told the server:"; curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" | head -c 3000 || true
+echo "What the app told the server:"; curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" >"$OUT/told.json" || true
+head -c 3000 "$OUT/told.json"; echo
+echo "Pictures that stood still, by the app itself: $(grep -o "stood still" "$OUT/told.json" | wc -l)"
 exit $bad
