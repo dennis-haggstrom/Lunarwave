@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/scheduler.dart';
@@ -37,6 +38,25 @@ class Backdrop extends StatelessWidget {
   }
 }
 
+/// For what always moves a little on a TV (snow, the logo): 15 times a second
+/// instead of 60. Every tick makes the TV draw its whole screen again, and at
+/// 60 it was never at rest and had nothing left when the remote moved.
+class CalmClock {
+  late final Timer _timer;
+  final _watch = Stopwatch()..start();
+
+  CalmClock(BuildContext context, void Function(Duration) tick) {
+    // Not under another page, like Flutter's own tickers.
+    final shown = TickerMode.getValuesNotifier(context);
+    _timer = Timer.periodic(const Duration(milliseconds: 66), (_) {
+      shown.value.enabled ? _watch.start() : _watch.stop();
+      if (shown.value.enabled) tick(_watch.elapsed);
+    });
+  }
+
+  void stop() => _timer.cancel();
+}
+
 /// Slow, sparse snow (behind the page, never over it).
 class Snow extends StatefulWidget {
   const Snow({super.key});
@@ -46,7 +66,8 @@ class Snow extends StatefulWidget {
 }
 
 class _SnowState extends State<Snow> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker;
+  Ticker? _ticker;
+  CalmClock? _calm;
   final _t = ValueNotifier<double>(0);
   static final _flakes = List.generate(70, (i) {
     final r = math.Random(i * 7919);
@@ -56,12 +77,18 @@ class _SnowState extends State<Snow> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _ticker = createTicker((d) => _t.value = d.inMilliseconds / 1000)..start();
+    void at(Duration d) => _t.value = d.inMilliseconds / 1000;
+    if (Device.isTv) {
+      _calm = CalmClock(context, at);
+    } else {
+      _ticker = createTicker(at)..start();
+    }
   }
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _ticker?.dispose();
+    _calm?.stop();
     _t.dispose();
     super.dispose();
   }

@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../words.dart';
+import 'backdrop.dart' show CalmClock;
 import 'screen_scale.dart';
 import 'theme.dart';
 import 'widgets.dart' show sized;
@@ -101,11 +102,27 @@ class WaveLogo extends StatefulWidget {
 }
 
 class _WaveLogoState extends State<WaveLogo> with SingleTickerProviderStateMixin, _Clock {
+  CalmClock? _calmly;
+
+  @override
+  void dispose() {
+    _calmly?.stop();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     // The lite build keeps it still, except where it shows that something loads.
     final still = (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || (Device.lite && !widget.loading);
-    runClock(!still);
+    // On a TV it is always there, at the top.
+    final calmly = Device.isTv && !widget.loading && !still;
+    runClock(!still && !calmly);
+    if (calmly) {
+      _calmly ??= CalmClock(context, (d) => time.value = d.inMicroseconds / 1e6);
+    } else {
+      _calmly?.stop();
+      _calmly = null;
+    }
     return Semantics(
       label: widget.loading ? tr('Loading') : 'Lunarwave',
       child: RepaintBoundary(

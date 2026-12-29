@@ -229,7 +229,8 @@ Widget netImage(String url, {required int width, required Widget fallback, BoxFi
         // otherwise fills its memory with big images.
         memCacheWidth: w,
         fadeInDuration: const Duration(milliseconds: 300),
-        placeholder: (_, _) => tiny == url
+        // (Not on a TV: twice the pictures to fetch for every card passed.)
+        placeholder: (_, _) => tiny == url || Device.isTv
             ? fallback
             : Stack(fit: StackFit.expand, children: [
                 fallback,
@@ -592,7 +593,9 @@ class Reveal extends StatelessWidget {
   const Reveal({required this.index, required this.child, super.key});
 
   @override
-  Widget build(BuildContext context) => Device.lite ? child : TweenAnimationBuilder<double>(
+  // Not on a TV: rows are built as the remote gets to them, and fading in
+  // a whole row of cards while the page moves is what it has no time for.
+  Widget build(BuildContext context) => Device.lite || Device.isTv ? child : TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
         duration: Duration(milliseconds: 500 + 60 * index.clamp(0, 10)),
         curve: Curves.easeOutCubic,
@@ -1174,7 +1177,9 @@ class _SideRowState extends State<SideRow> {
   @override
   void initState() {
     super.initState();
-    _c.addListener(() => setState(() {}));
+    // For the arrows, which a TV doesn't have. (There it built every card of
+    // the row again for each frame of a move.)
+    if (!Device.isTv) _c.addListener(() => setState(() {}));
   }
 
   @override

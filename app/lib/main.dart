@@ -44,7 +44,10 @@ Future<void> main(List<String> args) async {
   await Device.get(); // TV or not, before the first screen
   unawaited(ensureStartMenuShortcut());
   unawaited(SelfUpdate.init());
-  if (Device.isTv) _calmTheRemote();
+  if (Device.isTv) {
+    _spareTheTv();
+    _pace = RemotePace()..listen();
+  }
   // --dart-define=PALANTIRI_FRAMELOG=true prints slow frames (testing).
   if (const bool.fromEnvironment('PALANTIRI_FRAMELOG')) {
     SchedulerBinding.instance.addTimingsCallback((ts) {
@@ -120,7 +123,7 @@ class PalantiriApp extends StatelessWidget {
               SingleActivator(LogicalKeyboardKey.gameButtonA, includeRepeats: false): ActivateIntent(),
             },
             child: FocusTraversalGroup(
-              policy: RowTraversalPolicy(requestFocusCallback: smoothFocus),
+              policy: RowTraversalPolicy(requestFocusCallback: smoothFocus, pace: _pace),
               child: RemoteFocus(child: _escapeGoesBack(child!)),
             ),
           ))))),
@@ -245,85 +248,126 @@ class _RemoteFocusState extends State<RemoteFocus> {
 /// row above or below, then the item in it closest sideways. (Flutter's own
 /// rule prefers items straight above or below, which can skip several rows.)
 class RowTraversalPolicy extends ReadingOrderTraversalPolicy {
-  RowTraversalPolicy({super.requestFocusCallback});
+  RowTraversalPolicy({super.requestFocusCallback, this.pace});
 
+  /// TVs: how fast the remote may move.
+  final RemotePace? pace;
+
+  // (Flutter's own way is only for places without a scope, in _move.)
   @override
-  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+  // ignore: must_call_super
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) =>
+      pace?.move(currentNode, direction, _move) ?? _move(currentNode, direction);
+
+  /// Everything the remote could go to, with its place on the screen.
+  /// (Measured once: asking a node for its place walks up the whole page.)
+  static List<(FocusNode, Rect)> _places(FocusScopeNode scope, FocusNode except) => [
+        for (final n in scope.traversalDescendants)
+          if (n != except && n is! FocusScopeNode && !n.skipTraversal && n.context != null && n.canRequestFocus)
+            if (n.rect case final r when !r.isEmpty) (n, r),
+      ];
+
+  static FocusNode _closestSideways(List<(FocusNode, Rect)> row, Rect cur) =>
+      row.reduce((a, b) => (b.$2.center.dx - cur.center.dx).abs() < (a.$2.center.dx - cur.center.dx).abs() ? b : a).$1;
+
+  bool _move(FocusNode currentNode, TraversalDirection direction) {
     final scope = currentNode.nearestScope;
     if (scope == null) return super.inDirection(currentNode, direction);
     final cur = currentNode.rect;
     if (direction == TraversalDirection.left || direction == TraversalDirection.right) {
       // Sideways stays in the row: nothing happens at its end.
       final right = direction == TraversalDirection.right;
-      final same = scope.traversalDescendants
-          .where((n) => n != currentNode && n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null)
-          .where((n) => !n.rect.isEmpty && (n.rect.center.dy - cur.center.dy).abs() <= cur.height / 2)
-          .where((n) => right ? n.rect.center.dx > cur.center.dx + 1 : n.rect.center.dx < cur.center.dx - 1)
+      final same = _places(scope, currentNode)
+          .where((n) => (n.$2.center.dy - cur.center.dy).abs() <= cur.height / 2)
+          .where((n) => right ? n.$2.center.dx > cur.center.dx + 1 : n.$2.center.dx < cur.center.dx - 1)
           .toList();
       if (same.isEmpty) {
         // The next item of a long row may not be built yet: slide the row
         // along and try again.
         final row = Scrollable.maybeOf(currentNode.context!);
-        if (row != null && row.position.axis == Axis.horizontal && _nudge(row, right, currentNode, direction)) return true;
+        if (row != null && row.position.axis == Axis.horizontal && _nudge(row, right, currentNode, direction, _move, pace)) return true;
         return false;
       }
-      same.sort((a, b) => (a.rect.center.dx - cur.center.dx).abs().compareTo((b.rect.center.dx - cur.center.dx).abs()));
+      _nudgeChain = 0;
       requestFocusCallback(
-        same.first,
+        _closestSideways(same, cur),
         alignmentPolicy: right ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
       );
       return true;
     }
     final down = direction == TraversalDirection.down;
-    final candidates = scope.traversalDescendants
-        .where((n) => n != currentNode && n.canRequestFocus && !n.skipTraversal && n is! FocusScopeNode && n.context != null)
-        .where((n) => !n.rect.isEmpty)
+    final candidates = _places(scope, currentNode)
         // Really above or below: past the middle of the current item, so a
         // button on the same row (a channel's star) never counts.
-        .where((n) => down ? n.rect.top >= cur.center.dy : n.rect.bottom <= cur.center.dy)
+        .where((n) => down ? n.$2.top >= cur.center.dy : n.$2.bottom <= cur.center.dy)
         .toList();
     // Rows in the same scrolling list come first: a row that has slid up
     // under the fixed tabs is still the one above, even if the tabs sit lower
     // on screen than its top edge.
     final list = _verticalList(currentNode.context);
     if (list != null) {
-      final inList = candidates.where((n) => identical(_verticalList(n.context), list)).toList();
-      if (inList.isNotEmpty) {
-        candidates
-          ..clear()
-          ..addAll(inList);
-      } else if (_nudge(list, down, currentNode, direction)) {
+      final inList = candidates.where((n) => identical(_verticalList(n.$1.context), list)).toList();
+      // Built all the way there: with less, there may be rows in between that
+      // aren't built yet. (Going up fast in Films, the row above wasn't there
+      // and the search field at the top was: the remote flew past hundreds of
+      // films, and the TV had to build and fetch every one of them.)
+      final sure = inList.any((n) => _isBuilt(list, n.$2, down));
+      if (!sure && _nudge(list, down, currentNode, direction, _move, pace)) {
         // The next row isn't built yet (lists only build what is near the
         // screen): scroll towards it and try again, rather than getting
         // stuck or leaping to the top bar.
         return true;
       }
+      if (inList.isNotEmpty) {
+        candidates
+          ..clear()
+          ..addAll(inList);
+      }
     }
     if (candidates.isEmpty) return false;
     // The nearest row…
     final edge = down
-        ? candidates.map((n) => n.rect.top).reduce((a, b) => a < b ? a : b)
-        : candidates.map((n) => n.rect.top).reduce((a, b) => a > b ? a : b);
-    final row = candidates.where((n) => (n.rect.top - edge).abs() <= 24).toList();
+        ? candidates.map((n) => n.$2.top).reduce((a, b) => a < b ? a : b)
+        : candidates.map((n) => n.$2.top).reduce((a, b) => a > b ? a : b);
+    final row = candidates.where((n) => (n.$2.top - edge).abs() <= 24).toList();
     // …and in it, the item closest sideways.
-    row.sort((a, b) => (a.rect.center.dx - cur.center.dx).abs().compareTo((b.rect.center.dx - cur.center.dx).abs()));
+    _nudgeChain = 0;
     requestFocusCallback(
-      row.first,
+      _closestSideways(row, cur),
       alignmentPolicy: down ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd : ScrollPositionAlignmentPolicy.keepVisibleAtStart,
     );
     return true;
   }
 }
 
+/// Lists build what is on screen and about this much around it.
+const _builtAround = 250.0;
+
+/// Whether [place] is where [list] has built everything.
+bool _isBuilt(ScrollableState list, Rect place, bool down) {
+  final box = list.context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize) return true;
+  final view = box.localToGlobal(Offset.zero) & box.size;
+  return down ? place.top <= view.bottom + _builtAround : place.bottom >= view.top - _builtAround;
+}
+
 /// Scrolls [list] a little towards [forward] when it can go further, then
 /// repeats the move once the new items are built. False at the list's end.
-bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirection direction) {
+bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirection direction,
+    bool Function(FocusNode, TraversalDirection) again, RemotePace? pace) {
   final pos = list.position;
   final room = forward ? pos.maxScrollExtent - pos.pixels : pos.pixels - pos.minScrollExtent;
   // Lists build what is on screen plus ~250 px around it; with less left to
   // scroll than that, everything is already built and there is nothing to
   // find: stay put (it used to creep into the empty space at the end).
-  if (room <= 260) return false;
+  if (room <= _builtAround + 10) return false;
+  // Still gliding there from the presses before: the row comes. Going on
+  // without it stopped the remote dead or threw it out of the list, up to the
+  // bar at the top.
+  if (pos.isScrollingNotifier.value) {
+    pace?.tryAgain(direction);
+    return true;
+  }
   // Never scroll the item the remote is on out of sight: at the real end of
   // a list (only empty space left) this stops, and the press does nothing.
   final box = list.context.findRenderObject();
@@ -351,7 +395,7 @@ bool _nudge(ScrollableState list, bool forward, FocusNode node, TraversalDirecti
     // After the new items are built and laid out, not straight away.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (node.hasPrimaryFocus && node.context != null && node.context!.mounted) {
-        FocusTraversalGroup.maybeOf(node.context!)?.inDirection(node, direction);
+        again(node, direction);
       }
     });
     SchedulerBinding.instance.ensureVisualUpdate();
@@ -474,55 +518,113 @@ void _spareThePhone() {
   });
 }
 
-/// TVs: a held arrow repeats ~30 times a second, and every step moves focus,
-/// scrolls and loads pictures. That froze (and on small TVs crashed) the app
-/// when holding left/right along a row. Held arrows now step at most every
-/// 110 ms, and pictures in memory are kept to a size a TV can hold.
-void _calmTheRemote() {
+/// TVs have little memory: pictures are kept to a size one can hold.
+void _spareTheTv() {
   final cache = PaintingBinding.instance.imageCache;
   cache.maximumSizeBytes = (Device.lite ? 48 : 80) << 20;
   cache.maximumSize = Device.lite ? 300 : 400;
-  var last = Duration.zero;
-  final arrows = {
+}
+
+RemotePace? _pace;
+
+/// How fast the remote moves on a TV. A held arrow repeats 20 to 30 times a
+/// second, and every step moves the focus, scrolls and loads pictures. When
+/// they come faster than the TV draws they pile up, and the app stands still
+/// until it has caught up.
+///
+/// So a move waits for the one before it to be drawn. Presses in between are
+/// remembered, a few of them; repeats of a held arrow are dropped, so it stops
+/// when the arrow is let go.
+///
+/// (This has to be here, where the focus moves. A HardwareKeyboard handler
+/// that says "handled" doesn't keep the press from the focused widget.)
+class RemotePace {
+  static const _most = 3;
+  final _waiting = <TraversalDirection>[];
+  /// The time in ms (tests bring their own).
+  final int Function() _now;
+  RemotePace({int Function()? now}) : _now = now ?? _watch();
+  static int Function() _watch() {
+    final w = Stopwatch()..start();
+    return () => w.elapsedMilliseconds;
+  }
+
+  Timer? _noFrame;
+  bool _busy = false;
+  bool _held = false;
+  int _turn = 0;
+  int _lastAt = -1000;
+  bool Function(FocusNode, TraversalDirection)? _go;
+
+  /// How long this box takes to draw a frame, measured as it runs: a fast one
+  /// (the Streamer) follows a held arrow at full speed, a slow one (the
+  /// Chromecast 4K) stays calm.
+  double _frameMs = 16;
+  int get _repeatGap => Device.lite ? 110 : (_frameMs * 4).clamp(55, 110).round();
+
+  void listen() {
+    SchedulerBinding.instance.addTimingsCallback((ts) {
+      for (final t in ts) {
+        _frameMs = _frameMs * 0.9 + t.totalSpan.inMicroseconds / 1000 * 0.1;
+      }
+    });
+    HardwareKeyboard.instance.addHandler(heard);
+  }
+
+  static final _arrows = {
     LogicalKeyboardKey.arrowLeft,
     LogicalKeyboardKey.arrowRight,
     LogicalKeyboardKey.arrowUp,
     LogicalKeyboardKey.arrowDown,
   };
-  // A move waits for its frame: arrows that arrive while the last move is
-  // still being drawn are dropped instead of piling up. A pile of queued
-  // presses kept the app busy so long that Android closed it for not
-  // answering the remote (Google TV Streamer, Dec 21).
-  var busy = false;
-  // How long this box takes to draw a frame, measured as it runs: a fast
-  // box (the Streamer) gets held arrows at full speed, a slow one (the
-  // Chromecast 4K) stays calm.
-  var frameMs = 16.0;
-  SchedulerBinding.instance.addTimingsCallback((ts) {
-    for (final t in ts) {
-      frameMs = frameMs * 0.9 + t.totalSpan.inMicroseconds / 1000 * 0.1;
+
+  /// Hears every key before the focus does.
+  bool heard(KeyEvent e) {
+    if (_arrows.contains(e.logicalKey)) {
+      if (e is! KeyUpEvent) _held = e is KeyRepeatEvent;
+    } else if (e is KeyDownEvent) {
+      // OK and Back are about what is on the screen now.
+      _waiting.clear();
     }
-  });
-  int repeatGap() => Device.lite ? 110 : (frameMs * 4).clamp(55, 110).round();
-  int minGap() => Device.lite ? 70 : (frameMs * 2.5).clamp(35, 70).round();
-  final clock = Stopwatch()..start();
-  var lastAt = -1000;
-  HardwareKeyboard.instance.addHandler((e) {
-    if (!arrows.contains(e.logicalKey)) return false;
-    if (e is KeyUpEvent) return false;
-    final now = clock.elapsedMilliseconds;
-    if (e is KeyDownEvent) last = e.timeStamp;
-    if (e is KeyRepeatEvent) {
-      if (e.timeStamp - last < Duration(milliseconds: repeatGap())) return true; // swallowed
-      last = e.timeStamp;
-    }
-    if (busy || now - lastAt < minGap()) return true; // swallowed
-    lastAt = now;
-    busy = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) => busy = false);
-    SchedulerBinding.instance.ensureVisualUpdate();
-    // Never stay stuck if no frame comes (nothing changed on screen).
-    Timer(const Duration(milliseconds: 400), () => busy = false);
     return false;
-  });
+  }
+
+  bool move(FocusNode node, TraversalDirection to, bool Function(FocusNode, TraversalDirection) go) {
+    _go = go;
+    if (_held) {
+      if (_busy || _waiting.isNotEmpty || _now() - _lastAt < _repeatGap) return true;
+    } else if (_busy || _waiting.isNotEmpty) {
+      if (_waiting.length < _most) _waiting.add(to);
+      return true;
+    }
+    return _step(node, to);
+  }
+
+  /// The place to go isn't built yet: once more after the next frame.
+  void tryAgain(TraversalDirection to) {
+    if (!_held && _waiting.length < _most) _waiting.insert(0, to);
+  }
+
+  bool _step(FocusNode node, TraversalDirection to) {
+    _lastAt = _now();
+    _busy = true;
+    final turn = ++_turn;
+    void done() {
+      if (turn != _turn || !_busy) return;
+      _busy = false;
+      _noFrame?.cancel();
+      if (_waiting.isEmpty) return;
+      final next = _waiting.removeAt(0);
+      final now = FocusManager.instance.primaryFocus;
+      if (now == null || now is FocusScopeNode || !(now.context?.mounted ?? false)) return _waiting.clear();
+      _step(now, next);
+    }
+
+    SchedulerBinding.instance.addPostFrameCallback((_) => done());
+    SchedulerBinding.instance.ensureVisualUpdate();
+    // Never stay stuck if no frame comes (the app is not on the screen).
+    _noFrame?.cancel();
+    _noFrame = Timer(const Duration(milliseconds: 400), done);
+    return _go!(node, to);
+  }
 }
