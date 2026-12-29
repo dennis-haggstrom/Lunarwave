@@ -8,7 +8,7 @@ on:
         required: true
       parts:
         description: Parts of the hard TV test
-        default: '["menus", "film", "pause", "memory"]'
+        default: '["menus", "film", "pause", "memory", "press", "press-converted", "pause-converted"]'
 jobs:
   smoke:
     runs-on: ubuntu-latest

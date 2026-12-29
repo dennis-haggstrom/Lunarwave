@@ -6,6 +6,8 @@
 #
 # PART=menus, film, pause or memory does only that part. The memory part plays
 # a film of 20 Mbit/s, so that the player's buffer gets as full as at home.
+# With "converted" in PART the film has sound the emulator can't play (AC-3), so
+# the server converts it; otherwise it plays as it is, as on a real TV.
 # memory.txt has the app's memory every 2 seconds (MB).
 # Usage: ci/tv-stress-android.sh <server binary> <x86_64 apk> <out dir>
 set -euo pipefail
@@ -46,14 +48,15 @@ python3 "$WORK/library.py" "$WORK/library" "$LIB" >"$OUT/library.log" 2>&1 & TV_
 for _ in $(seq 90); do grep -q ready "$OUT/library.log" && break; sleep 1; done
 # "A Small Boat" is the first film: three hours in 1080p, with chapters.
 FILM=$(ls "$WORK"/library/movies/A\ Small\ Boat*/*.mkv)
-RATE=4M MINUTES=180 NOISE=
+RATE=4M MINUTES=180 NOISE= SOUND=aac
+case $PART in *converted*) SOUND=ac3 ;; esac
 case $PART in *memory*)
   RATE=20M NOISE=",noise=alls=30:allf=t"
   MINUTES=$(( ($(df --output=avail "$WORK" | tail -1) / 1024 - 8000) / 155 )); [ $MINUTES -lt 170 ] || MINUTES=170 ;;
 esac
 df -h "$WORK"; echo "A film of $MINUTES minutes"
 ffmpeg -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=24:duration=60$NOISE" -f lavfi -i "sine=frequency=300:sample_rate=48000:duration=60" \
-  -c:v libx264 -preset veryfast -b:v $RATE -maxrate $RATE -bufsize $RATE -g 48 -pix_fmt yuv420p -c:a ac3 -ac 2 "$WORK/minute.mkv"
+  -c:v libx264 -preset veryfast -b:v $RATE -maxrate $RATE -bufsize $RATE -g 48 -pix_fmt yuv420p -c:a $SOUND -ac 2 "$WORK/minute.mkv"
 { echo ";FFMETADATA1"; for i in $(seq 0 $((MINUTES / 10 - 1))); do printf '[CHAPTER]\nTIMEBASE=1/1\nSTART=%d\nEND=%d\ntitle=Part %d\n' $((i*600)) $((i*600+600)) $((i+1)); done; } >"$WORK/chapters.txt"
 rm "$FILM"
 ffmpeg -loglevel error -stream_loop $((MINUTES - 1)) -i "$WORK/minute.mkv" -i "$WORK/chapters.txt" -map 0 -map_metadata 1 -map_chapters 1 -c copy "$FILM"
@@ -261,8 +264,8 @@ R
 adb push "$WORK/press.sh" /data/local/tmp/press.sh >/dev/null
 n=0
 for j in 1 2 1 2; do for a in 0 0.05 0.3; do for b in 1 3; do
-  n=$((n+1)); adb shell log -t TRACE "== PRESS $n"; o=$(adb shell sh /data/local/tmp/press.sh $j $a $b | tr -d '\r'); echo "PRESS $n $o"
-  shot "press-$n"; adb logcat -d -v time | grep TRACE | sed "1,/== PRESS $n\$/d" | head -40
+  n=$((n+1)); o=$(adb shell sh /data/local/tmp/press.sh $j $a $b | tr -d '\r'); echo "PRESS $n $o"
+  shot "press-$n"
   # Plays again before the next one.
   case $o in *"second OK state:started"*) ;; *) echo "WRONG WAY ROUND: $n"; bad=1; adb shell input keyevent 126; sleep 2 ;; esac
   sleep 5
@@ -301,6 +304,8 @@ P
 adb logcat -d >"$OUT/logcat.txt"
 grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" -A3 "$OUT/logcat.txt" | head -40 && bad=1
 grep -c "Skipped .* frames" "$OUT/logcat.txt" || true
+asked() { grep "started processing" "$OUT/server.log" | grep -c "movies/$ID/$1" || true; }
+echo "THE FILM was asked for as it is $(asked stream) times, converted $(asked convert) times"
 echo "What the app told the server:"; curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" >"$OUT/told.json" || true
 head -c 3000 "$OUT/told.json"; echo
 echo "Pictures that stood still, by the app itself: $(grep -o "stood still" "$OUT/told.json" | wc -l)"
