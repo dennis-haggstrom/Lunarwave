@@ -413,11 +413,18 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
     Ok(added)
 }
 
+/// Imports Radarr/Sonarr was asked for, once each; a new try comes after a
+/// restart.
+static ASKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// The files `these` says yes to may be asked for again.
+pub(crate) fn ask_again(these: impl Fn(&str) -> bool) {
+    ASKED.lock().unwrap().retain(|p| !these(p));
+}
+
 /// Presses Import on downloads that Radarr/Sonarr only holds back because of
 /// their name, once this server is done converting them.
 pub(crate) async fn finish_imports(s: &AppState) {
-    // Asked once each; a new try comes after a restart.
-    static ASKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
     let Ok(libs) = libraries(&s.db).await else { return };
     for (client, arr, name) in [(&s.radarr, "radarr", "Radarr"), (&s.sonarr, "sonarr", "Sonarr")] {
         let libs: Vec<&Library> = libs.iter().filter(|l| l.enabled && l.arr.as_deref() == Some(arr)).collect();
