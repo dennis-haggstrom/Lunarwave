@@ -45,13 +45,15 @@
   "title": "Smoother fast forward on TV",
   "items": [
    "Hold the button and the film jumps once, when you let go",
-   "The small pictures show at once, and use much less memory"
+   "The small pictures show at once, and use much less memory",
+   "If the picture stops after a pause while the sound goes on, it starts again by itself"
   ],
   "sv": {
    "title": "Smidigare snabbspolning på tv",
    "items": [
     "Håll in knappen så hoppar filmen en gång, när du släpper",
-    "De små bilderna syns direkt och tar mycket mindre minne"
+    "De små bilderna syns direkt och tar mycket mindre minne",
+    "Om bilden stannar efter en paus medan ljudet fortsätter, startar den igen av sig själv"
    ]
   }
  },
