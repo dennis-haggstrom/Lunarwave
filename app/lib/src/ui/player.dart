@@ -35,6 +35,7 @@ import 'theme.dart';
 import 'wave.dart';
 import 'trickplay.dart';
 import 'tv.dart';
+import 'widgets.dart' show PictureRoom;
 import '../words.dart';
 import 'screen_scale.dart';
 
@@ -135,6 +136,12 @@ class PlayerPage extends StatefulWidget {
 }
 
 class _PlayerPageState extends State<PlayerPage> {
+  @override
+  void initState() {
+    super.initState();
+    if (Device.isTv) PictureRoom.filmStarts();
+  }
+
   late final (Player, VideoController?, LoadedFilm?) _pv = WarmPlayer.take();
   late LoadedFilm? _ready = _pv.$3;
   /// Android's own player plays (Google TV).
@@ -2283,6 +2290,7 @@ class _PlayerPageState extends State<PlayerPage> {
     Device.pipReady(false);
     Device.pipClosed.removeListener(_pipClosed);
     _trick?.dispose();
+    if (Device.isTv) PictureRoom.filmEnds();
     // It has read where we are; the sound mustn't go on until the server
     // has answered.
     _save();

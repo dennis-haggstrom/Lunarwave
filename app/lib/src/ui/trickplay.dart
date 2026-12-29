@@ -131,7 +131,13 @@ class Trickplay extends ChangeNotifier {
           final file = _files[n] ??= await _fetch(info!.sheetUrls[n]);
           if (_disposed) break;
           // The full one before goes first, so there is never more than one.
-          if (full && _full != null && _full!.$1 != n) _dropFull();
+          // A moment between them, or the TV hasn't given the memory back yet:
+          // pausing asks for the chapters of eight sheets in one go.
+          if (full && _full != null && _full!.$1 != n) {
+            _dropFull();
+            await Future<void>.delayed(const Duration(milliseconds: 120));
+            if (_disposed) break;
+          }
           final img = full && _full?.$1 == n ? _full!.$2 : await _open(file, full ? 1 : 4);
           if (_disposed) {
             img.dispose();
