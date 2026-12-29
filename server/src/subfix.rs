@@ -778,7 +778,9 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     let mut changed = false;
     let mut missing = Vec::new();
     // Picture tracks: taken out of the film once, when first needed.
-    let all_pictures: Vec<usize> = embedded.iter().filter(|e| e.pgs && !e.sdh && e.lang.is_some()).map(|e| e.sidx).collect();
+    // SDH ones only where their language has nothing else.
+    let plain = |lang: Option<&str>| embedded.iter().any(|e| e.lang == lang && !e.sdh && !e.forced);
+    let all_pictures: Vec<usize> = embedded.iter().filter(|e| e.pgs && e.lang.is_some() && (!e.sdh || !plain(e.lang))).map(|e| e.sidx).collect();
     let mut pictures: Option<crate::ocr::Pictures> = None;
     let mut unread = false;
 
@@ -1098,6 +1100,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         } else if picked.is_none() {
             log.line(format!("{}: no TMDB id for this item, so OpenSubtitles can't be searched", w.name));
         }
+        let mut sdh_pictures = None;
         // Last resort: an SDH subtitle with the sound descriptions and
         // speaker names taken out (a proper one from OpenSubtitles is better).
         if picked.is_none() {
@@ -1112,6 +1115,14 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
                     // From the file itself: its timing is right already.
                     sdh.push((clean_sdh(&c), "cleaned embedded SDH track".into(), true, None));
+                }
+            } else if let Some(e) = of.iter().find(|e| e.sdh && !e.forced && all_pictures.contains(&e.sidx)) {
+                log.line(format!("{}: only SDH pictures in the film, so they are read and cleaned", w.name));
+                let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
+                match read_well(&path, &all_pictures, &mut pictures, e.sidx, w, other, log).await {
+                    Some(c) => sdh.push((c, "cleaned embedded SDH pictures".into(), true, None)),
+                    // Better than none at all.
+                    None => sdh_pictures = Some(e.sidx),
                 }
             }
             if reference.is_empty() && sdh.iter().any(|c| !c.2) {
@@ -1182,24 +1193,8 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 }
                 None if embedded[i].pgs => {
                     log.line(format!("{}: no text subtitle found, so the pictures are read", w.name));
-                    let c = read_pictures(&path, &all_pictures, &mut pictures, i, w, log).await;
-                    match c {
-                        Some(c) => {
-                            let c = clean_sdh(&c);
-                            let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
-                            let q = crate::subquality::check(&c, w.code, other).await;
-                            log.line(format!(
-                                "{}: {} lines read, {:.1}% of {} words misspelled{}",
-                                w.name,
-                                c.len(),
-                                100.0 * q.spelling_ratio(),
-                                q.words,
-                                if q.examples.is_empty() { String::new() } else { format!(" ({})", q.examples.join(", ")) },
-                            ));
-                            (!c.is_empty() && !q.wrong_language(w.code) && q.spelling_ratio() <= BAD_READING).then_some(c)
-                        }
-                        None => None,
-                    }
+                    let other = if w.code == "sv" { texts.get("en").map(|v| v.as_slice()) } else { None };
+                    read_well(&path, &all_pictures, &mut pictures, i, w, other, log).await
                 }
                 None => None,
             };
@@ -1233,6 +1228,11 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 log.line(format!("{}: using {from}", w.name));
                 chosen.push((w, false, Source::New(cues, from)));
                 changed = true;
+            }
+            None if sdh_pictures.is_some() => {
+                log.line(format!("{}: the pictures couldn't be read well enough, so they stay as they are", w.name));
+                chosen.extend(sdh_pictures.map(|i| (w, false, Source::Keep(i))));
+                unread = true;
             }
             None => missing.push(w.name),
         }
@@ -1423,6 +1423,21 @@ async fn read_pictures(path: &str, all: &[usize], taken: &mut Option<crate::ocr:
             None
         }
     }
+}
+
+/// A whole picture track as clean text; None when it reads too badly.
+async fn read_well(path: &str, all: &[usize], taken: &mut Option<crate::ocr::Pictures>, track: usize, w: &Want, other: Option<&[Cue]>, log: &mut Log) -> Option<Vec<Cue>> {
+    let c = clean_sdh(&read_pictures(path, all, taken, track, w, log).await?);
+    let q = crate::subquality::check(&c, w.code, other).await;
+    log.line(format!(
+        "{}: {} lines read, {:.1}% of {} words misspelled{}",
+        w.name,
+        c.len(),
+        100.0 * q.spelling_ratio(),
+        q.words,
+        if q.examples.is_empty() { String::new() } else { format!(" ({})", q.examples.join(", ")) },
+    ));
+    (!c.is_empty() && !q.wrong_language(w.code) && q.spelling_ratio() <= BAD_READING).then_some(c)
 }
 
 /// Saves a subtitle next to the film: "Film.en.srt", "Film.sv.forced.srt".

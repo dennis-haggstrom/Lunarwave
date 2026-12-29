@@ -334,6 +334,51 @@ async fn picture_subtitles_become_a_file() {
     assert_eq!(std::fs::read_to_string(dir.join("Film (2000).en.srt")).unwrap(), srt);
 }
 
+/// A film with only SDH pictures in English gets clean text named "English",
+/// and the SDH track goes.
+#[tokio::test]
+async fn only_sdh_pictures_become_clean_text() {
+    let there = |p: &str, a: &str| std::process::Command::new(p).arg(a).output().is_ok_and(|o| o.status.success());
+    if !there("ffmpeg", "-version") || !there("tesseract", "--version") {
+        return;
+    }
+    let (s, d) = state().await;
+    let dir = d.path().join("Film (2001)");
+    std::fs::create_dir_all(&dir).unwrap();
+    let film = dir.join("Film (2001).mkv");
+    // The same lines again every ten seconds: enough for a film.
+    let one = include_bytes!("testdata/pictures.en.sup");
+    let mut all = Vec::new();
+    for n in 0..10u32 {
+        let mut at = 0;
+        while at + 13 <= one.len() {
+            let end = at + 13 + usize::from(u16::from_be_bytes([one[at + 11], one[at + 12]]));
+            let mut b = one[at..end].to_vec();
+            let pts = u32::from_be_bytes([b[2], b[3], b[4], b[5]]) + n * 900_000;
+            b[2..6].copy_from_slice(&pts.to_be_bytes());
+            all.extend(b);
+            at = end;
+        }
+    }
+    let sup = d.path().join("p.sup");
+    std::fs::write(&sup, all).unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-copyts", "-f", "lavfi", "-i", "testsrc=s=64x64:d=100:r=5", "-f", "lavfi", "-i", "sine=d=100", "-i"])
+        .arg(&sup)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English SDH"])
+        .arg(&film)
+        .status();
+    assert!(made.is_ok_and(|x| x.success()));
+    let path = film.to_string_lossy().to_string();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, added_at) VALUES (1, '{path}', 'Film', '2026-01-01')")).await;
+    let o = crate::subfix::fix(&s, "movie", 1, None).await;
+    let left = crate::subcheck::tracks_of(&path).await;
+    let english: Vec<_> = left.iter().filter(|t| t.language.as_deref() == Some("en")).collect();
+    assert!(matches!(english[..], [t] if t.embedded && !t.image && !t.sdh), "{left:?} {:#?}", o.log);
+    let c = crate::subfix::read_subtitle(&path, Some(0)).await.unwrap();
+    assert_eq!((c.len(), c[0].text.as_str()), (30, "I'll be there in a minute."));
+}
+
 /// A subtitle inside the film, as a TV gets it on a converted stream.
 #[tokio::test]
 async fn a_subtitle_in_the_film_is_handed_out() {

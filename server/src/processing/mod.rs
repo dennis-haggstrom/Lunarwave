@@ -1409,7 +1409,8 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             Some("sv") => "Swedish",
             _ => continue,
         };
-        if plan.one_sub_each {
+        // An SDH one keeps its name, so that the subtitle check cleans it.
+        if plan.one_sub_each && !flows::is_sdh(subs[*i]) {
             a.extend([format!("-metadata:s:s:{n}"), format!("title={name}")]);
         }
     }

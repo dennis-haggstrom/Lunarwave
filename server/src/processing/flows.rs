@@ -1089,6 +1089,10 @@ fn forced(s: &Stream) -> bool {
     s.disposition.forced == 1 || s.title().is_some_and(|t| t.to_lowercase().contains("forced"))
 }
 
+pub fn is_sdh(s: &Stream) -> bool {
+    s.disposition.hearing_impaired == 1 || s.title().is_some_and(crate::subcheck::sdh_title)
+}
+
 fn text_subtitle(s: &Stream) -> bool {
     !["hdmv_pgs_subtitle", "dvd_subtitle", "dvb_subtitle", "xsub"].iter().any(|c| s.is_codec(c))
 }
@@ -1140,23 +1144,28 @@ pub fn one_subtitle_each(plan: &mut Plan, p: &Probe, lines: &std::collections::H
     }
 }
 
+/// The Remove subtitles box. A film whose only subtitle in a language is SDH
+/// keeps it: the subtitle check makes a clean one of it (subfix.rs).
 fn subtitles_remove(plan: &mut Plan, p: &Probe, pattern: &str) {
     let r = re(pattern);
     let subs = p.subtitles();
-    let mut changes = Vec::new();
-    plan.subs.retain(|i| {
-        let hit = subs[*i].title().is_some_and(|t| r.is_match(t))
-            || subs[*i].disposition.hearing_impaired == 1;
-        if hit {
-            changes.push(format!(
-                "remove subtitle {} ({})",
-                i + 1,
-                subs[*i].describe()
-            ));
+    let hit = |i: usize| subs[i].title().is_some_and(|t| r.is_match(t)) || subs[i].disposition.hearing_impaired == 1;
+    let talk = |i: usize| is_commentary(subs[i]);
+    let sdh = |i: usize| is_sdh(subs[i]);
+    let forced = |i: usize| forced(subs[i]);
+    let kept = std::mem::take(&mut plan.subs);
+    for &i in &kept {
+        let alone = |i: usize| {
+            subs[i].language().is_some() && !kept.iter().any(|&k| !hit(k) && !forced(k) && !talk(k) && subs[k].language() == subs[i].language())
+        };
+        if !hit(i) {
+            plan.subs.push(i);
+        } else if sdh(i) && !talk(i) && !forced(i) && alone(i) {
+            plan.subs.push(i);
+        } else {
+            plan.changes.push(format!("remove subtitle {} ({})", i + 1, subs[i].describe()));
         }
-        !hit
-    });
-    plan.changes.extend(changes);
+    }
 }
 
 pub fn layout_name(ch: u32) -> &'static str {

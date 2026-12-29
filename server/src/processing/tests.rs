@@ -149,8 +149,10 @@ fn hearing_impaired_flag_counts_as_sdh() {
         hearing_impaired: 1,
         ..Disposition::default()
     };
+    // The other English one is a plain one now.
+    tag(&mut p.streams[4], "title", "English");
     let plan = flows::plan(&all[0], &all, &p);
-    assert_eq!(plan.subs, vec![2]);
+    assert_eq!(plan.subs, vec![1, 2]);
 }
 
 #[test]
@@ -471,6 +473,28 @@ async fn the_quality_flow_of_version_467_gets_the_slowest_speed_once() {
     sqlx::query("UPDATE flows SET graph = ?").bind(&was).execute(&db).await.unwrap();
     super::add_quality_flow(&db).await.unwrap();
     assert_eq!(now().await, vec![(was,)]);
+}
+
+#[test]
+fn an_only_sdh_subtitle_stays_for_the_subtitle_check() {
+    let sub = |lang: &str, title: &str| {
+        stream("subtitle", "hdmv_pgs_subtitle", |s| {
+            tag(s, "language", lang);
+            tag(s, "title", title);
+        })
+    };
+    let kept = |list: &[(&str, &str)]| {
+        let mut p = release();
+        p.streams.retain(|s| s.codec_type.as_deref() != Some("subtitle"));
+        p.streams.extend(list.iter().map(|(l, t)| sub(l, t)));
+        hevc(&p).subs
+    };
+    assert_eq!(kept(&[("eng", "English SDH"), ("swe", "Swedish")]), vec![0, 1]);
+    assert_eq!(kept(&[("eng", "English SDH"), ("eng", "English")]), vec![1]);
+    // A forced one or a commentary isn't a whole subtitle.
+    assert_eq!(kept(&[("eng", "English SDH"), ("eng", "English (Forced)")]), vec![0, 1]);
+    assert_eq!(kept(&[("eng", "English SDH"), ("eng", "Commentary")]), vec![0]);
+    assert_eq!(kept(&[("eng", "Commentary SDH")]), Vec::<usize>::new());
 }
 
 #[test]
