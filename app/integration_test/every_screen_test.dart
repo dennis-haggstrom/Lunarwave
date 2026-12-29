@@ -25,6 +25,7 @@ import 'package:palantiri/src/ui/debugging_page.dart';
 import 'package:palantiri/src/ui/film_page.dart';
 import 'package:palantiri/src/ui/home.dart';
 import 'package:palantiri/src/ui/livetv.dart';
+import 'package:palantiri/src/ui/new_version.dart';
 import 'package:palantiri/src/ui/player.dart';
 import 'package:palantiri/src/ui/safety.dart';
 import 'package:palantiri/src/ui/search.dart';
@@ -193,6 +194,7 @@ void main() {
       ('year', () => const YearPage()),
       if (!Device.isTv) ...[
         ('server', () => const ServerPage()),
+        ('server-new-versions', () => const NewVersionsPage()),
         ('server-converting', () => const ConvertingPage()),
         ('server-subtitles', () => const ServerSubtitlesPage()),
         ('server-clean-up', () => const CleanUpPage()),

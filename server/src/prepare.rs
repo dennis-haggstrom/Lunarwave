@@ -156,6 +156,10 @@ async fn one(s: &AppState, r: Row) -> anyhow::Result<bool> {
     if processing::stamp(Path::new(&r.path)).await.as_ref() != Some(&before) {
         return Ok(false);
     }
+    // A slow copy can stand still for longer than that.
+    if crate::versions::is_partial(s, &r.kind, r.item_id).await? {
+        return Ok(false);
+    }
 
     let mut notes: Vec<String> = Vec::new();
     if !r.subtitles {
@@ -185,6 +189,8 @@ async fn one(s: &AppState, r: Row) -> anyhow::Result<bool> {
     }
     show(s, &[(r.kind.clone(), r.item_id)]).await?;
     sqlx::query("UPDATE preparing SET done = 1 WHERE kind = ? AND item_id = ?").bind(&r.kind).bind(r.item_id).execute(&s.db).await?;
+    let note: String = sqlx::query_scalar("SELECT note FROM preparing WHERE kind = ? AND item_id = ?").bind(&r.kind).bind(r.item_id).fetch_one(&s.db).await?;
+    crate::versions::checked(s, &r.kind, r.item_id, &note).await?;
     tell(s, &r).await?;
     crate::media::read_library_ahead(s);
     crate::activity::changed("jobs");

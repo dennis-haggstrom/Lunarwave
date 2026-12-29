@@ -429,6 +429,23 @@ impl ArrClient {
         Ok(import_files(&answer, films, None).map(|files| Held { download_id: path.to_string(), files }))
     }
 
+    /// What a file among the downloads was fetched for: the name of its folder
+    /// in the library, and its title. `path` may be this server's view of it,
+    /// as only the names of the file and its folder count.
+    pub async fn fetched_for(&self, films: bool, path: &str) -> Result<Option<(String, String)>> {
+        let history = self
+            .get(
+                "history",
+                &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
+            )
+            .await?;
+        let Some((id, _)) = grabbed_for(&history, films, path) else { return Ok(None) };
+        let m = self.get(&format!("{}/{id}", if films { "movie" } else { "series" }), &[]).await?;
+        let folder = m["path"].as_str().and_then(|p| std::path::Path::new(p.trim_end_matches('/')).file_name()).map(|n| n.to_string_lossy().into_owned());
+        let title = m["title"].as_str().unwrap_or_default();
+        Ok(folder.map(|f| (f, m["year"].as_i64().filter(|y| *y > 0).map_or_else(|| title.to_string(), |y| format!("{title} ({y})")))))
+    }
+
     /// Does what the Import button in Radarr/Sonarr does.
     pub async fn import_held(&self, held: &Held) -> Result<()> {
         self.post("command", &json!({ "name": "ManualImport", "importMode": "move", "files": held.files })).await.map(|_| ())
@@ -483,7 +500,10 @@ fn is_unknown_title(f: &Value) -> bool {
 fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
     let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
     let p = std::path::Path::new(path);
-    let names = [p.file_stem(), p.parent().and_then(|d| d.file_name())].map(|n| plain(&n.unwrap_or_default().to_string_lossy()));
+    let folder = p.parent().and_then(|d| d.file_name()).unwrap_or_default().to_string_lossy();
+    // SABnzbd calls the folder "name.1" when it fetched the same before.
+    let first = folder.rsplit_once('.').filter(|(_, n)| n.len() < 3 && n.chars().all(|c| c.is_ascii_digit())).map_or(&*folder, |x| x.0);
+    let names = [&*p.file_stem().unwrap_or_default().to_string_lossy(), &folder, first].map(plain);
     let grabs: Vec<&Value> = history["records"]
         .as_array()?
         .iter()

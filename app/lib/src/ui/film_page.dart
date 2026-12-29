@@ -14,9 +14,11 @@ import 'collection_page.dart';
 import '../downloads.dart';
 import '../mine.dart';
 import 'downloads_ui.dart';
+import 'new_version.dart';
 import 'player.dart';
 import 'backdrop.dart';
 import 'screen_scale.dart';
+import 'server_parts.dart' show sizeText;
 import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -171,6 +173,8 @@ class _FilmPageState extends State<FilmPage> {
                   child: Wrap(spacing: 8, runSpacing: 6, children: [for (final b in _file!.badges) FormatBadge(b)]),
                 ),
         ),
+        // Whether Play gives the newly converted file, or where that is.
+        FilmVersion(id: f.id, onChanged: _otherFile),
         if (f.tagline != null && !wide) ...[
           const SizedBox(height: 20),
           Text(f.tagline!, style: const TextStyle(fontSize: 17, fontStyle: FontStyle.italic, color: Color(0xFFCFCFD6))),
@@ -335,6 +339,13 @@ class _FilmPageState extends State<FilmPage> {
   List<AudioInfo> _sounds = const [];
   List<SubtitleInfo> _subs = const [];
 
+  /// The film's file is not the one it was when the page opened.
+  void _otherFile() {
+    FilmFacts.forget(MediaKind.movie, _film.id);
+    _loadFile();
+    _loadFilm();
+  }
+
   Future<void> _loadFile() async {
     final s = SessionScope.read(context);
     if (s.token == null) return;
@@ -458,7 +469,7 @@ class _FilmPageState extends State<FilmPage> {
         ),
       if (_sounds.isNotEmpty) (tr('Sound'), {for (final a in _sounds) sound(a)}.take(4).join(', ')),
       if (langs.isNotEmpty) (tr('Subtitles'), langs.take(5).join(', ')),
-      if (f != null && f.bytes > 0) (tr('Size'), gigabytes(f.bytes)),
+      if (f != null && f.bytes > 0) (tr('Size'), sizeText(f.bytes)),
     ];
   }
 

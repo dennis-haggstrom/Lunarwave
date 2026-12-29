@@ -841,11 +841,19 @@ function dialog(html, onSubmit) {
 }
 
 /* ---------- overview ---------- */
+// Where a converted film or episode is on its way into the library.
+function versionLine(x) {
+  const p = Math.floor(x.percent || 0) + '%', arr = x.kind === 'movie' ? 'Radarr' : 'Sonarr';
+  const at = { waiting: () => [tr('Waiting to be converted')], converting: () => [tr('Being converted'), p, x.eta_secs ? tr('{0} left', [dur(x.eta_secs)]) : ''],
+    importing: () => [tr('Converted, waiting for {0}', [arr]), ago(x.converted_at)], copying: () => [tr('Being copied in'), p], stuck: () => [tr('The copying stopped'), p],
+    checking: () => [tr('In the library, checking sound and subtitles')], ready: () => [tr('Ready'), x.size ? bytes(x.size) : '', ago(x.ready_at), ...x.notes] }[x.state] || (() => [tr("Couldn't be converted"), ...x.notes]);
+  return at().filter(Boolean).map(esc).join(' · ');
+}
 async function overview(main) {
-  const [o, scan, tv, live, proc, stats, acts, reqs, home, ver, ready] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'),
+  const [o, scan, tv, live, proc, stats, acts, reqs, home, ver, ready, fresh] = await Promise.all([api('/api/admin/overview'), api('/api/library/status'),
     api('/api/livetv/settings').catch(() => null), api('/api/streams').catch(() => []), api('/api/admin/processing').catch(() => null),
     api('/api/admin/stats').catch(() => null), api('/api/admin/activity?limit=8').catch(() => []), api('/api/requests').catch(() => []),
-    api('/api/home').catch(() => null), version(), api('/api/admin/preparing').catch(() => [])]);
+    api('/api/home').catch(() => null), version(), api('/api/admin/preparing').catch(() => []), api('/api/versions').catch(() => [])]);
   const c = o.counts;
   const services = [[tr('Posters (TMDB)'), o.tmdb], ['Radarr', o.radarr], ['Sonarr', o.sonarr], [tr('Live TV'), tv && tv.configured]];
   const rep = scan.last_report;
@@ -900,6 +908,10 @@ async function overview(main) {
           ${ready.slice(0, 6).map(x => `<div class="row"><div class="grow"><div class="ellipsis">${esc(x.title)}</div><div class="muted small">${({ converting: tr('Being converted'), sound: tr('Checking the sound'), subtitles: tr('Fixing the subtitles') })[x.step] || tr('Waiting')}</div></div>
             <button class="btn small" data-shownow="${x.kind}/${x.id}">${tr('Show now')}</button></div>`).join('')}
           ${ready.length > 6 ? `<div class="muted small">${tr('and {0} more', [ready.length - 6])}</div>` : ''}` : ''}
+        ${fresh.length ? `<h3 style="margin-top:18px">${tr('New versions')}</h3>
+          ${fresh.slice(0, 6).map(x => `<div class="row"><div class="grow"><div class="ellipsis">${esc(x.title)}</div><div class="muted small">${versionLine(x)}</div>
+            ${x.percent != null ? `<div class="bar"><i style="width:${x.percent.toFixed(1)}%"></i></div>` : ''}</div></div>`).join('')}
+          ${fresh.length > 6 ? `<div class="muted small">${tr('and {0} more', [fresh.length - 6])}</div>` : ''}` : ''}
       </div>
       <div class="panel s6"><h3><a href="#/requests" class="plain">${tr('Requests')}</a></h3>
         ${reqs.length ? reqs.slice().sort((a, b) => (b.status === 'failed') - (a.status === 'failed')).slice(0, 5).map(r => `<div class="row"><div class="grow"><div class="name ellipsis">${esc(r.title)}${r.year ? ' <span class="muted">(' + r.year + ')</span>' : ''}</div>

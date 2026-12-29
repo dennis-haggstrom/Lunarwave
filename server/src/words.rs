@@ -45,6 +45,7 @@ const TEXTS: &[(&str, &[&str])] = &[
     ("/api/admin/activity", &["*.text"]),
     ("/api/admin/subtitles", &["items.*.problems.*"]),
     ("/api/admin/processing", &["live.*.step", "history.*.note"]),
+    ("/api/versions", &["*.notes.*"]),
     ("/api/admin/version", &["update.error", "last.message"]),
 ];
 
