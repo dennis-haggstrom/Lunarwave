@@ -1,5 +1,19 @@
 [
  {
+  "id": 86,
+  "date": "2026-12-30",
+  "title": "Home pauses the film on TV",
+  "items": [
+   "Films and channels pause when you press Home"
+  ],
+  "sv": {
+   "title": "Hem pausar filmen på tv",
+   "items": [
+    "Filmer och kanaler pausas när du trycker på Hem"
+   ]
+  }
+ },
+ {
   "id": 85,
   "date": "2026-12-29",
   "title": "Read all the news on TV",
@@ -302,24 +316,6 @@
    "title": "Fler filmer på en gång på tv:n",
    "items": [
     "Filmer och Serier på tv:n har inte längre det stora klippet högst upp: två hela rader med affischer syns på en gång, med titeln under varje"
-   ]
-  }
- },
- {
-  "id": 65,
-  "date": "2026-12-27",
-  "title": "Many more boxes in the flow builder",
-  "items": [
-   "Every box from the latest FileFlows is there, next to our own: 289 new ones for video, sound, subtitles, pictures, files and messages",
-   "Find a box by searching or opening its group",
-   "Run a flow on one file with the new button Run on a file"
-  ],
-  "sv": {
-   "title": "Många fler rutor i flödesbyggaren",
-   "items": [
-    "Alla rutor från senaste FileFlows finns nu, bredvid våra egna: 289 nya för video, ljud, undertexter, bilder, filer och meddelanden",
-    "Hitta en ruta genom att söka eller öppna dess grupp",
-    "Kör ett flöde på en enda fil med den nya knappen Kör på en fil"
    ]
   }
  }
