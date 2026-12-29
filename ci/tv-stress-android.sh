@@ -119,6 +119,8 @@ R() { adb shell sh /data/local/tmp/remote.sh "$@"; }
 U=103 D=108 L=105 RT=106
 PID=$(adb shell pidof $APP | tr -d '\r'); bad=0
 mem() {
+  # Otherwise the buttons went to Android's own Home, and nothing was tested.
+  [ "$1" = "film left" ] || adb shell dumpsys window | grep mCurrentFocus | grep -q $APP || { echo "NOT IN FRONT: $1"; bad=1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; }
   local now; now=$(adb shell pidof $APP | tr -d '\r')
   if [ "$now" != "$PID" ]; then echo "THE APP CLOSED during: $1"; adb logcat -d | grep -E "FATAL|ANR in|lowmemorykiller|Fatal signal|Process app.palantiri" | tail -20; PID=$now; bad=1; [ -n "$now" ] || { adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 15; PID=$(adb shell pidof $APP | tr -d '\r'); }; fi
   local m; m=$(adb shell dumpsys meminfo $APP | awk '/TOTAL PSS:/{p=$3} /Graphics:/{g=$2} /Native Heap:/{n=$3} /Java Heap:/{j=$3} END{printf "pss %d MB, native %d, java %d, graphics %d",p/1024,n/1024,j/1024,g/1024}')
@@ -154,7 +156,7 @@ step "Home: race through the rows"
 R tap $D 3 0.3; R hold $RT 6; R hold $L 6; R tap $D 20 0; R tap $U 20 0; sleep 3; mem home; answers home $D
 
 step "Films: up and down, three times"
-key $back; sleep 2; key $up $up $up $up; R tap $L 9 0.1; key $right $ok; sleep 5; shot films
+key $up $up $up $up; R tap $L 9 0.1; key $right $ok; sleep 5; shot films
 R tap $D 3 0.5
 for i in 1 2 3; do R hold $D 12; shot "films-down-$i"; R hold $U 12; shot "films-up-$i"; R tap $D 25 0; R tap $U 12 0; sleep 2; mem "films $i"; done
 answers films $D
