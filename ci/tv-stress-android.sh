@@ -243,6 +243,31 @@ for i in 1 2 3; do
   mem "home button $i"
 done
 ;; esac
+case $PART in *press*)
+step "OK soon after a jump: does the film pause, and does it play again?"
+adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
+sleep 8; R tap $U 1 0; sleep 3; R tap $U 1 0; sleep 6; shot press-start
+# Everything in one go on the device: the exact moments matter. The sound's
+# state is what the player does: started or paused.
+cat >"$WORK/press.sh" <<'R'
+for e in /dev/input/event*; do getevent -pl $e | grep -qw KEY_RIGHT && { D=$e; break; }; done
+press() { sendevent $D 1 $1 1; sendevent $D 0 0 0; sendevent $D 1 $1 0; sendevent $D 0 0 0; }
+state() { dumpsys audio | grep AudioPlaybackConfiguration | grep -oE "state:(started|paused)" | sort -u | tr '\n' ' '; }
+echo -n "jumps $1, OK after $2 s, OK again after $3 s: before $(state)"
+i=0; while [ $i -lt $1 ]; do press 106; sleep 0.1; i=$((i+1)); done
+sleep $2; press 28; sleep $3; echo -n "| after the first OK $(state)"
+press 28; sleep 2; echo "| after the second OK $(state)"
+R
+adb push "$WORK/press.sh" /data/local/tmp/press.sh >/dev/null
+n=0
+for j in 0 1 2; do for a in 0 0.3 0.6 1.5; do for b in 1 3; do
+  n=$((n+1)); o=$(adb shell sh /data/local/tmp/press.sh $j $a $b | tr -d '\r'); echo "PRESS $n $o"
+  shot "press-$n"
+  # Plays again before the next one.
+  case $o in *"second OK state:started"*) ;; *) echo "WRONG WAY ROUND: $n"; bad=1; adb shell input keyevent 126; sleep 2 ;; esac
+  sleep 5
+done; done; done
+;; esac
 case $PART in *memory*)
 play() { adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true; }
 now "Home"; key $up; sleep 10
@@ -274,7 +299,7 @@ for name, g in groupby(rows, key=lambda r: r[5]):
 P
 
 adb logcat -d >"$OUT/logcat.txt"
-grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" "$OUT/logcat.txt" | head -20 && bad=1
+grep -E "FATAL EXCEPTION|ANR in|Fatal signal|Input dispatching timed out|OutOfMemory" -A3 "$OUT/logcat.txt" | head -40 && bad=1
 grep -c "Skipped .* frames" "$OUT/logcat.txt" || true
 echo "What the app told the server:"; curl -sf "${auth[@]}" "$BASE/api/admin/activity?kind=app" >"$OUT/told.json" || true
 head -c 3000 "$OUT/told.json"; echo
