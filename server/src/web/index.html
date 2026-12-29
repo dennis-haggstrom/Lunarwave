@@ -1108,7 +1108,7 @@ async function cleanup(main) {
 function cleanRemove(films, months) {
   const n = films.length, size = films.reduce((t, f) => t + f.size_bytes, 0);
   dialog(`<h2>${tr('Remove {0}?', [n === 1 ? esc(films[0].title) : tr('{0} films', [n])])}</h2>
-    <p class="muted">${tr('{0} in all. Radarr deletes the files and won\'t download them again until someone requests them. Files Radarr doesn\'t know go to the recycle bin if you have one, otherwise they are deleted. This can\'t be undone here.', [bytes(size)])}</p>
+    <p class="muted">${tr('{0} in all. The files are deleted for good, also from the downloads and the recycle bin, and nothing is downloaded again until someone requests it. This can\'t be undone.', [bytes(size)])}</p>
     ${n > 1 ? `<div style="max-height:calc(34vh / var(--big, 1));overflow:auto">${films.map(f => `<div class="row" style="padding:7px 2px"><div class="grow ellipsis">${esc(f.title)}</div><span class="muted small">${bytes(f.size_bytes)}</span></div>`).join('')}</div>` : ''}
     <div class="btns"><button class="btn" value="cancel">${tr('Keep {0}', [n === 1 ? tr('it') : tr('them')])}</button><button class="btn primary danger" value="yes">${tr('Remove')}</button></div>`,
     async () => {
@@ -1296,12 +1296,13 @@ function filmInfo(f) {
   const box = $('#wfmts');
   api(`/api/movies/${f.id}/video?file=1`).then(v => { box.innerHTML = formatBadges(v.badges); }).catch(() => {});
 }
-// Remove for good: Radarr/Sonarr delete the files and keep an exclusion, so
+// Remove for good (removal.rs): the files go and Radarr/Sonarr keep an exclusion, so
 // nothing downloads it again until someone requests it.
 function askRemove(kind, x) {
   const film = kind === 'movie';
   dialog(`<h2>${tr('Remove {0}?', [esc(x.title)])}</h2>
-    <p class="muted">${tr('{0} goes from the library and {1} deletes the files (files {2} doesn\'t know go to the recycle bin). {3} won\'t download it again until it is requested again.', [film ? tr('The film') : tr('The show and every episode'), film ? 'Radarr' : 'Sonarr', film ? 'Radarr' : 'Sonarr', film ? 'Radarr' : 'Sonarr'])}</p>
+    <p class="muted">${film ? tr('The film\'s files are deleted for good, also from the downloads and the recycle bin. It isn\'t downloaded again until someone requests it. This can\'t be undone.')
+      : tr('The show and every episode goes from the library and Sonarr deletes the files (files Sonarr doesn\'t know go to the recycle bin). Sonarr won\'t download it again until it is requested again.')}</p>
     <div class="btns"><button class="btn" value="cancel">${tr('Keep it')}</button><button class="btn primary danger" value="yes">${tr('Remove')}</button></div>`,
     async () => later(tr('{0} removed', [x.title]), `[data-open="${film ? 'film' : 'show'}:${x.id}"]`, async () => {
       await api(`/api/admin/${film ? 'movies' : 'shows'}/${x.id}`, { method: 'DELETE' });

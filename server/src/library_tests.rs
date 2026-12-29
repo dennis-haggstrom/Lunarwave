@@ -3,7 +3,7 @@
 
 use crate::{AppState, Config, auth::User};
 
-async fn state() -> (AppState, tempfile::TempDir) {
+pub(crate) async fn state() -> (AppState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let mut c = Config::from_env();
     c.data_dir = dir.path().into();
@@ -17,11 +17,11 @@ async fn state() -> (AppState, tempfile::TempDir) {
     (s, dir)
 }
 
-async fn sql(s: &AppState, q: &str) {
+pub(crate) async fn sql(s: &AppState, q: &str) {
     sqlx::query(q).execute(&s.db).await.unwrap();
 }
 
-async fn count(s: &AppState, q: &str) -> i64 {
+pub(crate) async fn count(s: &AppState, q: &str) -> i64 {
     sqlx::query_scalar(q).fetch_one(&s.db).await.unwrap()
 }
 

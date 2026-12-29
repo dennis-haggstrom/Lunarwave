@@ -149,19 +149,46 @@ impl ArrClient {
         Ok(())
     }
 
-    /// Removes a film from Radarr with its files, and adds an exclusion so
-    /// lists don't add it back. Returns false when Radarr didn't have it.
-    pub async fn remove_movie(&self, tmdb_id: i64) -> Result<bool> {
+    /// The film as Radarr has it, by TMDB id.
+    pub async fn movie(&self, tmdb_id: i64) -> Result<Option<Value>> {
         let list = self.get("movie", &[("tmdbId", tmdb_id.to_string())]).await?;
-        let Some(id) = list.as_array().and_then(|a| a.first()).and_then(|m| m["id"].as_i64()) else {
-            return Ok(false);
-        };
-        self.delete(
-            &format!("movie/{id}"),
-            &[("deleteFiles", "true".into()), ("addImportExclusion", "true".into())],
-        )
-        .await?;
-        Ok(true)
+        Ok(list.as_array().and_then(|a| a.first()).filter(|m| m["id"].is_i64()).cloned())
+    }
+
+    /// Radarr no longer looks for the film, and what it is downloading of it
+    /// stops, with the half download thrown away.
+    pub async fn stop_movie(&self, movie: &Value) -> Result<()> {
+        let id = movie["id"].as_i64().ok_or_else(|| anyhow!("no Radarr id"))?;
+        if movie["monitored"].as_bool() != Some(false) {
+            let mut movie = movie.clone();
+            movie["monitored"] = json!(false);
+            self.put(&format!("movie/{id}"), &movie).await?;
+        }
+        let q = self.get("queue", &[("page", "1".into()), ("pageSize", "500".into())]).await?;
+        for r in q["records"].as_array().into_iter().flatten().filter(|r| r["movieId"].as_i64() == Some(id)) {
+            if let Some(line) = r["id"].as_i64() {
+                self.delete(&format!("queue/{line}"), &[("removeFromClient", "true".into()), ("blocklist", "false".into()), ("skipRedownload", "true".into())]).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The names of everything Radarr ever fetched for the film, and where
+    /// those files were, as Radarr sees them.
+    pub async fn fetched_for(&self, movie: i64) -> Result<(Vec<String>, Vec<String>)> {
+        let h = self.get("history/movie", &[("movieId", movie.to_string())]).await?;
+        let (mut names, mut paths) = (Vec::new(), Vec::new());
+        for r in h.as_array().into_iter().flatten().filter(|r| r["movieId"].as_i64() == Some(movie)) {
+            names.extend(r["sourceTitle"].as_str().map(str::to_string));
+            paths.extend(r["data"]["droppedPath"].as_str().map(str::to_string));
+        }
+        Ok((names, paths))
+    }
+
+    /// Removes a film from Radarr with what is left of its files, and adds an
+    /// exclusion so lists don't add it back.
+    pub async fn remove_movie(&self, id: i64) -> Result<()> {
+        self.delete(&format!("movie/{id}"), &[("deleteFiles", "true".into()), ("addImportExclusion", "true".into())]).await
     }
 
     /// Removes a show from Sonarr with its files, with an import-list

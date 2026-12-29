@@ -403,9 +403,9 @@ class _CleanUpPageState extends State<CleanUpPage> with ServerPolling {
       context,
       title: tr('Remove {0}?', [films.length == 1 ? films.first['title'] : count(films.length, 'film')]),
       text: tr('{0}'
-          '{1} in all. Radarr deletes the files and won’t download them again until someone requests them. '
-          'Files Radarr doesn’t know go to the recycle bin if you have one, otherwise they are deleted.', [films.length == 1 ? '' : '$names${films.length > 8 ? tr(' and {0} more', [films.length - 8]) : ''}.\n\n', sizeText(_size(films))]),
-      warning: tr('This can’t be undone here.'),
+          '{1} in all. The files are deleted for good, also from the downloads and the recycle bin, '
+          'and nothing is downloaded again until someone requests it.', [films.length == 1 ? '' : '$names${films.length > 8 ? tr(' and {0} more', [films.length - 8]) : ''}.\n\n', sizeText(_size(films))]),
+      warning: tr('This can’t be undone.'),
       yes: tr('Remove'),
       no: films.length == 1 ? tr('Keep it') : tr('Keep them'),
     );

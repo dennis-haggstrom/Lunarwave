@@ -89,6 +89,8 @@ Sonarr could not find this show⇒Sonarr hittade inte den här serien
 no root folder is set up⇒ingen rotmapp är inställd
 no quality profile found⇒ingen kvalitetsprofil hittades
 not a folder⇒ingen mapp
+{0} could not be deleted: Lunarwave may not change it⇒{0} gick inte att radera: Lunarwave får inte ändra den
+it is being converted and could not be stopped yet. Try again in a minute⇒den konverteras och gick inte att stoppa än. Försök igen om en minut
 {0} was left where it is: {1t}⇒{0} fick ligga kvar: {1t}
 the recycle bin's disk is too full for it⇒papperskorgens disk är för full
 it could not be copied to the recycle bin ({0})⇒den gick inte att kopiera till papperskorgen ({0})
@@ -131,6 +133,7 @@ Processed {0}.⇒Bearbetade {0}.
 nothing to change⇒inget att ändra
 a disc image or a piece of a Blu-ray/DVD folder: Radarr/Sonarr can't import these, so pick another release⇒en skivavbild eller en del av en Blu-ray- eller DVD-mapp: Radarr/Sonarr kan inte importera sådana, så välj en annan utgåva
 Removed the film {0} (files: {1t}).⇒Tog bort filmen {0} (filer: {1t}).
+{0} is removed, but this was not deleted: {1}⇒{0} är borttagen, men det här raderades inte: {1}
 Removed the show {0} (files: {1t}).⇒Tog bort serien {0} (filer: {1t}).
 recycle bin⇒papperskorgen
 deleted⇒raderade

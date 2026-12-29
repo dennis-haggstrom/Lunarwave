@@ -355,7 +355,7 @@ async fn list(State(s): State<AppState>, _: AdminUser) -> Result<Json<Vec<Waitin
                ELSE sh.title || printf(' S%02dE%02d', e.season, e.episode) END AS title FROM preparing p \
              LEFT JOIN movies m ON p.kind = 'movie' AND m.id = p.item_id \
              LEFT JOIN episodes e ON p.kind = 'episode' AND e.id = p.item_id LEFT JOIN shows sh ON sh.id = e.show_id \
-             WHERE p.hidden = 1 AND COALESCE(m.id, e.id) IS NOT NULL ORDER BY p.step IN ('waiting'), substr(p.since, 1, 16), e.show_id, e.season, e.episode",
+             WHERE p.hidden = 1 AND COALESCE(m.missing, e.missing) = 0 ORDER BY p.step IN ('waiting'), substr(p.since, 1, 16), e.show_id, e.season, e.episode",
         )
         .fetch_all(&s.db)
         .await?,
