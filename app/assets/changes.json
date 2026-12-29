@@ -1,5 +1,21 @@
 [
  {
+  "id": 79,
+  "date": "2026-12-29",
+  "title": "See when a converted film is ready",
+  "items": [
+   "The film's page says if the new version is being converted, copied in, checked or ready, and which one Play gives you",
+   "All of them are listed under Your server"
+  ],
+  "sv": {
+   "title": "Se när en konverterad film är klar",
+   "items": [
+    "Filmens sida visar om den nya versionen konverteras, kopieras in, kontrolleras eller är klar, och vilken du får när du trycker på Spela",
+    "Alla finns i en lista under Din server"
+   ]
+  }
+ },
+ {
   "id": 78,
   "date": "2026-12-29",
   "title": "Subtitles made only for the hard of hearing",
@@ -284,20 +300,6 @@
    "title": "Dolby-märken på filmer",
    "items": [
     "Filmens sida visar Dolby Vision, Dolby Atmos och vilket ljud den har, till exempel Dolby Digital Plus 5.1"
-   ]
-  }
- },
- {
-  "id": 58,
-  "date": "2026-12-26",
-  "title": "One subtitle in each language",
-  "items": [
-   "Converted films now keep one subtitle in each language, the one without sound descriptions, named English or Swedish"
-  ],
-  "sv": {
-   "title": "En undertext per språk",
-   "items": [
-    "Konverterade filmer behåller nu en undertext per språk, den utan ljudbeskrivningar, med namnet English eller Swedish"
    ]
   }
  }
