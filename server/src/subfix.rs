@@ -327,6 +327,16 @@ struct OsFile {
     file_id: i64,
 }
 
+/// A pretend OpenSubtitles.
+#[cfg(test)]
+pub(crate) static PRETEND_OS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// One round of the daily search.
+#[cfg(test)]
+pub(crate) async fn search_once(s: &AppState) -> usize {
+    search_missing(s, Os::from_env().unwrap()).await.unwrap()
+}
+
 pub struct Found {
     pub file_id: i64,
     pub release: String,
@@ -335,6 +345,10 @@ pub struct Found {
 
 impl Os {
     fn from_env() -> Option<Os> {
+        #[cfg(test)]
+        if let Some(base) = PRETEND_OS.get() {
+            return Some(Os { http: reqwest::Client::new(), base: base.clone(), key: "k".into(), token: Some("t".into()) });
+        }
         let key = std::env::var("OPENSUBTITLES_API_KEY").ok().filter(|k| !k.trim().is_empty())?;
         let base = std::env::var("OPENSUBTITLES_API_URL")
             .ok()
@@ -398,6 +412,34 @@ impl Os {
             self.base = format!("https://{host}/api/v1");
         }
         Ok(format!("Signed in to OpenSubtitles as {}{}", user.trim(), if vip { " (VIP)" } else { "" }))
+    }
+
+    /// How many downloads are left today, and how many a day has. None
+    /// without a sign-in.
+    async fn left(&self) -> Option<(i64, i64)> {
+        #[derive(Deserialize)]
+        struct Info {
+            data: User,
+        }
+        #[derive(Deserialize)]
+        struct User {
+            allowed_downloads: i64,
+            remaining_downloads: i64,
+        }
+        self.token.as_ref()?;
+        let r = self.req(reqwest::Method::GET, "/infos/user").send().await.ok()?.error_for_status().ok()?;
+        let i: Info = r.json().await.ok()?;
+        Some((i.data.remaining_downloads, i.data.allowed_downloads))
+    }
+
+    /// Candidates for one film in one language, best first.
+    async fn search_for(&self, path: &str, query: &[(&str, String)], lang: &str) -> anyhow::Result<Vec<Found>> {
+        let mut q = query.to_vec();
+        let p = PathBuf::from(path);
+        if let Ok(Ok(h)) = tokio::task::spawn_blocking(move || movie_hash(&p)).await {
+            q.push(("moviehash", h));
+        }
+        self.search(&q, lang).await
     }
 
     /// Candidates for one language, best first.
@@ -666,9 +708,9 @@ pub async fn fix(s: &AppState, kind: &str, id: i64, row: Option<i64>) -> Outcome
     Outcome { status, log: log.0 }
 }
 
-async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::Result<&'static str> {
-    // Where it is and what OpenSubtitles knows it as.
-    let (path, query): (String, Vec<(&str, String)>) = if kind == "movie" {
+/// Where it is and what OpenSubtitles knows it as.
+async fn item(s: &AppState, kind: &str, id: i64) -> anyhow::Result<(String, Vec<(&'static str, String)>)> {
+    Ok(if kind == "movie" {
         let (path, tmdb): (String, Option<i64>) =
             sqlx::query_as("SELECT path, tmdb_id FROM movies WHERE id = ? AND missing = 0")
                 .bind(id)
@@ -694,7 +736,11 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             })
             .unwrap_or_default(),
         )
-    };
+    })
+}
+
+async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::Result<&'static str> {
+    let (path, query) = item(s, kind, id).await?;
     log.line(format!("File: {path}"));
     let src = PathBuf::from(&path);
     if !src.extension().is_some_and(|e| e.eq_ignore_ascii_case("mkv")) {
@@ -712,6 +758,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     }
 
     let before = crate::processing::stamp(&src).await;
+    let mut tried = tried_before(s, kind, id, before.as_deref()).await?;
     let mut embedded = streams(&path).await;
     // Tracks that don't say their language would be dropped as foreign:
     // read them and see.
@@ -874,6 +921,12 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 if let Some(x) = fresh_srt(&src, &side, w.code, false) {
                     log.line(format!("{}: the embedded track is pictures; {} is shown instead", w.name, x.display()));
                     chosen.push((w, false, Source::Keep(f.sidx)));
+                    // Its timing is known to be right only if it was saved here.
+                    if saved_here(s, kind, id, &x).await? {
+                        if let Ok(c) = read_subtitle(&x.to_string_lossy(), None).await {
+                            texts.insert(w.code, c);
+                        }
+                    }
                     continue;
                 }
                 log.line(format!("{}: the embedded track is pictures; looking for a text one every device can show", w.name));
@@ -945,6 +998,13 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         let need_ref = !candidates.iter().all(|c| c.2);
         let mut reference: Vec<f32> = Vec::new();
         let load_reference = async |speech: &mut Option<Vec<f32>>, log: &mut Log| -> Vec<f32> {
+            // The English lines, also when they were read from pictures: a
+            // much surer guide than the sound, above all in a long film.
+            if let Some(en) = texts.get("en").filter(|c| w.code == "sv" && c.len() >= 50) {
+                let frames = (en.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
+                log.line(format!("{}: timing checked against the English lines", w.name));
+                return cue_signal(en, frames);
+            }
             // Text subtitles of another language inside the file.
             for e in embedded.iter().filter(|e| e.lang.is_some() && e.lang != Some(w.code) && !e.image && !e.forced) {
                 if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
@@ -956,6 +1016,7 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 }
             }
             if speech.is_none() {
+                log.line(format!("{}: reading the film's sound for the timing check…", w.name));
                 match speech_signal(&path).await {
                     Ok(v) => *speech = Some(v),
                     Err(e) => log.line(format!("Couldn't read the sound for the timing check: {e:#}")),
@@ -964,7 +1025,6 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
             speech.clone().unwrap_or_default()
         };
         if need_ref {
-            log.line(format!("{}: reading the film's sound for the timing check…", w.name));
             reference = load_reference(&mut speech, log).await;
         }
         for (cues, from, trusted, file) in candidates {
@@ -989,13 +1049,13 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 }
             }
             if let Some(o) = &os {
-                let mut q = query.clone();
-                let p2 = src.clone();
-                if let Ok(Ok(h)) = tokio::task::spawn_blocking(move || movie_hash(&p2)).await {
-                    q.push(("moviehash", h));
-                }
-                let found = o.search(&q, w.code).await?;
+                let mut found = o.search_for(&path, &query, w.code).await?;
                 log.line(format!("{}: OpenSubtitles has {} candidate(s)", w.name, found.len()));
+                let all = found.len();
+                found.retain(|f| !tried.contains(&f.file_id));
+                if found.len() < all {
+                    log.line(format!("{}: {} of them didn't fit before, so they aren't tried again", w.name, all - found.len()));
+                }
                 if reference.is_empty() && !found.is_empty() {
                     reference = load_reference(&mut speech, log).await;
                 }
@@ -1020,6 +1080,18 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                     if let Some(p) = try_one(cues, from, false, None, &reference, log) {
                         picked = Some(p);
                         break;
+                    }
+                    // (Without anything to check the timing against it may
+                    // still be a good one.)
+                    if let (Some(b), false) = (&before, reference.is_empty()) {
+                        tried.insert(f.file_id);
+                        sqlx::query("INSERT OR IGNORE INTO subtitle_tried (kind, item_id, stamp, file_id) VALUES (?, ?, ?, ?)")
+                            .bind(kind)
+                            .bind(id)
+                            .bind(b)
+                            .bind(f.file_id)
+                            .execute(&s.db)
+                            .await?;
                     }
                 }
             }
@@ -1310,6 +1382,28 @@ fn fresh_srt(src: &Path, side: &[crate::subtitles::Subtitle], code: &str, forced
         .map(|x| x.path.clone())
 }
 
+/// Whether the fixer made this file itself, from the film's own pictures or
+/// from a subtitle that lined up with the film.
+async fn saved_here(s: &AppState, kind: &str, id: i64, file: &Path) -> sqlx::Result<bool> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM subtitle_fixes WHERE kind = ? AND item_id = ? AND instr(log, 'saved as ' || ? || ' (') > 0)")
+        .bind(kind)
+        .bind(id)
+        .bind(file.to_string_lossy().into_owned())
+        .fetch_one(&s.db)
+        .await
+}
+
+/// What was downloaded for this very file and didn't fit.
+async fn tried_before(s: &AppState, kind: &str, id: i64, stamp: Option<&str>) -> sqlx::Result<std::collections::HashSet<i64>> {
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT file_id FROM subtitle_tried WHERE kind = ? AND item_id = ? AND stamp = ?")
+        .bind(kind)
+        .bind(id)
+        .bind(stamp)
+        .fetch_all(&s.db)
+        .await?;
+    Ok(ids.into_iter().collect())
+}
+
 /// The text of a picture track; None (and why in the log) when it can't be read.
 async fn read_pictures(path: &str, all: &[usize], taken: &mut Option<crate::ocr::Pictures>, track: usize, w: &Want, log: &mut Log) -> Option<Vec<Cue>> {
     if taken.is_none() {
@@ -1488,6 +1582,95 @@ pub(crate) async fn fix_new(s: &AppState, kind: &str, id: i64) -> &'static str {
         NO_DOWNLOADS.store(false, Ordering::SeqCst);
     }
     run_fix(s, kind, id).await
+}
+
+/// Once a day: is there something new on OpenSubtitles for the films and
+/// episodes that still have no English or no Swedish subtitles?
+pub async fn search_forever(s: AppState) {
+    let mark = s.config.data_dir.join("subtitle-search");
+    // The library and the subtitle check settle first.
+    tokio::time::sleep(std::time::Duration::from_secs(10 * 60)).await;
+    loop {
+        // Kept on disk: a restart isn't a new day.
+        let age = tokio::fs::metadata(&mark).await.and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+        let due = age.is_none_or(|a| a >= std::time::Duration::from_secs(24 * 3600));
+        if due && !ALL_RUNNING.load(Ordering::SeqCst) {
+            if let Some(o) = Os::from_env() {
+                match search_missing(&s, o).await {
+                    Ok(n) => {
+                        tracing::info!("daily subtitle search: {n} tried");
+                        let _ = tokio::fs::write(&mark, b"").await;
+                    }
+                    // Again in an hour.
+                    Err(e) => tracing::warn!("daily subtitle search: {e:#}"),
+                }
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    }
+}
+
+/// The languages an item lacks, from its check and its last fix.
+fn lacking(problems: &str, log: Option<&str>) -> Vec<&'static Want> {
+    let line = log.and_then(|l| l.lines().rev().find_map(|l| l.split_once("Still missing: "))).map(|x| x.1).unwrap_or_default();
+    LANGS
+        .iter()
+        .filter(|w| line.contains(w.name) || problems.contains(&format!("No {} subtitle", w.name)) || problems.contains(&format!("Only an SDH {} subtitle", w.name)))
+        .collect()
+}
+
+/// Looks for each of them, and runs the fix where there is one that wasn't
+/// tried yet. Searching costs nothing; downloads are counted, and a fifth of
+/// the day's is left for new films. Returns how many were run.
+async fn search_missing(s: &AppState, mut o: Os) -> anyhow::Result<usize> {
+    let rows: Vec<(String, i64, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END AS k, c.item_id, c.path, c.problems, \
+           CASE f.status WHEN 'missing' THEN f.log END \
+         FROM subtitle_checks c LEFT JOIN subtitle_fixes f ON f.id = \
+           (SELECT MAX(x.id) FROM subtitle_fixes x WHERE x.path = c.path AND x.status IN ('done', 'missing')) \
+         WHERE (c.status = 'missing' OR f.status = 'missing') AND lower(c.path) LIKE '%.mkv' \
+           AND NOT EXISTS (SELECT 1 FROM preparing p WHERE p.item_id = c.item_id AND p.done = 0 \
+             AND p.kind = CASE c.kind WHEN 'movie' THEN 'movie' ELSE 'episode' END) \
+         ORDER BY c.item_id DESC",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(0);
+    }
+    if let Err(e) = o.login().await {
+        tracing::warn!("daily subtitle search: {e:#}");
+    }
+    let mut run = 0;
+    for (kind, id, path, problems, log) in rows {
+        if ALL_RUNNING.load(Ordering::SeqCst) || crate::processing::is_waiting(s, &path).await? {
+            continue;
+        }
+        let Ok((_, query)) = item(s, &kind, id).await else { continue };
+        if query.is_empty() {
+            continue;
+        }
+        let stamp = crate::processing::stamp(Path::new(&path)).await;
+        let tried = tried_before(s, &kind, id, stamp.as_deref()).await?;
+        let mut new = false;
+        for w in lacking(&problems, log.as_deref()) {
+            new |= o.search_for(&path, &query, w.code).await?.iter().any(|f| !tried.contains(&f.file_id));
+            // They allow a handful of questions a second.
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+        if !new {
+            continue;
+        }
+        match o.left().await {
+            Some((left, day)) if left <= (day / 5).max(10) => break,
+            // Unknown, so few: one film a day.
+            None if run > 0 => break,
+            _ => {}
+        }
+        fix_new(s, &kind, id).await;
+        run += 1;
+    }
+    Ok(run)
 }
 
 async fn fix_one(

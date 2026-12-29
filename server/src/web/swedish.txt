@@ -301,6 +301,7 @@ Mark watched⇒Markera som sedd
 Marks the file as failed⇒Markerar filen som misslyckad
 Matched on TMDB⇒Matchade på TMDB
 Memory⇒Minne
+Missing subtitles are searched for again every day.⇒Undertexter som saknas söks igen varje dag.
 Missing⇒Saknas
 More like this⇒Mer som den här
 Music|genre⇒Musik
