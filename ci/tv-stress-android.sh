@@ -13,6 +13,8 @@
 set -euo pipefail
 SERVER_BIN=$(realpath "$1"); APK=$(realpath "$2"); OUT=$(mkdir -p "$3" && realpath "$3")
 HERE=$(dirname "$(realpath "$0")"); PART=${PART:-menus film pause memory}
+# "pause-home": hardly any pauses, mostly the Home button.
+case $PART in *home*) ROUNDS=2 ;; esac
 # Where there is most room.
 if [ -d /mnt ] && [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail /tmp | tail -1)" ]; then sudo install -d -o "$(id -u)" /mnt/stress; export TMPDIR=/mnt/stress; fi
 WORK=$(mktemp -d); PORT=8441; LIB=8442; BASE=http://127.0.0.1:$PORT
@@ -219,11 +221,12 @@ key $back $back; sleep 3; shot after-film; mem "film left"
 
 ;; esac
 case $PART in *pause*)
+ROUNDS=${ROUNDS:-1 2 5 1 3 12 1 2 20 1 4 8}
 step "Pause and play 36 times, some right after a held jump"
 adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
 # (The first button after touch use only ends Android's touch mode.)
 sleep 8; R tap $U 1 0; sleep 8; shot pause-start; n=0
-for w in 1 2 5 1 3 12 1 2 20 1 4 8; do for j in none tap hold; do
+for w in $ROUNDS; do for j in none tap hold; do
   n=$((n+1))
   case $j in tap) R tap $RT 2 0.1 ;; hold) R hold $RT 3 ;; esac
   R tap 28 1 0; sleep $w
@@ -242,7 +245,7 @@ done; done
 step "The Home button while the film plays, and back again"
 sound() { adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -oE "state:[a-z]+" | sort | uniq -c | tr '\n' ' '; echo "($1)"; }
 for i in 1 2 3; do
-  sound "in the film"; adb shell input keyevent 3; sleep 12; shot "home-button-$i"; sound "after the Home button"
+  sound "in the film"; adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep 12; adb shell dumpsys window | grep mCurrentFocus; shot "home-button-$i"; sound "after the Home button"
   adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; shot "back-in-app-$i"; sound "back in the app"
   mem "home button $i"
 done
