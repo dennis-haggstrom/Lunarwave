@@ -270,6 +270,13 @@ for j in 1 2 1 2; do for a in 0 0.05 0.3; do for b in 1 3; do
   case $o in *"second OK state:started"*) ;; *) echo "WRONG WAY ROUND: $n"; bad=1; adb shell input keyevent 126; sleep 2 ;; esac
   sleep 5
 done; done; done
+# A chapter picked on the pause screen plays, also in a converted film.
+state() { adb shell dumpsys audio | grep AudioPlaybackConfiguration | grep -oE "state:(started|paused)" | sort -u | tr '\n' ' '; }
+for i in 1 2 3; do
+  R tap 28 1 0; sleep 3; a=$(state); R tap $D 1 0; sleep 1; R tap $RT 2 0.4; sleep 1; shot "chapter-$i-picked"
+  R tap 28 1 0; sleep 8; b=$(state); echo "CHAPTER $i: paused $a, picked $b"; moving "chapter-$i-plays"
+  case $b in *started*) ;; *) echo "THE CHAPTER DOESN'T PLAY: $i"; bad=1; adb shell input keyevent 126; sleep 3 ;; esac
+done
 ;; esac
 case $PART in *memory*)
 play() { adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true; }
