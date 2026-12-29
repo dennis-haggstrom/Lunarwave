@@ -1379,7 +1379,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
     // A screen reader needs time to find the buttons, so there they stay.
-    if WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation return;
+    if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation) return;
     _hideOverlay = Timer(const Duration(seconds: 4), () {
       if (mounted && _player.state.playing && _seekTarget == null) setState(() => _overlay = false);
     });

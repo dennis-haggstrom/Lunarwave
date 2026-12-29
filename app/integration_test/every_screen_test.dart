@@ -269,15 +269,22 @@ void main() {
           look();
           await picture();
           if (name == 'player') {
-            // A phone shows its buttons after a tap.
-            if (find.byTooltip(tr('Audio and subtitles')).hitTestable().evaluate().isEmpty && find.text(tr('Audio & subtitles')).evaluate().isEmpty) {
-              await tester.tapAt(view.physicalSize.center(Offset.zero));
-              await wait(500);
-              look();
-            }
             at = '${s.name} player-sound';
-            final open = [find.byTooltip(tr('Audio and subtitles')), find.text(tr('Audio & subtitles'))].firstWhere((f) => f.hitTestable().evaluate().isNotEmpty);
-            await tester.tap(open.hitTestable().first);
+            if (Device.isTv) {
+              // The remote: one step to the right, and OK.
+              await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+              await wait(300);
+              await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+            } else {
+              Finder open() => [find.byTooltip(tr('Audio and subtitles')), find.text(tr('Audio & subtitles'))].firstWhere((f) => f.hitTestable().evaluate().isNotEmpty, orElse: () => find.byKey(const ValueKey('none')));
+              // A phone shows its buttons after a tap.
+              if (open().evaluate().isEmpty) {
+                await tester.tapAt(view.physicalSize.center(Offset.zero));
+                await wait(500);
+                look();
+              }
+              await tester.tap(open().hitTestable().first);
+            }
             await wait(900);
             look();
             await picture();
