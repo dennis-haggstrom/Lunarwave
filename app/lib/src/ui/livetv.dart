@@ -1568,7 +1568,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   /// pause in the middle.
   Widget _panel(ChannelInfo c, ProgrammeInfo? now, int t) {
     final narrow = context.narrow;
-    final next = c.next;
+    // (Not the one that has begun since the list was read.)
+    final next = c.next != null && c.next!.start > t ? c.next : null;
     final starred = _starred[c.id] ?? c.favourite;
     const small = TextStyle(color: Pal.soft, fontSize: 13.5);
     return ValueListenableBuilder<int?>(
@@ -1828,7 +1829,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                                   ),
                                 ),
                               ],
-                              if (c.next != null) ...[
+                              if (c.next != null && c.next!.start > t) ...[
                                 const SizedBox(height: 8),
                                 Text(tr('Next  {0}  {1}', [_clock(c.next!.start), c.next!.title]),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),

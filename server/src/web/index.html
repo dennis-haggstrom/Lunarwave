@@ -370,6 +370,9 @@
   .tl .row::before { content: ""; position: absolute; left: -20px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #2c3040; border: 2px solid var(--card); }
   .tl .row.alert::before { background: var(--ember); }
   .tl .acticon { display: none; }
+  /* Settings: boxes of any height packed in two even columns. */
+  .packed { columns: 2; column-gap: 18px; } .packed > * { break-inside: avoid; margin: 0 0 18px; } .packed + .panel { margin-top: 18px; }
+  @media (max-width: 980px) { .packed { columns: 1; } }
   .chart .col i { background: rgba(255,255,255,.16); } .chart .col:last-child i { background: var(--blue); } .chart .col:hover i { background: #fff; }
   @media (max-width: 1100px) { .og > .panel, .og .s8, .og .s6 { grid-column: 1 / -1; } .og .tall { grid-row: auto; } .band { grid-template-columns: repeat(2, 1fr); } .band > div { border-top: 1px solid var(--line); } }
   @media (max-width: 700px) {
@@ -451,6 +454,7 @@
   #nav a { position: relative; width: 76px; flex: none; padding: 8px 0 7px; border-radius: 22px; color: #cdd2df; font-size: 11px; transition: color .3s; }
   #nav a:hover { background: none; color: #fff; }
   #nav a.on { background: none; color: #08090d; }
+  #more { display: none; }
   #blob { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 22px; background: #fff; transition: transform .55s cubic-bezier(.2,.9,.2,1), width .55s cubic-bezier(.2,.9,.2,1); }
   #nav a:focus-visible { outline-offset: -3px; }
   .avatar { background: var(--wave); color: #08090d; }
@@ -463,8 +467,8 @@
   .panel, .tile, .empty, .step, .glassy, .list { background: var(--card); border: 0; }
   .panel { padding: 24px 26px; }
   .tile:hover, .list .item:hover { background: #1b1e2a; }
-  .grid > .part { grid-column: 1 / -1; margin: 18px 0 -4px 4px; font: 600 24px/1.25 Outfit, Inter, sans-serif; letter-spacing: -.01em; }
-  .grid > .part:first-child { margin-top: 0; }
+  .part { margin: 26px 0 14px 4px; font: 600 24px/1.25 Outfit, Inter, sans-serif; letter-spacing: -.01em; }
+  .title + .part { margin-top: 0; }
   .panel h3 { font: 600 19px/1.25 Outfit, Inter, sans-serif; text-transform: none; letter-spacing: -.01em; color: #f4f6fb; margin-bottom: 16px; }
   .btn { min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #252938; }
   .btn:hover { background: #323749; }
@@ -533,6 +537,15 @@
     .side { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: 10px; right: 10px; height: auto; margin: 0; padding: 6px; border-radius: 32px; background: rgba(26,29,40,.98); box-shadow: 0 10px 40px rgba(0,0,0,.66); }
     #nav { overflow-x: auto; overflow-y: hidden; border-radius: 26px; }
     #nav a { width: 72px; padding: 9px 0 8px; border-radius: 26px; } #blob { border-radius: 26px; }
+    /* Few enough to fit: they share the width, the rest is behind More. */
+    #nav a.far { display: none; } #nav a { flex: 1 1 0; width: auto; min-width: 0; }
+    #more { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 4px; position: relative; padding: 9px 0 8px; border: 0; border-radius: 26px; background: none; color: #cdd2df; font: inherit; font-size: 11px; cursor: pointer; }
+    #more svg { width: 20px; height: 20px; } #more.on { color: #08090d; }
+    #moremenu { margin: auto 10px calc(96px + env(safe-area-inset-bottom)); width: auto; max-width: none; padding: 0; border-radius: 28px; }
+    #moremenu > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 8px; padding: 24px 12px; }
+    #moremenu a { display: flex; flex-direction: column; align-items: center; gap: 9px; color: #e6e8f0; font-size: 13.5px; text-align: center; text-decoration: none; }
+    #moremenu i { width: 52px; height: 52px; border-radius: 50%; display: grid; place-content: center; background: rgba(255,255,255,.1); } #moremenu svg { width: 23px; height: 23px; }
+    #moremenu a.on i { background: #fff; color: #08090d; }
     main { padding-bottom: 120px; }
     main nav { border-radius: 999px; padding: 5px !important; gap: 2px !important; } main .tiles + nav { margin-top: 14px !important; }
     .panel { padding: 20px; }
@@ -793,8 +806,18 @@ async function start() {
 window.addEventListener('hashchange', route);
 $('#keys').onclick = () => shortcutsHelp();
 function slideTo() {
-  const a = $('#nav a.on'), b = $('#blob');
+  const on = $('#nav a.on'), a = on && !on.offsetParent && $('#more') ? $('#more') : on, b = $('#blob');
   if (a && b) { b.style.width = a.offsetWidth + 'px'; b.style.height = a.offsetHeight + 'px'; b.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`; }
+}
+// Phones: the pages that don't fit along the bottom.
+function moreMenu() {
+  let d = $('#moremenu');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'moremenu'; d.setAttribute('aria-label', tr('More')); document.body.append(d);
+    d.onclick = e => { if (e.target === d || e.target.closest('a')) d.close(); };
+  }
+  d.innerHTML = '<div>' + [...document.querySelectorAll('#nav a.far')].map(a => `<a href="${a.getAttribute('href')}"${a.classList.contains('on') ? ' class="on" aria-current="page"' : ''}><i>${a.querySelector('svg').outerHTML}</i>${esc(a.title)}</a>`).join('') + '</div>';
+  d.showModal();
 }
 window.addEventListener('resize', slideTo);
 let refreshTimer;
@@ -810,8 +833,17 @@ async function route(quiet) {
   if ($('#nav').dataset.for !== me.name + me.is_admin) {
     $('#nav').dataset.for = me.name + me.is_admin;
     $('#nav').innerHTML = '<i id="blob"></i>' + shown.map(([k, p]) => `<a href="#/${k}" title="${p.name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${NAV_ICON[k] || ''}</svg>${p.name}</a>`).join('');
+    // Phones: the first few along the bottom, the rest behind More.
+    if (shown.length > 5) {
+      const near = ['overview', 'watch', 'requests', 'processing'];
+      $('#nav').querySelectorAll('a').forEach(a => a.classList.toggle('far', !near.includes(a.hash.slice(2))));
+      $('#nav').insertAdjacentHTML('beforeend', `<button type="button" id="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>${tr('More')}</button>`);
+      $('#more').onclick = moreMenu;
+    }
   }
+  $('#moremenu')?.close();
   $('#nav').querySelectorAll('a').forEach(a => a.classList.toggle('on', a.hash === '#/' + key));
+  $('#more')?.classList.toggle('on', !!$('#nav a.on.far'));
   if (!quiet) { slideTo(); $('#nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   let main = $('#main');
   // A fresh element per page: a slow page that finishes after you moved on
@@ -2424,23 +2456,22 @@ async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Admin of this server') : tr('Family')}</div></div>
       <div class="actions"><button class="btn small" id="out">${tr('Sign out')}</button></div></div>
-    <div class="grid two">
-      <h2 class="part">${tr('Your profile')}</h2>
+    <h2 class="part">${tr('Your profile')}</h2><div class="packed">
       <div class="panel"><h3>${tr('Language')}</h3><p class="muted small" style="margin-top:-6px">${tr('For you, on all your devices.')}</p>
         <label class="field"><select id="lang" aria-label="${tr('Language')}"><option value="en" lang="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="sv" lang="sv"${LANG === 'sv' ? ' selected' : ''}>Svenska</option></select></label></div>
       <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
         ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
-      ${subLookPanel()}
       <div class="panel"><h3>${tr('Playback')}</h3><label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Play the next episode by itself')}<div class="muted small">${tr('In this browser. The apps have their own choice.')}</div></div><input type="checkbox" class="toggle" id="autonext"${localStorage.getItem('autonext') !== '0' ? ' checked' : ''}></label></div>
-      <h2 class="part">${tr('Sign-in and security')}</h2>
+      ${subLookPanel()}
+      </div><h2 class="part">${tr('Sign-in and security')}</h2><div class="packed">
       <form class="panel" id="pwf"><h3>${tr('Change your password')}</h3>
         <label class="field"><input aria-label="${tr('Current password')}" type="password" name="current" placeholder="${tr('Current password')}" autocomplete="current-password" required></label>
         <label class="field"><input aria-label="${tr('New password')}" type="password" name="next" placeholder="${tr('New password')}" autocomplete="new-password" required minlength="10"></label>
         <label class="field"><input aria-label="${tr('New password again')}" type="password" name="again" placeholder="${tr('New password again')}" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">${tr('Change password')}</button></form>
       <div class="panel"><h3>${tr('Two-step sign-in')}</h3><p class="muted small" style="margin-top:-6px">${tr('Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.')}</p><div id="two" class="muted small">${tr('Looking…')}</div></div>
-      <div class="panel" style="grid-column:1/-1"><h3>${tr('Signed-in devices')}</h3><p class="muted small" style="margin-top:-6px">${tr('Sign out anything you don’t recognise or no longer use.')}</p><div id="devs" class="muted small">${tr('Looking…')}</div></div>
-      <h2 class="part">${tr('TV and other devices')}</h2>
+      </div><div class="panel"><h3>${tr('Signed-in devices')}</h3><p class="muted small" style="margin-top:-6px">${tr('Sign out anything you don’t recognise or no longer use.')}</p><div id="devs" class="muted small">${tr('Looking…')}</div></div>
+      <h2 class="part">${tr('TV and other devices')}</h2><div class="packed">
       <form class="panel" id="tvf"><h3>${tr('Sign in a TV')}</h3><p class="muted small" style="margin-top:-6px">${tr('On the TV choose "Sign in with a code", then type the code it shows.')}</p>
         <input type="text" name="code" class="code" aria-label="${tr('Code from the TV')}" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
         <div class="err" id="tv-err"></div><button class="btn primary wide">${tr('Sign it in')}</button></form>

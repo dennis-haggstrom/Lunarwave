@@ -890,3 +890,4 @@ The copying stopped⇒Kopieringen stannade
 In the library, checking sound and subtitles⇒I biblioteket, ljud och undertexter kontrolleras
 Ready⇒Klar
 Couldn't be converted⇒Gick inte att konvertera
+More⇒Mer

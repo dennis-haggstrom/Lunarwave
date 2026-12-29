@@ -2542,7 +2542,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 // the focus away from the player.
                 child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: _tv, onPlay: _playNext, onCancel: _closeNext)),
               ),
-            if (_asking && _next != null) Positioned.fill(child: ExcludeFocus(child: _StillWatching(next: _next!, onDone: _onDone, onAnswer: _answer))),
+            if (_asking && _next != null) Positioned.fill(child: ExcludeFocus(child: StillWatching(next: _next!, onDone: _onDone, onAnswer: _answer))),
             if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
               Positioned(
                 right: 64,
@@ -2659,7 +2659,7 @@ class _PlayerPageState extends State<PlayerPage> {
             bottom: 110,
             child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
           ),
-        if (_asking && _next != null) Positioned.fill(child: _StillWatching(next: _next!, onAnswer: _answer)),
+        if (_asking && _next != null) Positioned.fill(child: StillWatching(next: _next!, onAnswer: _answer)),
         if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
           Positioned(
             right: 32,
@@ -2770,12 +2770,12 @@ class _NextCard extends StatelessWidget {
 
 
 /// After a few episodes that nobody touched: go on, or stop here?
-class _StillWatching extends StatelessWidget {
+class StillWatching extends StatelessWidget {
   final EpisodeInfo next;
   /// Keys: which button they are on (null: touch).
   final bool? onDone;
   final ValueChanged<bool> onAnswer;
-  const _StillWatching({required this.next, required this.onAnswer, this.onDone});
+  const StillWatching({required this.next, required this.onAnswer, this.onDone, super.key});
 
   @override
   Widget build(BuildContext context) {

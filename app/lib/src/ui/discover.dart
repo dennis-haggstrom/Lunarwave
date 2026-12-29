@@ -141,6 +141,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
       style: TextStyle(fontSize: tv ? 14.5 : 16),
       decoration: InputDecoration(
         hintText: tr('Search for a film or show'),
+        hintStyle: tv ? const TextStyle(fontSize: 14.5, color: Pal.quiet) : null,
         isDense: tv,
         prefixIcon: Icon(Icons.search_rounded, color: Pal.quiet, size: tv ? 20 : null),
         suffixIcon: searching && !tv

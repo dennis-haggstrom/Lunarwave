@@ -26,7 +26,7 @@ List<(String, int)> lettersOf(List<String> titles) {
 }
 
 /// With fewer titles than this everything is close anyway.
-const lettersFrom = 40;
+const lettersFrom = 25;
 
 /// Phones and computers: the letters down the right edge. Press one, or slide
 /// a finger along them; the letter under it shows big beside them.

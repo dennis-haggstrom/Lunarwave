@@ -305,7 +305,7 @@ class _ShowPageState extends State<ShowPage> {
           constraints: const BoxConstraints(maxWidth: 820),
           child: ValueListenableBuilder(
             valueListenable: _on,
-            builder: (_, e, _) => Text(e?.overview ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Pal.soft)),
+            builder: (_, e, _) => Text((e ?? next)?.overview ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Pal.soft)),
           ),
         ),
       const SizedBox(height: 14),

@@ -104,7 +104,7 @@ class _HomePageState extends State<HomePage> {
     final many = shown == all ? '$all' : tr('{0} of {1}', [shown, all]);
     if (Device.isTv || context.narrow) {
       return [
-        SliverToBoxAdapter(child: _heading(title, many, pad, filter, between: letters.isEmpty ? null : LetterRow(letters: letters, onGo: _goTo))),
+        SliverToBoxAdapter(child: _heading(title, many, pad, filter, between: letters.isEmpty || !Device.isTv ? null : LetterRow(letters: letters, onGo: _goTo))),
       ];
     }
     final room = MediaQuery.sizeOf(context).width - _Rail.width - pad * 2;
