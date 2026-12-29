@@ -758,7 +758,6 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
     }
 
     let before = crate::processing::stamp(&src).await;
-    let mut tried = tried_before(s, kind, id, before.as_deref()).await?;
     let mut embedded = streams(&path).await;
     // Tracks that don't say their language would be dropped as foreign:
     // read them and see.
@@ -842,7 +841,18 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         }
     }
 
-    for w in &LANGS {
+    for (code, c) in saved_lines(s, kind, id, &src, &side, &embedded).await? {
+        texts.entry(code).or_insert(c);
+    }
+
+    // Pictures that are still to be read come first when the other language
+    // isn't in the film: what is found for it is timed against their lines.
+    let mut order: Vec<&Want> = LANGS.iter().collect();
+    order.sort_by_key(|w| {
+        let there = |code: &str, only_pictures: bool| embedded.iter().any(|e| e.lang == Some(code) && !e.forced && !e.sdh && (!only_pictures || e.pgs));
+        !(there(w.code, true) && LANGS.iter().any(|o| o.code != w.code && !there(o.code, false)))
+    });
+    for w in order {
         let of: Vec<&Stream> = embedded.iter().filter(|e| e.lang == Some(w.code)).collect();
         // A kept embedded track that turned out bad: what to fall back to
         // if nothing clearly better is found (its cues, its quality, stream).
@@ -923,12 +933,6 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 if let Some(x) = fresh_srt(&src, &side, w.code, false) {
                     log.line(format!("{}: the embedded track is pictures; {} is shown instead", w.name, x.display()));
                     chosen.push((w, false, Source::Keep(f.sidx)));
-                    // Its timing is known to be right only if it was saved here.
-                    if saved_here(s, kind, id, &x).await? {
-                        if let Ok(c) = read_subtitle(&x.to_string_lossy(), None).await {
-                            texts.insert(w.code, c);
-                        }
-                    }
                     continue;
                 }
                 log.line(format!("{}: the embedded track is pictures; looking for a text one every device can show", w.name));
@@ -1000,17 +1004,20 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         let need_ref = !candidates.iter().all(|c| c.2);
         let mut reference: Vec<f32> = Vec::new();
         let load_reference = async |speech: &mut Option<Vec<f32>>, log: &mut Log| -> Vec<f32> {
-            // The English lines, also when they were read from pictures: a
-            // much surer guide than the sound, above all in a long film.
-            if let Some(en) = texts.get("en").filter(|c| w.code == "sv" && c.len() >= 50) {
-                let frames = (en.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
-                log.line(format!("{}: timing checked against the English lines", w.name));
-                return cue_signal(en, frames);
+            // The other language's lines, also when they were read from
+            // pictures: a much surer guide than the sound, above all in a
+            // long film.
+            for o in LANGS.iter().filter(|o| o.code != w.code) {
+                if let Some(c) = texts.get(o.code).filter(|c| c.len() >= ENOUGH_LINES) {
+                    let frames = (c.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
+                    log.line(format!("{}: timing checked against the {} lines", w.name, o.name));
+                    return cue_signal(c, frames);
+                }
             }
             // Text subtitles of another language inside the file.
             for e in embedded.iter().filter(|e| e.lang.is_some() && e.lang != Some(w.code) && !e.image && !e.forced) {
                 if let Ok(c) = read_subtitle(&path, Some(e.sidx)).await {
-                    if c.len() >= 50 {
+                    if c.len() >= ENOUGH_LINES {
                         let frames = (c.last().map(|c| c.end).unwrap_or(0) / FRAME + 1500) as usize;
                         log.line(format!("{}: timing checked against the embedded {} track", w.name, e.lang.unwrap_or("?")));
                         return cue_signal(&c, frames);
@@ -1054,6 +1061,8 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                 let mut found = o.search_for(&path, &query, w.code).await?;
                 log.line(format!("{}: OpenSubtitles has {} candidate(s)", w.name, found.len()));
                 let all = found.len();
+                let by_lines = has_lines(&texts, &embedded, w.code);
+                let tried = tried_before(s, kind, id, before.as_deref(), by_lines).await?;
                 found.retain(|f| !tried.contains(&f.file_id));
                 if found.len() < all {
                     log.line(format!("{}: {} of them didn't fit before, so they aren't tried again", w.name, all - found.len()));
@@ -1086,11 +1095,10 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
                     // (Without anything to check the timing against it may
                     // still be a good one.)
                     if let (Some(b), false) = (&before, reference.is_empty()) {
-                        tried.insert(f.file_id);
                         sqlx::query("INSERT OR IGNORE INTO subtitle_tried (kind, item_id, stamp, file_id) VALUES (?, ?, ?, ?)")
                             .bind(kind)
                             .bind(id)
-                            .bind(b)
+                            .bind(if by_lines { format!("{b}{BY_LINES}") } else { b.clone() })
                             .bind(f.file_id)
                             .execute(&s.db)
                             .await?;
@@ -1393,12 +1401,42 @@ async fn saved_here(s: &AppState, kind: &str, id: i64, file: &Path) -> sqlx::Res
         .await
 }
 
-/// What was downloaded for this very file and didn't fit.
-async fn tried_before(s: &AppState, kind: &str, id: i64, stamp: Option<&str>) -> sqlx::Result<std::collections::HashSet<i64>> {
-    let ids: Vec<i64> = sqlx::query_scalar("SELECT file_id FROM subtitle_tried WHERE kind = ? AND item_id = ? AND stamp = ?")
+/// So many lines are needed to time another subtitle against them.
+const ENOUGH_LINES: usize = 50;
+
+/// After the stamp of what was tried against another language's lines.
+const BY_LINES: &str = "|lines";
+
+/// The text files that are shown instead of picture tracks, where the fixer
+/// made them itself: only then is their timing known to be right.
+async fn saved_lines(s: &AppState, kind: &str, id: i64, src: &Path, side: &[crate::subtitles::Subtitle], embedded: &[Stream]) -> sqlx::Result<std::collections::HashMap<&'static str, Vec<Cue>>> {
+    let mut out = std::collections::HashMap::new();
+    for w in LANGS.iter().filter(|w| embedded.iter().any(|e| e.lang == Some(w.code) && e.image && !e.forced && !e.sdh)) {
+        let Some(f) = fresh_srt(src, side, w.code, false) else { continue };
+        if saved_here(s, kind, id, &f).await? {
+            if let Ok(c) = read_subtitle(&f.to_string_lossy(), None).await {
+                out.insert(w.code, c);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Whether there are lines of the other language to time this one against.
+fn has_lines(texts: &std::collections::HashMap<&str, Vec<Cue>>, embedded: &[Stream], code: &str) -> bool {
+    LANGS.iter().any(|o| o.code != code && texts.get(o.code).is_some_and(|c| c.len() >= ENOUGH_LINES))
+        || embedded.iter().any(|e| e.lang.is_some_and(|l| l != code) && !e.image && !e.forced)
+}
+
+/// What was downloaded for this very file and didn't fit. What didn't fit
+/// the sound may still fit another language's lines, once there are some.
+async fn tried_before(s: &AppState, kind: &str, id: i64, stamp: Option<&str>, by_lines: bool) -> sqlx::Result<std::collections::HashSet<i64>> {
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT file_id FROM subtitle_tried WHERE kind = ?1 AND item_id = ?2 AND (stamp = ?3 || ?4 OR (NOT ?5 AND stamp = ?3))")
         .bind(kind)
         .bind(id)
         .bind(stamp)
+        .bind(BY_LINES)
+        .bind(by_lines)
         .fetch_all(&s.db)
         .await?;
     Ok(ids.into_iter().collect())
@@ -1666,9 +1704,12 @@ async fn search_missing(s: &AppState, mut o: Os) -> anyhow::Result<usize> {
             continue;
         }
         let stamp = crate::processing::stamp(Path::new(&path)).await;
-        let tried = tried_before(s, &kind, id, stamp.as_deref()).await?;
+        let src = Path::new(&path);
+        let embedded = streams(&path).await;
+        let texts = saved_lines(s, &kind, id, src, &crate::subtitles::find(src), &embedded).await?;
         let mut new = false;
         for w in lacking(&problems, log.as_deref()) {
+            let tried = tried_before(s, &kind, id, stamp.as_deref(), has_lines(&texts, &embedded, w.code)).await?;
             new |= o.search_for(&path, &query, w.code).await?.iter().any(|f| !tried.contains(&f.file_id));
             // They allow a handful of questions a second.
             tokio::time::sleep(std::time::Duration::from_millis(300)).await;

@@ -461,7 +461,7 @@ async fn missing_subtitles_are_looked_for_again() {
         use axum::response::IntoResponse;
         let mut x = x.lock().unwrap();
         match uri.path() {
-            "/subtitles" => Json(json!({ "data": x.there.iter().map(|i| json!({ "attributes": { "language": "sv", "release": format!("r{i}"), "files": [{ "file_id": i }] } })).collect::<Vec<_>>() })).into_response(),
+            "/subtitles" => Json(json!({ "data": x.there.iter().map(|i| json!({ "attributes": { "language": if uri.query().unwrap().contains("languages=en") { "en" } else { "sv" }, "release": format!("r{i}"), "files": [{ "file_id": i }] } })).collect::<Vec<_>>() })).into_response(),
             "/infos/user" => Json(json!({ "data": { "allowed_downloads": 1000, "remaining_downloads": x.left } })).into_response(),
             "/download" => {
                 let id = serde_json::from_str::<Value>(&body).unwrap()["file_id"].as_i64().unwrap();
@@ -470,6 +470,7 @@ async fn missing_subtitles_are_looked_for_again() {
                 Json(json!({ "link": format!("{}/file/{id}", x.base), "remaining": x.left })).into_response()
             }
             "/file/1" => "nothing of use".into_response(),
+            "/file/5" => x.fits.replace("Vad är det? Jag vet inte.", "What is that? I don't know.").into_response(),
             _ => x.fits.clone().into_response(),
         }
     }
@@ -497,6 +498,37 @@ async fn missing_subtitles_are_looked_for_again() {
     // Found: nothing more to look for.
     site.lock().unwrap().there = vec![1, 2, 3];
     assert_eq!(crate::subfix::search_once(&s).await, 0);
+
+    // Only Swedish pictures inside. The sound is no help, so nothing fits;
+    // against the Swedish lines read from the pictures one does, although it
+    // was turned down before.
+    let film = d.path().join("films/Near (2001).mkv");
+    let sup = d.path().join("p.sup");
+    std::fs::write(&sup, include_bytes!("testdata/pictures.en.sup")).unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-copyts", "-f", "lavfi", "-i", "testsrc=s=64x64:d=420:r=1", "-f", "lavfi", "-i", "sine=d=420", "-i"])
+        .arg(&sup)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:s", "copy", "-metadata:s:s:0", "language=swe", "-metadata:s:s:0", "title=Swedish"])
+        .arg(&film)
+        .status();
+    assert!(made.is_ok_and(|x| x.success()));
+    let sv = film.with_extension("sv.srt");
+    std::fs::write(&sv, crate::subfix::write_srt(&cues(7, "Vad är det? Jag vet inte."))).unwrap();
+    let path = film.to_string_lossy().to_string();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, tmdb_id, added_at) VALUES (2, '{path}', 'Near', 120, '2026-01-01')")).await;
+    crate::subcheck::check_one(&s, "movie", &path, 2).await.unwrap();
+    site.lock().unwrap().there = vec![1, 5];
+    site.lock().unwrap().downloads.clear();
+    assert_eq!(crate::subfix::search_once(&s).await, 1);
+    assert_eq!(got(), [1, 5]);
+    assert_eq!(crate::subfix::search_once(&s).await, 0);
+    sql(&s, &format!("INSERT INTO subtitle_fixes (kind, item_id, path, status, log, started_at) VALUES ('movie', 2, '{path}', 'done', 'Swedish: saved as {} (the film itself is untouched)', '2026')", sv.display())).await;
+    assert_eq!(crate::subfix::search_once(&s).await, 1);
+    assert_eq!(got(), [1, 5, 1, 5]);
+    let log: String = sqlx::query_scalar("SELECT log FROM subtitle_fixes ORDER BY id DESC LIMIT 1").fetch_one(&s.db).await.unwrap();
+    assert!(log.contains("English: timing checked against the Swedish lines"), "{log}");
+    let t = crate::subcheck::tracks_of(&path).await;
+    assert!(t.iter().any(|t| t.language.as_deref() == Some("en") && t.embedded), "{log}");
 }
 
 /// In a film whose English subtitles were read from pictures, Swedish ones
