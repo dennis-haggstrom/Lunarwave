@@ -396,6 +396,8 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_exo || _player.state.rate != _rate) await _player.setRate(_rate);
     if (!mounted) return;
     _subs.add(_player.stream.error.listen(_playerError));
+    final exo = _player.platform;
+    if (exo is ExoPlatformPlayer) exo.onStill = (at) => _trouble.add('the picture stood still at ${at.round()} s');
     final ready = _ready;
     _ready = null;
     if (!local && _height == null && widget.startAt == null && ready != null && ready.fits(item, start)) {

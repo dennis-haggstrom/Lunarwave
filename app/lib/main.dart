@@ -431,6 +431,9 @@ const _cardGap = 14.0;
 /// How much a TV may cut off at the bottom.
 const _tvEdge = 24.0;
 
+/// The margin at the sides of a TV's pages.
+const _tvSide = 48.0;
+
 void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy, double? alignment, Duration? duration, Curve? curve}) {
   node.requestFocus();
   final ctx = node.context;
@@ -464,7 +467,14 @@ void smoothFocus(FocusNode node, {ScrollPositionAlignmentPolicy? alignmentPolicy
   var s = Scrollable.maybeOf(ctx);
   while (s != null) {
     final pos = s.position;
-    if (pos.axis == Axis.horizontal) {
+    final along = pos.axis == Axis.horizontal && Device.isTv ? RenderAbstractViewport.maybeOf(object) : null;
+    if (along != null && object is RenderBox && pos.viewportDimension > object.size.width + 2 * _tvSide) {
+      // With the page's own margin beside it: a TV may cut off the edge, and
+      // the first poster belongs under the row's heading.
+      final first = along.getOffsetToReveal(object, 0).offset - _tvSide, last = along.getOffsetToReveal(object, 1).offset + _tvSide;
+      final to = (first < pos.pixels ? first : last > pos.pixels ? last : pos.pixels).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      if ((to - pos.pixels).abs() > 1) pos.animateTo(to, duration: glide, curve: Curves.easeOutCubic);
+    } else if (pos.axis == Axis.horizontal) {
       pos.ensureVisible(
         object,
         alignmentPolicy: alignmentPolicy ?? ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
