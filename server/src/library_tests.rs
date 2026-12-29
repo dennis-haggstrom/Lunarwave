@@ -364,6 +364,137 @@ async fn a_subtitle_in_the_film_is_handed_out() {
     assert_eq!(kept.len(), 1, "{kept:?}");
 }
 
+/// The daily search downloads each subtitle once for a film, leaves some of
+/// the day's downloads for new films, and stops asking once it has found one.
+#[tokio::test]
+async fn missing_subtitles_are_looked_for_again() {
+    use axum::{Json, Router, extract::State};
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Default)]
+    struct Site {
+        base: String,
+        there: Vec<i64>,
+        left: i64,
+        downloads: Vec<i64>,
+        fits: String,
+    }
+    type Shared = Arc<Mutex<Site>>;
+    let cues = |mut x: u64, word: &str| {
+        let mut t = 3000i64;
+        (0..70)
+            .map(|_| {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                let start = t + 500 + (x >> 33) as i64 % 5000;
+                t = start + 800 + (x >> 20) as i64 % 2500;
+                crate::subfix::Cue { start, end: t, text: word.into() }
+            })
+            .collect::<Vec<_>>()
+    };
+    let (s, d) = state().await;
+    let en = d.path().join("en.srt");
+    std::fs::write(&en, crate::subfix::write_srt(&cues(7, "What is that? I don't know."))).unwrap();
+    let film = d.path().join("films/Far (2003).mkv");
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i", "testsrc=s=64x64:d=420:r=1", "-f", "lavfi", "-i", "sine=d=420", "-i"])
+        .arg(&en)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:s", "srt", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English"])
+        .arg(&film)
+        .status();
+    if !made.is_ok_and(|x| x.success()) {
+        return;
+    }
+    let path = film.to_string_lossy().to_string();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, tmdb_id, added_at) VALUES (1, '{path}', 'Far', 122, '2026-01-01')")).await;
+    crate::subcheck::check_one(&s, "movie", &path, 1).await.unwrap();
+
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    let site: Shared = Arc::new(Mutex::new(Site { base: base.clone(), there: vec![1], left: 900, fits: crate::subfix::write_srt(&cues(7, "Vad är det? Jag vet inte.")), ..Default::default() }));
+    async fn answer(State(x): State<Shared>, uri: axum::http::Uri, body: String) -> axum::response::Response {
+        use axum::response::IntoResponse;
+        let mut x = x.lock().unwrap();
+        match uri.path() {
+            "/subtitles" => Json(json!({ "data": x.there.iter().map(|i| json!({ "attributes": { "language": "sv", "release": format!("r{i}"), "files": [{ "file_id": i }] } })).collect::<Vec<_>>() })).into_response(),
+            "/infos/user" => Json(json!({ "data": { "allowed_downloads": 1000, "remaining_downloads": x.left } })).into_response(),
+            "/download" => {
+                let id = serde_json::from_str::<Value>(&body).unwrap()["file_id"].as_i64().unwrap();
+                x.downloads.push(id);
+                x.left -= 1;
+                Json(json!({ "link": format!("{}/file/{id}", x.base), "remaining": x.left })).into_response()
+            }
+            "/file/1" => "nothing of use".into_response(),
+            _ => x.fits.clone().into_response(),
+        }
+    }
+    let app = Router::new().fallback(answer).with_state(site.clone());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    crate::subfix::PRETEND_OS.set(base).unwrap();
+    let got = || site.lock().unwrap().downloads.clone();
+
+    // One that doesn't fit: tried today, not tomorrow.
+    assert_eq!(crate::subfix::search_once(&s).await, 1);
+    assert_eq!(got(), [1]);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM subtitle_fixes WHERE status = 'missing'").await, 1);
+    assert_eq!(crate::subfix::search_once(&s).await, 0);
+    assert_eq!(got(), [1]);
+    // A new one turns up on a day with few downloads left: later.
+    site.lock().unwrap().there = vec![1, 2];
+    site.lock().unwrap().left = 150;
+    assert_eq!(crate::subfix::search_once(&s).await, 0);
+    site.lock().unwrap().left = 900;
+    assert_eq!(crate::subfix::search_once(&s).await, 1);
+    assert_eq!(got(), [1, 2]);
+    let log: String = sqlx::query_scalar("SELECT log FROM subtitle_fixes ORDER BY id DESC LIMIT 1").fetch_one(&s.db).await.unwrap();
+    let t = crate::subcheck::tracks_of(&path).await;
+    assert!(t.iter().any(|t| t.language.as_deref() == Some("sv") && t.embedded), "{log}");
+    // Found: nothing more to look for.
+    site.lock().unwrap().there = vec![1, 2, 3];
+    assert_eq!(crate::subfix::search_once(&s).await, 0);
+}
+
+/// In a film whose English subtitles were read from pictures, Swedish ones
+/// are timed against those lines (the sound of this one, a steady tone, is no help).
+#[tokio::test]
+async fn swedish_is_timed_against_lines_saved_here() {
+    let (s, d) = state().await;
+    let dir = d.path().join("Long (2003)");
+    std::fs::create_dir_all(&dir).unwrap();
+    let film = dir.join("Long (2003).mkv");
+    let sup = d.path().join("p.sup");
+    std::fs::write(&sup, include_bytes!("testdata/pictures.en.sup")).unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-copyts", "-f", "lavfi", "-i", "testsrc=s=64x64:d=420:r=1", "-f", "lavfi", "-i", "sine=d=420", "-i"])
+        .arg(&sup)
+        .args(["-map", "0", "-map", "1", "-map", "2", "-c:s", "copy", "-metadata:s:s:0", "language=eng", "-metadata:s:s:0", "title=English"])
+        .arg(&film)
+        .status();
+    if !made.is_ok_and(|x| x.success()) {
+        return;
+    }
+    let mut t = 3000i64;
+    let cues = |text: &str, t: &mut i64| (0..70i64).map(|i| {
+        let start = *t + 500 + (i * i * 137) % 4900;
+        *t = start + 800 + (i * 731) % 2500;
+        crate::subfix::Cue { start, end: *t, text: text.into() }
+    }).collect::<Vec<_>>();
+    let en = dir.join("Long (2003).en.srt");
+    let en_cues = cues("What is that? I don't know.", &mut t);
+    std::fs::write(&en, crate::subfix::write_srt(&en_cues)).unwrap();
+    let sv: Vec<_> = en_cues.iter().map(|c| crate::subfix::Cue { start: c.start + 2000, end: c.end + 2000, text: "Vad är det? Jag vet inte.".into() }).collect();
+    std::fs::write(dir.join("Long (2003).sv.srt"), crate::subfix::write_srt(&sv)).unwrap();
+    let path = film.to_string_lossy().to_string();
+    sql(&s, &format!("INSERT INTO movies (id, path, title, added_at) VALUES (1, '{path}', 'Long', '2026-01-01')")).await;
+    // From somewhere else, its timing may be wrong too: not relied on.
+    let o = crate::subfix::fix(&s, "movie", 1, None).await;
+    assert_eq!(o.status, "missing", "{:#?}", o.log);
+    sql(&s, &format!("INSERT INTO subtitle_fixes (kind, item_id, path, status, log, started_at) VALUES ('movie', 1, '{path}', 'missing', 'English: saved as {} (the film itself is untouched)', '2026')", en.display())).await;
+    let o = crate::subfix::fix(&s, "movie", 1, None).await;
+    assert_eq!(o.status, "done", "{:#?}", o.log);
+    assert!(o.log.iter().any(|l| l.contains("moved -2.0 s")), "{:#?}", o.log);
+}
+
 /// After a scan the subtitles inside every film are read, once for each
 /// file, and again when the file has changed.
 #[tokio::test]

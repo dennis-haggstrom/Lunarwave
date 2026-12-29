@@ -67,6 +67,8 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(palantiri_server::small::clear_forever(state.clone()));
     tokio::spawn(palantiri_server::thumbs::run_forever(state.clone()));
     palantiri_server::subfix::after_restart(&state).await;
+    // Subtitles that couldn't be found are looked for again every day.
+    tokio::spawn(palantiri_server::subfix::search_forever(state.clone()));
     // New films and episodes: checked and fixed before they are shown.
     tokio::spawn(palantiri_server::prepare::run_forever(state.clone()));
 
