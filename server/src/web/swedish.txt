@@ -638,6 +638,7 @@ Two-step sign-in is off⇒Tvåstegsinloggning är av
 Two-step sign-in is on⇒Tvåstegsinloggning är på
 Type the 6-digit code from the authenticator app on your phone. Lost the phone? Type a recovery code instead.⇒Skriv den sexsiffriga koden från autentiseringsappen på telefonen. Har du tappat bort telefonen? Skriv en återställningskod i stället.
 Type the code from the authenticator app on your phone, or a recovery code.⇒Skriv koden från autentiseringsappen på telefonen, eller en återställningskod.
+Ubuntu 24.04 or newer (.deb)⇒Ubuntu 24.04 eller nyare (.deb)
 Undo⇒Ångra
 Undo (Ctrl+Z)⇒Ångra (Ctrl+Z)
 Unknown⇒Okänt

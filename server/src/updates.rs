@@ -249,7 +249,7 @@ fn unpack(layer: &Path, to: &Path) -> anyhow::Result<()> {
         let path = e.path()?.to_string_lossy().to_string();
         let Some(name) = path.trim_start_matches("./").strip_prefix("opt/palantiri/release/") else { continue };
         let target = match name.strip_prefix("apps/") {
-            // With the Windows app's signature: apps refuse an update without.
+            // With the Windows and Ubuntu apps' signatures: apps refuse an update without.
             Some(app) if app == "version.json" || crate::app_updates::kind_of(app.strip_suffix(".sig").unwrap_or(app)).is_some() => {
                 if app.contains(['/', '\\']) || app.starts_with('.') {
                     continue;
@@ -340,13 +340,15 @@ mod tests {
             ("opt/palantiri/release/apps/version.json", "{}"),
             ("opt/palantiri/release/apps/Lunarwave-windows.zip", "zip"),
             ("opt/palantiri/release/apps/Lunarwave-windows.zip.sig", "sig"),
+            ("opt/palantiri/release/apps/Lunarwave-ubuntu.deb", "deb"),
+            ("opt/palantiri/release/apps/Lunarwave-ubuntu.deb.sig", "sig"),
             ("opt/palantiri/release/apps/../../evil.apk", "no"),
             ("opt/palantiri/release/apps/../../arm64.apk", "no"),
             ("etc/passwd", "no"),
         ]);
         unpack(l.path(), &to).unwrap();
         assert_eq!(std::fs::read_to_string(to.join("palantiri-server")).unwrap(), "bin");
-        assert_eq!(std::fs::read_dir(to.join("apps")).unwrap().count(), 3);
+        assert_eq!(std::fs::read_dir(to.join("apps")).unwrap().count(), 5);
         assert_eq!(std::fs::read_dir(tmp.path()).unwrap().count(), 1);
         assert!(unpack(layer(&[("etc/x", "y")]).path(), &to).is_err());
     }

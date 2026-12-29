@@ -1,0 +1,36 @@
+#!/bin/sh
+# Installs a newer Lunarwave. The app runs this as root through pkexec, which
+# asks for the password (see app/lib/src/updates.dart).
+#
+#   install-update <file.deb> <build> <signature, base64>
+#
+# Everything is checked here again, on a copy only root can touch: made with
+# Lunarwave's own key, really this app, and newer than what is installed.
+set -eu
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH DEBIAN_FRONTEND=noninteractive
+refuse() { echo "$1" >&2; exit 3; }
+
+[ $# -eq 3 ] || refuse "usage: install-update <file.deb> <build> <signature>"
+case $2 in ''|*[!0-9]*) refuse "not a build number";; esac
+umask 022
+box=$(mktemp -d /var/tmp/lunarwave-update.XXXXXX)
+trap 'rm -rf "$box"' EXIT
+# (As the one who asked: root must not open files they can't read.)
+if [ -n "${PKEXEC_UID:-}" ]; then
+  setpriv --reuid="$PKEXEC_UID" --clear-groups cat -- "$1" > "$box/lunarwave.deb"
+else
+  cat -- "$1" > "$box/lunarwave.deb"
+fi
+sum=$(sha256sum "$box/lunarwave.deb" | cut -d' ' -f1)
+printf 'palantiri linux %s %s\n' "$2" "$sum" > "$box/text"
+printf '%s' "$3" | base64 -d > "$box/sig" 2>/dev/null || refuse "the signature can't be read"
+openssl dgst -sha256 -verify /opt/lunarwave/release-key.pub.pem -signature "$box/sig" "$box/text" >/dev/null 2>&1 ||
+  refuse "not signed by Lunarwave"
+[ "$(dpkg-deb -f "$box/lunarwave.deb" Package)" = lunarwave ] || refuse "not the Lunarwave app"
+new=$(dpkg-deb -f "$box/lunarwave.deb" Version)
+old=$(dpkg-query -W -f '${Version}' lunarwave)
+dpkg --compare-versions "$new" gt "$old" || refuse "$new is not newer than $old"
+# apt's own download user reads the file itself.
+chmod 755 "$box"
+apt-get install -y --no-install-recommends -o DPkg::Lock::Timeout=120 "$box/lunarwave.deb"

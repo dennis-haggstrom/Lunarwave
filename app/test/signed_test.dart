@@ -23,6 +23,8 @@ void main() {
     expect(right(200, _sum, _signature.replaceFirst('A', 'B')), isFalse);
     expect(right(200, _sum, ''), isFalse);
     expect(right(200, _sum, 'not base64!'), isFalse);
+    // Another system's app.
+    expect(rightSignature(signedText(200, _sum, system: 'linux'), _signature, modulus: _modulus), isFalse);
     // Made with another key than ours.
     expect(rightSignature(signedText(200, _sum), _signature), isFalse);
   });

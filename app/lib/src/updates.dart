@@ -7,6 +7,7 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'plain.dart';
 import 'device.dart';
@@ -28,12 +29,17 @@ class AppUpdate {
   final String name;
   final int size;
 
-  /// Windows: made with Lunarwave's own key (signed.dart).
+  /// Windows and Ubuntu: made with Lunarwave's own key (signed.dart).
   final String? signature;
   const AppUpdate(this.build, this.name, this.size, [this.signature]);
 }
 
 const _channel = MethodChannel('palantiri/device');
+
+/// Where the Ubuntu package (ci/make-deb.sh) puts the app. One built or
+/// unpacked by hand somewhere else is left alone.
+const _debHome = '/opt/lunarwave';
+final _fromDeb = Platform.isLinux && Abi.current() == Abi.linuxX64 && File(Platform.resolvedExecutable).parent.path == _debHome;
 
 /// Which of the server's files fits this device.
 String? _kind() {
@@ -47,6 +53,7 @@ String? _kind() {
     };
   }
   if (Platform.isWindows) return 'windows';
+  if (_fromDeb) return 'linux-deb';
   return null;
 }
 
@@ -112,7 +119,10 @@ Future<AppUpdate?> _askForUpdate(Session s) async {
 /// Where updates wait until they are installed.
 Future<Directory> _updatesFolder() async => Platform.isAndroid
     ? Directory('${await _channel.invokeMethod<String>('cacheDir')}/updates')
-    : Directory('${Directory.systemTemp.path}${_sep}palantiri-update');
+    // (On Linux everyone shares the temporary folder, so not there.)
+    : Platform.isLinux
+        ? Directory('${(await getApplicationCacheDirectory()).path}/updates')
+        : Directory('${Directory.systemTemp.path}${_sep}palantiri-update');
 
 /// Clears away what is left of updates, all but the names in [keep].
 Future<void> clearUpdates([Set<String> keep = const {}]) async {
@@ -204,8 +214,7 @@ Future<String> _unpack(File zip, AppUpdate u) async {
   // Before anything of it is unpacked or run. (Android checks APKs itself.)
   if (!await Isolate.run(() => isOurs(File(path), build, signature))) {
     await clearUpdates();
-    throw UpdateRefused(tr('This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
-        'Try again later, and tell the Admin if it keeps happening.'));
+    throw UpdateRefused(tr(_notSigned));
   }
   final stage = '$dir${_sep}new-$build';
   final half = '$stage.part';
@@ -264,7 +273,7 @@ Future<void> handOver(String stage, int build, {bool quietly = false}) async {
 }
 
 /// Downloads the update and starts installing it. Returns a message to show,
-/// or null when the installer (Android) or the restart (Windows) took over.
+/// or null when the installer (Android) or the restart (computers) took over.
 Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) progress, {void Function(bool)? lost}) async {
   if (Platform.isAndroid) {
     final apk = await fetchUpdate(s, u, progress: progress, lost: lost);
@@ -285,8 +294,51 @@ Future<String?> installUpdate(Session s, AppUpdate u, void Function(double) prog
     }
     exit(0);
   }
+  if (_fromDeb) {
+    final deb = await fetchUpdate(s, u, progress: progress, lost: lost);
+    final m = await _installDeb(deb, u);
+    if (m != null) return m;
+    await clearUpdates();
+    // The new files are in place already: this one still runs on the old ones.
+    await Process.start('$_debHome/palantiri', const [], mode: ProcessStartMode.detached);
+    exit(0);
+  }
   return tr('Updates aren’t available on this device.');
 }
+
+/// Ubuntu: the system asks for the password and installs [deb]
+/// (linux/deb/install-update). Null when it is done.
+Future<String?> _installDeb(File deb, AppUpdate u) async {
+  final (path, build, signature) = (deb.path, u.build, u.signature);
+  // Before anyone is asked for a password. (Checked again before installing.)
+  if (!await Isolate.run(() => isOurs(File(path), build, signature, system: 'linux'))) {
+    await clearUpdates();
+    return tr(_notSigned);
+  }
+  final ProcessResult r;
+  try {
+    r = await Process.run('pkexec', ['$_debHome/install-update', path, '$build', signature!]);
+  } on ProcessException catch (e) {
+    return tr('The update couldn’t be installed. {0}', [e.message]);
+  }
+  return debMessage(r.exitCode, '${r.stderr}');
+}
+
+/// What to say after installing on Ubuntu, null when it went well.
+String? debMessage(int code, String errors) => switch (code) {
+      0 => null,
+      // pkexec: the password window was closed, or the password wasn't right.
+      126 || 127 => tr('The update needs your password to be installed. Choose Update to try again.'),
+      _ => tr('The update couldn’t be installed. {0}', [_end(errors)]),
+    };
+
+String _end(String text) {
+  final lines = text.trim().split('\n').where((l) => l.trim().isNotEmpty).toList();
+  return lines.skip(lines.length > 4 ? lines.length - 4 : 0).join('\n');
+}
+
+const _notSigned = 'This update isn’t signed by Lunarwave, so it wasn’t installed. Nothing was changed. '
+    'Try again later, and tell the Admin if it keeps happening.';
 
 /// lunarwave.exe in [folder], if it is there. palantiri.exe, the same program
 /// under its old name, stays beside it for old shortcuts and updates.

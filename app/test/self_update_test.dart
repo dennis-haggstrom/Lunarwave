@@ -83,4 +83,11 @@ void main() {
     left('busy').deleteSync();
     left('reopen').deleteSync();
   });
+
+  test('what is said after installing on Ubuntu', () {
+    expect(debMessage(0, 'a warning'), isNull);
+    expect(debMessage(126, ''), contains('password'));
+    expect(debMessage(127, ''), contains('password'));
+    expect(debMessage(3, '1\n2\n3\n4\nnot signed by Lunarwave\n'), endsWith('2\n3\n4\nnot signed by Lunarwave'));
+  });
 }

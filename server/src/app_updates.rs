@@ -40,11 +40,11 @@ pub struct Latest {
 #[derive(Serialize)]
 pub struct AppFile {
     pub name: String,
-    /// android-arm64, android-arm32, android-arm32-lite, android-x86_64, windows
+    /// android-arm64, android-arm32, android-arm32-lite, android-x86_64, windows, linux-deb
     pub kind: String,
     pub size: u64,
-    /// Windows: the signature the app checks before it installs (from
-    /// ci/sign-windows.sh). Android checks APKs itself.
+    /// Windows and Ubuntu: the signature the app checks before it installs
+    /// (from ci/sign-app.sh). Android checks APKs itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signature: Option<String>,
 }
@@ -70,6 +70,8 @@ pub fn kind_of(name: &str) -> Option<&'static str> {
         })
     } else if n.ends_with(".zip") && n.contains("windows") {
         Some("windows")
+    } else if n.ends_with(".deb") {
+        Some("linux-deb")
     } else {
         None
     }
@@ -89,7 +91,7 @@ async fn latest(_: CurrentUser) -> Json<Latest> {
             let name = e.file_name().to_string_lossy().to_string();
             if let (Some(kind), Ok(meta)) = (kind_of(&name), e.metadata().await) {
                 let signature = match kind {
-                    "windows" => tokio::fs::read_to_string(d.join(format!("{name}.sig"))).await.ok(),
+                    "windows" | "linux-deb" => tokio::fs::read_to_string(d.join(format!("{name}.sig"))).await.ok(),
                     _ => None,
                 };
                 files.push(AppFile {
@@ -157,6 +159,9 @@ mod tests {
         );
         assert_eq!(kind_of("Palantiri-windows.zip"), Some("windows"));
         assert_eq!(kind_of("Palantiri-windows.zip.sig"), None);
+        assert_eq!(kind_of("Lunarwave-ubuntu.deb"), Some("linux-deb"));
+        assert_eq!(kind_of("Lunarwave-ubuntu.deb.sig"), None);
+        assert_eq!(kind_of("Lunarwave-linux-x64.tar.gz"), None);
         assert_eq!(kind_of("version.json"), None);
     }
 }

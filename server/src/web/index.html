@@ -2493,7 +2493,7 @@ async function account(main) {
     catch (err) { e.target.value = LANG; toast(err.message); }
   };
   api('/api/app/latest').then(r => {
-    const label = { windows: tr('Windows (zip, unpack over the old folder)'), 'android-arm64': tr('Android phones'), 'android-arm32': 'Android TV (32)', 'android-arm32-lite': 'Android TV (32lite)', 'android-x86_64': 'Android x86_64' };
+    const label = { windows: tr('Windows (zip, unpack over the old folder)'), 'linux-deb': tr('Ubuntu 24.04 or newer (.deb)'), 'android-arm64': tr('Android phones'), 'android-arm32': 'Android TV (32)', 'android-arm32-lite': 'Android TV (32lite)', 'android-x86_64': 'Android x86_64' };
     $('#apps').innerHTML = !r || !r.files.length ? tr('No apps in this server image yet.')
       : `<div class="muted small" style="margin-bottom:8px">${tr('Build {0}', [r.build])}</div>` + r.files.map(f => `<div style="margin:6px 0"><a class="btn small" href="/api/app/download/${encodeURIComponent(f.name)}?${lq()}" download="${esc(f.name)}">${esc(label[f.kind] || f.name)}</a> <span class="muted small">${(f.size / 1048576).toFixed(0)} MB</span></div>`).join('');
   }).catch(() => { $('#apps').textContent = tr('Couldn’t ask the server.'); });
