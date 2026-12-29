@@ -1122,7 +1122,7 @@ class _SpotlightState extends State<_Spotlight> {
               ),
               Positioned(
                 left: left,
-                bottom: low ? 14 : phone ? 30 : 64,
+                bottom: low ? 14 : phone ? 44 : 64,
                 right: widget.end,
                 child: AnimatedSwitcher(
                   duration: const Duration(milliseconds: 600),
