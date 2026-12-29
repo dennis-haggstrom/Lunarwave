@@ -253,7 +253,7 @@ pub(super) fn own_box(r: &mut Run<'_>, kind: &Kind) -> anyhow::Result<()> {
                     AudioOut::Copy { input } => (*input, None),
                     AudioOut::Opus { input, kbps, stereo, channels, language, title } => (*input, Some(("opus", *kbps, if *stereo { 2 } else { *channels }, language, title))),
                     AudioOut::DolbyStereo { input, kbps, language, title } => (*input, Some(("ac3", *kbps, 2, language, title))),
-                    AudioOut::Dolby { input, kbps, stereo, language, title } => (*input, Some(("eac3", *kbps, if *stereo { 2 } else { 6 }, language, title))),
+                    AudioOut::Dolby { input, kbps, language, title } => (*input, Some(("eac3", *kbps, 6, language, title))),
                 };
                 // A track another box has taken out stays out.
                 let Some(mut t) = old.iter().find(|t| t.s.index == nth[input]).cloned() else { continue };
@@ -460,6 +460,8 @@ fn encode_args(e: &Encode, device: &str, m: &Model) -> (Vec<String>, Vec<String>
     }
     if let Some(k) = m.kbps.or(e.kbps) {
         match e.quality {
+            // Quick Sync forgets the quality unless it has the ceiling as -b:v too.
+            Some(_) if e.encoder == "qsv" && e.codec != "av1" => a.extend(["-b:v".into(), format!("{k}k"), "-maxrate".into(), format!("{}k", k * 3 / 2), "-bufsize".into(), format!("{}k", k * 2)]),
             // A ceiling beside the quality; fixed-quality VA-API takes none.
             Some(_) if e.encoder != "vaapi" && name != "libsvtav1" => a.extend(["-maxrate".into(), format!("{k}k"), "-bufsize".into(), format!("{}k", k * 2)]),
             Some(_) => {}
@@ -502,12 +504,12 @@ pub(super) fn command(m: &Model, p: &Probe, device: &str, tmp: &std::path::Path,
         }
         Picture::Encode(e) => encode_args(e, device, m),
         Picture::Own(v) => {
-            let (encoder, kbps, codec) = match v {
-                VideoOut::Hevc { encoder, kbps, .. } => (encoder, kbps, "hevc"),
-                VideoOut::Av1 { encoder, kbps } => (encoder, kbps, "av1"),
+            let (encoder, kbps, quality, codec) = match v {
+                VideoOut::Hevc { encoder, kbps, quality, .. } => (encoder, kbps, quality.map(f64::from), "hevc"),
+                VideoOut::Av1 { encoder, kbps } => (encoder, kbps, None, "av1"),
                 VideoOut::Copy => bail!("nothing to encode"),
             };
-            encode_args(&Encode { codec: codec.into(), ten: true, encoder: encoder.clone(), quality: None, kbps: Some(*kbps), speed: String::new(), args: Vec::new() }, device, m)
+            encode_args(&Encode { codec: codec.into(), ten: true, encoder: encoder.clone(), quality, kbps: Some(*kbps), speed: String::new(), args: Vec::new() }, device, m)
         }
     };
     a.extend(before);

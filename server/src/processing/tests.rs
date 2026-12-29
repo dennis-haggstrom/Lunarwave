@@ -310,7 +310,7 @@ fn opus(channels: u32) -> Stream {
     })
 }
 fn made(input: usize) -> AudioOut {
-    AudioOut::Dolby { input, kbps: 640, stereo: false, language: "eng".into(), title: "English".into() }
+    AudioOut::Dolby { input, kbps: 640, language: "eng".into(), title: "English".into() }
 }
 
 fn stereo(input: usize) -> AudioOut {
@@ -327,7 +327,7 @@ fn hevc_flow_leaves_one_dolby_track() {
         small.channels = Some(2);
         p.streams.splice(3..3, [small, plus("Dolby Digital Plus"), plus(ATMOS)]);
         let plan = hevc(&p);
-        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, dolby: true });
+        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, quality: None, dolby: true });
         assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }, stereo(4)]);
         for (n, gone) in [(1, true), (2, true), (3, true), (4, true), (5, false)] {
             assert_eq!(plan.changes.iter().any(|c| c.starts_with(&format!("remove audio track {n} "))), gone, "{n}");
@@ -377,14 +377,46 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     p.streams[0].height = Some(1080);
     p.streams[1].codec_name = Some("dts".into());
     let plan = hevc(&p);
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, dolby: false });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, quality: None, dolby: false });
     assert_eq!(plan.audio, vec![made(0), stereo(0)]);
-    // Dolby Digital plays everywhere as it is; stereo stays stereo.
+    // Surround in Dolby Digital becomes Plus as well, rather from the disc's
+    // own sound beside it; stereo and mono stay stereo.
     p.streams[1].codec_name = Some("ac3".into());
-    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 0 }, stereo(0)]);
+    assert_eq!(hevc(&p).audio, vec![made(0), stereo(0)]);
+    let mut disc = p.streams[1].clone();
+    disc.codec_name = Some("truehd".into());
+    p.streams.insert(2, disc);
+    assert_eq!(hevc(&p).audio, vec![made(1), stereo(1)]);
+    p.streams.remove(2);
     p.streams[1].codec_name = Some("aac".into());
     p.streams[1].channels = Some(2);
-    assert!(matches!(hevc(&p).audio[..], [AudioOut::Dolby { input: 0, stereo: true, kbps: 256, .. }]));
+    assert_eq!(hevc(&p).audio, vec![stereo(0)]);
+    p.streams[1].codec_name = Some("eac3".into());
+    assert_eq!(hevc(&p).audio, vec![stereo(0)]);
+    p.streams[1].codec_name = Some("ac3".into());
+    assert_eq!(hevc(&p).audio, vec![AudioOut::Copy { input: 0 }]);
+}
+
+#[test]
+fn quality_flow_only_differs_in_the_picture() {
+    let f = flows::hevc_quality();
+    let run = |p: &Probe| flows::plan(&f, std::slice::from_ref(&f), p);
+    let mut p = release();
+    dolby_vision(&mut p, 7, "60000000");
+    let (plan, other) = (run(&p), hevc(&p));
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(22), dolby: true });
+    assert_eq!((plan.audio, plan.subs, plan.arr_import), (other.audio, other.subs, other.arr_import));
+    // Below the ceiling it is left alone.
+    dolby_vision(&mut p, 8, "24000000");
+    assert_eq!(run(&p).video, VideoOut::Copy);
+    // Never more than the film had.
+    p.streams[0].codec_name = Some("h264".into());
+    p.streams[0].height = Some(1080);
+    p.streams[0].side_data_list.clear();
+    tag(&mut p.streams[0], "BPS", "6000000");
+    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 6000, quality: Some(20), dolby: false });
+    // The other flow's boxes are saved as before.
+    assert!(!serde_json::to_string(&flows::hevc_dolby().graph).unwrap().contains("quality"));
 }
 
 #[test]

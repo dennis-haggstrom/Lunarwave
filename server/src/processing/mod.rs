@@ -146,6 +146,24 @@ pub async fn add_hevc_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The flow that goes by quality, once, as `add_hevc_flow`.
+pub async fn add_quality_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
+    let f = flows::hevc_quality();
+    let mut t = db.begin().await?;
+    let new = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('quality_flow_added', '1')").execute(&mut *t).await?;
+    if new.rows_affected() > 0 {
+        sqlx::query("INSERT INTO flows (name, description, steps, graph, updated_at) VALUES (?, ?, '[]', ?, ?)")
+            .bind(&f.name)
+            .bind(&f.description)
+            .bind(serde_json::to_string(&f.graph)?)
+            .bind(now())
+            .execute(&mut *t)
+            .await?;
+    }
+    t.commit().await?;
+    Ok(())
+}
+
 /// First start: Dennis's FileFlows flows, and libraries for the usual
 /// folders, all switched off until he turns them on.
 pub async fn seed(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
@@ -1029,7 +1047,8 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                         _ => None,
                     };
                     let Some(next) = next else { return Err(e) };
-                    if next == "vaapi" {
+                    // It may only be the quality it can't do.
+                    if next == "vaapi" && !matches!(plan.video, VideoOut::Hevc { quality: Some(_), .. }) {
                         QSV_BROKEN.store(true, Ordering::SeqCst);
                     }
                     log.line(format!("{msg}"));
@@ -1242,7 +1261,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 ]),
             }
         }
-        VideoOut::Hevc { encoder, kbps, dolby } => {
+        VideoOut::Hevc { encoder, kbps, quality, dolby } => {
             let upload = if encoder == "qsv" { "format=p010le,hwupload=extra_hw_frames=64" } else { "format=p010le,hwupload" };
             let made: &[&str] = match encoder.as_str() {
                 "qsv" => &["-vf", upload, "-c:v", "hevc_qsv", "-profile:v", "main10"],
@@ -1250,7 +1269,16 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 _ => &["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p10le"],
             };
             a.extend(made.iter().map(|x| x.to_string()));
+            // With a quality, Quick Sync and VA-API need the ceiling as -b:v too
+            // (QVBR): with only -maxrate they forget the quality.
+            if let Some(q) = quality {
+                a.extend([if made.contains(&"libx265") { "-crf" } else { "-global_quality:v" }.into(), q.to_string()]);
+            }
+            let ceiling_only = quality.is_some() && made.contains(&"libx265");
             for (flag, k) in [("-b:v", *kbps), ("-maxrate", kbps * 3 / 2), ("-bufsize", kbps * 2)] {
+                if ceiling_only && flag == "-b:v" {
+                    continue;
+                }
                 a.extend([flag.into(), format!("{k}k")]);
             }
             // Every picture has its own Dolby Vision data: none more, none less.
@@ -1295,13 +1323,13 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 format!("-disposition:a:{n}"),
                 "0".into(),
             ]),
-            AudioOut::Dolby { kbps, stereo, language, title, .. } => a.extend([
+            AudioOut::Dolby { kbps, language, title, .. } => a.extend([
                 format!("-c:a:{n}"),
                 "eac3".into(),
                 format!("-b:a:{n}"),
                 format!("{kbps}k"),
                 format!("-filter:a:{n}"),
-                format!("aformat=channel_layouts={}", if *stereo { "stereo" } else { "5.1" }),
+                "aformat=channel_layouts=5.1".into(),
                 format!("-metadata:s:a:{n}"),
                 format!("title={title}"),
                 format!("-metadata:s:a:{n}"),

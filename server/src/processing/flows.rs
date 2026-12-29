@@ -198,14 +198,44 @@ pub fn without_opus(graph: &mut Graph) -> bool {
 /// Films and shows as HEVC with their Dolby Vision and Dolby sound. Beside
 /// `defaults`; no library uses it until somebody chooses it.
 pub fn hevc_dolby() -> Flow {
-    let sizes = |id: &str, kbps: u32, x: f64| {
-        serde_json::json!({"id": id, "type": "video_hevc", "encoder": "qsv", "max_kbps": kbps, "x": x, "y": 280, "next": ["n4"]})
+    hevc_flow(
+        HEVC_DOLBY,
+        "For films and shows. HEVC on the GPU (4K at most 15000k, the rest 5000k) with its Dolby Vision, \
+         one Dolby Digital Plus track (the film's own with its Atmos, else made in 5.1) \
+         and Dolby Digital stereo beside it, \
+         English and Swedish subtitles only, no SDH or commentary.",
+        [(15000, None), (5000, None)],
+    )
+}
+
+pub const HEVC_QUALITY: &str = "Convert to HEVC by quality, keep Dolby";
+
+/// The same, but each film gets the bitrate it needs to look good, up to a
+/// ceiling.
+pub fn hevc_quality() -> Flow {
+    hevc_flow(
+        HEVC_QUALITY,
+        "Like Convert to HEVC, keep Dolby, but every scene gets the bitrate it needs to look equally good: \
+         easy films get smaller, grainy ones bigger. A lower quality number looks better. \
+         The highest bitrate stops a film from getting huge, and HEVC below it is left as it is.",
+        [(25000, Some(22)), (8000, Some(20))],
+    )
+}
+
+/// `video` is the highest bitrate and the quality, for 4K and for the rest.
+fn hevc_flow(name: &str, description: &str, video: [(u32, Option<u32>); 2]) -> Flow {
+    let sizes = |id: &str, (kbps, quality): (u32, Option<u32>), x: f64| {
+        let mut n = serde_json::json!({"id": id, "type": "video_hevc", "encoder": "qsv", "max_kbps": kbps, "x": x, "y": 280, "next": ["n4"]});
+        if let Some(q) = quality {
+            n["quality"] = q.into();
+        }
+        n
     };
     let graph = serde_json::json!({"nodes": [
         {"id": "n0", "type": "input", "x": 220, "y": 40, "next": ["n1"]},
         {"id": "n1", "type": "resolution", "x": 220, "y": 160, "next": ["n2", "n3", "n3", "n3"]},
-        sizes("n2", 15000, 60.0),
-        sizes("n3", 5000, 380.0),
+        sizes("n2", video[0], 60.0),
+        sizes("n3", video[1], 380.0),
         {"id": "n4", "type": "audio_dolby", "surround_kbps": 640, "stereo_kbps": 256, "language": "eng", "title": "English", "x": 220, "y": 400, "next": ["n5"]},
         {"id": "n5", "type": "subtitles_keep", "languages": ["eng", "swe"], "x": 220, "y": 520, "next": ["n6"]},
         {"id": "n6", "type": "subtitles_remove", "pattern": SDH, "x": 220, "y": 640, "next": ["n7"]},
@@ -213,12 +243,8 @@ pub fn hevc_dolby() -> Flow {
     ]});
     Flow {
         id: 0,
-        name: HEVC_DOLBY.into(),
-        description: "For films and shows. HEVC on the GPU (4K at most 15000k, the rest 5000k) with its Dolby Vision, \
-             one Dolby Digital Plus track (the film's own with its Atmos, else made in 5.1) \
-             and Dolby Digital stereo beside it, \
-             English and Swedish subtitles only, no SDH or commentary."
-            .into(),
+        name: name.into(),
+        description: description.into(),
         steps: Vec::new(),
         graph: serde_json::from_value(graph).expect("the flow's boxes"),
     }
@@ -238,15 +264,14 @@ pub enum AudioOut {
         language: String,
         title: String,
     },
-    /// Dolby Digital Plus, at most 5.1 (ffmpeg makes no 7.1 and no Atmos).
+    /// Dolby Digital Plus in 5.1 (ffmpeg makes no 7.1 and no Atmos).
     Dolby {
         input: usize,
         kbps: u32,
-        stereo: bool,
         language: String,
         title: String,
     },
-    /// Dolby Digital in stereo, beside a surround track.
+    /// Dolby Digital in stereo, beside a surround track if there is one.
     DolbyStereo {
         input: usize,
         kbps: u32,
@@ -266,6 +291,8 @@ pub enum VideoOut {
     Hevc {
         encoder: String,
         kbps: u32,
+        /// 1 (best) to 51: `kbps` is then only the ceiling.
+        quality: Option<u32>,
         /// Its Dolby Vision data is put back afterwards (dolby.rs).
         dolby: bool,
     },
@@ -418,6 +445,9 @@ pub enum Kind {
     VideoHevc {
         encoder: String,
         max_kbps: u32,
+        /// Lower looks better (1 to 51). Without it the film gets `max_kbps`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        quality: Option<u32>,
     },
     AudioOpus {
         surround_kbps: u32,
@@ -426,9 +456,9 @@ pub enum Kind {
         title: String,
         drop_codecs: Vec<String>,
     },
-    /// One Dolby Digital Plus track: the film's own (with its Atmos), else one
-    /// made from the best sound. With Dolby Digital stereo beside surround, and
-    /// no others.
+    /// One Dolby Digital Plus track: the film's own (with its Atmos), else 5.1
+    /// made from the best sound. Dolby Digital stereo beside it, and no others.
+    /// A film in stereo or mono gets only the stereo.
     AudioDolby {
         surround_kbps: u32,
         stereo_kbps: u32,
@@ -736,7 +766,7 @@ pub fn answer(kind: &Kind, p: &Probe, path: &str) -> Option<usize> {
 pub fn change(plan: &mut Plan, p: &Probe, kind: &Kind) {
     match kind {
         Kind::VideoAv1 { encoder, max_kbps } => video_av1(plan, p, encoder, *max_kbps),
-        Kind::VideoHevc { encoder, max_kbps } => video_hevc(plan, p, encoder, *max_kbps),
+        Kind::VideoHevc { encoder, max_kbps, quality } => video_hevc(plan, p, encoder, *max_kbps, *quality),
         Kind::AudioOpus { surround_kbps, stereo_kbps, language, title, drop_codecs } => audio_opus(plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs),
         Kind::AudioDolby { surround_kbps, stereo_kbps, language, title } => audio_dolby(plan, p, *surround_kbps, *stereo_kbps, language, title),
         Kind::SubtitlesKeep { languages } => subtitles_keep(plan, p, languages),
@@ -772,7 +802,7 @@ fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
 /// (made smaller before) and the kinds of Dolby Vision that can't be put
 /// back, such as profile 5 on streaming releases: without it their colours
 /// are wrong.
-fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
+fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality: Option<u32>) {
     let Some(v) = p.video() else { return };
     plan.hevc = true;
     plan.video = VideoOut::Copy;
@@ -786,12 +816,15 @@ fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
         return;
     }
     let kbps = source.min(max_kbps).max(500);
+    // An emptied field in the editor is 0.
+    let quality = quality.filter(|q| *q > 0).map(|q| q.min(51));
     plan.changes.push(format!(
-        "video {} → HEVC {kbps}k{} ({encoder})",
+        "video {} → HEVC {}{} ({encoder})",
         v.codec_name.as_deref().unwrap_or("?"),
+        quality.map_or(format!("{kbps}k"), |q| format!("quality {q}, at most {kbps}k")),
         if dolby.is_some() { " with Dolby Vision" } else { "" }
     ));
-    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, dolby: dolby.is_some() };
+    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, quality, dolby: dolby.is_some() };
 }
 
 /// The film's own Dolby Digital Plus track, the one with Atmos before others:
@@ -849,7 +882,9 @@ fn stereo_from(changes: &mut Vec<String>, audio: &[&Stream], input: usize, kbps:
     }
 }
 
-/// The Dolby Digital Plus box: one track is left, and stereo beside surround.
+/// The Dolby Digital Plus box: 5.1 in it (or the film's own with more), and
+/// Dolby Digital in stereo beside it. Stereo and mono films have no surround
+/// to make it from: they get only the stereo.
 fn audio_dolby(plan: &mut Plan, p: &Probe, surround_kbps: u32, stereo_kbps: u32, language: &str, title: &str) {
     let audio = p.audio();
     let Some(main) = main_audio(p, language) else { return };
@@ -858,45 +893,40 @@ fn audio_dolby(plan: &mut Plan, p: &Probe, surround_kbps: u32, stereo_kbps: u32,
         // Made by the AV1 flows: done again it would only get worse.
         return;
     }
-    let keep = own_dolby(&audio, main).or_else(|| audio[main].is_codec("ac3").then_some(main));
-    let made = if let Some(i) = keep {
-        AudioOut::Copy { input: i }
-    } else {
-        // As much surround as there is, and rather not from a copy in Opus.
-        let input = (0..audio.len())
+    let channels = |i: usize| audio[i].channels.unwrap_or(2);
+    // As much surround as there is, rather from the disc's own sound than
+    // from a small copy of it.
+    let best = |i: usize| match audio[i].codec_name.as_deref().unwrap_or("") {
+        "opus" => 0,
+        "truehd" | "dts" | "flac" => 2,
+        c if c.starts_with("pcm") => 2,
+        _ => 1,
+    };
+    let input = own_dolby(&audio, main).filter(|&i| channels(i) > 2).unwrap_or_else(|| {
+        (0..audio.len())
             .filter(|&i| !is_commentary(audio[i]) && audio[i].language() == audio[main].language())
-            .max_by_key(|&i| (audio[i].channels.unwrap_or(2).min(6), !audio[i].is_codec("opus"), i == main))
-            .unwrap_or(main);
-        let stereo = audio[input].channels.unwrap_or(2) <= 2;
-        let kbps = if stereo { stereo_kbps } else { surround_kbps };
-        plan.changes.push(format!(
-            "Dolby Digital Plus {kbps}k {} from track {} ({})",
-            if stereo { "stereo" } else { "5.1" },
-            input + 1,
-            audio[input].describe()
-        ));
-        AudioOut::Dolby {
-            input,
-            kbps,
-            stereo,
-            language: audio[input].language().unwrap_or(language).to_string(),
-            title: track_title(audio[input].language(), language, title),
-        }
-    };
-    let input = match &made {
-        AudioOut::Copy { input } | AudioOut::Dolby { input, .. } => *input,
-        _ => main,
-    };
-    let mut out = vec![made];
-    let mut own = None;
-    if audio[input].channels.unwrap_or(2) > 2 {
-        own = own_stereo(&audio, input);
-        out.push(match own {
-            Some(input) => AudioOut::Copy { input },
-            None => stereo_from(&mut plan.changes, &audio, input, stereo_kbps, language, title),
+            .max_by_key(|&i| (channels(i).min(6), best(i), i == main))
+            .unwrap_or(main)
+    });
+    let mut out = Vec::new();
+    if channels(input) > 2 {
+        out.push(if audio[input].is_codec("eac3") {
+            AudioOut::Copy { input }
+        } else {
+            plan.changes.push(format!("Dolby Digital Plus {surround_kbps}k 5.1 from track {} ({})", input + 1, audio[input].describe()));
+            AudioOut::Dolby {
+                input,
+                kbps: surround_kbps,
+                language: audio[input].language().unwrap_or(language).to_string(),
+                title: track_title(audio[input].language(), language, title),
+            }
         });
     }
-    for (i, s) in audio.iter().enumerate().filter(|(i, _)| Some(*i) != keep && Some(*i) != own) {
+    out.push(match own_stereo(&audio, input) {
+        Some(input) => AudioOut::Copy { input },
+        None => stereo_from(&mut plan.changes, &audio, input, stereo_kbps, language, title),
+    });
+    for (i, s) in audio.iter().enumerate().filter(|(i, _)| !out.contains(&AudioOut::Copy { input: *i })) {
         plan.changes.push(format!("remove audio track {} ({})", i + 1, s.describe()));
     }
     plan.audio = out;

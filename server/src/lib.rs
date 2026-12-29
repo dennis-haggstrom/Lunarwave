@@ -151,6 +151,7 @@ impl AppState {
         };
         processing::seed(&state.db).await?;
         processing::add_hevc_flow(&state.db).await?;
+        processing::add_quality_flow(&state.db).await?;
         state.ensure_admin().await?;
         Ok(state)
     }
