@@ -4,6 +4,7 @@ import 'dart:io' show HttpClient, HttpHeaders;
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
@@ -192,6 +193,20 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _badge = true;
   EpisodeInfo? _next;
   int? _countdown;
+  /// Episodes that started by themselves since anybody touched anything.
+  static int _alone = 0;
+  /// "Still watching?" is up, and the remote is on "I'm done".
+  bool _asking = false, _onDone = false;
+
+  void _touched(PointerEvent e) {
+    if (e is! PointerHoverEvent || e.delta != Offset.zero) _alone = 0;
+  }
+
+  bool _keyed(KeyEvent _) {
+    _alone = 0;
+    return false;
+  }
+
   Timer? _countdownTimer;
   /// The Next episode card is up (from the credits on, or at the end).
   bool _nextShown = false;
@@ -251,11 +266,13 @@ class _PlayerPageState extends State<PlayerPage> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_touched);
+    HardwareKeyboard.instance.addHandler(_keyed);
     _session = SessionScope.of(context);
     _rate = Party.active.value == null ? _rateOn : 1;
     _rateOn = 1;
     _fill = Device.isPhone && _session.lastPick('fill2', 'all') == 'yes';
-    if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id);
+    if (widget.item.localFile == null) _trick = Trickplay(_session, widget.item.kind, widget.item.id, ahead: _big);
     // Phones: the film fills the screen, without the clock and battery bar.
     if (Platform.isAndroid || Platform.isIOS) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
@@ -1334,8 +1351,16 @@ class _PlayerPageState extends State<PlayerPage> {
   /// person has "play the next episode" on.
   void _showNext(int seconds) {
     // Sleep timer "at the end": no next episode.
-    if (_next == null || _sleepAtEnd) return;
+    if (_next == null || _sleepAtEnd || _asking) return;
     _countdownTimer?.cancel();
+    // This was the third in a row that nobody touched: maybe asleep.
+    if (_alone >= 2 && _session.autoplayNext && _session.stillWatching && Party.active.value == null) {
+      setState(() {
+        _asking = true;
+        _onDone = false;
+      });
+      return;
+    }
     final auto = _session.autoplayNext;
     setState(() {
       _nextShown = true;
@@ -1346,11 +1371,17 @@ class _PlayerPageState extends State<PlayerPage> {
       if (!mounted) return t.cancel();
       if ((_countdown ?? 0) <= 1) {
         t.cancel();
-        _playNext();
+        _playNext(alone: true);
       } else {
         setState(() => _countdown = _countdown! - 1);
       }
     });
+  }
+
+  /// The answer to "Still watching?".
+  void _answer(bool on) {
+    if (on) return _playNext();
+    Navigator.of(context).maybePop();
   }
 
   void _closeNext() {
@@ -1398,17 +1429,27 @@ class _PlayerPageState extends State<PlayerPage> {
     _commitSoon(600);
   }
 
-  /// The first press jumps at once; more presses right after it, or a drag
-  /// along the bar, are gathered into one jump. A converted stream always
-  /// waits [converted] ms, as every jump there starts a new conversion.
+  /// The first press jumps at once; more presses right after it, a held
+  /// button, or a drag along the bar are gathered into one jump, made when
+  /// they stop: every jump has the TV start its picture and sound over, and
+  /// one after another they brought it to a standstill. A converted stream
+  /// always waits [converted] ms, as every jump there starts a new conversion.
   void _commitSoon(int converted) {
     _seekCommit?.cancel();
-    if (_height == null && _seeking == null && DateTime.now().difference(_landedAt) > const Duration(milliseconds: 400)) {
+    final now = DateTime.now();
+    final alone = !_held && now.difference(_lastStep) > const Duration(milliseconds: 600);
+    _lastStep = now;
+    if (_height == null && _seeking == null && alone) {
       _commitSeek();
       return;
     }
-    _seekCommit = Timer(Duration(milliseconds: _height == null ? 180 : converted), _commitSeek);
+    // (Letting go of a held button jumps at once, see [_onKey].)
+    _seekCommit = Timer(Duration(milliseconds: _held ? 900 : _height == null ? 350 : converted), _commitSeek);
   }
+
+  /// When the target was last moved, and whether by a button held down.
+  DateTime _lastStep = DateTime(2000);
+  bool _held = false;
 
   Future<void>? _seeking;
   DateTime _lastRepeat = DateTime(2000);
@@ -1417,6 +1458,13 @@ class _PlayerPageState extends State<PlayerPage> {
     // One jump at a time; a newer target waits for the one under way.
     while (_seeking != null) {
       await _seeking;
+    }
+    // Android's player takes a jump and loads it afterwards: the next one
+    // waits until the picture is there, so a TV never has two under way.
+    if (_exo && _dragFrom == null && _player.state.buffering && DateTime.now().difference(_landedAt) < const Duration(seconds: 3)) {
+      _seekCommit?.cancel();
+      _seekCommit = Timer(const Duration(milliseconds: 150), _commitSeek);
+      return;
     }
     final target = _seekTarget;
     if (target == null || !mounted) return;
@@ -1441,9 +1489,26 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent && _held) {
+      _held = false;
+      if (_seekTarget != null) {
+        _seekCommit?.cancel();
+        _commitSeek();
+      }
+    }
     if (!_big || e is KeyUpEvent) return KeyEventResult.ignored;
     final k = e.logicalKey;
     final repeat = e is KeyRepeatEvent;
+    if (_asking) {
+      if (k == LogicalKeyboardKey.arrowRight || k == LogicalKeyboardKey.arrowLeft) {
+        setState(() => _onDone = k == LogicalKeyboardKey.arrowRight);
+        return KeyEventResult.handled;
+      }
+      if (k == LogicalKeyboardKey.select || k == LogicalKeyboardKey.enter || k == LogicalKeyboardKey.space || k == LogicalKeyboardKey.gameButtonA || k == LogicalKeyboardKey.mediaPlayPause) {
+        if (!repeat) _answer(!_onDone);
+        return KeyEventResult.handled;
+      }
+    }
     if (_desktop) {
       // Computers: full screen, sound, and Escape.
       if ((k == LogicalKeyboardKey.keyF || k == LogicalKeyboardKey.f11) && !repeat) {
@@ -1535,6 +1600,8 @@ class _PlayerPageState extends State<PlayerPage> {
       if (now.difference(_lastRepeat) < const Duration(milliseconds: 150)) return KeyEventResult.handled;
       _lastRepeat = now;
     }
+    _held = repeat && (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.arrowRight ||
+        k == LogicalKeyboardKey.mediaRewind || k == LogicalKeyboardKey.mediaFastForward);
     if (k == LogicalKeyboardKey.arrowLeft || k == LogicalKeyboardKey.mediaRewind) {
       _seekBy(repeat ? -30 : -10);
       return KeyEventResult.handled;
@@ -1799,7 +1866,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   if (_seekTarget != null && len != null && len > 0)
                     LayoutBuilder(builder: (context, c) {
                       const w = 200.0;
-                      final barW = c.maxWidth - 48 - 144;
+                      final barW = c.maxWidth - 48 - 72 - 96;
                       final x = 72 + barW * (pos / len).clamp(0, 1) - w / 2;
                       return Padding(
                         padding: EdgeInsets.only(left: x.clamp(0, c.maxWidth - 48 - w).toDouble(), bottom: 10),
@@ -1842,9 +1909,10 @@ class _PlayerPageState extends State<PlayerPage> {
                             : _tvBar(pos, len, focused: paused && _row < 0, shown: show),
                       ),
                       SizedBox(
-                        width: 72,
-                        child: Text(len == null ? '' : _endsAt(len - pos),
+                        width: 96,
+                        child: Text(len == null ? '' : tr('Ends {0}', [_endsAt(len - pos)]),
                             textAlign: TextAlign.right,
+                            maxLines: 1,
                             style: const TextStyle(color: Pal.quiet, fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
                       ),
                     ]),
@@ -2163,9 +2231,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (_session.autoplayNext || !_nextShown) _showNext(10);
   }
 
-  void _playNext() {
+  void _playNext({bool alone = false}) {
     final next = _next;
     if (next == null) return;
+    _alone = alone ? _alone + 1 : 0;
     _countdownTimer?.cancel();
     _sleepOn = _sleepAt;
     _rateOn = _rate;
@@ -2183,6 +2252,10 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    if (_started) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_touched);
+      HardwareKeyboard.instance.removeHandler(_keyed);
+    }
     _remote?.stop();
     if (_fullscreen) _mkChannel.invokeMethod('Utils.ExitNativeFullscreen').catchError((_) => null);
     _strip.dispose();
@@ -2495,6 +2568,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 // the focus away from the player.
                 child: ExcludeFocus(child: _NextCard(next: _next!, seconds: _countdown, tv: _tv, onPlay: _playNext, onCancel: _closeNext)),
               ),
+            if (_asking && _next != null) Positioned.fill(child: ExcludeFocus(child: StillWatching(next: _next!, onDone: _onDone, onAnswer: _answer))),
             if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
               Positioned(
                 right: 64,
@@ -2611,6 +2685,7 @@ class _PlayerPageState extends State<PlayerPage> {
             bottom: 110,
             child: _NextCard(next: _next!, seconds: _countdown, onPlay: _playNext, onCancel: _closeNext),
           ),
+        if (_asking && _next != null) Positioned.fill(child: StillWatching(next: _next!, onAnswer: _answer)),
         if (_filmCard && !_pauseScreen && !_nextShown && _seekTarget == null)
           Positioned(
             right: 32,
@@ -2719,6 +2794,46 @@ class _NextCard extends StatelessWidget {
       );
 }
 
+
+/// After a few episodes that nobody touched: go on, or stop here?
+class StillWatching extends StatelessWidget {
+  final EpisodeInfo next;
+  /// Keys: which button they are on (null: touch).
+  final bool? onDone;
+  final ValueChanged<bool> onAnswer;
+  const StillWatching({required this.next, required this.onAnswer, this.onDone, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    ButtonStyle ring(bool here) => ButtonStyle(
+          side: WidgetStatePropertyAll(BorderSide(color: here ? const Color(0xFF9DB4FF) : Colors.transparent, width: 3)),
+        );
+    return ColoredBox(
+      color: const Color(0xD908090D),
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('Still watching?'), textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Outfit', fontSize: 38, height: 1.1, fontWeight: FontWeight.w600, letterSpacing: -0.8)),
+            const SizedBox(height: 10),
+            Text('${next.showTitle} · ${tr('next is season {0}, episode {1}', [next.season, next.episode])}',
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, color: Pal.soft)),
+            const SizedBox(height: 26),
+            Wrap(alignment: WrapAlignment.center, spacing: 14, runSpacing: 12, children: [
+              FilledButton.icon(
+                style: ring(onDone == false),
+                onPressed: () => onAnswer(true),
+                icon: const Icon(Icons.play_arrow_rounded, size: 26),
+                label: Text(tr('Keep watching')),
+              ),
+              OutlinedButton(style: ring(onDone == true), onPressed: () => onAnswer(false), child: Text(tr('I’m done'))),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
 
 /// A film's end credits: rate it, and what to watch next (the next in its
 /// series, or the most alike film).

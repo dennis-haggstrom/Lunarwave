@@ -118,6 +118,49 @@ class _LiftState extends State<Lift> {
   }
   bool _focus = false;
 
+  Widget _inside(String? label) =>
+      ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: ExcludeSemantics(excluding: label != null, child: widget.child));
+
+  // The lite build (Chromecast 4K) skips the soft shadow: big blurs are what
+  // that chip struggles with.
+  static List<BoxShadow>? _shadow(bool up) => Device.lite
+      ? null
+      : [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
+            blurRadius: up ? 30 : 14,
+            offset: Offset(0, up ? 14 : 6),
+          ),
+        ];
+
+  Border get _ring => Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5);
+
+  /// TVs: room for the ring around the card.
+  Widget _ringed(bool up, Widget child) => AnimatedContainer(
+        duration: const Duration(milliseconds: 260),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius + 3), border: _ring, boxShadow: _shadow(up)),
+        padding: const EdgeInsets.all(2),
+        child: child,
+      );
+
+  /// Elsewhere the card fills its place, in line with the headings and the
+  /// texts under it. The ring (keyboards) lies outside.
+  Widget _bare(bool up, Widget child) => Stack(clipBehavior: Clip.none, fit: StackFit.passthrough, children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 260),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius), boxShadow: _shadow(up)),
+          child: child,
+        ),
+        if (_focus)
+          Positioned(
+            left: -4.5,
+            top: -4.5,
+            right: -4.5,
+            bottom: -4.5,
+            child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(widget.radius + 4.5), border: _ring))),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final up = _hover || _focus;
@@ -156,26 +199,7 @@ class _LiftState extends State<Lift> {
           scale: up ? widget.grow : 1,
           duration: Duration(milliseconds: Device.lite ? 160 : 260),
           curve: Device.lite ? Curves.easeOut : Curves.easeOutBack,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(widget.radius + 3),
-              border: Border.all(color: _focus ? Colors.white : Colors.transparent, width: 2.5),
-              // The lite build (Chromecast 4K) skips the soft shadow: big
-              // blurs are what that chip struggles with.
-              boxShadow: Device.lite
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: up ? 0.7 : 0.35),
-                        blurRadius: up ? 30 : 14,
-                        offset: Offset(0, up ? 14 : 6),
-                      ),
-                    ],
-            ),
-            padding: const EdgeInsets.all(2),
-            child: ClipRRect(borderRadius: BorderRadius.circular(widget.radius), child: ExcludeSemantics(excluding: label != null, child: widget.child)),
-          ),
+          child: Device.isTv ? _ringed(up, _inside(label)) : _bare(up, _inside(label)),
         ),
       ),
     ),
@@ -362,12 +386,13 @@ double posterText(BuildContext context) {
 
 /// Posters across a page [width] wide, each at most [largest], with exactly
 /// the room their text needs whatever their size.
-SliverGridDelegate posterGrid(double width, {required double largest, required double text}) {
-  const gap = 22.0;
-  final across = math.max(1, (width / (largest + gap)).ceil());
+SliverGridDelegateWithFixedCrossAxisCount posterGrid(double width, {required double largest, required double text, bool three = false}) {
+  // Phones: three across, closer together.
+  final gap = three ? 12.0 : 22.0;
+  final across = three ? 3 : math.max(1, (width / (largest + gap)).ceil());
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: across,
-    mainAxisSpacing: 26,
+    mainAxisSpacing: three ? 18 : 26,
     crossAxisSpacing: gap,
     mainAxisExtent: (width - gap * (across - 1)) / across * 1.5 + text,
   );
@@ -375,7 +400,7 @@ SliverGridDelegate posterGrid(double width, {required double largest, required d
 
 /// TVs, Films and Shows: seven posters across, low enough that two whole
 /// rows show at once, each with a line for the title.
-SliverGridDelegate tvGrid(double width, TextScaler text) {
+SliverGridDelegateWithFixedCrossAxisCount tvGrid(double width, TextScaler text) {
   const gap = 16.0;
   final across = ((width + gap) / 124).round().clamp(4, 12);
   final poster = (width - gap * (across - 1)) / across;
@@ -1164,14 +1189,17 @@ class SideRow extends StatefulWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double gap;
-  const SideRow({required this.height, required this.pad, required this.itemCount, required this.itemBuilder, this.gap = 20, super.key});
+  /// Opens with this one first in sight; needs [itemWidth] (all as wide).
+  final int start;
+  final double? itemWidth;
+  const SideRow({required this.height, required this.pad, required this.itemCount, required this.itemBuilder, this.gap = 20, this.start = 0, this.itemWidth, super.key});
 
   @override
   State<SideRow> createState() => _SideRowState();
 }
 
 class _SideRowState extends State<SideRow> {
-  final _c = ScrollController();
+  late final _c = ScrollController(initialScrollOffset: widget.start * ((widget.itemWidth ?? 0) + widget.gap));
   bool _hover = false;
 
   @override
@@ -1239,15 +1267,26 @@ class _SideRowState extends State<SideRow> {
         PointerDeviceKind.trackpad,
         PointerDeviceKind.stylus,
       }),
-      child: ListView.separated(
-        controller: _c,
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        padding: EdgeInsets.symmetric(horizontal: widget.pad, vertical: 8),
-        itemCount: widget.itemCount,
-        separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-        itemBuilder: widget.itemBuilder,
-      ),
+      child: widget.itemWidth != null
+          // (All as wide: far into a long row without building what's before.)
+          ? ListView.builder(
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.fromLTRB(widget.pad, 8, math.max(0, widget.pad - widget.gap), 8),
+              itemCount: widget.itemCount,
+              itemExtent: widget.itemWidth! + widget.gap,
+              itemBuilder: (context, i) => Padding(padding: EdgeInsets.only(right: widget.gap), child: widget.itemBuilder(context, i)),
+            )
+          : ListView.separated(
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: widget.pad, vertical: 8),
+              itemCount: widget.itemCount,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: widget.itemBuilder,
+            ),
     );
     final mouse = !Device.isTv;
     return SizedBox(

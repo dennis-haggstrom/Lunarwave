@@ -656,6 +656,21 @@ class Session extends ChangeNotifier {
 
   /// The big Home picture plays a short silent clip. Off on phones until
   /// turned on (it fetches a few MB per film, maybe over mobile data).
+  /// This person's rows of Home, as they were last.
+  String? get savedHomeRows => _prefs.getString('home_rows:${user?.id}');
+  set savedHomeRows(String? v) => v == null ? _prefs.remove('home_rows:${user?.id}') : _prefs.setString('home_rows:${user?.id}', v);
+
+  /// After three episodes in a row that nobody touched: ask before the next.
+  bool get stillWatching => _prefs.getBool('still_watching') ?? true;
+  set stillWatching(bool v) => _prefs.setBool('still_watching', v);
+
+  /// Phones: two big posters across in Films and Shows, not three.
+  bool get bigPosters => _prefs.getBool('big_posters') ?? false;
+  set bigPosters(bool v) {
+    _prefs.setBool('big_posters', v);
+    notifyListeners();
+  }
+
   bool get movingHome => !Device.isTv && !Device.lite && (_prefs.getBool('moving_home') ?? !Device.isPhone);
   set movingHome(bool v) {
     _prefs.setBool('moving_home', v);

@@ -24,6 +24,9 @@ import 'package:palantiri/src/ui/collection_page.dart';
 import 'package:palantiri/src/ui/debugging_page.dart';
 import 'package:palantiri/src/ui/film_page.dart';
 import 'package:palantiri/src/ui/home.dart';
+import 'package:palantiri/src/ui/home_rows_page.dart';
+import 'package:palantiri/src/ui/letters.dart';
+import 'package:palantiri/src/ui/library_filter.dart';
 import 'package:palantiri/src/ui/livetv.dart';
 import 'package:palantiri/src/ui/new_version.dart';
 import 'package:palantiri/src/ui/player.dart';
@@ -33,7 +36,7 @@ import 'package:palantiri/src/ui/server_page.dart';
 import 'package:palantiri/src/ui/server_work.dart';
 import 'package:palantiri/src/ui/show_page.dart';
 import 'package:palantiri/src/ui/sign_in.dart';
-import 'package:palantiri/src/ui/widgets.dart' show TvField;
+import 'package:palantiri/src/ui/widgets.dart' show PosterCard, TvField;
 import 'package:palantiri/src/ui/year_page.dart';
 import 'package:palantiri/src/words.dart';
 
@@ -192,6 +195,8 @@ void main() {
       ('devices', () => const DevicesPage()),
       ('two-step', () => const TwoStepPage()),
       ('year', () => const YearPage()),
+      ('home-rows', () => const HomeRowsPage()),
+      ('still-watching', () => Scaffold(body: StillWatching(next: episodes[1], onDone: Device.isTv ? false : null, onAnswer: (_) {}))),
       if (!Device.isTv) ...[
         ('server', () => const ServerPage()),
         ('server-new-versions', () => const NewVersionsPage()),
@@ -238,6 +243,32 @@ void main() {
           await picture();
           await down(2);
         });
+        if (name == 'films') {
+          await visit('${s.name} letters', () async {
+            // The last letter: its films come into sight, and on a TV the remote is there.
+            final strip = find.byType(Device.isTv ? LetterRow : LetterStrip);
+            final last = find.descendant(of: strip, matching: find.byType(Text));
+            // (A window too low for letters has none.)
+            if (last.evaluate().isEmpty) return;
+            final letter = (last.evaluate().last.widget as Text).data;
+            await tester.tap(last.last, warnIfMissed: false);
+            await wait(700);
+            await picture();
+            final cards = find.byType(PosterCard).hitTestable().evaluate().map((e) => e.widget as PosterCard);
+            if (!cards.any((c) => letterOf(c.film.title) == letter)) wrong.add('$at: $letter does not go to its films');
+            if (Device.isTv && FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<PosterCard>() == null) wrong.add('$at: the remote is not on a film');
+          });
+          await visit('${s.name} filter', () async {
+            tester.state<ScrollableState>(find.descendant(of: page, matching: find.byType(Scrollable)).first).position.jumpTo(0);
+            await wait(200);
+            await tap(find.byType(FilterButton));
+            await wait(700);
+            look();
+            await picture();
+            nav.pop();
+            await wait(400);
+          });
+        }
         if (name != 'live-tv') continue;
         await visit('${s.name} guide', () async {
           tester.state<ScrollableState>(find.descendant(of: page, matching: find.byType(Scrollable)).first).position.jumpTo(0);
@@ -282,6 +313,17 @@ void main() {
           }
           look();
           await picture();
+          // Phones: the rest of a film's choices are behind More.
+          final more = find.byIcon(Icons.more_horiz_rounded);
+          if ((name == 'film' || name == 'show') && more.evaluate().isNotEmpty) {
+            at = '${s.name} $name-more';
+            await tap(more.first);
+            await wait(700);
+            look();
+            await picture();
+            nav.pop();
+            await wait(400);
+          }
           if (name == 'player') {
             at = '${s.name} player-sound';
             if (Device.isTv) {

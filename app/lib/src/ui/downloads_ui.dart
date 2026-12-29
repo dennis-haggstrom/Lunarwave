@@ -6,6 +6,7 @@ import '../plain.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'player.dart';
+import 'look_button.dart';
 import 'theme.dart';
 import '../words.dart';
 
@@ -125,7 +126,8 @@ Future<void> _getEpisodes(BuildContext context, List<EpisodeInfo> list, String t
 /// Film page: download, how far it is, or remove the copy.
 class FilmDownloadButton extends StatelessWidget {
   final Film film;
-  const FilmDownloadButton({required this.film, super.key});
+  final ButtonLook look;
+  const FilmDownloadButton({required this.film, this.look = ButtonLook.pill, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -136,39 +138,47 @@ class FilmDownloadButton extends StatelessWidget {
       builder: (context, _) {
         final d = store.of('movie', film.id);
         if (d == null || d.failed) {
-          return OutlinedButton.icon(
+          return LookButton(
+            look: look,
             onPressed: () async {
               if (d != null) await orSay(context, () => store.remove(d));
               if (context.mounted) await _getFilm(context, film);
             },
-            icon: Icon(d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded),
-            label: Text(d?.failed == true
+            icon: d?.failed == true ? Icons.error_outline_rounded : Icons.download_rounded,
+            short: d?.failed == true ? tr('Try again') : tr('Download'),
+            label: d?.failed == true
                 ? tr('Download failed, try again')
                 : film.sizeBytes > 0
                     ? tr('Download ({0})', [gigabytes(film.sizeBytes)])
-                    : tr('Download')),
+                    : tr('Download'),
           );
         }
         if (d.done) {
-          return OutlinedButton.icon(
+          return LookButton(
+            look: look,
             onPressed: () async {
               if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
             },
-            icon: const Icon(Icons.download_done_rounded),
-            label: Text(tr('On this phone')),
+            icon: Icons.download_done_rounded,
+            label: tr('On this phone'),
+            short: tr('Saved'),
+            on: true,
           );
         }
         final p = d.progress;
-        return OutlinedButton.icon(
+        return LookButton(
+            look: look,
           onPressed: () async {
             if (await _confirmRemove(context, d) && context.mounted) await orSay(context, () => store.remove(d));
           },
-          icon: SizedBox(
+          icon: Icons.download_rounded,
+          short: p == null || d.beingMade ? tr('Waiting') : '${(p * 100).round()}%',
+          face: SizedBox(
             width: 18,
             height: 18,
             child: CircularProgressIndicator(value: p, strokeWidth: 2.4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
           ),
-          label: Text(d.beingMade ? tr('Making a smaller copy') : p == null ? tr('Waiting to download') : tr('Downloading {0}%', [(p * 100).round()])),
+          label: d.beingMade ? tr('Making a smaller copy') : p == null ? tr('Waiting to download') : tr('Downloading {0}%', [(p * 100).round()]),
         );
       },
     );
@@ -300,6 +310,14 @@ class DownloadsRow extends StatelessWidget {
   }
 }
 
+/// The episodes of a season that aren't on this phone yet.
+List<EpisodeInfo> notHere(List<EpisodeInfo> episodes) => [
+      for (final e in episodes)
+        if (Downloads.instance.of('episode', e.id) case final d when d == null || d.failed) e,
+    ];
+
+Future<void> downloadEpisodes(BuildContext context, List<EpisodeInfo> episodes, String label) => _getEpisodes(context, episodes, label);
+
 /// Phones: every episode of a season onto the phone in one go (the ones
 /// already there are left alone).
 class SeasonDownloadButton extends StatelessWidget {
@@ -314,10 +332,7 @@ class SeasonDownloadButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: store,
       builder: (context, _) {
-        final missing = episodes.where((e) {
-          final d = store.of('episode', e.id);
-          return d == null || d.failed;
-        }).toList();
+        final missing = notHere(episodes);
         final busy = episodes.where((e) => store.of('episode', e.id)?.done == false).length;
         return OutlinedButton.icon(
           onPressed: missing.isEmpty

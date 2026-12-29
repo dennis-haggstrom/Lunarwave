@@ -10,6 +10,7 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import '../cast.dart';
+import '../mine.dart';
 import '../plain.dart';
 import '../device.dart';
 import '../night_sound.dart';
@@ -1509,7 +1510,144 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     return KeyEventResult.ignored;
   }
 
-  /// The live button and pause, once the picture has started.
+  /// What each channel shows now, as a picture, until that programme ends.
+  final _pictures = <int, (int, String?)>{};
+
+  /// The programme's picture from the guide; the channel's logo without one.
+  Widget _picture(ChannelInfo c, ProgrammeInfo? now, double width) {
+    final known = _pictures[c.id];
+    if (now != null && (known == null || known.$1 != now.stop)) {
+      _pictures[c.id] = (now.stop, null);
+      callServer(SessionScope.read(context), 'GET', '/api/livetv/channels/${c.id}/picture').then((r) {
+        if (mounted) setState(() => _pictures[c.id] = (now.stop, (r as Map<String, dynamic>)['picture'] as String?));
+      }, onError: (_) {});
+    }
+    final url = now == null ? null : _pictures[c.id]?.$2;
+    final logo = SizedBox(width: width, height: width * 9 / 16, child: FittedBox(child: ChannelLogo(c, size: 60)));
+    if (url == null) return logo;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(
+        width: width,
+        height: width * 9 / 16,
+        child: CachedNetworkImage(imageUrl: url, fit: BoxFit.cover, memCacheWidth: 480, placeholder: (_, _) => logo, errorWidget: (_, _, _) => logo),
+      ),
+    );
+  }
+
+  /// Channels starred or not here, since the list was read.
+  final _starred = <int, bool>{};
+
+  Future<void> _star(ChannelInfo c) async {
+    final on = !(_starred[c.id] ?? c.favourite);
+    setState(() => _starred[c.id] = on);
+    _showInfo();
+    try {
+      await SessionScope.read(context).setFavourite(c.id, on);
+    } catch (_) {
+      if (mounted) setState(() => _starred[c.id] = !on);
+    }
+  }
+
+  Widget _round(IconData icon, String label, VoidCallback? onTap, {double size = 48, bool white = false}) => IconButton(
+        tooltip: label,
+        onPressed: onTap,
+        iconSize: size * .46,
+        style: IconButton.styleFrom(
+          fixedSize: Size.square(size),
+          padding: EdgeInsets.zero,
+          backgroundColor: white ? Colors.white : const Color(0x33FFFFFF),
+          foregroundColor: white ? Colors.black : Colors.white,
+          disabledBackgroundColor: const Color(0x1FFFFFFF),
+          disabledForegroundColor: Pal.quiet,
+        ),
+        icon: Icon(icon),
+      );
+
+  /// Phones and computers: what is on, and one row of buttons under it with
+  /// pause in the middle.
+  Widget _panel(ChannelInfo c, ProgrammeInfo? now, int t) {
+    final narrow = context.narrow;
+    // (Not the one that has begun since the list was read.)
+    final next = c.next != null && c.next!.start > t ? c.next : null;
+    final starred = _starred[c.id] ?? c.favourite;
+    const small = TextStyle(color: Pal.soft, fontSize: 13.5);
+    return ValueListenableBuilder<int?>(
+      valueListenable: _delay.behind,
+      builder: (_, secs, _) {
+        final live = _casting || secs == null ? null : LiveButton(behind: secs, paused: _paused, onTap: _goLive);
+        // How far behind it is needs a line of its own on a phone.
+        final above = narrow && (secs ?? 0) > 0;
+        return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (above && live != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Align(alignment: Alignment.centerRight, child: live)),
+          Row(children: [
+            // The smallest phones need the room for the programme's name.
+            if (MediaQuery.sizeOf(context).width >= 350 * context.textGrowth) ...[
+              _picture(c, now, narrow ? 104 : 148),
+              const SizedBox(width: 16),
+            ],
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text('${c.number} · ${c.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 3),
+                if (now != null)
+                  Text(now.title,
+                      maxLines: context.low ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: 'Outfit', fontSize: narrow ? 21 : 25, height: 1.15, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+              ]),
+            ),
+            if (!above && live != null) ...[const SizedBox(width: 12), Flexible(flex: 0, child: live)],
+          ]),
+          if (now != null) ...[
+            const SizedBox(height: 14),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(3),
+              child: LinearProgressIndicator(
+                value: ((t - now.start) / (now.stop - now.start)).clamp(0.0, 1.0),
+                minHeight: 4,
+                color: Colors.white,
+                backgroundColor: const Color(0x33FFFFFF),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ] else
+            const SizedBox(height: 10),
+          Row(children: [
+            if (now != null) Text('${_clock(now.start)} \u2013 ${_clock(now.stop)}', style: small),
+            const SizedBox(width: 20),
+            Expanded(
+              child: next == null
+                  ? const SizedBox.shrink()
+                  : Text(tr('Next  {0}  {1}', [_clock(next.start), next.title]),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right, style: small.copyWith(color: Pal.quiet)),
+            ),
+          ]),
+          SizedBox(height: context.low ? 8 : 16),
+          Row(children: [
+            if (_desktop) const Expanded(child: SizedBox.shrink()),
+            for (final (i, b) in [
+              _round(Icons.format_list_bulleted_rounded, tr('Channels'), _openGuide),
+              _round(Icons.keyboard_arrow_down_rounded, tr('Next channel'), () => _step(1), size: 52),
+              _round(_paused ? Icons.play_arrow_rounded : Icons.pause_rounded, _paused ? tr('Play') : tr('Pause'), _casting || secs == null ? null : _playPause,
+                  size: context.low ? 56 : 66, white: !_casting && secs != null),
+              _round(Icons.keyboard_arrow_up_rounded, tr('Previous channel'), () => _step(-1), size: 52),
+              _round(starred ? Icons.star_rounded : Icons.star_outline_rounded, starred ? tr('Remove from favourites') : tr('Add to favourites'), () => _star(c)),
+            ].indexed) ...[
+              if (i > 0) _desktop ? const SizedBox(width: 14) : const Spacer(),
+              b,
+            ],
+            if (_desktop)
+              Expanded(
+                child: Align(alignment: Alignment.centerRight, child: FittedBox(fit: BoxFit.scaleDown, child: _soundAndScreen())),
+              ),
+          ]),
+        ]);
+      },
+    );
+  }
+
+  /// TVs: the live button and pause, once the picture has started.
   Widget _liveAndPause() => _casting
       ? const SizedBox.shrink()
       : ValueListenableBuilder<int?>(
@@ -1543,9 +1681,6 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     final t = _nowSecs();
     // The list was read when the page opened; by now the next one may be on.
     final now = [c.now, c.next].where((p) => p != null && p.start <= t && p.stop > t).firstOrNull;
-    // A phone held upright (or a small window): live and pause get a line of
-    // their own.
-    final narrow = MediaQuery.sizeOf(context).width < (_desktop ? 900 : 700);
     final phone = context.narrow;
     return Scaffold(
       backgroundColor: _exo ? Colors.transparent : Colors.black,
@@ -1614,7 +1749,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
               const Center(child: SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 3))),
             // Under the turning circle.
             Positioned.fill(child: Padding(padding: const EdgeInsets.only(top: 130), child: ReconnectNote(_reconnect))),
-            Positioned(
+            // A remote can't reach these; it has a key for each.
+            if (!Device.isTv) Positioned(
               top: 0,
               left: 0,
               child: SafeArea(
@@ -1632,7 +1768,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                 ),
               ),
             ),
-            Positioned(
+            if (!Device.isTv) Positioned(
               top: 0,
               right: 0,
               child: SafeArea(
@@ -1671,17 +1807,13 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       child: SafeArea(
                         top: false,
                         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          if (narrow)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 8, children: [_liveAndPause(), if (_desktop) _soundAndScreen()]),
-                            ),
+                          if (!Device.isTv) _panel(c, now, t) else
                           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          ChannelLogo(c, size: phone ? 48 : 64),
-                          SizedBox(width: phone ? 12 : 20),
+                          ChannelLogo(c, size: 64),
+                          const SizedBox(width: 20),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                              Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
+                              Text('${c.number} · ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               if (now != null) ...[
                                 Text('${_clock(now.start)} \u2013 ${_clock(now.stop)}  ${now.title}',
@@ -1700,7 +1832,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                                   ),
                                 ),
                               ],
-                              if (c.next != null) ...[
+                              if (c.next != null && c.next!.start > t) ...[
                                 const SizedBox(height: 8),
                                 Text(tr('Next  {0}  {1}', [_clock(c.next!.start), c.next!.title]),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.quiet, fontSize: 14)),
@@ -1708,15 +1840,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                             ]),
                           ),
                           const SizedBox(width: 16),
-                          // One line: live, pause, sound, full screen.
-                          if (!narrow) ...[_liveAndPause(), if (_desktop) _soundAndScreen()],
-                          Column(mainAxisSize: MainAxisSize.min, children: [
-                            IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
-                            const SizedBox(height: 8),
-                            IconButton.filledTonal(tooltip: tr('Previous channel'), onPressed: () => _step(-1), icon: const Icon(Icons.keyboard_arrow_up_rounded)),
-                            const SizedBox(height: 8),
-                            IconButton.filledTonal(tooltip: tr('Next channel'), onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
-                          ]),
+                          _liveAndPause(),
                         ]),
                         ]),
                       ),

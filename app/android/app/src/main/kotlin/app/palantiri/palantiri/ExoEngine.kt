@@ -151,7 +151,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
             .apply {
                 if (roomy) {
                     setBackBuffer(10_000, true)
-                    setTargetBufferBytes(192 * 1024 * 1024)
+                    setTargetBufferBytes(128 * 1024 * 1024)
                 } else if (live) {
                     setTargetBufferBytes(48 * 1024 * 1024)
                 }

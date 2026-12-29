@@ -10,8 +10,10 @@ import '../rust/api/palantiri.dart';
 import '../mine.dart';
 import '../plain.dart';
 import '../session.dart';
+import '../downloads.dart';
 import 'downloads_ui.dart';
 import 'film_page.dart' show CastCard;
+import 'look_button.dart';
 import 'player.dart';
 import 'backdrop.dart';
 import 'screen_scale.dart';
@@ -39,6 +41,7 @@ class _ShowPageState extends State<ShowPage> {
   @override
   void dispose() {
     _ahead?.cancel();
+    _on.dispose();
     if (Device.isTv) WarmPlayer.unload();
     super.dispose();
   }
@@ -142,6 +145,173 @@ class _ShowPageState extends State<ShowPage> {
     if (mounted) _load();
   }
 
+  Future<void> _toggleAll(ShowInfo show) async {
+    await orSay(context, () => SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount));
+    if (mounted) _load();
+  }
+
+  static String _seasonName(int n) => n == 0 ? tr('Specials') : tr('Season {0}', [n]);
+
+  String _playText(EpisodeInfo next) => '${next.positionSecs > 0 ? tr('Resume') : tr('Play')} S${next.season} E${next.episode}';
+
+  /// Phones: Play across the page, the rest as round buttons (see FilmPage).
+  List<Widget> _phoneButtons(ShowInfo show, EpisodeInfo? next, SeasonInfo? season) {
+    const look = ButtonLook.round;
+    final all = show.episodeCount > 0 && show.watchedCount >= show.episodeCount;
+    final trailer = show.trailer;
+    return [
+      const SizedBox(height: 20),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (next != null) ...[
+            FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+              onPressed: () => _play(next),
+              icon: const Icon(Icons.play_arrow_rounded, size: 26),
+              label: Text(_playText(next)),
+            ),
+            const SizedBox(height: 16),
+          ],
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            MyListButton(kind: 'show', id: show.id, look: look),
+            LookButton(
+              look: look,
+              on: all,
+              icon: Icons.check_rounded,
+              label: all ? tr('All watched') : tr('Mark all watched'),
+              short: tr('Watched'),
+              onPressed: () => _toggleAll(show),
+            ),
+            FollowButton(showId: show.id, look: look),
+            ThumbButton(kind: 'show', id: show.id, look: look),
+            LookButton(
+              look: look,
+              icon: Icons.more_horiz_rounded,
+              label: tr('More'),
+              onPressed: () {
+                final missing = season == null || !Downloads.supported ? const <EpisodeInfo>[] : notHere(season.episodes);
+                showMoreSheet(context, show.title, [
+                  if (missing.isNotEmpty)
+                    (Icons.download_rounded, tr('Download {0}', [_seasonName(season!.season)]), () => downloadEpisodes(context, missing, _seasonName(season.season))),
+                  if (trailer != null) (Icons.smart_display_outlined, tr('Trailer'), () => openTrailer(context, trailer)),
+                  (
+                    Mine.instance.rating('show', show.id) == -1 ? Icons.thumb_down_rounded : Icons.thumb_down_outlined,
+                    tr('Not for me'),
+                    () => Mine.instance.rate(SessionScope.read(context), 'show', show.id, -1),
+                  ),
+                ]);
+              },
+            ),
+          ]),
+        ]),
+      ),
+    ];
+  }
+
+  /// The episode the remote is on (TV): what it is about shows under the row.
+  final _on = ValueNotifier<EpisodeInfo?>(null);
+
+  /// TVs: the show, its buttons, the seasons and the episodes side by side,
+  /// all on the first screen. (One block, so moving in it never scrolls.)
+  Widget _tvTop(ShowInfo show, ShowPageView? p, SeasonInfo? season, EpisodeInfo? next, List<String> facts, double pad) {
+    const look = ButtonLook.tv;
+    const cardW = 196.0;
+    final text = MediaQuery.textScalerOf(context);
+    final under = (7 + (text.scale(14) + text.scale(12.5)) * 1.35).ceilToDouble();
+    final all = show.episodeCount > 0 && show.watchedCount >= show.episodeCount;
+    const title = TextStyle(fontFamily: 'Outfit', fontSize: 34, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05);
+    final start = season == null ? 0 : math.max(0, season.episodes.indexWhere((e) => e.id == next?.id));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: EdgeInsets.fromLTRB(pad, 34, pad, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (show.logoUrl != null)
+            TitleArt(url: show.logoUrl!, title: show.title, maxWidth: 340, height: 64, style: title)
+          else
+            Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: title),
+          const SizedBox(height: 8),
+          Text([...facts, if (show.watchedCount > 0) tr('{0} of {1} watched', [show.watchedCount, show.episodeCount])].join('  ·  '),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFD9D9E0))),
+          if (show.overview != null) ...[
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Text(show.overview!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.45, color: Color(0xFFC8C8CF))),
+            ),
+          ],
+          const SizedBox(height: 14),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            child: Row(children: [
+              if (next != null) ...[
+                FilledButton.icon(
+                  autofocus: true,
+                  onPressed: () => _play(next),
+                  icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                  label: Text(_playText(next)),
+                ),
+                const SizedBox(width: 10),
+              ],
+              for (final b in [
+                MyListButton(kind: 'show', id: show.id, look: look),
+                LookButton(look: look, on: all, icon: Icons.check_rounded, label: all ? tr('All watched') : tr('Mark all watched'), onPressed: () => _toggleAll(show)),
+                FollowButton(showId: show.id, look: look),
+                if (show.trailer != null)
+                  LookButton(look: look, icon: Icons.smart_display_outlined, label: tr('Trailer'), onPressed: () => openTrailer(context, show.trailer!)),
+                ThumbButton(kind: 'show', id: show.id, look: look),
+                ThumbButton(kind: 'show', id: show.id, look: look, up: false),
+              ])
+                Padding(padding: const EdgeInsets.only(right: 6), child: b),
+            ]),
+          ),
+          const SizedBox(height: 16),
+        ]),
+      ),
+      if (p != null)
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          clipBehavior: Clip.none,
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          child: Row(children: [
+            for (final s in p.seasons)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _Pill(label: _seasonName(s.season), selected: s.season == _season, onTap: () => setState(() => _season = s.season)),
+              ),
+          ]),
+        ),
+      const SizedBox(height: 4),
+      if (season != null)
+        SideRow(
+          key: ValueKey('season$_season'),
+          height: (cardW * 9 / 16).ceilToDouble() + under,
+          pad: pad,
+          gap: 14,
+          itemWidth: cardW,
+          start: start,
+          itemCount: season.episodes.length,
+          itemBuilder: (_, i) {
+            final e = season.episodes[i];
+            return _TvEpisode(episode: e, onPlay: () => _play(e), onToggle: () => _toggle(e), onFocus: () => _on.value = e);
+          },
+        ),
+      if (season != null)
+        // (Its room is there from the start, so nothing jumps.)
+        Container(
+          height: text.scale(13.5) * 1.4 * 2 + 4,
+          padding: EdgeInsets.symmetric(horizontal: pad),
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: ValueListenableBuilder(
+            valueListenable: _on,
+            builder: (_, e, _) => Text((e ?? next)?.overview ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5, height: 1.4, color: Pal.soft)),
+          ),
+        ),
+      const SizedBox(height: 14),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = _page;
@@ -153,10 +323,13 @@ class _ShowPageState extends State<ShowPage> {
     final season = p?.seasons.where((s) => s.season == _season).firstOrNull;
     final facts = [
       if (show.year != null) '${show.year}',
+      if (show.certification != null && show.certification!.isNotEmpty) show.certification!,
       count(show.seasonCount, 'season'),
       count(show.episodeCount, 'episode'),
       if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
-    ].join('   ·   ');
+    ];
+    final tv = Device.isTv;
+    final phone = !wide && !tv;
     final done = show.episodeCount > 0 ? show.watchedCount / show.episodeCount : 0.0;
 
     return Scaffold(
@@ -167,7 +340,8 @@ class _ShowPageState extends State<ShowPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * (Device.isTv ? 0.7 : 0.9),
+              // (Whole pixels: a part of one stays outside the fade, as a line.)
+              height: (size.height * (Device.isTv ? 0.7 : 0.9)).floorToDouble(),
               child: ShaderMask(
                 shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
@@ -196,7 +370,8 @@ class _ShowPageState extends State<ShowPage> {
             ),
           SafeArea(
             child: CustomScrollView(slivers: [
-              SliverPadding(
+              if (tv) SliverToBoxAdapter(child: _tvTop(show, p, season, next, facts, pad))
+              else SliverPadding(
                 padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
                 sliver: SliverToBoxAdapter(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -210,32 +385,10 @@ class _ShowPageState extends State<ShowPage> {
                       const Spacer(),
                       const CastButton(filled: true),
                     ]),
-                    SizedBox(height: Device.isTv ? (wide ? size.height * 0.14 : 20) : size.height * (context.low ? 0.02 : wide ? 0.30 : 0.24)),
+                    SizedBox(height: size.height * (context.low ? 0.02 : wide ? 0.30 : 0.24)),
                     Reveal(
                       index: 0,
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        if (wide && Device.isTv)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 40),
-                            child: SizedBox(
-                              width: 210,
-                              child: AspectRatio(
-                                aspectRatio: 2 / 3,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(20),
-                                    boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 40, offset: Offset(0, 20))],
-                                  ),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(20),
-                                    child: show.posterUrl == null
-                                        ? const ColoredBox(color: Color(0xFF161925))
-                                        : netImage(show.posterUrl!, width: 360, fallback: const ColoredBox(color: Color(0xFF161925))),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             if (show.logoUrl != null)
@@ -249,26 +402,16 @@ class _ShowPageState extends State<ShowPage> {
                             else
                               Text(show.title, style: TextStyle(fontFamily: 'Outfit', fontSize: wide ? 48 : 32, fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
                             const SizedBox(height: 12),
-                            if (Device.isTv)
-                              Wrap(spacing: 14, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                                if (show.certification != null) RatingBadge(show.certification!),
-                                Text(facts, style: const TextStyle(color: Pal.quiet, fontSize: 15)),
-                              ])
-                            else
+                            if (phone) FactsLine(facts) else
                               Wrap(spacing: 8, runSpacing: 6, children: [
-                                for (final m in [
-                                  if (show.year != null) '${show.year}',
-                                  if (show.certification != null && show.certification!.isNotEmpty) show.certification!,
-                                  count(show.seasonCount, 'season'),
-                                  count(show.episodeCount, 'episode'),
-                                  if (show.rating != null && show.rating! > 0) '★ ${show.rating!.toStringAsFixed(1)}',
-                                ])
+                                for (final m in facts)
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                                     decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
                                     child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
                                   ),
                               ]),
+                            if (phone) ..._phoneButtons(show, next, season),
                             if (show.overview != null) ...[
                               const SizedBox(height: 14),
                               ConstrainedBox(
@@ -287,8 +430,8 @@ class _ShowPageState extends State<ShowPage> {
                               const SizedBox(width: 12),
                               Text(tr('{0} of {1} watched', [show.watchedCount, show.episodeCount]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
                             ]),
-                            const SizedBox(height: 22),
-                            Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
+                            if (!phone) const SizedBox(height: 22),
+                            if (!phone) Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 12, children: [
                               if (next != null)
                                 FilledButton.icon(
                                   autofocus: true,
@@ -297,16 +440,13 @@ class _ShowPageState extends State<ShowPage> {
                                   label: Text('${next.positionSecs > 0 ? tr('Resume') : tr('Play')} S${next.season} E${next.episode}'),
                                 ),
                               OutlinedButton.icon(
-                                onPressed: () async {
-                                  await orSay(context, () => SessionScope.of(context).setShowWatched(show.id, show.watchedCount < show.episodeCount));
-                                  if (mounted) _load();
-                                },
+                                onPressed: () => _toggleAll(show),
                                 icon: Icon(show.watchedCount == show.episodeCount ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded),
                                 label: Text(show.watchedCount == show.episodeCount ? tr('All watched') : tr('Mark all watched')),
                               ),
                               MyListButton(kind: 'show', id: show.id),
                               FollowButton(showId: show.id),
-                              if (season != null)
+                              if (season != null && Downloads.supported)
                                 SeasonDownloadButton(
                                     episodes: season.episodes, label: season.season == 0 ? tr('Specials') : tr('Season {0}', [season.season])),
                               if (show.trailer != null)
@@ -360,7 +500,7 @@ class _ShowPageState extends State<ShowPage> {
                 )
               else if (p == null)
                 const SliverFillRemaining(child: WaveLoader())
-              else if (season != null)
+              else if (season != null && !tv)
                 SliverPadding(
                   padding: EdgeInsets.fromLTRB(pad, 0, pad, 40),
                   sliver: sliverRows(
@@ -383,6 +523,61 @@ class _ShowPageState extends State<ShowPage> {
         ]),
       ),
     );
+  }
+}
+
+/// TVs: one episode in the row, its name and length under the picture.
+class _TvEpisode extends StatelessWidget {
+  final EpisodeInfo episode;
+  final VoidCallback onPlay;
+  final VoidCallback onToggle;
+  final VoidCallback onFocus;
+  const _TvEpisode({required this.episode, required this.onPlay, required this.onToggle, required this.onFocus});
+
+  @override
+  Widget build(BuildContext context) {
+    final e = episode;
+    final total = e.durationSecs ?? ((e.runtimeMin ?? 0) * 60.0);
+    final part = e.positionSecs > 0 && total > 0 ? (e.positionSecs / total).clamp(0.0, 1.0) : (e.watched ? 1.0 : 0.0);
+    final name = '${e.episode}. ${e.title ?? tr('Episode {0}', [e.episode])}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (has) => has ? onFocus() : null,
+        child: HoldMenu(
+          title: name,
+          onTap: onPlay,
+          actions: [
+            (Icons.play_arrow_rounded, e.positionSecs > 0 ? tr('Resume') : tr('Play'), onPlay),
+            (Icons.check_circle_outline_rounded, e.watched ? tr('Mark unwatched') : tr('Mark watched'), onToggle),
+          ],
+          child: Lift(
+            onTap: onPlay,
+            radius: 16,
+            grow: 1.03,
+            label: spoken(e),
+            child: AspectRatio(
+              aspectRatio: 16 / 9,
+              child: Stack(fit: StackFit.expand, children: [
+                Art(e.stillUrl, icon: Icons.tv_rounded),
+                if (part > 0) SeenMark(part),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 5),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: ExcludeSemantics(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.3, fontWeight: FontWeight.w600)),
+            Text([if (e.runtimeMin != null) '${e.runtimeMin} min', ?e.airDate].join('  ·  '), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, height: 1.3, color: Pal.quiet)),
+          ]),
+        ),
+      ),
+    ]);
   }
 }
 

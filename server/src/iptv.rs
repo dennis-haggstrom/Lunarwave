@@ -201,6 +201,7 @@ pub struct Programme {
     pub subtitle: Option<String>,
     pub descr: Option<String>,
     pub category: Option<String>,
+    pub picture: Option<String>,
 }
 
 /// Reads XMLTV programmes for the wanted channel ids inside [from, to).
@@ -235,6 +236,17 @@ pub fn parse_xmltv<R: BufRead>(
                 let keep =
                     wanted.contains(&p.epg_id) && p.stop > from && p.start < to && p.stop > p.start;
                 cur = keep.then_some(p);
+            }
+            // The programme's own picture (<icon src="…"/>).
+            Event::Start(e) | Event::Empty(e) if cur.is_some() && e.name().as_ref() == b"icon" => {
+                let src = e.attributes().flatten().find(|a| a.key.as_ref() == b"src");
+                let src = src.and_then(|a| a.normalized_value(quick_xml::XmlVersion::Implicit1_0).ok()).map(|v| v.trim().to_string());
+                if let (Some(p), Some(src)) = (cur.as_mut(), src) {
+                    if p.picture.is_none() && (src.starts_with("http://") || src.starts_with("https://")) {
+                        p.picture = Some(src);
+                    }
+                }
+                field = None;
             }
             Event::Start(e) if cur.is_some() => {
                 text.clear();
@@ -493,7 +505,7 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
     for chunk in progs.chunks(1000) {
         let mut tx = s.db.begin().await?;
         for p in chunk {
-            sqlx::query("INSERT INTO programmes (epg_id, start, stop, title, subtitle, descr, category) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            sqlx::query("INSERT INTO programmes (epg_id, start, stop, title, subtitle, descr, category, picture) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
                 .bind(&p.epg_id)
                 .bind(p.start)
                 .bind(p.stop)
@@ -501,6 +513,7 @@ async fn fetch_guide(s: &AppState, client: &reqwest::Client, url: &str) -> Resul
                 .bind(&p.subtitle)
                 .bind(&p.descr)
                 .bind(&p.category)
+                .bind(&p.picture)
                 .execute(&mut *tx)
                 .await?;
         }
@@ -659,7 +672,7 @@ http://provider/4.m3u8
         let xml = r#"<?xml version="1.0"?><tv>
 <channel id="svt1.se"><display-name>SVT1</display-name></channel>
 <programme start="20261220090000 +0000" stop="20261220100000 +0000" channel="svt1.se">
-  <title lang="sv">Morgonstudion</title><desc>News &amp; talk</desc><category>News</category></programme>
+  <title lang="sv">Morgonstudion</title><desc>News &amp; talk</desc><icon src="https://x/m.jpg?a=1&amp;b=2"/><category>News</category></programme>
 <programme start="20261220090000 +0000" stop="20261220100000 +0000" channel="other"><title>Skip</title></programme>
 </tv>"#;
         let wanted: HashSet<String> = ["svt1.se".to_string()].into();
@@ -667,6 +680,8 @@ http://provider/4.m3u8
         assert_eq!(p.len(), 1);
         assert_eq!(p[0].title, "Morgonstudion");
         assert_eq!(p[0].descr.as_deref(), Some("News & talk"));
+        assert_eq!(p[0].category.as_deref(), Some("News"));
+        assert_eq!(p[0].picture.as_deref(), Some("https://x/m.jpg?a=1&b=2"));
         assert_eq!(p[0].stop - p[0].start, 3600);
     }
 

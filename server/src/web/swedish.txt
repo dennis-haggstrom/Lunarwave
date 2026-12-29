@@ -21,7 +21,7 @@
  · {0} videos right here⇒ · {0} videor här
 , {0} freed⇒, {0} frigjort
 , {0} in the recycle bin until you empty it⇒, {0} i papperskorgen tills du tömmer den
-1 English + 1 Swedish, no SDH, embedded and named right⇒1 engelsk + 1 svensk, ingen SDH, inbäddade och rätt namngivna
+English and Swedish, one of each, for everything⇒Engelska och svenska, en av varje, till allt
 1 more film is⇒1 film till
 1 year⇒1 år
 2 years⇒2 år
@@ -890,3 +890,4 @@ The copying stopped⇒Kopieringen stannade
 In the library, checking sound and subtitles⇒I biblioteket, ljud och undertexter kontrolleras
 Ready⇒Klar
 Couldn't be converted⇒Gick inte att konvertera
+More⇒Mer

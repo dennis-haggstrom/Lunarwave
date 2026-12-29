@@ -12,6 +12,7 @@ import '../session.dart';
 import '../sub_look.dart';
 import '../tv_home.dart';
 import '../together.dart';
+import 'home_rows_page.dart';
 import 'player.dart';
 import '../self_update.dart';
 import '../updates.dart';
@@ -56,7 +57,7 @@ extension SettingsWords on SettingsGroup {
   String get hint => switch (this) {
         SettingsGroup.you => tr('Picture, language, who’s watching'),
         SettingsGroup.playback => tr('Quality, sound, subtitles, next episode'),
-        SettingsGroup.look => tr('Seasonal touches and small effects'),
+        SettingsGroup.look => tr('Your Home page, posters, small effects'),
         SettingsGroup.devices => tr('Sign in a TV, watch together'),
         SettingsGroup.security => tr('Password, PIN, signed-in devices'),
         SettingsGroup.server => tr('How it is doing, and who can use it'),
@@ -522,9 +523,23 @@ class _GroupState extends State<_Group> {
             on: s.autoplayNext,
             onTap: () => setState(() => s.autoplayNext = !s.autoplayNext),
           ),
+          if (s.autoplayNext)
+            _Row(
+              icon: Icons.bedtime_rounded,
+              title: tr('Ask if you are still watching'),
+              text: tr('After three episodes in a row without a touch, so you don’t lose your place if you fall asleep.'),
+              on: s.stillWatching,
+              onTap: () => setState(() => s.stillWatching = !s.stillWatching),
+            ),
         ];
       case SettingsGroup.look:
         return [
+          _Row(
+            icon: Icons.view_agenda_rounded,
+            title: tr('Your Home page'),
+            text: tr('Which rows it has, and in what order.'),
+            onTap: () => _go(const HomeRowsPage()),
+          ),
           if (Device.isTv)
             _Row(
               icon: Icons.tv_rounded,
@@ -547,6 +562,14 @@ class _GroupState extends State<_Group> {
             on: s.seasonal,
             onTap: () => setState(() => s.seasonal = !s.seasonal),
           ),
+          if (!Device.isTv && context.narrow)
+            _Row(
+              icon: Icons.photo_size_select_large_rounded,
+              title: tr('Big posters'),
+              text: tr('Two posters beside each other in Films and Shows, not three.'),
+              on: s.bigPosters,
+              onTap: () => setState(() => s.bigPosters = !s.bigPosters),
+            ),
           if (!Device.isTv)
             _Row(
               icon: Icons.movie_filter_rounded,
@@ -863,7 +886,7 @@ class _Row extends StatelessWidget {
                 const SizedBox(width: 12),
                 if (on != null)
                   // The whole row is the button.
-                  ExcludeSemantics(child: ExcludeFocus(child: IgnorePointer(child: _Toggle(on: on!))))
+                  ExcludeSemantics(child: ExcludeFocus(child: IgnorePointer(child: Toggle(on: on!))))
                 else ...[
                   if (value != null && !narrow)
                     ConstrainedBox(
@@ -881,9 +904,9 @@ class _Row extends StatelessWidget {
 }
 
 /// A switch in the logo's colours.
-class _Toggle extends StatelessWidget {
+class Toggle extends StatelessWidget {
   final bool on;
-  const _Toggle({required this.on});
+  const Toggle({required this.on, super.key});
 
   @override
   Widget build(BuildContext context) => AnimatedContainer(

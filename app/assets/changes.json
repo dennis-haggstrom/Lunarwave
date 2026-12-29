@@ -1,5 +1,61 @@
 [
  {
+  "id": 84,
+  "date": "2026-12-29",
+  "title": "New look on phones and TV",
+  "items": [
+   "Film and show pages have clearer buttons on phones, and three posters fit side by side",
+   "Episodes on TV show as a row of pictures",
+   "The live TV player shows what is on, what comes next and a star for favourites",
+   "After three episodes without a touch, Lunarwave asks if you're still watching",
+   "The web page has a clearer menu on phones and a tidier Settings page"
+  ],
+  "sv": {
+   "title": "Nytt utseende på telefon och tv",
+   "items": [
+    "Film- och seriesidorna har tydligare knappar på telefonen, och tre affischer får plats i bredd",
+    "Avsnitten på tv visas som en rad med bilder",
+    "Live-tv-spelaren visar vad som går, vad som kommer sedan och en stjärna för favoriter",
+    "Efter tre avsnitt utan en knapptryckning frågar Lunarwave om du fortfarande tittar",
+    "Webbsidan har en tydligare meny på telefonen och en ordnad sida för Inställningar"
+   ]
+  }
+ },
+ {
+  "id": 83,
+  "date": "2026-12-29",
+  "title": "Easier to find something to watch",
+  "items": [
+   "Filter films and shows by kind, length, Dolby Vision or Dolby Atmos, and jump to a letter",
+   "Home has rows with the kinds of film you like, and you choose the rows and their order in Settings",
+   "Discover shows two rows at once on TV"
+  ],
+  "sv": {
+   "title": "Lättare att hitta något att titta på",
+   "items": [
+    "Filtrera filmer och serier på genre, längd, Dolby Vision eller Dolby Atmos, och hoppa till en bokstav",
+    "Hem har rader med den sorts film du gillar, och du väljer rader och ordning i Inställningar",
+    "Upptäck visar två rader samtidigt på tv"
+   ]
+  }
+ },
+ {
+  "id": 82,
+  "date": "2026-12-29",
+  "title": "Smoother fast forward on TV",
+  "items": [
+   "Hold the button and the film jumps once, when you let go",
+   "The small pictures show at once, and use much less memory"
+  ],
+  "sv": {
+   "title": "Smidigare snabbspolning på tv",
+   "items": [
+    "Håll in knappen så hoppar filmen en gång, när du släpper",
+    "De små bilderna syns direkt och tar mycket mindre minne"
+   ]
+  }
+ },
+ {
   "id": 81,
   "date": "2026-12-29",
   "title": "Smoother menus on TV",
@@ -262,48 +318,6 @@
    "items": [
     "Ändra volymen med reglaget, mushjulet eller + och −; M stänger av ljudet",
     "Helskärm med knappen, F eller ett dubbelklick; Escape lämnar den"
-   ]
-  }
- },
- {
-  "id": 63,
-  "date": "2026-12-27",
-  "title": "Dolby Vision in extended editions",
-  "items": [
-   "Long films joined from several parts, such as extended editions, now keep Dolby Vision when converted"
-  ],
-  "sv": {
-   "title": "Dolby Vision i förlängda versioner",
-   "items": [
-    "Långa filmer som satts ihop av flera delar, till exempel förlängda versioner, behåller nu Dolby Vision när de konverteras"
-   ]
-  }
- },
- {
-  "id": 62,
-  "date": "2026-12-27",
-  "title": "Dolby Vision in damaged films",
-  "items": [
-   "Dolby Vision is now kept in films that have a few damaged or unreadable pictures, instead of the conversion failing"
-  ],
-  "sv": {
-   "title": "Dolby Vision i skadade filmer",
-   "items": [
-    "Dolby Vision behålls nu i filmer som har några få skadade eller oläsbara bilder, i stället för att konverteringen misslyckas"
-   ]
-  }
- },
- {
-  "id": 61,
-  "date": "2026-12-27",
-  "title": "Subtitles from the start",
-  "items": [
-   "Subtitles are there from the start of the film, also in big films on the Chromecast. The server gets them ready ahead of time"
-  ],
-  "sv": {
-   "title": "Undertexter från början",
-   "items": [
-    "Undertexterna finns där från filmens början, även i stora filmer på Chromecast. Servern förbereder dem i förväg"
    ]
   }
  }

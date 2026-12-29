@@ -370,6 +370,9 @@
   .tl .row::before { content: ""; position: absolute; left: -20px; top: 14px; width: 12px; height: 12px; border-radius: 50%; background: #2c3040; border: 2px solid var(--card); }
   .tl .row.alert::before { background: var(--ember); }
   .tl .acticon { display: none; }
+  /* Settings: boxes of any height packed in two even columns. */
+  .packed { columns: 2; column-gap: 18px; } .packed > * { break-inside: avoid; margin: 0 0 18px; } .packed + .panel { margin-top: 18px; }
+  @media (max-width: 980px) { .packed { columns: 1; } }
   .chart .col i { background: rgba(255,255,255,.16); } .chart .col:last-child i { background: var(--blue); } .chart .col:hover i { background: #fff; }
   @media (max-width: 1100px) { .og > .panel, .og .s8, .og .s6 { grid-column: 1 / -1; } .og .tall { grid-row: auto; } .band { grid-template-columns: repeat(2, 1fr); } .band > div { border-top: 1px solid var(--line); } }
   @media (max-width: 700px) {
@@ -389,6 +392,14 @@
     .panel:has(> table), .panel:has(table) { overflow-x: auto; }
     table { min-width: 560px; } th { white-space: nowrap; overflow-wrap: normal; }
     main { overflow-x: hidden; }
+    /* Channel groups: everything about a group in one card, nothing off to the side. */
+    table.groups { min-width: 0; display: block; } .groups thead { display: none; } .groups tbody { display: block; }
+    .groups tr { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 16px; padding: 14px 0; align-items: center; }
+    .groups td { padding: 0 !important; border: 0 !important; } .groups td:nth-child(1) { grid-column: 1 / 3; } .groups td:nth-child(1) .ellipsis { max-width: 62vw !important; }
+    .groups td:nth-child(2) { justify-self: end; } .groups td:nth-child(3) { grid-column: 1 / -1; } .groups td[data-l="PPV"] { grid-column: 1 / 2; } .groups td:last-child { grid-column: 2 / -1; justify-self: end; } .groups td select { max-width: 100%; width: 100%; }
+    .groups td[data-l] { display: flex; align-items: center; gap: 7px; font-size: 12.5px; } .groups td[data-l]::before { content: attr(data-l); }
+    .groups tr { border-bottom: 1px solid rgba(255,255,255,.07); } .groups tr:last-child { border: 0; } .groups td[colspan] { grid-column: 1 / -1 !important; }
+    .panel h3:has(#gf) { flex-wrap: wrap; } #gf { max-width: none !important; width: 100%; font: 15px Inter, sans-serif; }
     dialog { max-width: calc(100vw - 20px); }
   }
   /* ===== Lunarwave look (Dec 25): night sky, floating menu, moons and waves ===== */
@@ -443,6 +454,7 @@
   #nav a { position: relative; width: 76px; flex: none; padding: 8px 0 7px; border-radius: 22px; color: #cdd2df; font-size: 11px; transition: color .3s; }
   #nav a:hover { background: none; color: #fff; }
   #nav a.on { background: none; color: #08090d; }
+  #more { display: none; }
   #blob { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 22px; background: #fff; transition: transform .55s cubic-bezier(.2,.9,.2,1), width .55s cubic-bezier(.2,.9,.2,1); }
   #nav a:focus-visible { outline-offset: -3px; }
   .avatar { background: var(--wave); color: #08090d; }
@@ -455,8 +467,8 @@
   .panel, .tile, .empty, .step, .glassy, .list { background: var(--card); border: 0; }
   .panel { padding: 24px 26px; }
   .tile:hover, .list .item:hover { background: #1b1e2a; }
-  .grid > .part { grid-column: 1 / -1; margin: 18px 0 -4px 4px; font: 600 24px/1.25 Outfit, Inter, sans-serif; letter-spacing: -.01em; }
-  .grid > .part:first-child { margin-top: 0; }
+  .part { margin: 26px 0 14px 4px; font: 600 24px/1.25 Outfit, Inter, sans-serif; letter-spacing: -.01em; }
+  .title + .part { margin-top: 0; }
   .panel h3 { font: 600 19px/1.25 Outfit, Inter, sans-serif; text-transform: none; letter-spacing: -.01em; color: #f4f6fb; margin-bottom: 16px; }
   .btn { min-height: 44px; padding: 0 22px; border-radius: 999px; border: 0; background: #252938; }
   .btn:hover { background: #323749; }
@@ -525,8 +537,17 @@
     .side { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: 10px; right: 10px; height: auto; margin: 0; padding: 6px; border-radius: 32px; background: rgba(26,29,40,.98); box-shadow: 0 10px 40px rgba(0,0,0,.66); }
     #nav { overflow-x: auto; overflow-y: hidden; border-radius: 26px; }
     #nav a { width: 72px; padding: 9px 0 8px; border-radius: 26px; } #blob { border-radius: 26px; }
+    /* Few enough to fit: they share the width, the rest is behind More. */
+    #nav a.far { display: none; } #nav a { flex: 1 1 0; width: auto; min-width: 0; }
+    #more { display: flex; flex: 1 1 0; min-width: 0; flex-direction: column; align-items: center; gap: 4px; position: relative; padding: 9px 0 8px; border: 0; border-radius: 26px; background: none; color: #cdd2df; font: inherit; font-size: 11px; cursor: pointer; }
+    #more svg { width: 20px; height: 20px; } #more.on { color: #08090d; }
+    #moremenu { margin: auto 10px calc(96px + env(safe-area-inset-bottom)); width: auto; max-width: none; padding: 0; border-radius: 28px; }
+    #moremenu > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 8px; padding: 24px 12px; }
+    #moremenu a { display: flex; flex-direction: column; align-items: center; gap: 9px; color: #e6e8f0; font-size: 13.5px; text-align: center; text-decoration: none; }
+    #moremenu i { width: 52px; height: 52px; border-radius: 50%; display: grid; place-content: center; background: rgba(255,255,255,.1); } #moremenu svg { width: 23px; height: 23px; }
+    #moremenu a.on i { background: #fff; color: #08090d; }
     main { padding-bottom: 120px; }
-    main nav { border-radius: 999px; padding: 5px !important; gap: 2px !important; }
+    main nav { border-radius: 999px; padding: 5px !important; gap: 2px !important; } main .tiles + nav { margin-top: 14px !important; }
     .panel { padding: 20px; }
     .scene { min-height: 210px; padding: 22px; } .scene > div { max-width: 100%; }
     .band > div:first-child { grid-column: auto; } .band > div { padding: 18px 20px; } .band .big { font-size: 32px; }
@@ -785,8 +806,18 @@ async function start() {
 window.addEventListener('hashchange', route);
 $('#keys').onclick = () => shortcutsHelp();
 function slideTo() {
-  const a = $('#nav a.on'), b = $('#blob');
+  const on = $('#nav a.on'), a = on && !on.offsetParent && $('#more') ? $('#more') : on, b = $('#blob');
   if (a && b) { b.style.width = a.offsetWidth + 'px'; b.style.height = a.offsetHeight + 'px'; b.style.transform = `translate(${a.offsetLeft}px, ${a.offsetTop}px)`; }
+}
+// Phones: the pages that don't fit along the bottom.
+function moreMenu() {
+  let d = $('#moremenu');
+  if (!d) {
+    d = document.createElement('dialog'); d.id = 'moremenu'; d.setAttribute('aria-label', tr('More')); document.body.append(d);
+    d.onclick = e => { if (e.target === d || e.target.closest('a')) d.close(); };
+  }
+  d.innerHTML = '<div>' + [...document.querySelectorAll('#nav a.far')].map(a => `<a href="${a.getAttribute('href')}"${a.classList.contains('on') ? ' class="on" aria-current="page"' : ''}><i>${a.querySelector('svg').outerHTML}</i>${esc(a.title)}</a>`).join('') + '</div>';
+  d.showModal();
 }
 window.addEventListener('resize', slideTo);
 let refreshTimer;
@@ -802,8 +833,17 @@ async function route(quiet) {
   if ($('#nav').dataset.for !== me.name + me.is_admin) {
     $('#nav').dataset.for = me.name + me.is_admin;
     $('#nav').innerHTML = '<i id="blob"></i>' + shown.map(([k, p]) => `<a href="#/${k}" title="${p.name}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${NAV_ICON[k] || ''}</svg>${p.name}</a>`).join('');
+    // Phones: the first few along the bottom, the rest behind More.
+    if (shown.length > 5) {
+      const near = ['overview', 'watch', 'requests', 'processing'];
+      $('#nav').querySelectorAll('a').forEach(a => a.classList.toggle('far', !near.includes(a.hash.slice(2))));
+      $('#nav').insertAdjacentHTML('beforeend', `<button type="button" id="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>${tr('More')}</button>`);
+      $('#more').onclick = moreMenu;
+    }
   }
+  $('#moremenu')?.close();
   $('#nav').querySelectorAll('a').forEach(a => a.classList.toggle('on', a.hash === '#/' + key));
+  $('#more')?.classList.toggle('on', !!$('#nav a.on.far'));
   if (!quiet) { slideTo(); $('#nav a.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); }
   let main = $('#main');
   // A fresh element per page: a slow page that finishes after you moved on
@@ -1702,15 +1742,15 @@ async function livetv(main) {
     ${s.last_error ? `<div class="panel" style="margin-bottom:14px;color:#ffb59e">${esc(s.last_error)}</div>` : ''}
     ${s.configured ? `<div class="muted small" style="margin:-10px 0 16px">${tr('Updated {0} · {1}', [ago(s.last_refresh), s.mode === 'xtream' ? tr('Xtream login') : tr('M3U link')])}</div>` : ''}
     <div class="panel"><h3 style="justify-content:space-between">${tr('Channel groups')} <input aria-label="${tr('Find a group or country')}" type="text" id="gf" placeholder="${tr('Find a group or country')}" style="max-width:280px;padding:10px 16px"></h3>
-      <table><thead><tr><th>${tr('Group')}</th><th>${tr('Channels')}</th><th>${tr('Country')}</th><th>PPV</th><th>${tr('Shown')}</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
+      <table class="groups"><thead><tr><th>${tr('Group')}</th><th>${tr('Channels')}</th><th>${tr('Country')}</th><th>PPV</th><th>${tr('Shown')}</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
   const draw = () => {
     const f = filter.toLowerCase();
     $('#gt').innerHTML = g.groups.filter(x => !f || x.name.toLowerCase().includes(f) || countryName(x.country || x.detected_country).toLowerCase().includes(f)).map(x => `
       <tr class="${x.hidden ? 'dim' : ''}" data-g="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small ellipsis" style="max-width:min(420px,24vw)">${esc(x.samples.join(', '))}</div></td>
       <td>${x.count}</td>
       <td><select data-k="country"><option value="">${tr('Automatic ({0})', [esc(countryName(x.detected_country))])}</option>${g.countries.map(c => `<option value="${esc(c.code)}" ${x.country === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td>
-      <td><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>
-      <td><input type="checkbox" class="toggle" data-k="shown" ${x.hidden ? '' : 'checked'}></td></tr>`).join('') || '<tr><td colspan="5" class="muted">' + tr('No groups.') + '</td></tr>';
+      <td data-l="PPV"><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>
+      <td data-l="${tr('Shown')}"><input type="checkbox" class="toggle" data-k="shown" ${x.hidden ? '' : 'checked'}></td></tr>`).join('') || '<tr><td colspan="5" class="muted">' + tr('No groups.') + '</td></tr>';
     $('#gt').querySelectorAll('tr[data-g]').forEach(line => line.querySelectorAll('[data-k]').forEach(el => el.onchange = async () => {
       const x = g.groups.find(y => y.name === line.dataset.g);
       const country = $('[data-k=country]', line).value || null;
@@ -1751,12 +1791,12 @@ async function subtitles(main) {
   const chips = [['attention', tr('Needs attention'), c.missing + c.problem + c.embed], ['missing', tr('Missing'), c.missing], ['problem', tr('Problems'), c.problem], ['embed', tr('To embed'), c.embed], ['ok', tr('Done'), c.ok]];
   const track = t => `<span class="pill" title="${esc(t.file || t.title || '')}" style="margin:2px 4px 2px 0">${esc((t.language || '?').toUpperCase())}${t.forced ? tr(' forced') : ''}${t.sdh ? ' SDH' : ''}${t.image ? tr(' picture') : ''} · ${t.embedded ? tr('inside') : tr('file')}</span>`;
   main.innerHTML = `<div class="page">
-    <div class="title"><h1>${tr('Subtitles')}</h1><span class="sub">${tr('1 English + 1 Swedish, no SDH, embedded and named right')}</span>
+    <div class="title"><h1>${tr('Subtitles')}</h1><span class="sub">${tr('English and Swedish, one of each, for everything')}</span>
       <div class="actions">${fx.all_running ? '<button class="btn small" id="fixstop">' + tr('Stop fixing') + '</button>' : '<button class="btn small primary" id="fixall">' + tr('Fix all') + '</button><button class="btn small" id="fixdeep" title="' + tr('Also films that already look right: sound descriptions inside the text, spelling, the Swedish lines against the English, and SRT') + '">' + tr('Clean every subtitle') + '</button>'}<button class="btn small" id="recheck">${o.running ? tr('Checking…') : tr('Check everything again')}</button></div></div>
     ${fx.opensubtitles === false ? '<div class="muted small" style="margin:-6px 0 12px">' + tr('OpenSubtitles isn\'t set up (OPENSUBTITLES_API_KEY in the Unraid template), so missing subtitles can only come from files next to the videos.') + '</div>' : '<div class="muted small" style="margin:-6px 0 12px">' + tr('Missing subtitles are searched for again every day.') + '</div>'}
     <div class="grid tiles">
       ${[[tr('Done'), c.ok, 'ok'], [tr('To embed'), c.embed, 'embed'], [tr('Missing'), c.missing, 'missing'], [tr('Problems'), c.problem, 'problem'], [tr('Not checked yet'), c.waiting, '']]
-        .map(([n, v, k]) => k ? `<a href="#/subtitles" class="tile" data-f="${subFilter === k ? 'attention' : k}" title="${subFilter === k ? tr('Show everything that needs attention') : tr('Show only these')}" style="cursor:pointer;text-decoration:none;color:inherit;${subFilter === k ? 'outline:2px solid var(--accent,#c9a35a);outline-offset:-2px' : ''}"><b data-n="${v}">${v}</b><span>${n}</span></a>` : `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
+        .map(([n, v, k]) => k ? `<a href="#/subtitles" class="tile" data-f="${subFilter === k ? 'attention' : k}" title="${subFilter === k ? tr('Show everything that needs attention') : tr('Show only these')}" style="cursor:pointer;text-decoration:none;color:inherit;${subFilter === k ? 'outline:2px solid var(--blue);outline-offset:-2px' : ''}"><b data-n="${v}">${v}</b><span>${n}</span></a>` : `<div class="tile"><b data-n="${v}">${v}</b><span>${n}</span></div>`).join('')}
     </div>
     <nav style="margin:18px 0 12px">${chips.map(([k, n, v]) => `<a href="#/subtitles" data-f="${k}" class="${k === subFilter ? 'on' : ''}">${n} ${v}</a>`).join('')}</nav>
     ${o.items.length ? `<div class="list">${o.items.map(x => `<div class="item" style="align-items:flex-start"><div class="poster" style="width:40px;height:60px;flex:none;border-radius:8px;background:#16161a center/cover;${x.poster_url ? `background-image:url('${esc(x.poster_url)}?w=120')` : ''}"></div><div style="flex:1;min-width:0">
@@ -1901,7 +1941,7 @@ async function processing(main) {
     const c = k => r.counts[k] || 0;
     main.innerHTML = `<div class="page">${head(`<button class="btn small" id="prun" ${r.running ? 'disabled' : ''}>${r.running ? tr('Checking… {0} of {1}', [r.done, r.total]) : r.total ? tr('Check again') : tr('Check every file')}</button><button class="btn small" id="pall">${picShow === 'all' ? tr('HDR and problems only') : tr('Show every file')}</button>`)}
       <p class="muted small" style="margin:-4px 0 18px">${tr('Reads the picture of every film and episode (only the file\'s header) and shows which player the Google TV Streamer uses. Every HDR or Dolby Vision file must say <b>HDR player</b>; the normal player shows HDR green there.')}</p>
-      <div class="grid tiles">${[['HDR10', c('HDR10'), 'HDR10'], ['Dolby Vision', c('Dolby Vision'), 'Dolby Vision'], ['HLG', c('HLG'), 'HLG'], [tr('HDR (tag lost)'), c('HDR (tag lost)'), 'HDR (tag lost)'], ['SDR', c('SDR'), 'SDR'], [tr('Look at these'), r.warnings, 'warn']].map(([t, v, k]) => `<a href="#/processing" class="tile" data-pshow="${esc(k)}" style="cursor:pointer;text-decoration:none;color:inherit;${picShow === k ? 'outline:2px solid var(--accent,#c9a35a);outline-offset:-2px' : ''}" title="${picShow === k ? tr('Show all again') : tr('Show only these')}"><b>${v}</b><span>${t}</span></a>`).join('')}</div>
+      <div class="grid tiles">${[['HDR10', c('HDR10'), 'HDR10'], ['Dolby Vision', c('Dolby Vision'), 'Dolby Vision'], ['HLG', c('HLG'), 'HLG'], [tr('HDR (tag lost)'), c('HDR (tag lost)'), 'HDR (tag lost)'], ['SDR', c('SDR'), 'SDR'], [tr('Look at these'), r.warnings, 'warn']].map(([t, v, k]) => `<a href="#/processing" class="tile" data-pshow="${esc(k)}" style="cursor:pointer;text-decoration:none;color:inherit;${picShow === k ? 'outline:2px solid var(--blue);outline-offset:-2px' : ''}" title="${picShow === k ? tr('Show all again') : tr('Show only these')}"><b>${v}</b><span>${t}</span></a>`).join('')}</div>
       ${picShow && picShow !== 'all' ? `<p class="small" style="margin:12px 0 0">${tr('Showing only <b>{0}</b> ·', [esc(picShow === 'warn' ? tr('Look at these') : picShow)])} <a href="#/processing" id="pclear">${tr('show HDR and problems')}</a></p>` : ''}
       ${r.items.length ? `<div class="panel" style="margin-top:14px"><table><thead><tr><th>${tr('Title')}</th><th>${tr('Picture')}</th><th>Streamer</th><th>${tr('Details')}</th></tr></thead><tbody>${r.items.map(x => `<tr><td><b>${esc(x.title)}</b>${x.warn ? `<div class="small" style="color:var(--warn,#e0a040)">${esc(x.warn)}</div>` : ''}${x.green && x.kind === 'movie' ? `<div style="margin-top:6px"><button class="btn small" data-prefetch="${esc(x.path)}">${tr('Fetch again')}</button></div>` : ''}</td><td>${esc(tr(x.picture))}</td><td>${x.picture !== 'SDR' && x.player !== 'HDR player' ? '<b style="color:var(--bad,#e05050)">' + esc(tr(x.player)) + '</b>' : esc(tr(x.player))}</td><td class="muted small">${esc(x.detail)}</td></tr>`).join('')}</tbody></table></div>`
         : `<div class="empty" style="margin-top:14px">${r.total ? (picShow ? tr('None of these.') : tr('No HDR files and nothing odd.')) : tr('Not checked yet. It takes about a second per file.')}</div>`}</div>`;
@@ -2416,23 +2456,22 @@ async function account(main) {
   main.innerHTML = `<div class="page"><div class="title"><div class="avatar" style="width:60px;height:60px;font-size:24px">${esc(me.name[0] || '?')}</div>
       <div><h1>${esc(me.name)}</h1><div class="muted">${me.is_admin ? tr('Admin of this server') : tr('Family')}</div></div>
       <div class="actions"><button class="btn small" id="out">${tr('Sign out')}</button></div></div>
-    <div class="grid two">
-      <h2 class="part">${tr('Your profile')}</h2>
+    <h2 class="part">${tr('Your profile')}</h2><div class="packed">
       <div class="panel"><h3>${tr('Language')}</h3><p class="muted small" style="margin-top:-6px">${tr('For you, on all your devices.')}</p>
         <label class="field"><select id="lang" aria-label="${tr('Language')}"><option value="en" lang="en"${LANG === 'en' ? ' selected' : ''}>English</option><option value="sv" lang="sv"${LANG === 'sv' ? ' selected' : ''}>Svenska</option></select></label></div>
       <form class="panel" id="subf"><h3>${tr('Subtitles')}</h3><p class="muted small" style="margin-top:-6px">${tr('Subtitles in this language turn on by themselves whenever a film or episode has them.')}</p>
         ${subRow(me.sub_lang, tr('Language'))}<button class="btn wide">${tr('Save')}</button></form>
-      ${subLookPanel()}
       <div class="panel"><h3>${tr('Playback')}</h3><label class="row" style="border:0;padding:6px 2px"><div class="grow">${tr('Play the next episode by itself')}<div class="muted small">${tr('In this browser. The apps have their own choice.')}</div></div><input type="checkbox" class="toggle" id="autonext"${localStorage.getItem('autonext') !== '0' ? ' checked' : ''}></label></div>
-      <h2 class="part">${tr('Sign-in and security')}</h2>
+      ${subLookPanel()}
+      </div><h2 class="part">${tr('Sign-in and security')}</h2><div class="packed">
       <form class="panel" id="pwf"><h3>${tr('Change your password')}</h3>
         <label class="field"><input aria-label="${tr('Current password')}" type="password" name="current" placeholder="${tr('Current password')}" autocomplete="current-password" required></label>
         <label class="field"><input aria-label="${tr('New password')}" type="password" name="next" placeholder="${tr('New password')}" autocomplete="new-password" required minlength="10"></label>
         <label class="field"><input aria-label="${tr('New password again')}" type="password" name="again" placeholder="${tr('New password again')}" autocomplete="new-password" required></label>
         <div class="err" id="pw-err"></div><button class="btn wide">${tr('Change password')}</button></form>
       <div class="panel"><h3>${tr('Two-step sign-in')}</h3><p class="muted small" style="margin-top:-6px">${tr('Signing in with your password also asks for a code from your phone, so a stolen password isn’t enough. Devices that are signed in stay signed in.')}</p><div id="two" class="muted small">${tr('Looking…')}</div></div>
-      <div class="panel" style="grid-column:1/-1"><h3>${tr('Signed-in devices')}</h3><p class="muted small" style="margin-top:-6px">${tr('Sign out anything you don’t recognise or no longer use.')}</p><div id="devs" class="muted small">${tr('Looking…')}</div></div>
-      <h2 class="part">${tr('TV and other devices')}</h2>
+      </div><div class="panel"><h3>${tr('Signed-in devices')}</h3><p class="muted small" style="margin-top:-6px">${tr('Sign out anything you don’t recognise or no longer use.')}</p><div id="devs" class="muted small">${tr('Looking…')}</div></div>
+      <h2 class="part">${tr('TV and other devices')}</h2><div class="packed">
       <form class="panel" id="tvf"><h3>${tr('Sign in a TV')}</h3><p class="muted small" style="margin-top:-6px">${tr('On the TV choose "Sign in with a code", then type the code it shows.')}</p>
         <input type="text" name="code" class="code" aria-label="${tr('Code from the TV')}" placeholder="ABC-123" maxlength="7" autocomplete="off" required>
         <div class="err" id="tv-err"></div><button class="btn primary wide">${tr('Sign it in')}</button></form>

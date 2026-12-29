@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::api_shows::routes())
         .merge(crate::app_updates::routes())
         .merge(crate::thumbs::routes())
+        .merge(crate::formats::routes())
         .merge(crate::together::routes())
         .merge(crate::mine::routes())
         .merge(crate::bugs::routes())
@@ -457,23 +458,24 @@ fn check_new_account(c: &Credentials) -> Result<(), ApiError> {
 /// First run only: creates the Admin (admin) account.
 async fn setup(State(s): State<AppState>, crate::safety::From(from): crate::safety::From, Json(c): Json<Credentials>) -> ApiResult<LoginResponse> {
     check_new_account(&c)?;
-    let mut tx = s.db.begin().await?;
-    let (count,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM users")
-        .fetch_one(&mut *tx)
-        .await?;
-    if count > 0 {
+    let taken: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)").fetch_one(&s.db).await?;
+    if taken {
         return Err(ApiError::Forbidden);
     }
-    let id = sqlx::query(
-        "INSERT INTO users (name, password_hash, is_admin, created_at) VALUES (?, ?, 1, ?)",
+    // Looks and writes in one go: a transaction that looks first fails with "database is
+    // locked" while the first scan writes, as it does on a new server.
+    let made = sqlx::query(
+        "INSERT INTO users (name, password_hash, is_admin, created_at) SELECT ?, ?, 1, ? WHERE NOT EXISTS (SELECT 1 FROM users)",
     )
     .bind(c.name.trim())
     .bind(auth::hash_password(&c.password)?)
     .bind(now())
-    .execute(&mut *tx)
-    .await?
-    .last_insert_rowid();
-    tx.commit().await?;
+    .execute(&s.db)
+    .await?;
+    if made.rows_affected() == 0 {
+        return Err(ApiError::Forbidden);
+    }
+    let id = made.last_insert_rowid();
     let user = auth::user_by_id(&s.db, id)
         .await?
         .ok_or(ApiError::NotFound)?;
@@ -849,6 +851,52 @@ async fn films_where(
     Ok(q.fetch_all(&s.db).await?.into_iter().map(finish).collect())
 }
 
+/// TMDB's kinds of film, and what a row of them is called.
+const GENRES: &[(&str, &str)] = &[
+    ("Action", "action"),
+    ("Adventure", "adventures"),
+    ("Animation", "animated films"),
+    ("Comedy", "comedies"),
+    ("Crime", "crime films"),
+    ("Documentary", "documentaries"),
+    ("Drama", "dramas"),
+    ("Family", "family films"),
+    ("Fantasy", "fantasy"),
+    ("History", "history"),
+    ("Horror", "horror films"),
+    ("Music", "music films"),
+    ("Mystery", "mysteries"),
+    ("Romance", "romance"),
+    ("Science Fiction", "science fiction"),
+    ("Thriller", "thrillers"),
+    ("War", "war films"),
+    ("Western", "westerns"),
+];
+
+/// The kinds of film somebody has started the most of (at least two) and
+/// liked, the favourite first. Thumbs down count against.
+pub(crate) async fn favourite_genres(s: &AppState, user: &User) -> Result<Vec<(&'static str, &'static str)>, sqlx::Error> {
+    let seen: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT m.genres, COALESCE(r.value, 0) FROM progress p JOIN movies m ON m.id = p.movie_id \
+         LEFT JOIN ratings r ON r.user_id = p.user_id AND r.kind = 'movie' AND r.item_id = m.id \
+         WHERE p.user_id = ? AND m.genres IS NOT NULL AND (p.watched = 1 OR p.position_secs > 0) ORDER BY p.updated_at DESC LIMIT 100",
+    )
+    .bind(user.id)
+    .fetch_all(&s.db)
+    .await?;
+    let mut points: Vec<(i64, usize)> = GENRES
+        .iter()
+        .enumerate()
+        .map(|(i, (genre, _))| {
+            let of: Vec<i64> = seen.iter().filter(|(g, _)| g.split(", ").any(|x| x == *genre)).map(|(_, v)| 1 + 2 * v).collect();
+            (if of.len() < 2 { 0 } else { of.iter().sum() }, i)
+        })
+        .filter(|(n, _)| *n > 0)
+        .collect();
+    points.sort_by_key(|(n, i)| (-n, *i));
+    Ok(points.into_iter().map(|(_, i)| GENRES[i]).collect())
+}
+
 const UNWATCHED: &str = "AND COALESCE(p.watched, 0) = 0 AND COALESCE(p.position_secs, 0) = 0";
 
 async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> ApiResult<Home> {
@@ -885,6 +933,9 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
     .await?;
 
     let mut shelves = Vec::new();
+    // Films already in one of the rows picked for them.
+    let mut had: Vec<i64> = Vec::new();
+    let mut from = String::new();
     let mut add = |id: &str, title: String, films: Vec<Movie>| {
         if films.len() >= 2 {
             shelves.push(Shelf {
@@ -914,6 +965,8 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
                 &[format!("%{genre}%")],
             )
             .await?;
+            from = genre.to_string();
+            had.extend(films.iter().map(|f| f.id));
             add(
                 "because",
                 format!("Because you watched {last_title}"),
@@ -922,16 +975,33 @@ async fn home(State(s): State<AppState>, CurrentUser(user, _): CurrentUser) -> A
         }
     }
 
+    // Because you like: the two kinds of film they watch the most.
+    for (i, (genre, title)) in favourite_genres(&s, &user).await?.into_iter().filter(|(g, _)| *g != from).take(2).enumerate() {
+        let not = had.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
+        let films = films_where(
+            &s,
+            &user,
+            &format!("{UNWATCHED} AND m.id NOT IN ({not}) AND m.genres LIKE ?"),
+            // The good ones first, another mix each day.
+            &format!("(m.rating >= 6.5) DESC, {daily}"),
+            20,
+            &[format!("%{genre}%")],
+        )
+        .await?;
+        had.extend(films.iter().map(|f| f.id));
+        add(["like1", "like2"][i], format!("Because you like {title}"), films);
+    }
+
     let short = films_where(
         &s,
         &user,
-        &format!("{UNWATCHED} AND m.runtime_min > 0 AND m.runtime_min <= 120"),
+        &format!("{UNWATCHED} AND m.runtime_min > 0 AND m.runtime_min <= 100"),
         "m.rating DESC",
         20,
         &[],
     )
     .await?;
-    add("tonight", "Under two hours tonight".into(), short);
+    add("tonight", "For a short evening".into(), short);
 
     let rated = films_where(
         &s,

@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/livetv/channels/{id}/favourite", post(favourite))
         .route("/api/livetv/channels/{id}/stream", get(stream))
         .route("/api/livetv/channels/{id}/archive", get(archive))
+        .route("/api/livetv/channels/{id}/picture", get(channel_picture))
         .route(
             "/api/livetv/channels/{id}/programmes",
             get(channel_programmes),
@@ -360,6 +361,8 @@ async fn all_channels(s: &AppState, user: i64) -> Result<Vec<Channel>, sqlx::Err
         c.package = crate::countries::package(c.group_name.as_deref(), &c.name).map(str::to_owned);
         c.country_name =
             crate::countries::name(c.country.as_deref().unwrap_or(crate::countries::OTHER));
+        // The country has its own place in the apps.
+        c.name = crate::countries::without_prefix(&c.name).to_owned();
     }
     Ok(list)
 }
@@ -901,6 +904,26 @@ async fn archive(
 struct ProgQuery {
     from: Option<i64>,
     to: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct Picture {
+    picture: Option<String>,
+}
+
+/// The picture of what a channel shows now, if the guide has one.
+async fn channel_picture(State(s): State<AppState>, CurrentUser(..): CurrentUser, Path(id): Path<i64>) -> ApiResult<Picture> {
+    let t = unix_now();
+    let row: Option<(Option<String>,)> = sqlx::query_as(
+        "SELECT p.picture FROM channels c JOIN programmes p ON p.epg_id = c.epg_id \
+         WHERE c.id = ? AND c.missing = 0 AND p.start <= ? AND p.stop > ? ORDER BY p.start DESC LIMIT 1",
+    )
+    .bind(id)
+    .bind(t)
+    .bind(t)
+    .fetch_optional(&s.db)
+    .await?;
+    Ok(Json(Picture { picture: row.and_then(|r| r.0) }))
 }
 
 /// One channel's programmes (by default its whole catch-up window up to

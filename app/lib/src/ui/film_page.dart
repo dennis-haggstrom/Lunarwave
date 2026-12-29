@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
@@ -14,6 +15,7 @@ import 'collection_page.dart';
 import '../downloads.dart';
 import '../mine.dart';
 import 'downloads_ui.dart';
+import 'look_button.dart';
 import 'new_version.dart';
 import 'player.dart';
 import 'backdrop.dart';
@@ -129,6 +131,14 @@ class _FilmPageState extends State<FilmPage> {
     final tv = Device.isTv;
     // A watched film being seen again resumes too (finishing sets it back to 0).
     final resume = f.positionSecs > 0;
+    final facts = [
+      if (f.year != null) '${f.year}',
+      if (f.certification != null && f.certification!.isNotEmpty) f.certification!,
+      if (f.runtimeMin != null) '${f.runtimeMin! ~/ 60 > 0 ? '${f.runtimeMin! ~/ 60} h ' : ''}${f.runtimeMin! % 60} min',
+      if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
+      if (f.genres != null) ...f.genres!.split(', ').map(genreName),
+    ];
+    final phone = !wide && !tv;
     final info = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -146,15 +156,9 @@ class _FilmPageState extends State<FilmPage> {
               textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
               style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
-        // The facts as small chips, like on Home.
-        Wrap(spacing: 8, runSpacing: 6, children: [
-            for (final m in [
-              if (f.year != null) '${f.year}',
-              if (f.certification != null && f.certification!.isNotEmpty) f.certification!,
-              if (f.runtimeMin != null) '${f.runtimeMin! ~/ 60 > 0 ? '${f.runtimeMin! ~/ 60} h ' : ''}${f.runtimeMin! % 60} min',
-              if (f.rating != null && f.rating! > 0) '★ ${f.rating!.toStringAsFixed(1)}',
-              if (f.genres != null) ...f.genres!.split(', ').map(genreName),
-            ])
+        // The facts as small chips, like on Home; one line on a phone.
+        if (phone) FactsLine(facts) else Wrap(spacing: 8, runSpacing: 6, children: [
+            for (final m in facts)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
                 decoration: BoxDecoration(color: const Color(0x26FFFFFF), borderRadius: BorderRadius.circular(20)),
@@ -173,6 +177,7 @@ class _FilmPageState extends State<FilmPage> {
                   child: Wrap(spacing: 8, runSpacing: 6, children: [for (final b in _file!.badges) FormatBadge(b)]),
                 ),
         ),
+        if (phone) ..._phoneButtons(f, resume),
         // Whether Play gives the newly converted file, or where that is.
         FilmVersion(id: f.id, onChanged: _otherFile),
         if (f.tagline != null && !wide) ...[
@@ -190,7 +195,7 @@ class _FilmPageState extends State<FilmPage> {
           ),
         ],
         // How far it has been watched.
-        if (resume && !tv && (f.durationSecs ?? 0) > f.positionSecs) ...[
+        if (resume && wide && !tv && (f.durationSecs ?? 0) > f.positionSecs) ...[
           const SizedBox(height: 16),
           Row(mainAxisSize: MainAxisSize.min, children: [
             SeenRing(watchedPart(f), size: 24),
@@ -198,9 +203,9 @@ class _FilmPageState extends State<FilmPage> {
             Text(tr('{0} min left', [((f.durationSecs! - f.positionSecs) / 60).ceil()]), style: const TextStyle(color: Pal.soft, fontSize: 14.5, fontWeight: FontWeight.w500)),
           ]),
         ],
-        SizedBox(height: tv ? 20 : 28),
+        if (!phone) SizedBox(height: tv ? 20 : 28),
         // TV: back on the buttons = back at the top, the whole header in view.
-        Focus(
+        if (!phone) Focus(
           canRequestFocus: false,
           skipTraversal: true,
           onFocusChange: (has) {
@@ -235,8 +240,7 @@ class _FilmPageState extends State<FilmPage> {
             ),
           if (f.collectionId != null)
             OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => CollectionPage(id: f.collectionId!, name: f.collectionName ?? tr('Collection')))),
+              onPressed: () => _openCollection(f),
               icon: const Icon(Icons.collections_bookmark_outlined),
               label: Text(f.collectionName ?? tr('Collection'), overflow: TextOverflow.ellipsis),
             ),
@@ -252,7 +256,7 @@ class _FilmPageState extends State<FilmPage> {
               top: 0,
               left: 0,
               right: 0,
-              height: size.height * 0.92,
+              height: (size.height * 0.92).floorToDouble(),
               child: ShaderMask(
                 shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
@@ -334,6 +338,75 @@ class _FilmPageState extends State<FilmPage> {
     );
   }
 
+  void _openCollection(Film f) => Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => CollectionPage(id: f.collectionId!, name: f.collectionName ?? tr('Collection'))));
+
+  /// Phones: Play across the page and the rest as round buttons under it, so
+  /// they are there without scrolling.
+  List<Widget> _phoneButtons(Film f, bool resume) {
+    const look = ButtonLook.round;
+    final trailer = f.trailer;
+    // Where nothing can be downloaded, the trailer gets that place.
+    final trailerInRow = !Downloads.supported && trailer != null;
+    return [
+      const SizedBox(height: 20),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size(0, 54)),
+            onPressed: () => _play(resume: resume),
+            icon: const Icon(Icons.play_arrow_rounded, size: 26),
+            label: Text(resume ? tr('Resume from {0}', [_clock(f.positionSecs)]) : tr('Play')),
+          ),
+          if (resume && (f.durationSecs ?? 0) > f.positionSecs) ...[
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(value: watchedPart(f), minHeight: 4, color: Colors.white, backgroundColor: const Color(0x33FFFFFF)),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(tr('{0} min left', [((f.durationSecs! - f.positionSecs) / 60).ceil()]), style: const TextStyle(color: Pal.soft, fontSize: 13, fontWeight: FontWeight.w500)),
+            ]),
+          ],
+          const SizedBox(height: 16),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            MyListButton(kind: 'movie', id: f.id, look: look),
+            LookButton(
+              look: look,
+              on: f.watched,
+              icon: Icons.check_rounded,
+              label: f.watched ? tr('Watched') : tr('Mark watched'),
+              short: tr('Watched'),
+              onPressed: _toggleWatched,
+            ),
+            if (Downloads.supported) FilmDownloadButton(film: f, look: look),
+            if (trailerInRow) LookButton(look: look, icon: Icons.smart_display_outlined, label: tr('Trailer'), onPressed: () => openTrailer(context, trailer)),
+            ThumbButton(kind: 'movie', id: f.id, look: look),
+            LookButton(
+              look: look,
+              icon: Icons.more_horiz_rounded,
+              label: tr('More'),
+              onPressed: () => showMoreSheet(context, f.title, [
+                if (resume) (Icons.replay_rounded, tr('From the start'), () => _play(resume: false)),
+                if (trailer != null && !trailerInRow) (Icons.smart_display_outlined, tr('Trailer'), () => openTrailer(context, trailer)),
+                if (f.collectionId != null) (Icons.collections_bookmark_outlined, f.collectionName ?? tr('Collection'), () => _openCollection(f)),
+                (
+                  Mine.instance.rating('movie', f.id) == -1 ? Icons.thumb_down_rounded : Icons.thumb_down_outlined,
+                  tr('Not for me'),
+                  () => Mine.instance.rate(SessionScope.read(context), 'movie', f.id, -1),
+                ),
+              ]),
+            ),
+          ]),
+        ]),
+      ),
+    ];
+  }
+
   /// What the file on the server is; null while asking.
   ({int height, int width, bool hdr, bool dolby, int bytes, List<String> badges})? _file;
   List<AudioInfo> _sounds = const [];
@@ -378,7 +451,16 @@ class _FilmPageState extends State<FilmPage> {
             child,
           ]),
         );
-    final people = cast.isEmpty ? null : box(tr('Cast'), _castBox(cast, wide));
+    final people = cast.isEmpty
+        ? null
+        : !wide
+            // Phones: the faces in a row to swipe through.
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tr('Cast'), style: const TextStyle(fontFamily: 'Outfit', fontSize: 21, fontWeight: FontWeight.w600, letterSpacing: -0.3)),
+                const SizedBox(height: 10),
+                SideRow(height: 104 + 66 * math.max(1, context.textGrowth), pad: 0, gap: 12, itemCount: cast.length, itemBuilder: (_, i) => CastCard(person: cast[i])),
+              ])
+            : box(tr('Cast'), _castBox(cast, wide));
     final server = facts.isEmpty
         ? null
         : box(

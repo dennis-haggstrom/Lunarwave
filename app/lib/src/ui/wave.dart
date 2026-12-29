@@ -400,7 +400,8 @@ class _SkyPainter extends CustomPainter {
     canvas.drawPath(fadePath(RRect.fromRectXY(Rect.fromCircle(center: m, radius: r * 4.2), r * 4.2, r * 4.2)),
         Paint()..shader = ui.Gradient.radial(Offset.zero, 1, const [Color(0x778EA2FF), Color(0x778EA2FF), Color(0x008EA2FF)], const [0, .19, 1],
             TileMode.clamp, _place(m, Offset(r * 4.2, 0))));
-    canvas.drawCircle(m, r, Paint()..shader = ui.Gradient.linear(m - Offset(r, r), m + Offset(r, r), const [Colors.white, Color(0xFFC9D0F2)]));
+    canvas.drawPath(fadePath(RRect.fromRectXY(Rect.fromCircle(center: m, radius: r), r, r)),
+        Paint()..shader = _fade(m - Offset(r, r), m + Offset(r, r), const [Colors.white, Color(0xFFC9D0F2)], const [0, 1]));
     canvas.clipPath(Path()..addOval(Rect.fromCircle(center: m, radius: r)));
     final spot = Paint()..color = const Color(0x8CB3BCE6);
     for (final (a, b, q) in const [(-.35, -.25, .24), (.2, -.45, .13), (.38, .12, .2), (-.12, .38, .17), (-.6, .2, .1), (.05, -.02, .09), (.3, .62, .11)]) {
