@@ -1490,12 +1490,30 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     return KeyEventResult.ignored;
   }
 
+  /// The live button and pause, once the picture has started.
+  Widget _liveAndPause() => _casting
+      ? const SizedBox.shrink()
+      : ValueListenableBuilder<int?>(
+          valueListenable: _delay.behind,
+          builder: (_, secs, _) => secs == null
+              ? const SizedBox.shrink()
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  LiveButton(behind: secs, paused: _paused, selected: _spot == _Spot.live && secs > 0, onTap: _goLive),
+                  const SizedBox(width: 8),
+                  PauseButton(paused: _paused, selected: _spot == _Spot.pause, onTap: _playPause),
+                  const SizedBox(width: 8),
+                ]),
+        );
+
   @override
   Widget build(BuildContext context) {
     final c = _channel;
     final t = _nowSecs();
     // The list was read when the page opened; by now the next one may be on.
     final now = [c.now, c.next].where((p) => p != null && p.start <= t && p.stop > t).firstOrNull;
+    // A phone held upright (or a small window): live and pause get a line of
+    // their own.
+    final narrow = MediaQuery.sizeOf(context).width < (_desktop ? 900 : 700);
     return Scaffold(
       backgroundColor: _exo ? Colors.transparent : Colors.black,
       body: Focus(
@@ -1619,25 +1637,13 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       ),
                       child: SafeArea(
                         top: false,
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          if (narrow) Padding(padding: const EdgeInsets.only(bottom: 12), child: _liveAndPause()),
+                          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           ChannelLogo(c, size: 64),
                           const SizedBox(width: 20),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                              if (!_casting)
-                                ValueListenableBuilder<int?>(
-                                  valueListenable: _delay.behind,
-                                  builder: (_, secs, _) => secs == null
-                                      ? const SizedBox.shrink()
-                                      : Padding(
-                                          padding: const EdgeInsets.only(bottom: 10),
-                                          child: Row(children: [
-                                            Flexible(child: LiveButton(behind: secs, paused: _paused, selected: _spot == _Spot.live && secs > 0, onTap: _goLive)),
-                                            const SizedBox(width: 8),
-                                            PauseButton(paused: _paused, selected: _spot == _Spot.pause, onTap: _playPause),
-                                          ]),
-                                        ),
-                                ),
                               Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
                               const SizedBox(height: 6),
                               if (now != null) ...[
@@ -1664,19 +1670,23 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                               ],
                             ]),
                           ),
-                          if (_desktop) ...[
-                            const SizedBox(width: 16),
-                            // The arrow keys stay with the channels after
-                            // the slider was used.
-                            if (!_casting) ExcludeFocus(child: VolumeControl(player: _player, onChange: _showInfo, onMute: _mute)),
-                            const SizedBox(width: 8),
-                            IconButton.filledTonal(
-                              tooltip: _fullscreen ? tr('Leave full screen') : tr('Full screen'),
-                              onPressed: _toggleFullscreen,
-                              icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
-                            ),
-                            const SizedBox(width: 8),
-                          ],
+                          const SizedBox(width: 16),
+                          // One line: live, pause, sound, full screen.
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            if (!narrow) _liveAndPause(),
+                            if (_desktop) ...[
+                              // The arrow keys stay with the channels after
+                              // the slider was used.
+                              if (!_casting) ExcludeFocus(child: VolumeControl(player: _player, onChange: _showInfo, onMute: _mute)),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                tooltip: _fullscreen ? tr('Leave full screen') : tr('Full screen'),
+                                onPressed: _toggleFullscreen,
+                                icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                          ]),
                           Column(mainAxisSize: MainAxisSize.min, children: [
                             IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
                             const SizedBox(height: 8),
@@ -1684,6 +1694,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                             const SizedBox(height: 8),
                             IconButton.filledTonal(tooltip: tr('Next channel'), onPressed: () => _step(1), icon: const Icon(Icons.keyboard_arrow_down_rounded)),
                           ]),
+                        ]),
                         ]),
                       ),
                     ),
