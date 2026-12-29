@@ -152,6 +152,29 @@ jobs:
           retention-days: 3
           path: tv-smoke/*
 
+  sound-wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: .
+    steps:
+      - run: |
+          sudo apt-get update -y; sudo apt-get install -y libmpv-dev gcc ffmpeg
+          cat > t.c <<'E'
+          #include <mpv/client.h>
+          #include <stdio.h>
+          #include <unistd.h>
+          #include <stdlib.h>
+          int main(int c,char**v){int n=atoi(v[2]);for(int i=0;i<n;i++){alarm(15);mpv_handle*m=mpv_create();mpv_set_option_string(m,"vid","no");mpv_set_option_string(m,"ao","pipewire,null");mpv_initialize(m);
+          const char*a[]={"loadfile",v[1],0};mpv_command(m,a);while(1){mpv_event*e=mpv_wait_event(m,10);if(e->event_id==MPV_EVENT_PLAYBACK_RESTART||e->event_id==MPV_EVENT_END_FILE)break;}
+          if(i==0){char*s=mpv_get_property_string(m,"current-ao");printf("ao=%s\n",s?s:"-");}
+          mpv_terminate_destroy(m);}printf("done %d\n",n);}
+          E
+          gcc t.c -o t -lmpv; ffmpeg -loglevel error -y -f lavfi -i sine=d=2 s.wav
+          run() { for k in 1 2 3 4 5 6 7 8; do (timeout 200 ./t s.wav 200 2>/dev/null; echo "ended with $?") & done | sort | uniq -c; }
+          echo "as it is"; run; echo "without the plugins"; SPA_PLUGIN_DIR=/nonexistent run
+
   every-screen:
     # The app's pages at every size of phone, tablet, window and TV, in English
     # and Swedish, with normal and large text. Fails (and stops the release)
@@ -161,7 +184,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        as: [computer, computer2, computer3, tv]
+        as: [phone, computer, computer2, computer3, tv, tv2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: System packages
@@ -306,7 +329,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [android, android-smoke, tv-smoke, windows, linux]
+    needs: [android, android-smoke, tv-smoke, every-screen, windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write

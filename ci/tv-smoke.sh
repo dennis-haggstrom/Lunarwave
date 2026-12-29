@@ -54,6 +54,10 @@ done
 echo "films in the library: $n"; [ "$n" -ge 64 ]
 
 step "App, signed in, at TV size"
+# GitHub's machines have PipeWire's library but no sound service. mpv then stops
+# its PipeWire thread as it starts, now and then waits for it for good, and the
+# app stands still with it. Without PipeWire's plugins mpv passes it by.
+export SPA_PLUGIN_DIR=/nonexistent
 export XDG_DATA_HOME="$WORK/xdg"; mkdir -p "$XDG_DATA_HOME/app.palantiri.palantiri"
 cat >"$XDG_DATA_HOME/app.palantiri.palantiri/shared_preferences.json" <<JSON
 {"flutter.server":"$BASE","flutter.token":"$TOKEN","flutter.seen_change":9999,"flutter.ask_who":false,"flutter.seasonal":false}
