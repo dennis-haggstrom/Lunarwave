@@ -811,19 +811,9 @@ class _HomePageState extends State<HomePage> {
                   ),
                   if (hero) TvDetails(height: (screenH * 0.35).clamp(130.0, 280.0), pad: pad, fallback: first),
                   Expanded(
-                    child: Device.lite
-                        ? list
-                        : ShaderMask(
-                            // A short fade under the bar, over before a row's heading.
-                            shaderCallback: (r) => SoftFade(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: const [Colors.transparent, Colors.black],
-                              stops: [0, (12 / r.height).clamp(0.0, 1.0)],
-                            ).createShader(r),
-                            blendMode: BlendMode.dstIn,
-                            child: list,
-                          ),
+                    // (No soft edge under the bar: it had the TV draw all of
+                    // the list twice, for something only seen while it moves.)
+                    child: list,
                   ),
                 ]),
               ])
