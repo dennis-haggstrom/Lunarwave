@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SERVER=$(realpath "$1"); OUT=$(mkdir -p "${2:-every-screen}" && realpath "${2:-every-screen}")
 WORK=$(mktemp -d); PORT=${PORT:-8451}; LIB=$((PORT + 1)); BASE=http://127.0.0.1:$PORT; AS=${AS:-computer}
-cleanup() { kill ${SRV_PID:-} ${LIB_PID:-} 2>/dev/null || true; rm -rf "$WORK"; }
+cleanup() { kill ${SRV_PID:-} ${LIB_PID:-} ${WATCH_PID:-} 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 [ -z "${PICTURES:-}" ] || export PICTURES="$OUT/pictures"
 
@@ -51,6 +51,18 @@ case $AS in
   phone) AS_ONE=(--dart-define=PALANTIRI_FORCE_PHONE=true) ;;
   *) AS_ONE=() ;;
 esac
-timeout -k 20 20m xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/every_screen_test.dart -d linux "${AS_ONE[@]}" 2>&1 | tee "$OUT/app.log" | grep --line-buffered -vE "libEGL|MESA|VideoOutput|^\{handle|Texture ID" || {
+# Nothing new for over a minute while looking: it stands still. Writes down
+# where (with gdb installed), and ends it.
+(
+  while sleep 10; do
+    grep -q "LOOKING AT" "$OUT/app.log" 2>/dev/null || continue
+    [ $(($(date +%s) - $(stat -c %Y "$OUT/app.log"))) -gt 90 ] || continue
+    app=$(pgrep -f "$PWD/build/linux.*/palantiri" | head -1)
+    { date; top -b -n1 | head -20; [ -z "$app" ] || ! command -v gdb >/dev/null || sudo -n timeout 60 gdb -p "$app" -batch -ex "thread apply all bt 25"; } >"$OUT/stands-still.log" 2>&1 || true
+    [ -z "$app" ] || kill -9 "$app"
+    break
+  done
+) & WATCH_PID=$!
+timeout -k 20 20m xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/every_screen_test.dart -r expanded -d linux "${AS_ONE[@]}" 2>&1 | tee "$OUT/app.log" | grep --line-buffered -vE "libEGL|MESA|VideoOutput|^\{handle|Texture ID" || {
   echo; grep "DOES NOT FIT" "$OUT/app.log" || { grep "LOOKING AT" "$OUT/app.log" | tail -1; echo "It stopped or stood still there."; }; exit 1
 }
