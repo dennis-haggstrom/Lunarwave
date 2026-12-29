@@ -140,7 +140,8 @@ class _FilmPageState extends State<FilmPage> {
             style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
           )
         else
-          Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+          Text(f.title, maxLines: tv ? 2 : (wide ? 3 : 4), overflow: TextOverflow.ellipsis,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
               style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
         // The facts as small chips, like on Home.
@@ -249,7 +250,7 @@ class _FilmPageState extends State<FilmPage> {
               right: 0,
               height: size.height * 0.92,
               child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
+                shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
@@ -268,8 +269,8 @@ class _FilmPageState extends State<FilmPage> {
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: FadeBox(
+                    gradient: SoftFade(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x2208090D)],
@@ -308,7 +309,7 @@ class _FilmPageState extends State<FilmPage> {
                 // TV: everything on one screen, the cast beside the details
                 // and more like this below them. Elsewhere the picture gets
                 // the top of the page, and the boxes come below.
-                SizedBox(height: tv ? size.height * 0.06 : size.height * (wide ? 0.24 : 0.26)),
+                SizedBox(height: tv ? size.height * 0.06 : size.height * (context.low ? 0.02 : wide ? 0.24 : 0.26)),
                 Reveal(
                   index: 0,
                   child: tv && wide && (_more?.cast.isNotEmpty ?? false)
@@ -510,7 +511,7 @@ class _FilmPageState extends State<FilmPage> {
       if (m.similar.isNotEmpty) ...[
         heading(tr('More like this')),
         SideRow(
-          height: (Device.isTv ? 104 : 128) * 1.5 + 46,
+          height: (Device.isTv ? 104 : 128) * 1.5 + posterText(context) - 4,
           pad: 0,
           itemCount: m.similar.length,
           itemBuilder: (_, i) {
@@ -551,7 +552,7 @@ class _FilmPageState extends State<FilmPage> {
       if (m.similar.isNotEmpty && !wide) ...[
         heading(tr('More like this')),
         SideRow(
-          height: (Device.isTv ? 128 : 140) * 1.5 + 50,
+          height: (Device.isTv ? 128 : 140) * 1.5 + posterText(context),
           pad: 0,
           itemCount: m.similar.length,
           itemBuilder: (_, i) {

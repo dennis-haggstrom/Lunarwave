@@ -9,6 +9,7 @@ import 'wave.dart';
 import 'trickplay.dart';
 import 'widgets.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// Lunarwave's own controls for phones and computers (TVs have theirs):
 /// a timeline that shows a picture of where you would land, big buttons
@@ -110,7 +111,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   }
 
   /// A screen reader is on: the buttons stay, so there is time to find them.
-  bool get _spoken => mounted && (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
+  bool get _spoken => mounted && WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
 
   void _later() {
     _hide?.cancel();
@@ -244,8 +245,8 @@ class _PlayerControlsState extends State<PlayerControls> {
               icon: Icon(icon, color: white),
             );
         return Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
+          decoration: const FadeBox(
+            gradient: SoftFade(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Color(0xA6000000), Color(0x00000000), Color(0x00000000), Color(0xC7000000)],

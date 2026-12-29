@@ -13,6 +13,7 @@ import '../session.dart';
 import 'theme.dart';
 import 'wave.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// On a TV: the film, show or episode the remote is on. The home page
 /// shows its backdrop and details above the rows, like Jellyfin and
@@ -310,8 +311,8 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = wide ? (film.backdropUrl ?? film.posterUrl) : film.posterUrl;
     final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      decoration: const FadeBox(
+        gradient: SoftFade(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [Color(0xFF252A3C), Color(0xFF12141D)],
@@ -350,7 +351,26 @@ double watchedPart(Film f) {
 }
 
 /// The big heading of a page like Films or Discover.
-double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (MediaQuery.sizeOf(context).width < 600 ? 32 : 40);
+double pageTitleSize(BuildContext context) => Device.isTv ? 24 : (context.narrow || context.low ? 32 : 40);
+
+/// Room for the title and the year under a poster, also with large text.
+double posterText(BuildContext context) {
+  final t = MediaQuery.textScalerOf(context);
+  return (10 + (t.scale(14) + t.scale(12.5)) * 1.5).ceilToDouble();
+}
+
+/// Posters across a page [width] wide, each at most [largest], with exactly
+/// the room their text needs whatever their size.
+SliverGridDelegate posterGrid(double width, {required double largest, required double text}) {
+  const gap = 22.0;
+  final across = math.max(1, (width / (largest + gap)).ceil());
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: across,
+    mainAxisSpacing: 26,
+    crossAxisSpacing: gap,
+    mainAxisExtent: (width - gap * (across - 1)) / across * 1.5 + text,
+  );
+}
 
 /// TVs, Films and Shows: seven posters across, low enough that two whole
 /// rows show at once, each with a line for the title.
@@ -534,8 +554,8 @@ class ResumeCard extends StatelessWidget {
             children: [
               Poster(film, wide: true, label: false),
               const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                decoration: FadeBox(
+                  gradient: SoftFade(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Colors.transparent, Color(0xE6000000)],
@@ -594,8 +614,8 @@ class Art extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF252A3C), Color(0xFF12141D)]),
+      decoration: const FadeBox(
+        gradient: SoftFade(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF252A3C), Color(0xFF12141D)]),
       ),
       padding: const EdgeInsets.all(14),
       alignment: label != null ? Alignment.bottomLeft : Alignment.center,
@@ -809,8 +829,8 @@ class EpisodeCard extends StatelessWidget {
           child: Stack(fit: StackFit.expand, children: [
             Art(e.stillUrl ?? e.backdropUrl, icon: Icons.tv_rounded),
             const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
+              decoration: FadeBox(
+                gradient: SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.transparent, Color(0xE6000000)],

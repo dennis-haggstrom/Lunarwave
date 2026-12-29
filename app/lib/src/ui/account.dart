@@ -24,6 +24,7 @@ import 'server_page.dart';
 import 'year_page.dart';
 import '../mine.dart';
 import 'sub_look_dialog.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 import '../device.dart';
 import '../words.dart';
@@ -31,7 +32,7 @@ import '../words.dart';
 /// The groups of the settings page, in the order they are shown.
 enum SettingsGroup { you, playback, look, devices, security, server, help }
 
-extension on SettingsGroup {
+extension SettingsWords on SettingsGroup {
   IconData get icon => switch (this) {
         SettingsGroup.you => Icons.person_rounded,
         SettingsGroup.playback => Icons.play_circle_rounded,
@@ -143,7 +144,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final keeper = s.user?.isAdmin ?? false;
     final groups = [for (final g in SettingsGroup.values) if (g != SettingsGroup.server || keeper) g];
     final width = MediaQuery.sizeOf(context).width;
-    final wide = Device.isTv || width >= 760;
+    final wide = Device.isTv || width >= 760 * context.textGrowth;
     final out = _MenuItem(
       icon: s.looking ? Icons.visibility_off_rounded : Icons.logout_rounded,
       title: s.looking ? tr('Stop the preview') : tr('Sign out'),

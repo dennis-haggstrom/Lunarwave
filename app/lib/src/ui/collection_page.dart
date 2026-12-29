@@ -65,7 +65,7 @@ class _CollectionPageState extends State<CollectionPage> {
               right: 0,
               height: size.height * 0.7,
               child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
+                shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screen_scale.dart';
+
 /// The night sky: almost black with a touch of blue, white for what matters,
 /// and the logo's colours for what moves.
 class Pal {
@@ -21,7 +23,7 @@ class Pal {
   /// Something needs a look (not the same as an error).
   static const amber = Color(0xFFFFB259);
   static const waveColors = [Color(0xFF2FE3FF), Color(0xFF5B7CFF), Color(0xFFB04DFF)];
-  static const wave = LinearGradient(colors: waveColors);
+  static const wave = SoftFade(colors: waveColors);
   /// One per ray of the logo, top to bottom.
   static const rayColors = [Color(0xFF2FE3FF), Color(0xFF46B0FF), Color(0xFF5B7CFF), Color(0xFF8565FF), Color(0xFFB04DFF)];
   static const radius = 26.0;

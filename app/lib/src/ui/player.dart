@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show HttpClient, HttpHeaders;
 import 'dart:io' show Platform;
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,7 @@ import 'wave.dart';
 import 'trickplay.dart';
 import 'tv.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// Something that plays: a film or an episode.
 class Playable {
@@ -1377,7 +1379,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
     // A screen reader needs time to find the buttons, so there they stay.
-    if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
+    if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation) return;
     _hideOverlay = Timer(const Duration(seconds: 4), () {
       if (mounted && _player.state.playing && _seekTarget == null) setState(() => _overlay = false);
     });
@@ -1756,8 +1758,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   opacity: paused ? 1 : 0,
                   duration: const Duration(milliseconds: 300),
                   child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
+                    decoration: FadeBox(
+                      gradient: SoftFade(
                         colors: [Color(0xD9000000), Color(0x73000000), Color(0x00000000)],
                         stops: [0, 0.32, 0.56],
                       ),
@@ -1767,8 +1769,8 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               Positioned.fill(
                 child: IgnorePointer(child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: FadeBox(
+                    gradient: SoftFade(
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
                       colors: const [Color(0xEB000000), Color(0x66000000), Color(0x00000000)],
@@ -1778,7 +1780,7 @@ class _PlayerPageState extends State<PlayerPage> {
                 )),
               ),
               if (_desktop) Positioned(left: 20, right: 20, top: 14, child: _deskTop()),
-              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: _desktop ? 380 : 330, child: _tvPausedInfo(pos)),
+              if (paused) Positioned(left: 48, top: _desktop ? 64 : 40, width: math.min(_desktop ? 380.0 : 330.0, MediaQuery.sizeOf(context).width - 48 - 20), child: _tvPausedInfo(pos)),
               Positioned(
                 left: 48,
                 right: 0,
@@ -1969,7 +1971,8 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
         ]),
       ],
-      if ((_story ?? '').isNotEmpty) ...[
+      // A very low window has no room for it above the timeline.
+      if ((_story ?? '').isNotEmpty && (_tv || MediaQuery.sizeOf(context).height > 400 * context.textGrowth)) ...[
         const SizedBox(height: 10),
         Text(_story!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, height: 1.45, color: Pal.quiet)),
       ],

@@ -10,13 +10,17 @@ import 'coming_page.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 
 /// Search, trending and requests: what Seerr did, inside the app.
 /// Built as slivers so it sits in the home page's scroll view.
 class DiscoverSection extends StatefulWidget {
   final double pad;
+
+  /// Free at the right edge: less than [pad], which also clears the side menu.
+  final double end;
   final void Function(bool isShow, int libraryId) onOpen;
-  const DiscoverSection({required this.pad, required this.onOpen, super.key});
+  const DiscoverSection({required this.pad, required this.end, required this.onOpen, super.key});
 
   @override
   State<DiscoverSection> createState() => _DiscoverSectionState();
@@ -127,12 +131,12 @@ class _DiscoverSectionState extends State<DiscoverSection> {
     final d = _discover;
     final results = _results;
     final searching = _query.text.trim().isNotEmpty;
-    const rowHeight = 150 * 1.5 + 60;
+    final rowHeight = 150 * 1.5 + posterText(context) + 10;
 
     return SliverMainAxisGroup(slivers: [
       SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(pad, 22, pad, 6),
+          padding: EdgeInsets.fromLTRB(pad, context.low ? 0 : 22, widget.end, 6),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(tr('Discover'), style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
             const SizedBox(height: 4),
@@ -190,24 +194,19 @@ class _DiscoverSectionState extends State<DiscoverSection> {
               child: Text(_searchError ?? tr('Nothing found.'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
             ),
           )
-        else
+        else if (results != null)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(pad, 16, pad, 48),
-            sliver: SliverGrid(
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 170,
-                mainAxisSpacing: 26,
-                crossAxisSpacing: 22,
-                childAspectRatio: 150 / (225 + 54),
-              ),
+            padding: EdgeInsets.fromLTRB(pad, 16, widget.end, 48),
+            sliver: SliverLayoutBuilder(builder: (context, box) => SliverGrid(
+              gridDelegate: posterGrid(box.crossAxisExtent, largest: 170, text: posterText(context)),
               delegate: SliverChildBuilderDelegate(
                 (context, i) => Reveal(
                   index: i % 12,
                   child: FoundCard(item: results[i], width: double.infinity, onTap: () => _openItem(results[i])),
                 ),
-                childCount: results!.length,
+                childCount: results.length,
               ),
-            ),
+            )),
           ),
       ] else if (d == null)
         const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: Colors.white))))
@@ -621,8 +620,8 @@ class _FoundSheetState extends State<_FoundSheet> {
                   child: Stack(fit: StackFit.expand, children: [
                     Art(item.backdropUrl ?? item.posterUrl),
                     const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
+                      decoration: FadeBox(
+                        gradient: SoftFade(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [Color(0x00111114), Color(0xFF111114)],

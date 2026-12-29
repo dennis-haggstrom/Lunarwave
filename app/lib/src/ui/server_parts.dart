@@ -6,6 +6,7 @@ import '../plain.dart';
 import '../mine.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -319,7 +320,7 @@ class Bar extends StatelessWidget {
               widthFactor: v,
               heightFactor: 1,
               child: DecoratedBox(
-                decoration: BoxDecoration(
+                decoration: FadeBox(
                   color: color,
                   gradient: color == null ? Pal.wave : null,
                   borderRadius: BorderRadius.circular(4),

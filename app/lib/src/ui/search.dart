@@ -284,7 +284,7 @@ class _SearchPageState extends State<SearchPage> {
             if (films.isNotEmpty) ...[
               SliverToBoxAdapter(child: heading(tr('Films'))),
               SliverToBoxAdapter(
-                child: row(pw * 1.5 + 50, films.length, (_, i) => PosterCard(
+                child: row(pw * 1.5 + posterText(context), films.length, (_, i) => PosterCard(
                       film: films[i],
                       width: pw,
                       onTap: () {
@@ -297,7 +297,7 @@ class _SearchPageState extends State<SearchPage> {
             if (shows.isNotEmpty) ...[
               SliverToBoxAdapter(child: heading(tr('Shows'))),
               SliverToBoxAdapter(
-                child: row(pw * 1.5 + 50, shows.length, (_, i) => ShowCard(
+                child: row(pw * 1.5 + posterText(context), shows.length, (_, i) => ShowCard(
                       show: shows[i],
                       width: pw,
                       onTap: () {
@@ -370,7 +370,7 @@ class _SearchPageState extends State<SearchPage> {
             if (p == null && f != null && _toRequest.isNotEmpty) ...[
               SliverToBoxAdapter(child: heading(tr('Not here yet: request it'))),
               SliverToBoxAdapter(
-                child: row(pw * 1.5 + 50, _toRequest.length, (_, i) => FoundCard(
+                child: row(pw * 1.5 + posterText(context), _toRequest.length, (_, i) => FoundCard(
                       item: _toRequest[i],
                       width: pw,
                       onTap: () async {
