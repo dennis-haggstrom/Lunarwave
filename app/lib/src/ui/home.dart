@@ -122,11 +122,10 @@ class _HomePageState extends State<HomePage> {
   final _filmFilter = LibraryFilter(shows: false), _showFilter = LibraryFilter(shows: true);
 
   Future<void> _openFilter({required bool shows}) async {
-    unawaited(Formats.load(SessionScope.read(context)).then((_) {
-      if (mounted) setState(() {});
-    }));
     await openFilter(
       context,
+      // Known from the last time by now; the box shows what is new as it comes.
+      formats: Formats.load(SessionScope.read(context)),
       filter: shows ? _showFilter : _filmFilter,
       kinds: kindsIn(shows ? (_shows ?? const []).map((x) => x.genres) : (_all ?? const []).map((x) => x.genres)),
       sort: () => shows ? _showSort : _sort,
@@ -289,6 +288,7 @@ class _HomePageState extends State<HomePage> {
     }
     try {
       final results = await Future.wait([s.home(), s.films(_sort), s.shows(_showSort)]);
+      unawaited(Formats.load(s));
       if (!mounted) return;
       setState(() {
         _fill(results[0] as HomeView, results[1] as List<Film>, results[2] as List<ShowInfo>);
@@ -940,13 +940,18 @@ class _HomePageState extends State<HomePage> {
                       onRefresh: _load,
                       color: Colors.black,
                       backgroundColor: Colors.white,
-                      child: list,
+                      // The letters stand where the scroll bar would be.
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: stripFor.isEmpty),
+                        child: list,
+                      ),
                     ),
                   ]),
                 ),
                 if (stripFor.isNotEmpty)
                   Positioned(
-                    right: rail ? 14 : 0,
+                    // In the edge beside the posters, never over them.
+                    right: ((end - LetterStrip.width) / 2).clamp(0.0, 14.0),
                     top: MediaQuery.paddingOf(context).top + (wide ? 90 : 140),
                     bottom: MediaQuery.paddingOf(context).bottom + (wide ? 24 : 84),
                     width: LetterStrip.width,

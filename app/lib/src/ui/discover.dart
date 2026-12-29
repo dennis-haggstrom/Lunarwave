@@ -144,6 +144,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         hintStyle: tv ? const TextStyle(fontSize: 14.5, color: Pal.quiet) : null,
         isDense: tv,
         prefixIcon: Icon(Icons.search_rounded, color: Pal.quiet, size: tv ? 20 : null),
+        prefixIconConstraints: tv ? const BoxConstraints(minWidth: 44, minHeight: 40) : null,
         suffixIcon: searching && !tv
             ? IconButton(
                 tooltip: tr('Clear'),
@@ -157,7 +158,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         filled: true,
         fillColor: Pal.glass,
         constraints: tv ? const BoxConstraints(minHeight: 40, maxHeight: 40) : null,
-        contentPadding: EdgeInsets.symmetric(vertical: tv ? 10 : 16),
+        contentPadding: EdgeInsets.symmetric(vertical: tv ? 11 : 16),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
       ),
     );

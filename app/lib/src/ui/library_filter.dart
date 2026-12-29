@@ -107,13 +107,14 @@ class FilterButton extends StatelessWidget {
 Future<void> openFilter(
   BuildContext context, {
   required LibraryFilter filter,
+  required Future<void> formats,
   required List<String> kinds,
   required String Function() sort,
   required ValueChanged<String> onSort,
   required int Function() left,
   required VoidCallback onChanged,
 }) {
-  Widget body(BuildContext ctx, bool sheet) => _FilterChoices(filter: filter, kinds: kinds, sort: sort, onSort: onSort, left: left, onChanged: onChanged, sheet: sheet);
+  Widget body(BuildContext ctx, bool sheet) => _FilterChoices(filter: filter, formats: formats, kinds: kinds, sort: sort, onSort: onSort, left: left, onChanged: onChanged, sheet: sheet);
   final phone = !Device.isTv && MediaQuery.sizeOf(context).width < 700;
   return phone
       ? showModalBottomSheet<void>(
@@ -135,19 +136,28 @@ Future<void> openFilter(
 
 class _FilterChoices extends StatefulWidget {
   final LibraryFilter filter;
+  final Future<void> formats;
   final List<String> kinds;
   final String Function() sort;
   final ValueChanged<String> onSort;
   final int Function() left;
   final VoidCallback onChanged;
   final bool sheet;
-  const _FilterChoices({required this.filter, required this.kinds, required this.sort, required this.onSort, required this.left, required this.onChanged, required this.sheet});
+  const _FilterChoices({required this.filter, required this.formats, required this.kinds, required this.sort, required this.onSort, required this.left, required this.onChanged, required this.sheet});
 
   @override
   State<_FilterChoices> createState() => _FilterChoicesState();
 }
 
 class _FilterChoicesState extends State<_FilterChoices> {
+  @override
+  void initState() {
+    super.initState();
+    widget.formats.then((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   void _set(VoidCallback change) {
     setState(change);
     widget.onChanged();
@@ -161,7 +171,7 @@ class _FilterChoicesState extends State<_FilterChoices> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(title, style: const TextStyle(fontSize: 13.5, color: Pal.quiet, fontWeight: FontWeight.w500)),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: widget.sheet ? 2 : 8, children: chips),
+          Wrap(spacing: 8, runSpacing: 8, children: chips),
         ]),
       );
 

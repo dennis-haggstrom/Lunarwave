@@ -1581,8 +1581,11 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
         return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (above && live != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Align(alignment: Alignment.centerRight, child: live)),
           Row(children: [
-            _picture(c, now, narrow ? 104 : 148),
-            const SizedBox(width: 16),
+            // The smallest phones need the room for the programme's name.
+            if (MediaQuery.sizeOf(context).width >= 350 * context.textGrowth) ...[
+              _picture(c, now, narrow ? 104 : 148),
+              const SizedBox(width: 16),
+            ],
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 Text('${c.number} · ${c.name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: small.copyWith(fontWeight: FontWeight.w600)),

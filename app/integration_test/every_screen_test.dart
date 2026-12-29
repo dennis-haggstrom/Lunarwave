@@ -36,7 +36,7 @@ import 'package:palantiri/src/ui/server_page.dart';
 import 'package:palantiri/src/ui/server_work.dart';
 import 'package:palantiri/src/ui/show_page.dart';
 import 'package:palantiri/src/ui/sign_in.dart';
-import 'package:palantiri/src/ui/widgets.dart' show TvField;
+import 'package:palantiri/src/ui/widgets.dart' show PosterCard, TvField;
 import 'package:palantiri/src/ui/year_page.dart';
 import 'package:palantiri/src/words.dart';
 

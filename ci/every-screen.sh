@@ -52,6 +52,9 @@ for n, (item, path, title) in enumerate(db.execute("SELECT id, path, title FROM 
                (n, f"/downloads/{n}.mkv", f"/downloads/{n}.mkv", item, title, state, size * 2,
                 "2020-01-01T00:00:00Z" if state == "copying" else "2100-01-01T00:00:00Z", f"{size}:{int(m.st_mtime)}",
                 {"ready": long_note, "failed": "the disk is full. Make room and run it again"}.get(state, "")))
+# Every third film in Dolby Vision, every second with Atmos, for the filter.
+db.execute("INSERT OR REPLACE INTO file_formats (kind, item_id, source, vision, atmos) SELECT 'movie', id, size_bytes || ' ' || path, id % 3 = 0, id % 2 = 0 FROM movies")
+db.execute("INSERT OR REPLACE INTO file_formats (kind, item_id, source, vision, atmos) SELECT 'show', s.id, 'x', 1, 1 FROM shows s")
 db.commit()
 PY
 
