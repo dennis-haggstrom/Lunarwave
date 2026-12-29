@@ -1459,6 +1459,13 @@ class _PlayerPageState extends State<PlayerPage> {
     while (_seeking != null) {
       await _seeking;
     }
+    // Android's player takes a jump and loads it afterwards: the next one
+    // waits until the picture is there, so a TV never has two under way.
+    if (_exo && _dragFrom == null && _player.state.buffering && DateTime.now().difference(_landedAt) < const Duration(seconds: 3)) {
+      _seekCommit?.cancel();
+      _seekCommit = Timer(const Duration(milliseconds: 150), _commitSeek);
+      return;
+    }
     final target = _seekTarget;
     if (target == null || !mounted) return;
     // Paused: the chapter strip follows to where it jumped.
