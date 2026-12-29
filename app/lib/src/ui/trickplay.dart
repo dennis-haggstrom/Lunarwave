@@ -81,7 +81,7 @@ class Trickplay extends ChangeNotifier {
       }
     } catch (_) {}
     if (_disposed || ++_tries > 20) return;
-    _retry = Timer(Duration(seconds: _tries < 4 ? 20 : 60), _load);
+    _retry = Timer(Duration(seconds: _tries < 6 ? 10 : 60), _load);
   }
 
   /// The bytes of pictures held open now.

@@ -147,7 +147,7 @@ class FactsLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-        facts.map((f) => f.replaceAll(' ', '\u00A0')).join('\u00A0\u00A0· '),
+        facts.map((f) => f.replaceAll(' ', '\u00A0')).join('\u00A0\u00A0·  '),
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 14.5, height: 1.5, fontWeight: FontWeight.w500, color: Color(0xFFD9D9E0)),

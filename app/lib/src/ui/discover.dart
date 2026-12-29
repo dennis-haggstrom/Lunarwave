@@ -158,7 +158,7 @@ class _DiscoverSectionState extends State<DiscoverSection> {
         filled: true,
         fillColor: Pal.glass,
         constraints: tv ? const BoxConstraints(minHeight: 40, maxHeight: 40) : null,
-        contentPadding: EdgeInsets.symmetric(vertical: tv ? 11 : 16),
+        contentPadding: tv ? const EdgeInsets.only(top: 13, bottom: 9) : const EdgeInsets.symmetric(vertical: 16),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
       ),
     );
