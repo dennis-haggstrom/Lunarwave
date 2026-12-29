@@ -124,7 +124,7 @@ pub async fn direct(path: String, req: Request) -> Result<Response, ApiError> {
     let res = ServeFile::new(path)
         .oneshot(req)
         .await
-        .map_err(|e| anyhow::anyhow!(e))?;
+        .unwrap_or_else(|never| match never {});
     Ok(res.into_response())
 }
 

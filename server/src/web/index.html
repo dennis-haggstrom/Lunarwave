@@ -389,6 +389,14 @@
     .panel:has(> table), .panel:has(table) { overflow-x: auto; }
     table { min-width: 560px; } th { white-space: nowrap; overflow-wrap: normal; }
     main { overflow-x: hidden; }
+    /* Channel groups: everything about a group in one card, nothing off to the side. */
+    table.groups { min-width: 0; display: block; } .groups thead { display: none; } .groups tbody { display: block; }
+    .groups tr { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 16px; padding: 14px 0; align-items: center; }
+    .groups td { padding: 0 !important; border: 0 !important; } .groups td:nth-child(1) { grid-column: 1 / 3; } .groups td:nth-child(1) .ellipsis { max-width: 62vw !important; }
+    .groups td:nth-child(2) { justify-self: end; } .groups td:nth-child(3) { grid-column: 1 / -1; } .groups td[data-l="PPV"] { grid-column: 1 / 2; } .groups td:last-child { grid-column: 2 / -1; justify-self: end; } .groups td select { max-width: 100%; width: 100%; }
+    .groups td[data-l] { display: flex; align-items: center; gap: 7px; font-size: 12.5px; } .groups td[data-l]::before { content: attr(data-l); }
+    .groups tr { border-bottom: 1px solid rgba(255,255,255,.07); } .groups tr:last-child { border: 0; } .groups td[colspan] { grid-column: 1 / -1 !important; }
+    .panel h3:has(#gf) { flex-wrap: wrap; } #gf { max-width: none !important; width: 100%; font: 15px Inter, sans-serif; }
     dialog { max-width: calc(100vw - 20px); }
   }
   /* ===== Lunarwave look (Dec 25): night sky, floating menu, moons and waves ===== */
@@ -1702,15 +1710,15 @@ async function livetv(main) {
     ${s.last_error ? `<div class="panel" style="margin-bottom:14px;color:#ffb59e">${esc(s.last_error)}</div>` : ''}
     ${s.configured ? `<div class="muted small" style="margin:-10px 0 16px">${tr('Updated {0} · {1}', [ago(s.last_refresh), s.mode === 'xtream' ? tr('Xtream login') : tr('M3U link')])}</div>` : ''}
     <div class="panel"><h3 style="justify-content:space-between">${tr('Channel groups')} <input aria-label="${tr('Find a group or country')}" type="text" id="gf" placeholder="${tr('Find a group or country')}" style="max-width:280px;padding:10px 16px"></h3>
-      <table><thead><tr><th>${tr('Group')}</th><th>${tr('Channels')}</th><th>${tr('Country')}</th><th>PPV</th><th>${tr('Shown')}</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
+      <table class="groups"><thead><tr><th>${tr('Group')}</th><th>${tr('Channels')}</th><th>${tr('Country')}</th><th>PPV</th><th>${tr('Shown')}</th></tr></thead><tbody id="gt"></tbody></table></div></div>`;
   const draw = () => {
     const f = filter.toLowerCase();
     $('#gt').innerHTML = g.groups.filter(x => !f || x.name.toLowerCase().includes(f) || countryName(x.country || x.detected_country).toLowerCase().includes(f)).map(x => `
       <tr class="${x.hidden ? 'dim' : ''}" data-g="${esc(x.name)}"><td><b>${esc(x.name)}</b><div class="muted small ellipsis" style="max-width:min(420px,24vw)">${esc(x.samples.join(', '))}</div></td>
       <td>${x.count}</td>
       <td><select data-k="country"><option value="">${tr('Automatic ({0})', [esc(countryName(x.detected_country))])}</option>${g.countries.map(c => `<option value="${esc(c.code)}" ${x.country === c.code ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></td>
-      <td><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>
-      <td><input type="checkbox" class="toggle" data-k="shown" ${x.hidden ? '' : 'checked'}></td></tr>`).join('') || '<tr><td colspan="5" class="muted">' + tr('No groups.') + '</td></tr>';
+      <td data-l="PPV"><input type="checkbox" class="toggle" data-k="ppv" ${(x.ppv ?? x.detected_ppv) ? 'checked' : ''}></td>
+      <td data-l="${tr('Shown')}"><input type="checkbox" class="toggle" data-k="shown" ${x.hidden ? '' : 'checked'}></td></tr>`).join('') || '<tr><td colspan="5" class="muted">' + tr('No groups.') + '</td></tr>';
     $('#gt').querySelectorAll('tr[data-g]').forEach(line => line.querySelectorAll('[data-k]').forEach(el => el.onchange = async () => {
       const x = g.groups.find(y => y.name === line.dataset.g);
       const country = $('[data-k=country]', line).value || null;

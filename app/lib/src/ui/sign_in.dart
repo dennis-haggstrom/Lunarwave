@@ -206,7 +206,10 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
                   : const SizedBox(key: ValueKey('w'), height: 64, child: Center(child: CircularProgressIndicator(strokeWidth: 2.4))))
               : Container(
                   key: ValueKey(c.code),
-                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  // As wide as the button below. The space after the last
+                  // letter is evened out on the left.
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(8, 18, 0, 18),
                   decoration: BoxDecoration(color: Pal.glass, borderRadius: BorderRadius.circular(20)),
                   child: Text(
                     c.code,
@@ -378,7 +381,7 @@ class _SignInPageState extends State<SignInPage> with SingleTickerProviderStateM
           moon: wide ? const Alignment(.44, -.28) : low ? const Alignment(.8, -.88) : const Alignment(0, -.62),
           radius: wide ? math.min(size.width * .11, size.height * .2) : low ? 22 : math.min(size.width * .17, size.height * .09),
           horizon: wide ? .64 : .36,
-          rays: wide ? 22 : 3,
+          rays: wide ? 22 : 2,
         ),
         Padding(
           padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),

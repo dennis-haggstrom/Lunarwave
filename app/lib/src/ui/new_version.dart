@@ -52,6 +52,7 @@ class _FilmVersionState extends State<FilmVersion> {
   Future<void> _look() async {
     final s = SessionScope.read(context);
     if (s.token == null) return;
+    var away = false;
     if (ModalRoute.of(context)?.isCurrent ?? true) {
       try {
         final v = await NewVersion.film(s, widget.id);
@@ -66,9 +67,10 @@ class _FilmVersionState extends State<FilmVersion> {
       } catch (_) {
         // The server is away: what was shown stays, and it looks again.
         if (!mounted) return;
+        away = true;
       }
     }
-    if (_v?.moving ?? false) _timer = Timer(const Duration(seconds: 5), _look);
+    if (away || (_v?.moving ?? false)) _timer = Timer(Duration(seconds: away ? 15 : 5), _look);
   }
 
   @override
