@@ -246,7 +246,7 @@ class _CatchUpPlayerPageState extends State<CatchUpPlayerPage> {
   @override
   Widget build(BuildContext context) {
     final p = widget.programme;
-    final desktop = Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+    final desktop = !const bool.fromEnvironment('PALANTIRI_FORCE_PHONE') && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(children: [

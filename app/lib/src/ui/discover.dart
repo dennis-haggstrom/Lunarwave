@@ -620,12 +620,12 @@ class _FoundSheetState extends State<_FoundSheet> {
                   child: Stack(fit: StackFit.expand, children: [
                     Art(item.backdropUrl ?? item.posterUrl),
                     const DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
+                      decoration: FadeBox(
+                        gradient: SoftFade(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [Color(0x00111114), Color(0xFF111114)],
-                          stops: [0.2, 1], transform: SoftFade(),
+                          stops: [0.2, 1],
                         ),
                       ),
                     ),

@@ -815,11 +815,11 @@ class _HomePageState extends State<HomePage> {
                         ? list
                         : ShaderMask(
                             // A short fade under the bar, over before a row's heading.
-                            shaderCallback: (r) => LinearGradient(
+                            shaderCallback: (r) => SoftFade(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
                               colors: const [Colors.transparent, Colors.black],
-                              stops: [0, (12 / r.height).clamp(0.0, 1.0)], transform: const SoftFade(),
+                              stops: [0, (12 / r.height).clamp(0.0, 1.0)],
                             ).createShader(r),
                             blendMode: BlendMode.dstIn,
                             child: list,
@@ -935,7 +935,7 @@ class _AccountButton extends StatelessWidget {
           shape: const CircleBorder(),
           clipBehavior: Clip.antiAlias,
           child: Ink(
-            decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Pal.waveColors)),
+            decoration: const FadeBox(gradient: SoftFade(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: Pal.waveColors)),
             child: InkWell(
             onTap: () => SettingsPage.open(context),
             focusColor: const Color(0x99FFFFFF),
@@ -1099,24 +1099,24 @@ class _SpotlightState extends State<_Spotlight> {
                   },
                 )),
               DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                decoration: FadeBox(
+                  gradient: SoftFade(
                     begin: Alignment.centerLeft,
                     end: Alignment.centerRight,
                     colors: phone
                         ? const [Color(0x9908090D), Colors.transparent]
                         : const [Color(0xF008090D), Color(0x9908090D), Colors.transparent],
-                    stops: phone ? const [0, 0.7] : const [0, 0.38, 0.72], transform: const SoftFade(),
+                    stops: phone ? const [0, 0.7] : const [0, 0.38, 0.72],
                   ),
                 ),
               ),
               const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                decoration: FadeBox(
+                  gradient: SoftFade(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Color(0x6608090D), Colors.transparent, Color(0xCC08090D), Color(0xFF08090D)],
-                    stops: [0, 0.22, 0.78, 1], transform: SoftFade(),
+                    stops: [0, 0.22, 0.78, 1],
                   ),
                 ),
               ),
@@ -1517,8 +1517,8 @@ class _Rail extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
         width: width,
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(colors: [Color(0xE608090D), Color(0x0008090D)]),
+        decoration: const FadeBox(
+          gradient: SoftFade(colors: [Color(0xE608090D), Color(0x0008090D)]),
         ),
         child: SafeArea(
           right: false,
@@ -1666,8 +1666,8 @@ class _SkeletonState extends State<_Skeleton> with SingleTickerProviderStateMixi
           Container(
             height: _spotlightHeight(context),
             padding: EdgeInsets.fromLTRB(pad, 0, 0, phone ? 30 : 64),
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x0FFFFFFF), Color(0x00FFFFFF)]),
+            decoration: const FadeBox(
+              gradient: SoftFade(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x0FFFFFFF), Color(0x00FFFFFF)]),
             ),
             alignment: Alignment.bottomLeft,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [

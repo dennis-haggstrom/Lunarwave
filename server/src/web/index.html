@@ -519,7 +519,7 @@
   @media (max-width: 1100px) { .band { grid-template-columns: repeat(2, 1fr); } }
   /* Between a phone and a laptop: a wide table scrolls inside its own box,
      never the whole page. */
-  @media (max-width: 1100px) { .panel:has(table) { overflow-x: auto; } td select { max-width: 190px; } }
+  @media (max-width: 1100px) { .panel:has(table) { overflow-x: auto; } td select { max-width: min(190px, 19vw); } }
   @media (max-width: 700px) {
     #app { grid-template-columns: minmax(0, 1fr); }
     .side { top: auto; bottom: calc(10px + env(safe-area-inset-bottom)); left: 10px; right: 10px; height: auto; margin: 0; padding: 6px; border-radius: 32px; background: rgba(26,29,40,.98); box-shadow: 0 10px 40px rgba(0,0,0,.66); }

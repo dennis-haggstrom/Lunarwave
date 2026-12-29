@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:io' show Platform;
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -286,7 +287,7 @@ class _LiveTvSectionState extends State<LiveTvSection> {
               ]),
             ),
           ),
-          if (compact && ready) ...tools,
+          if (compact && ready) ...[const SizedBox(width: 10), ...tools],
           // Not set up yet: the Admin's settings button sits here; once
           // there are channels it moves to the row with the tabs.
           if (admin && (l == null || !l.configured || l.channels.isEmpty))
@@ -541,7 +542,7 @@ class _NowPanel extends StatelessWidget {
         child: Stack(fit: StackFit.expand, children: [
           MoonSea(moon: Alignment(narrow ? .72 : .6, -.4), radius: narrow ? 34 : 62, horizon: .72),
           const DecoratedBox(
-            decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x0008090D)], stops: [0, .5, .8], transform: SoftFade())),
+            decoration: FadeBox(gradient: SoftFade(colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x0008090D)], stops: [0, .5, .8])),
           ),
           Padding(
             padding: EdgeInsets.all(narrow ? 22 : 32),
@@ -785,12 +786,14 @@ class GuideGrid extends StatelessWidget {
   double get _startX => (((_nowSecs() - 1800) - guide.from) / 60 * _pxPerMin).clamp(0, double.infinity).toDouble();
 
   static const _pxPerMin = 5.0;
-  static const _rowH = 72.0;
+  /// Room for two lines, also with large text.
+  static double _rowOf(BuildContext context) => 72 * math.max(1, (1 + context.textGrowth) / 2);
   static const _side = 210.0;
 
   @override
   Widget build(BuildContext context) {
     final rows = {for (final r in guide.rows) r.channelId: r.programmes};
+    final rowH = _rowOf(context);
     final from = guide.from;
     final width = (guide.to - from) / 60 * _pxPerMin;
     final t = _nowSecs();
@@ -816,7 +819,7 @@ class GuideGrid extends StatelessWidget {
             MouseRegion(
               onEnter: (_) => onHover?.call(i),
               child: SizedBox(
-              height: _rowH,
+              height: rowH,
               child: Stack(children: [
                 for (final p in rows[c.id] ?? const <ProgrammeInfo>[])
                   Positioned(
@@ -853,9 +856,9 @@ class GuideGrid extends StatelessWidget {
             bottom: 0,
             child: Container(
               width: 3,
-              decoration: BoxDecoration(
+              decoration: FadeBox(
                 borderRadius: BorderRadius.circular(2),
-                gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: Pal.waveColors),
+                gradient: const SoftFade(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: Pal.waveColors),
               ),
             ),
           ),
@@ -871,7 +874,7 @@ class GuideGrid extends StatelessWidget {
             const SizedBox(height: 34),
             for (final (i, c) in channels.indexed)
               SizedBox(
-                height: _rowH,
+                height: rowH,
                 child: Padding(
                   padding: const EdgeInsets.only(right: 10, top: 4, bottom: 4),
                   child: Lift(
@@ -1002,7 +1005,8 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
   ChannelInfo get _channel => widget.channels[_index];
 
   // ---- computers: sound and full screen ----
-  static final bool _desktop = !Device.isTv && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+  static final bool _desktop =
+      !Device.isTv && !const bool.fromEnvironment('PALANTIRI_FORCE_PHONE') && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
   static const _mkChannel = MethodChannel('com.alexmercerind/media_kit_video');
   bool _fullscreen = false;
   late final Session _session = SessionScope.read(context);
@@ -1351,7 +1355,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     // Paused: they stay until it plays again.
     if (_paused) return;
     // A screen reader needs time to find the buttons, so there they stay.
-    if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
+    if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation) return;
     _hide = Timer(const Duration(seconds: 5), () {
       if (mounted) {
         setState(() {
@@ -1520,6 +1524,19 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                 ]),
         );
 
+  /// Computers only.
+  Widget _soundAndScreen() => Row(mainAxisSize: MainAxisSize.min, children: [
+        // The arrow keys stay with the channels after the slider was used.
+        if (!_casting) ExcludeFocus(child: VolumeControl(player: _player, onChange: _showInfo, onMute: _mute)),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: _fullscreen ? tr('Leave full screen') : tr('Full screen'),
+          onPressed: _toggleFullscreen,
+          icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
+        ),
+        const SizedBox(width: 8),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final c = _channel;
@@ -1529,6 +1546,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
     // A phone held upright (or a small window): live and pause get a line of
     // their own.
     final narrow = MediaQuery.sizeOf(context).width < (_desktop ? 900 : 700);
+    final phone = context.narrow;
     return Scaffold(
       backgroundColor: _exo ? Colors.transparent : Colors.black,
       body: Focus(
@@ -1642,9 +1660,9 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                     opacity: _info ? 1 : 0,
                     duration: const Duration(milliseconds: 320),
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(36, 60, 36, 30),
-                      decoration: const BoxDecoration(
-                        gradient: LinearGradient(
+                      padding: phone ? const EdgeInsets.fromLTRB(16, 60, 16, 20) : const EdgeInsets.fromLTRB(36, 60, 36, 30),
+                      decoration: const FadeBox(
+                        gradient: SoftFade(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [Color(0x00000000), Color(0xE6000000)],
@@ -1653,10 +1671,14 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                       child: SafeArea(
                         top: false,
                         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          if (narrow) Padding(padding: const EdgeInsets.only(bottom: 12), child: _liveAndPause()),
+                          if (narrow)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Wrap(alignment: WrapAlignment.end, crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 8, children: [_liveAndPause(), if (_desktop) _soundAndScreen()]),
+                            ),
                           Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          ChannelLogo(c, size: 64),
-                          const SizedBox(width: 20),
+                          ChannelLogo(c, size: phone ? 48 : 64),
+                          SizedBox(width: phone ? 12 : 20),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                               Text('${c.number}  ${c.name}', style: const TextStyle(fontFamily: 'Outfit', fontSize: 22, fontWeight: FontWeight.w600)),
@@ -1687,21 +1709,7 @@ class _TvPlayerPageState extends State<TvPlayerPage> {
                           ),
                           const SizedBox(width: 16),
                           // One line: live, pause, sound, full screen.
-                          Row(mainAxisSize: MainAxisSize.min, children: [
-                            if (!narrow) _liveAndPause(),
-                            if (_desktop) ...[
-                              // The arrow keys stay with the channels after
-                              // the slider was used.
-                              if (!_casting) ExcludeFocus(child: VolumeControl(player: _player, onChange: _showInfo, onMute: _mute)),
-                              const SizedBox(width: 8),
-                              IconButton.filledTonal(
-                                tooltip: _fullscreen ? tr('Leave full screen') : tr('Full screen'),
-                                onPressed: _toggleFullscreen,
-                                icon: Icon(_fullscreen ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                          ]),
+                          if (!narrow) ...[_liveAndPause(), if (_desktop) _soundAndScreen()],
                           Column(mainAxisSize: MainAxisSize.min, children: [
                             IconButton.filledTonal(tooltip: tr('Channels'), onPressed: _openGuide, icon: const Icon(Icons.list_rounded)),
                             const SizedBox(height: 8),
@@ -1820,8 +1828,8 @@ class _MiniGuide extends StatelessWidget {
     final first = (cursor - shown ~/ 2).clamp(0, (n - shown).clamp(0, n));
     return Container(
       width: 420,
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(colors: [Color(0xF2000000), Color(0xCC000000), Color(0x00000000)], stops: [0, 0.75, 1], transform: SoftFade()),
+      decoration: const FadeBox(
+        gradient: SoftFade(colors: [Color(0xF2000000), Color(0xCC000000), Color(0x00000000)], stops: [0, 0.75, 1]),
       ),
       padding: const EdgeInsets.fromLTRB(28, 40, 40, 40),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

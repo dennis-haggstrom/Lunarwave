@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../words.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 import 'widgets.dart' show sized;
 
@@ -38,14 +39,6 @@ Float64List _place(Offset at, Offset to) => Float64List(16)
 
 ui.Shader _fade(Offset from, Offset to, List<Color> colors, List<double> stops) =>
     ui.Gradient.linear(Offset.zero, const Offset(1, 0), colors, stops, TileMode.clamp, _place(from, to - from));
-
-/// [box] as a path that isn't recognised as a plain box again (it has a
-/// second, empty part).
-Path _boxPath(RRect box) => Path()
-  ..addRRect(box)
-  ..moveTo(box.left + box.width / 2, box.top + box.height / 2)
-  ..relativeLineTo(.01, 0)
-  ..close();
 
 /// The logo at [t] seconds: every ray draws in and out, one after another.
 /// [period] is one wave; null keeps the rays at full length.
@@ -380,14 +373,14 @@ class _SkyPainter extends CustomPainter {
     final rnd = math.Random(5);
     final sky = Rect.fromLTWH(0, 0, w, z + 1);
     canvas.drawPath(
-        _boxPath(RRect.fromRectXY(sky, 0, 0)), Paint()..shader = _fade(Offset.zero, Offset(0, z), const [Color(0xFF05060F), Color(0xFF0E1640), Color(0xFF2B2F7D)], const [0, .6, 1]));
+        fadePath(RRect.fromRectXY(sky, 0, 0)), Paint()..shader = _fade(Offset.zero, Offset(0, z), const [Color(0xFF05060F), Color(0xFF0E1640), Color(0xFF2B2F7D)], const [0, .6, 1]));
     for (var i = 0; i < 220; i++) {
       canvas.drawCircle(Offset(rnd.nextDouble() * w, rnd.nextDouble() * z), .4 + rnd.nextDouble() * 1.1,
           Paint()..color = Colors.white.withValues(alpha: rnd.nextDouble() * .8));
     }
     canvas.save();
     canvas.clipRect(sky);
-    canvas.drawPath(_boxPath(RRect.fromRectXY(Rect.fromCircle(center: m, radius: r * 4.2), r * 4.2, r * 4.2)),
+    canvas.drawPath(fadePath(RRect.fromRectXY(Rect.fromCircle(center: m, radius: r * 4.2), r * 4.2, r * 4.2)),
         Paint()..shader = ui.Gradient.radial(Offset.zero, 1, const [Color(0x778EA2FF), Color(0x778EA2FF), Color(0x008EA2FF)], const [0, .19, 1],
             TileMode.clamp, _place(m, Offset(r * 4.2, 0))));
     canvas.drawCircle(m, r, Paint()..shader = ui.Gradient.linear(m - Offset(r, r), m + Offset(r, r), const [Colors.white, Color(0xFFC9D0F2)]));
@@ -407,7 +400,7 @@ class _SkyPainter extends CustomPainter {
 
     hills(z - h * .035, h * .018, const Color(0xFF1B2060), 1);
     hills(z - h * .012, h * .014, const Color(0xFF11153F), 3.5);
-    canvas.drawPath(_boxPath(RRect.fromLTRBXY(0, z, w, h, 0, 0)),
+    canvas.drawPath(fadePath(RRect.fromLTRBXY(0, z, w, h, 0, 0)),
         Paint()..shader = _fade(Offset(0, z), Offset(0, h), const [Color(0xFF1C2264), Color(0xFF0C1033), Color(0xFF05060C)], const [0, .35, 1]));
   }
 
@@ -440,7 +433,7 @@ class _LightPainter extends CustomPainter {
           ..shader = shader
           ..color = Colors.black.withValues(alpha: (1 - v) * .9);
       }
-      canvas.drawPath(_boxPath(RRect.fromRectAndRadius(Rect.fromLTWH(mx - rw / 2 + o, y, rw, th), Radius.circular(th / 2))), p);
+      canvas.drawPath(fadePath(RRect.fromRectAndRadius(Rect.fromLTWH(mx - rw / 2 + o, y, rw, th), Radius.circular(th / 2))), p);
     }
     final glint = Paint()..color = const Color(0x1A8EA2FF);
     for (var i = 0; i < 34; i++) {
@@ -673,7 +666,7 @@ class _RaysPainter extends CustomPainter {
       // Round on the way, square once they cover, so no gap shows.
       final gone = 1 - at(a) + at(b);
       canvas.drawPath(
-        _boxPath(RRect.fromRectAndRadius(rect, Radius.circular(h / 2 * gone.clamp(0.0, .2) * 5))),
+        fadePath(RRect.fromRectAndRadius(rect, Radius.circular(h / 2 * gone.clamp(0.0, .2) * 5))),
         Paint()..shader = _fade(rect.centerLeft, rect.centerRight, [c, Pal.black, Pal.black, c], const [0, .2, .8, 1]),
       );
     }
@@ -752,8 +745,8 @@ class _ArtTintState extends State<ArtTint> {
   Widget build(BuildContext context) => IgnorePointer(
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 900),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
+          decoration: FadeBox(
+            gradient: SoftFade(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Colors.transparent, (_color ?? Pal.black).withValues(alpha: _color == null ? 0 : .34)],

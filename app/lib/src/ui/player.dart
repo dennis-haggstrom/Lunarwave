@@ -1379,7 +1379,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _hideOverlay?.cancel();
     if (!_overlay) setState(() => _overlay = true);
     // A screen reader needs time to find the buttons, so there they stay.
-    if (MediaQuery.maybeAccessibleNavigationOf(context) ?? false) return;
+    if WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation return;
     _hideOverlay = Timer(const Duration(seconds: 4), () {
       if (mounted && _player.state.playing && _seekTarget == null) setState(() => _overlay = false);
     });
@@ -1758,10 +1758,10 @@ class _PlayerPageState extends State<PlayerPage> {
                   opacity: paused ? 1 : 0,
                   duration: const Duration(milliseconds: 300),
                   child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
+                    decoration: FadeBox(
+                      gradient: SoftFade(
                         colors: [Color(0xD9000000), Color(0x73000000), Color(0x00000000)],
-                        stops: [0, 0.32, 0.56], transform: SoftFade(),
+                        stops: [0, 0.32, 0.56],
                       ),
                     ),
                   ),
@@ -1769,12 +1769,12 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
               Positioned.fill(
                 child: IgnorePointer(child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: FadeBox(
+                    gradient: SoftFade(
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
                       colors: const [Color(0xEB000000), Color(0x66000000), Color(0x00000000)],
-                      stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32], transform: const SoftFade(),
+                      stops: paused ? const [0, 0.38, 0.58] : const [0, 0.16, 0.32],
                     ),
                   ),
                 )),
@@ -1971,7 +1971,8 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
         ]),
       ],
-      if ((_story ?? '').isNotEmpty) ...[
+      // A very low window has no room for it above the timeline.
+      if ((_story ?? '').isNotEmpty && (_tv || MediaQuery.sizeOf(context).height > 400 * context.textGrowth)) ...[
         const SizedBox(height: 10),
         Text(_story!, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, height: 1.45, color: Pal.quiet)),
       ],

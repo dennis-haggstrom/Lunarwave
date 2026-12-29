@@ -111,7 +111,7 @@ class _PlayerControlsState extends State<PlayerControls> {
   }
 
   /// A screen reader is on: the buttons stay, so there is time to find them.
-  bool get _spoken => mounted && (MediaQuery.maybeAccessibleNavigationOf(context) ?? false);
+  bool get _spoken => mounted && WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.accessibleNavigation;
 
   void _later() {
     _hide?.cancel();
@@ -245,12 +245,12 @@ class _PlayerControlsState extends State<PlayerControls> {
               icon: Icon(icon, color: white),
             );
         return Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
+          decoration: const FadeBox(
+            gradient: SoftFade(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [Color(0xA6000000), Color(0x00000000), Color(0x00000000), Color(0xC7000000)],
-              stops: [0, 0.22, 0.6, 1], transform: SoftFade(),
+              stops: [0, 0.22, 0.6, 1],
             ),
           ),
           padding: EdgeInsets.fromLTRB(safe.left + 12, safe.top + 8, safe.right + 12, safe.bottom + 10),

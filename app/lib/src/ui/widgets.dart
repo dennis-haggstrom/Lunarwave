@@ -311,8 +311,8 @@ class Poster extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = wide ? (film.backdropUrl ?? film.posterUrl) : film.posterUrl;
     final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      decoration: const FadeBox(
+        gradient: SoftFade(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [Color(0xFF252A3C), Color(0xFF12141D)],
@@ -554,12 +554,12 @@ class ResumeCard extends StatelessWidget {
             children: [
               Poster(film, wide: true, label: false),
               const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                decoration: FadeBox(
+                  gradient: SoftFade(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [Colors.transparent, Color(0xE6000000)],
-                    stops: [0.4, 1], transform: SoftFade(),
+                    stops: [0.4, 1],
                   ),
                 ),
               ),
@@ -614,8 +614,8 @@ class Art extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final placeholder = Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF252A3C), Color(0xFF12141D)]),
+      decoration: const FadeBox(
+        gradient: SoftFade(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF252A3C), Color(0xFF12141D)]),
       ),
       padding: const EdgeInsets.all(14),
       alignment: label != null ? Alignment.bottomLeft : Alignment.center,
@@ -829,12 +829,12 @@ class EpisodeCard extends StatelessWidget {
           child: Stack(fit: StackFit.expand, children: [
             Art(e.stillUrl ?? e.backdropUrl, icon: Icons.tv_rounded),
             const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
+              decoration: FadeBox(
+                gradient: SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.transparent, Color(0xE6000000)],
-                  stops: [0.35, 1], transform: SoftFade(),
+                  stops: [0.35, 1],
                 ),
               ),
             ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
@@ -88,7 +89,7 @@ class _ShowPageState extends State<ShowPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (m.cast.isNotEmpty) ...[
             heading(tr('Cast')),
-            SideRow(height: 170, pad: 0, gap: 16, itemCount: m.cast.length, itemBuilder: (_, i) => CastCard(person: m.cast[i])),
+            SideRow(height: 104 + 66 * math.max(1, context.textGrowth), pad: 0, gap: 16, itemCount: m.cast.length, itemBuilder: (_, i) => CastCard(person: m.cast[i])),
             const SizedBox(height: 28),
           ],
           if (m.similar.isNotEmpty) ...[
@@ -168,11 +169,11 @@ class _ShowPageState extends State<ShowPage> {
               right: 0,
               height: size.height * (Device.isTv ? 0.7 : 0.9),
               child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
+                shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.4, 1], transform: SoftFade(),
+                  stops: [0.4, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(opacity: Device.isTv ? 0.5 : 0.85, child: WideArt(child: CachedNetworkImage(imageUrl: sized(show.backdropUrl!, screenImageWidth(context)), memCacheWidth: screenImageWidth(context), fit: BoxFit.cover))),
@@ -184,10 +185,10 @@ class _ShowPageState extends State<ShowPage> {
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: FadeBox(
+                    gradient: SoftFade(
                       colors: [Color(0xCC08090D), Color(0x5508090D), Color(0x1108090D)],
-                      stops: [0, 0.55, 1], transform: SoftFade(),
+                      stops: [0, 0.55, 1],
                     ),
                   ),
                 ),
@@ -427,7 +428,7 @@ class _EpisodeRow extends StatelessWidget {
         child: Stack(fit: StackFit.expand, children: [
           e.stillUrl == null
               ? const DecoratedBox(
-                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF252A3C), Color(0xFF12141D)])),
+                  decoration: FadeBox(gradient: SoftFade(colors: [Color(0xFF252A3C), Color(0xFF12141D)])),
                   child: Icon(Icons.tv_rounded, color: Color(0x33FFFFFF), size: 30),
                 )
               : netImage(e.stillUrl!, width: 480, fallback: const ColoredBox(color: Color(0xFF161925))),

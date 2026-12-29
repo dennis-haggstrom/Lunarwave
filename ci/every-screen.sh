@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Opens the app's pages at every kind of screen (phones, tablets, windows,
+# monitors, TVs), in English and Swedish, with normal and large text, against
+# a made-up library. Fails and names the page when something doesn't fit:
+# app/integration_test/every_screen_test.dart does the looking.
+#
+# Usage: ci/every-screen.sh <server binary> [out dir]
+#   AS=phone    as a phone or tablet, a computer (computer) or a TV (tv)
+#   ONLY=side   only the screens with these words in their name (comma between)
+#   PAGES=film   only the pages with these words in their name, after the tabs
+#   PICTURES=1  saves a picture of every page in the out dir
+set -euo pipefail
+cd "$(dirname "$0")/.."
+SERVER=$(realpath "$1"); OUT=$(mkdir -p "${2:-every-screen}" && realpath "${2:-every-screen}")
+WORK=$(mktemp -d); PORT=${PORT:-8451}; LIB=$((PORT + 1)); BASE=http://127.0.0.1:$PORT; AS=${AS:-computer}
+cleanup() { kill ${SRV_PID:-} ${LIB_PID:-} 2>/dev/null || true; rm -rf "$WORK"; }
+trap cleanup EXIT
+[ -z "${PICTURES:-}" ] || export PICTURES="$OUT/pictures"
+
+python3 ci/pretend-library.py "$WORK/library" "$LIB" >"$OUT/library.log" 2>&1 & LIB_PID=$!
+for _ in $(seq 60); do grep -q ready "$OUT/library.log" && break; sleep 1; done
+mkdir -p "$WORK/data"
+LUNARWAVE_LISTEN=127.0.0.1:$PORT LUNARWAVE_DATA="$WORK/data" LUNARWAVE_HWACCEL=none \
+  LUNARWAVE_MOVIES="$WORK/library/movies" LUNARWAVE_SHOWS="$WORK/library/shows" \
+  TMDB_API_KEY=pretend TMDB_API_URL="http://127.0.0.1:$LIB/3" TMDB_IMAGE_URL="http://127.0.0.1:$LIB/t/p" \
+  "$SERVER" >"$OUT/server.log" 2>&1 & SRV_PID=$!
+for _ in $(seq 60); do curl -sf "$BASE/api/health" >/dev/null && break; sleep 1; done
+TOKEN=""
+for _ in $(seq 30); do
+  TOKEN=$(curl -s -X POST "$BASE/api/setup" -H 'Content-Type: application/json' -d '{"name":"Admin","password":"every-screen-test","device":"ci"}' \
+    | python3 -c 'import json,sys; print(json.load(sys.stdin).get("token",""))' 2>/dev/null || true)
+  [ -n "$TOKEN" ] && break; sleep 1
+done
+[ -n "$TOKEN" ] || { echo "Could not create the Admin account"; tail "$OUT/server.log"; exit 1; }
+auth=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
+curl -sf -X PUT "$BASE/api/livetv/settings" "${auth[@]}" -d "{\"mode\":\"m3u\",\"m3u_url\":\"http://127.0.0.1:$LIB/list.m3u\",\"xmltv_url\":\"http://127.0.0.1:$LIB/guide.xml\"}" >/dev/null
+curl -sf -X POST "$BASE/api/livetv/refresh" "${auth[@]}" >/dev/null || true
+for _ in $(seq 60); do
+  [ "$(curl -sf "${auth[@]}" "$BASE/api/movies" | python3 -c 'import json,sys; print(sum(1 for f in json.load(sys.stdin) if f["poster_url"]))')" = 30 ] && break; sleep 1
+done
+for _ in $(seq 60); do curl -sf "${auth[@]}" "$BASE/api/collections" | grep -q Northern && break; sleep 1; done
+
+# The app signed in, as it is on somebody's device.
+export XDG_DATA_HOME="$WORK/xdg"; mkdir -p "$XDG_DATA_HOME/app.palantiri.palantiri"
+cat >"$XDG_DATA_HOME/app.palantiri.palantiri/shared_preferences.json" <<JSON
+{"flutter.server":"$BASE","flutter.token":"$TOKEN","flutter.seen_change":9999,"flutter.ask_who":false,"flutter.seasonal":false,"flutter.moving_home":false}
+JSON
+cd app
+case $AS in
+  tv) AS_ONE=(--dart-define=PALANTIRI_FORCE_TV=true) ;;
+  phone) AS_ONE=(--dart-define=PALANTIRI_FORCE_PHONE=true) ;;
+  *) AS_ONE=() ;;
+esac
+xvfb-run -a -s "-screen 0 1600x1000x24" flutter test integration_test/every_screen_test.dart -d linux "${AS_ONE[@]}" 2>&1 | tee "$OUT/app.log" | grep -vE "libEGL|MESA" || {
+  echo; grep "DOES NOT FIT" "$OUT/app.log" || true; exit 1
+}

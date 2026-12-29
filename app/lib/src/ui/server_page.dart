@@ -330,7 +330,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
             height: 200,
             child: Stack(fit: StackFit.expand, children: [
               const MoonSea(moon: Alignment(.62, -.42), radius: 40, horizon: .7),
-              const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xB308090D), Color(0x0008090D)], stops: [0, .75], transform: SoftFade()))),
+              const DecoratedBox(decoration: FadeBox(gradient: SoftFade(colors: [Color(0xB308090D), Color(0x0008090D)], stops: [0, .75]))),
               Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -357,10 +357,11 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
         ]),
         for (final d in (o['disks'] as List).cast<Map>()) ...[
           const SizedBox(height: 18),
-          Row(children: [
-            Expanded(child: Text(tr(d['name'] as String), style: const TextStyle(fontSize: 14.5))),
+          // Below each other when large text needs it.
+          SizedBox(width: double.infinity, child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 12, runSpacing: 2, children: [
+            Text(tr(d['name'] as String), style: const TextStyle(fontSize: 14.5)),
             Quiet(tr('{0} free of {1}', [sizeText(d['free_bytes'] as num), sizeText(d['total_bytes'] as num)])),
-          ]),
+          ])),
           const SizedBox(height: 8),
           Bar((d['total_bytes'] as num) == 0 ? 0 : 1 - (d['free_bytes'] as num) / (d['total_bytes'] as num),
               color: (d['free_bytes'] as num) < 10e9 ? Pal.amber : null),

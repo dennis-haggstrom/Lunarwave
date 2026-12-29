@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../device.dart';
 import '../session.dart';
+import 'screen_scale.dart';
 import 'theme.dart';
 
 /// The night sky behind every page. A kids profile gets soft colour in the
@@ -20,15 +21,15 @@ class Backdrop extends StatelessWidget {
     final kid = s?.isKid ?? false;
     final snow = (s?.seasonal ?? false) && DateTime.now().month == 12 && !Device.lite;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: FadeBox(
         color: Pal.black,
         gradient: kid
-            ? const RadialGradient(center: Alignment(-0.9, -1), radius: 1.3, colors: [Color(0x332F7DD9), Color(0x0008090D)])
+            ? const SoftGlow(center: Alignment(-0.9, -1), radius: 1.3, colors: [Color(0x332F7DD9), Color(0x0008090D)])
             : null,
       ),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: kid ? const RadialGradient(center: Alignment(1, 1), radius: 1.2, colors: [Color(0x33FF8A3C), Color(0x0008090D)]) : null,
+        decoration: FadeBox(
+          gradient: kid ? const SoftGlow(center: Alignment(1, 1), radius: 1.2, colors: [Color(0x33FF8A3C), Color(0x0008090D)]) : null,
         ),
         child: snow ? Stack(fit: StackFit.passthrough, children: [const Positioned.fill(child: Snow()), child]) : child,
       ),

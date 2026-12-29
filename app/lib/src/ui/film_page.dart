@@ -140,7 +140,8 @@ class _FilmPageState extends State<FilmPage> {
             style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05),
           )
         else
-          Text(f.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+          Text(f.title, maxLines: tv ? 2 : (wide ? 3 : 4), overflow: TextOverflow.ellipsis,
+              textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15),
               style: TextStyle(fontFamily: 'Outfit', fontSize: tv ? 34 : (wide ? 48 : 34), fontWeight: FontWeight.w600, letterSpacing: -1.2, height: 1.05)),
         SizedBox(height: tv ? 8 : 12),
         // The facts as small chips, like on Home.
@@ -249,11 +250,11 @@ class _FilmPageState extends State<FilmPage> {
               right: 0,
               height: size.height * 0.92,
               child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
+                shaderCallback: (r) => const SoftFade(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [Colors.white, Colors.transparent],
-                  stops: [0.45, 1], transform: SoftFade(),
+                  stops: [0.45, 1],
                 ).createShader(r),
                 blendMode: BlendMode.dstIn,
                 child: Opacity(
@@ -268,12 +269,12 @@ class _FilmPageState extends State<FilmPage> {
             const Positioned.fill(
               child: IgnorePointer(
                 child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
+                  decoration: FadeBox(
+                    gradient: SoftFade(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
                       colors: [Color(0xCC08090D), Color(0x6608090D), Color(0x2208090D)],
-                      stops: [0, 0.55, 1], transform: SoftFade(),
+                      stops: [0, 0.55, 1],
                     ),
                   ),
                 ),
