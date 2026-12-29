@@ -404,7 +404,7 @@ fn quality_flow_only_differs_in_the_picture() {
     let mut p = release();
     dolby_vision(&mut p, 7, "60000000");
     let (plan, other) = (run(&p), hevc(&p));
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(22), dolby: true });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), dolby: true });
     assert_eq!((plan.audio, plan.subs, plan.arr_import), (other.audio, other.subs, other.arr_import));
     // Below the ceiling it is left alone.
     dolby_vision(&mut p, 8, "24000000");
