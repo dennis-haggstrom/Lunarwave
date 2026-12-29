@@ -127,6 +127,21 @@ for c in first second third; do
   sleep 20; moving "$c-late" || bad=1
   key $down
 done
+playing() { adb shell dumpsys audio | grep AudioPlaybackConfiguration | grep -q state:started; }
+front() { adb shell dumpsys window | grep mCurrentFocus | grep -q $APP; }
+# Android's Home: the sound stops; back in the app the channel plays again.
+sleep 8
+for i in 1 2 3; do
+  step "Home while the channel plays, $i"
+  playing || { echo "CHANNEL $i: no sound before Home"; bad=1; }
+  adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep 2
+  front && { echo "CHANNEL $i: Home didn't open"; bad=1; }
+  playing && echo "CHANNEL $i: sound after 2 s" || echo "CHANNEL $i: silent after 2 s"
+  sleep 10; playing && { echo "CHANNEL $i: SOUND STILL ON after 12 s"; bad=1; } || echo "CHANNEL $i: silent after 12 s"
+  adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 10
+  playing && echo "CHANNEL $i: plays again" || { echo "CHANNEL $i: NO SOUND when back"; bad=1; }
+  moving "channel-back-$i" || { echo "CHANNEL $i: NO PICTURE when back"; bad=1; }
+done
 key $back; sleep 3; shot 09-back
 adb shell pidof $APP
 adb logcat -d >"$OUT/logcat.txt"

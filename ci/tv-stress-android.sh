@@ -243,11 +243,18 @@ P
   [ $((n % 9)) = 0 ] && mem "paused $n times"
 done; done
 step "The Home button while the film plays, and back again"
-sound() { adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration" | grep -oE "state:[a-z]+" | sort | uniq -c | tr '\n' ' '; echo "($1)"; }
+playing() { adb shell dumpsys audio | grep AudioPlaybackConfiguration | grep -q state:started; }
+front() { adb shell dumpsys window | grep mCurrentFocus | grep -q $APP; }
 for i in 1 2 3; do
-  sound "in the film"; adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep 12; adb shell dumpsys window | grep mCurrentFocus; shot "home-button-$i"; sound "after the Home button"
-  adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; shot "back-in-app-$i"; sound "back in the app"
-  mem "home button $i"
+  playing || { echo "FILM $i: no sound before Home"; bad=1; }
+  adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep 2
+  front && { echo "FILM $i: Home didn't open"; bad=1; }
+  playing && echo "FILM $i: sound after 2 s" || echo "FILM $i: silent after 2 s"
+  sleep 10; shot "home-button-$i"; playing && { echo "FILM $i: SOUND STILL ON after 12 s"; bad=1; } || echo "FILM $i: silent after 12 s"
+  adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; shot "back-in-app-$i"
+  playing && { echo "FILM $i: PLAYS BY ITSELF when back"; bad=1; } || echo "FILM $i: paused when back"
+  R tap 28 1 0; sleep 4; playing && echo "FILM $i: OK plays it" || { echo "FILM $i: OK DOESN'T PLAY IT"; bad=1; }
+  moving "film-back-$i"; mem "home button $i"
 done
 ;; esac
 case $PART in *press*)
