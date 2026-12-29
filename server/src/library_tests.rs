@@ -873,3 +873,45 @@ async fn new_versions_that_do_not_replace_anything() {
     sql(&s, "UPDATE jobs SET status = 'done', output = path, size_after = 5, finished_at = '2026-01-01T00:00:00Z' WHERE status = 'queued'").await;
     assert_eq!(states().await[1], is("bad film (2002)", "gone"));
 }
+
+/// "Because you like …" goes by what was watched, thumbs down count against,
+/// and a film is in one of those rows only.
+#[tokio::test]
+async fn rows_by_what_somebody_likes() {
+    let (s, _dir) = state().await;
+    for i in 1..=12 {
+        let genre = match i {
+            1..=2 => "Thriller",
+            3..=4 => "Comedy",
+            5 => "War",
+            _ => ["Thriller", "Comedy", "War"][i % 3],
+        };
+        sql(&s, &format!("INSERT INTO movies (id, path, title, genres, rating, runtime_min, size_bytes, added_at) VALUES ({i}, '/x/{i}.mkv', 'F{i}', '{genre}', 7, 118, 1, '2026')")).await;
+    }
+    for i in 1..=5 {
+        sql(&s, &format!("INSERT INTO progress (user_id, movie_id, watched, updated_at) SELECT id, {i}, 1, '2026-01-0{i}' FROM users LIMIT 1")).await;
+    }
+    let user: User = sqlx::query_as("SELECT * FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+    let liked = |v: Vec<(&'static str, &'static str)>| v.into_iter().map(|g| g.1).collect::<Vec<_>>();
+    // One war film is not a habit.
+    assert_eq!(liked(crate::api::favourite_genres(&s, &user).await.unwrap()), ["comedies", "thrillers"]);
+    sql(&s, "INSERT INTO ratings (user_id, kind, item_id, value, at) SELECT id, 'movie', 3, -1, '2026' FROM users LIMIT 1").await;
+    assert_eq!(liked(crate::api::favourite_genres(&s, &user).await.unwrap()), ["thrillers"]);
+}
+
+/// Every film once, a show by its newest episode, and again after another
+/// file has come.
+#[tokio::test]
+async fn formats_are_read_once_per_file() {
+    let (s, _dir) = state().await;
+    sql(&s, "INSERT INTO movies (id, path, title, size_bytes, added_at) VALUES (1, '/x/1.mkv', 'A', 5, '2026')").await;
+    sql(&s, "INSERT INTO shows (id, path, title, added_at) VALUES (3, '/x/s', 'S', '2026')").await;
+    for e in 1..=2 {
+        sql(&s, &format!("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES ({e}, 3, '/x/s/{e}.mkv', 1, {e}, 1, '202{e}')")).await;
+    }
+    assert_eq!(crate::formats::waiting_ids(&s.db).await, [("movie".into(), 1), ("show".into(), 3)]);
+    sql(&s, "INSERT INTO file_formats (kind, item_id, source) VALUES ('movie', 1, '5 /x/1.mkv'), ('show', 3, '1 /x/s/2.mkv')").await;
+    assert!(crate::formats::waiting_ids(&s.db).await.is_empty());
+    sql(&s, "UPDATE movies SET size_bytes = 6").await;
+    assert_eq!(crate::formats::waiting_ids(&s.db).await, [("movie".into(), 1)]);
+}

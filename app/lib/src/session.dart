@@ -656,6 +656,13 @@ class Session extends ChangeNotifier {
 
   /// The big Home picture plays a short silent clip. Off on phones until
   /// turned on (it fetches a few MB per film, maybe over mobile data).
+  /// Phones: two big posters across in Films and Shows, not three.
+  bool get bigPosters => _prefs.getBool('big_posters') ?? false;
+  set bigPosters(bool v) {
+    _prefs.setBool('big_posters', v);
+    notifyListeners();
+  }
+
   bool get movingHome => !Device.isTv && !Device.lite && (_prefs.getBool('moving_home') ?? !Device.isPhone);
   set movingHome(bool v) {
     _prefs.setBool('moving_home', v);

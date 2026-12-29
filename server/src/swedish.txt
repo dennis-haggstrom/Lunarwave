@@ -172,7 +172,25 @@ Went back from version {0} to {1}.⇒Gick tillbaka från version {0} till {1}.
 Updated from version {0} to {1}.⇒Uppdaterade från version {0} till {1}.
 Version {0} didn't work ({1}), so the server is on version {2} again.⇒Version {0} fungerade inte ({1}), så servern är på version {2} igen.
 Because you watched {0}⇒Eftersom du såg {0}
-Under two hours tonight⇒Under två timmar ikväll
+For a short evening⇒För en kort kväll
+Because you like action⇒Eftersom du gillar action
+Because you like adventures⇒Eftersom du gillar äventyr
+Because you like animated films⇒Eftersom du gillar animerat
+Because you like comedies⇒Eftersom du gillar komedier
+Because you like crime films⇒Eftersom du gillar kriminalfilmer
+Because you like documentaries⇒Eftersom du gillar dokumentärer
+Because you like dramas⇒Eftersom du gillar draman
+Because you like family films⇒Eftersom du gillar familjefilmer
+Because you like fantasy⇒Eftersom du gillar fantasy
+Because you like history⇒Eftersom du gillar historia
+Because you like horror films⇒Eftersom du gillar skräckfilmer
+Because you like music films⇒Eftersom du gillar musikfilmer
+Because you like mysteries⇒Eftersom du gillar mysterier
+Because you like romance⇒Eftersom du gillar romantik
+Because you like science fiction⇒Eftersom du gillar science fiction
+Because you like thrillers⇒Eftersom du gillar thrillers
+Because you like war films⇒Eftersom du gillar krigsfilmer
+Because you like westerns⇒Eftersom du gillar västernfilmer
 Highly rated, not seen yet⇒Höga betyg, inte sedda än
 From the '{0}s⇒Från {0}-talet
 From the {0}s⇒Från {0}-talet
@@ -213,3 +231,4 @@ the recycle bin takes no more files ({0}). Empty it, or lower the share's minimu
 the smaller copy could not be made⇒den mindre kopian gick inte att göra
 too many smaller copies are waiting, try again later⇒för många mindre kopior väntar, försök igen senare
 The new version of {0} is ready.⇒Den nya versionen av {0} är klar.
+not rows of the Home page⇒det är inte rader på startsidan

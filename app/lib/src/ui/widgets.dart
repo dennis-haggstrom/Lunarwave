@@ -386,12 +386,13 @@ double posterText(BuildContext context) {
 
 /// Posters across a page [width] wide, each at most [largest], with exactly
 /// the room their text needs whatever their size.
-SliverGridDelegate posterGrid(double width, {required double largest, required double text}) {
-  const gap = 22.0;
-  final across = math.max(1, (width / (largest + gap)).ceil());
+SliverGridDelegateWithFixedCrossAxisCount posterGrid(double width, {required double largest, required double text, bool three = false}) {
+  // Phones: three across, closer together.
+  final gap = three ? 12.0 : 22.0;
+  final across = three ? 3 : math.max(1, (width / (largest + gap)).ceil());
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: across,
-    mainAxisSpacing: 26,
+    mainAxisSpacing: three ? 18 : 26,
     crossAxisSpacing: gap,
     mainAxisExtent: (width - gap * (across - 1)) / across * 1.5 + text,
   );
@@ -399,7 +400,7 @@ SliverGridDelegate posterGrid(double width, {required double largest, required d
 
 /// TVs, Films and Shows: seven posters across, low enough that two whole
 /// rows show at once, each with a line for the title.
-SliverGridDelegate tvGrid(double width, TextScaler text) {
+SliverGridDelegateWithFixedCrossAxisCount tvGrid(double width, TextScaler text) {
   const gap = 16.0;
   final across = ((width + gap) / 124).round().clamp(4, 12);
   final poster = (width - gap * (across - 1)) / across;
@@ -1188,14 +1189,17 @@ class SideRow extends StatefulWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
   final double gap;
-  const SideRow({required this.height, required this.pad, required this.itemCount, required this.itemBuilder, this.gap = 20, super.key});
+  /// Opens with this one first in sight; needs [itemWidth] (all as wide).
+  final int start;
+  final double? itemWidth;
+  const SideRow({required this.height, required this.pad, required this.itemCount, required this.itemBuilder, this.gap = 20, this.start = 0, this.itemWidth, super.key});
 
   @override
   State<SideRow> createState() => _SideRowState();
 }
 
 class _SideRowState extends State<SideRow> {
-  final _c = ScrollController();
+  late final _c = ScrollController(initialScrollOffset: widget.start * ((widget.itemWidth ?? 0) + widget.gap));
   bool _hover = false;
 
   @override
@@ -1263,15 +1267,26 @@ class _SideRowState extends State<SideRow> {
         PointerDeviceKind.trackpad,
         PointerDeviceKind.stylus,
       }),
-      child: ListView.separated(
-        controller: _c,
-        scrollDirection: Axis.horizontal,
-        clipBehavior: Clip.none,
-        padding: EdgeInsets.symmetric(horizontal: widget.pad, vertical: 8),
-        itemCount: widget.itemCount,
-        separatorBuilder: (_, _) => SizedBox(width: widget.gap),
-        itemBuilder: widget.itemBuilder,
-      ),
+      child: widget.itemWidth != null
+          // (All as wide: far into a long row without building what's before.)
+          ? ListView.builder(
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.fromLTRB(widget.pad, 8, math.max(0, widget.pad - widget.gap), 8),
+              itemCount: widget.itemCount,
+              itemExtent: widget.itemWidth! + widget.gap,
+              itemBuilder: (context, i) => Padding(padding: EdgeInsets.only(right: widget.gap), child: widget.itemBuilder(context, i)),
+            )
+          : ListView.separated(
+              controller: _c,
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              padding: EdgeInsets.symmetric(horizontal: widget.pad, vertical: 8),
+              itemCount: widget.itemCount,
+              separatorBuilder: (_, _) => SizedBox(width: widget.gap),
+              itemBuilder: widget.itemBuilder,
+            ),
     );
     final mouse = !Device.isTv;
     return SizedBox(

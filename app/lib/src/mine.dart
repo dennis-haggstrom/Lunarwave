@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'plain.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
+import 'ui/look_button.dart';
 import 'words.dart';
 
 /// The server said no, with its reason in plain words.
@@ -178,7 +179,8 @@ class Thumbs extends StatelessWidget {
 class MyListButton extends StatelessWidget {
   final String kind;
   final int id;
-  const MyListButton({required this.kind, required this.id, super.key});
+  final ButtonLook look;
+  const MyListButton({required this.kind, required this.id, this.look = ButtonLook.pill, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -187,10 +189,13 @@ class MyListButton extends StatelessWidget {
       listenable: Mine.instance,
       builder: (context, _) {
         final on = Mine.instance.inList(kind, id);
-        return OutlinedButton.icon(
+        return LookButton(
+          look: look,
+          on: on,
           onPressed: () => Mine.instance.toggleList(s, kind, id),
-          icon: Icon(on ? Icons.bookmark_rounded : Icons.bookmark_add_outlined),
-          label: Text(on ? tr('In my list') : tr('My list')),
+          icon: on ? Icons.bookmark_rounded : Icons.bookmark_add_outlined,
+          label: on ? tr('In my list') : tr('My list'),
+          short: tr('My list'),
         );
       },
     );
@@ -200,7 +205,8 @@ class MyListButton extends StatelessWidget {
 /// "Follow": a notice on the phone when a new episode arrives.
 class FollowButton extends StatelessWidget {
   final int showId;
-  const FollowButton({required this.showId, super.key});
+  final ButtonLook look;
+  const FollowButton({required this.showId, this.look = ButtonLook.pill, super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -209,10 +215,39 @@ class FollowButton extends StatelessWidget {
       listenable: Mine.instance,
       builder: (context, _) {
         final on = Mine.instance.following(showId);
-        return OutlinedButton.icon(
+        return LookButton(
+          look: look,
+          on: on,
           onPressed: () => Mine.instance.toggleFollow(s, showId),
-          icon: Icon(on ? Icons.notifications_active_rounded : Icons.notifications_none_rounded),
-          label: Text(on ? tr('Following') : tr('Follow')),
+          icon: on ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+          label: on ? tr('Following') : tr('Follow'),
+        );
+      },
+    );
+  }
+}
+
+/// One thumb as a round button: up ("Like") or down ("Not for me").
+class ThumbButton extends StatelessWidget {
+  final String kind;
+  final int id;
+  final bool up;
+  final ButtonLook look;
+  const ThumbButton({required this.kind, required this.id, required this.look, this.up = true, super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = SessionScope.of(context);
+    return ListenableBuilder(
+      listenable: Mine.instance,
+      builder: (context, _) {
+        final on = Mine.instance.rating(kind, id) == (up ? 1 : -1);
+        return LookButton(
+          look: look,
+          on: on,
+          onPressed: () => Mine.instance.rate(s, kind, id, up ? 1 : -1),
+          icon: up ? (on ? Icons.thumb_up_rounded : Icons.thumb_up_outlined) : (on ? Icons.thumb_down_rounded : Icons.thumb_down_outlined),
+          label: up ? tr('Like') : tr('Not for me'),
         );
       },
     );

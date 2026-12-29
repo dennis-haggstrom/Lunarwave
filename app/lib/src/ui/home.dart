@@ -14,6 +14,8 @@ import '../problems.dart';
 import '../rust/api/palantiri.dart';
 import '../mine.dart';
 import 'hero_clip.dart';
+import 'letters.dart';
+import 'library_filter.dart';
 import '../session.dart';
 import '../updates.dart';
 import 'account.dart';
@@ -94,25 +96,76 @@ class _HomePageState extends State<HomePage> {
         ),
       );
 
-  /// The Films/Shows heading line: search beside A–Z / New / Year; on a
-  /// phone the search gets its own line below.
-  List<Widget> _headingWithSearch(String title, int count, double pad, Widget sort) {
-    final room = MediaQuery.sizeOf(context).width - (context.narrow || Device.isTv ? 0 : _Rail.width) - pad * 2;
-    final grown = context.textGrowth;
-    // One line for all of it, the search below, or the sorting below too.
-    final oneLine = room > 330 + 300 * grown;
-    final tools = oneLine
-        ? Row(mainAxisSize: MainAxisSize.min, children: [_searchField(width: 240), const SizedBox(width: 12), sort])
-        : room > 290 * grown ? sort : null;
+  /// The Films/Shows heading line. Phones: only the Filter button (which has
+  /// the sorting too; search is at the top). TVs: the letters and Filter.
+  /// Computers: search, A–Z / New / Year and Filter.
+  List<Widget> _headingWithTools(String title, int shown, int all, double pad, {required Widget sort, required Widget filter, required List<(String, int)> letters}) {
+    final many = shown == all ? '$all' : tr('{0} of {1}', [shown, all]);
+    if (Device.isTv || context.narrow) {
+      return [
+        SliverToBoxAdapter(child: _heading(title, many, pad, filter, between: letters.isEmpty ? null : LetterRow(letters: letters, onGo: _goTo))),
+      ];
+    }
+    final room = MediaQuery.sizeOf(context).width - _Rail.width - pad * 2;
+    // One line for all of it, or the search below.
+    final oneLine = room > 330 + 440 * context.textGrowth;
     return [
-      SliverToBoxAdapter(child: _heading(title, count, pad, tools)),
+      SliverToBoxAdapter(child: _heading(title, many, pad, Row(mainAxisSize: MainAxisSize.min, children: [
+        if (oneLine) ...[_searchField(width: 240), const SizedBox(width: 12), sort, const SizedBox(width: 12)],
+        filter,
+      ]))),
       if (!oneLine) SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, 16), child: _searchField())),
-      if (tools == null)
-        SliverToBoxAdapter(child: Padding(
-          padding: EdgeInsets.fromLTRB(pad, 0, pad, 16),
-          child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: sort),
-        )),
     ];
+  }
+
+  final _filmFilter = LibraryFilter(shows: false), _showFilter = LibraryFilter(shows: true);
+
+  Future<void> _openFilter({required bool shows}) async {
+    unawaited(Formats.load(SessionScope.read(context)).then((_) {
+      if (mounted) setState(() {});
+    }));
+    await openFilter(
+      context,
+      filter: shows ? _showFilter : _filmFilter,
+      kinds: kindsIn(shows ? (_shows ?? const []).map((x) => x.genres) : (_all ?? const []).map((x) => x.genres)),
+      sort: () => shows ? _showSort : _sort,
+      onSort: (v) => _sortBy(v, shows: shows),
+      left: () => shows ? _shownShows().length : _shownFilms().length,
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+  }
+
+  void _sortBy(String v, {required bool shows}) {
+    setState(() => shows ? _showSort = v : _sort = v);
+    unawaited(_load());
+  }
+
+  List<Film> _shownFilms() => [for (final f in _all ?? const <Film>[]) if (_matches(f.title) && _filmFilter.film(f)) f];
+  List<ShowInfo> _shownShows() => [for (final x in _shows ?? const <ShowInfo>[]) if (_matches(x.title) && _showFilter.show(x)) x];
+
+  /// The letters of the list on screen, when it is in that order.
+  List<(String, int)> _letters(List<String> Function() titles, String sort, int count) =>
+      sort != 'title' || count < lettersFrom ? const [] : lettersOf(titles());
+
+  /// Where the grid of posters is on the page: its start, how many across,
+  /// and how high a row is (told by the grid when it is laid out).
+  (double, int, double)? _gridAt;
+  /// The poster a letter goes to on a TV; the remote is put on it.
+  int? _goal;
+  final _goalNode = FocusNode(debugLabel: 'first of a letter', canRequestFocus: false, skipTraversal: true);
+
+  void _goTo(int i) {
+    final at = _gridAt;
+    if (at == null || !_scroll.hasClients) return;
+    final to = at.$1 + (i ~/ at.$2) * at.$3 - (Device.isTv ? 24 : 12 + MediaQuery.paddingOf(context).top);
+    _scroll.jumpTo(to.clamp(0.0, _scroll.position.maxScrollExtent));
+    if (!Device.isTv) return;
+    setState(() => _goal = i);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _goalNode.traversalDescendants.firstOrNull?.requestFocus();
+    });
   }
   HomeView? _home;
   List<Film>? _all;
@@ -410,26 +463,37 @@ class _HomePageState extends State<HomePage> {
         onSelectionChanged: (v) => onChanged(v.first),
       );
 
-  Widget _heading(String title, int? count, double pad, Widget? trailing) => Padding(
+  Widget _heading(String title, String count, double pad, Widget trailing, {Widget? between}) => Padding(
         padding: Device.isTv ? EdgeInsets.fromLTRB(pad, 8, pad, 10) : EdgeInsets.fromLTRB(pad, context.low ? 0 : 22, pad, context.low ? 12 : 20),
         child: Row(children: [
           Text(title, style: TextStyle(fontFamily: 'Outfit', fontSize: pageTitleSize(context), fontWeight: FontWeight.w600, letterSpacing: -0.3)),
           const SizedBox(width: 12),
-          if (count != null) Text('$count', style: const TextStyle(color: Pal.quiet, fontSize: 16)),
-          const Spacer(),
-          ?trailing,
+          Text(count, style: const TextStyle(color: Pal.quiet, fontSize: 16)),
+          if (between == null) const Spacer() else ...[const SizedBox(width: 18), Expanded(child: between), const SizedBox(width: 14)],
+          trailing,
         ]),
       );
 
   Widget _grid(int count, double pad, Widget Function(int) item) => SliverPadding(
         padding: EdgeInsets.fromLTRB(pad, 0, pad, 48),
-        sliver: SliverLayoutBuilder(builder: (context, box) => SliverGrid(
-          gridDelegate: Device.isTv
+        sliver: SliverLayoutBuilder(builder: (context, box) {
+          final grid = Device.isTv
               ? tvGrid(box.crossAxisExtent, MediaQuery.textScalerOf(context))
-              // Bigger posters on a big window, phone size on a phone.
-              : posterGrid(box.crossAxisExtent, largest: _posterW(context) + 20, text: posterText(context)),
-          delegate: SliverChildBuilderDelegate((context, i) => Reveal(index: i % 12, child: item(i)), childCount: count),
-        )),
+              // Bigger posters on a big window, three across on a phone (two
+              // when chosen, or when large text needs the room).
+              : posterGrid(box.crossAxisExtent,
+                  largest: _posterW(context) + 20,
+                  text: posterText(context),
+                  three: context.narrow && context.textGrowth < 1.4 && !SessionScope.of(context).bigPosters);
+          _gridAt = (box.precedingScrollExtent, grid.crossAxisCount, grid.mainAxisExtent! + grid.mainAxisSpacing);
+          return SliverGrid(
+            gridDelegate: grid,
+            delegate: SliverChildBuilderDelegate((context, i) {
+              final card = Reveal(index: i % 12, child: item(i));
+              return i == _goal ? Focus(focusNode: _goalNode, child: card) : card;
+            }, childCount: count),
+          );
+        }),
       );
 
   /// An empty page says why, and offers the way on: Discover, where
@@ -601,15 +665,24 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Widget> _filmSlivers(double pad) {
-    final every = _all ?? const <Film>[];
-    final all = every.where((f) => _matches(f.title)).toList();
+    final every = _all?.length ?? 0;
+    final all = _shownFilms();
+    final sort = _sort;
+    final filter = _filmFilter;
     return [
-      ..._headingWithSearch(tr('Films'), all.length, pad, _sortButtons(_sort, (v) {
-          setState(() => _sort = v);
-          _load();
-        })),
-      if (every.isEmpty)
+      ..._headingWithTools(
+        tr('Films'),
+        all.length,
+        every,
+        pad,
+        sort: _sortButtons(sort, (v) => _sortBy(v, shows: false)),
+        filter: FilterButton(on: filter.on, onTap: () => _openFilter(shows: false)),
+        letters: _letters(() => [for (final x in all) x.title], sort, all.length),
+      ),
+      if (every == 0)
         _empty(tr('No films yet. The server scans your Movies folder on start and every hour.'), pad, action: tr('Request a film'))
+      else if (all.isEmpty && filter.on > 0)
+        _nothingFits(pad, filter)
       else if (all.isEmpty)
         _empty(tr('No film matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
@@ -618,21 +691,41 @@ class _HomePageState extends State<HomePage> {
   }
 
   List<Widget> _showSlivers(double pad) {
-    final every = _shows ?? const <ShowInfo>[];
-    final all = every.where((s) => _matches(s.title)).toList();
+    final every = _shows?.length ?? 0;
+    final all = _shownShows();
+    final sort = _showSort;
+    final filter = _showFilter;
     return [
-      ..._headingWithSearch(tr('Shows'), all.length, pad, _sortButtons(_showSort, (v) {
-          setState(() => _showSort = v);
-          _load();
-        })),
-      if (every.isEmpty)
+      ..._headingWithTools(
+        tr('Shows'),
+        all.length,
+        every,
+        pad,
+        sort: _sortButtons(sort, (v) => _sortBy(v, shows: true)),
+        filter: FilterButton(on: filter.on, onTap: () => _openFilter(shows: true)),
+        letters: _letters(() => [for (final x in all) x.title], sort, all.length),
+      ),
+      if (every == 0)
         _empty(tr('No shows yet. The server scans your TV folder on start and every hour.'), pad, action: tr('Request a show'))
+      else if (all.isEmpty && filter.on > 0)
+        _nothingFits(pad, filter)
       else if (all.isEmpty)
         _empty(tr('No show matches “{0}”. It may be one to request.', [_query.trim()]), pad, action: tr('Look in Discover'))
       else
         _grid(all.length, pad, (i) => ShowCard(show: all[i], width: double.infinity, tvTitle: true, onTap: () => _openShow(all[i]))),
     ];
   }
+
+  Widget _nothingFits(double pad, LibraryFilter filter) => SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: pad, vertical: 40),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(tr('Nothing fits everything you chose.'), style: const TextStyle(color: Pal.quiet, fontSize: 15)),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: () => setState(filter.clear), child: Text(tr('Clear the filter'))),
+          ]),
+        ),
+      );
 
   @override
   void dispose() {
@@ -641,6 +734,7 @@ class _HomePageState extends State<HomePage> {
     if (Device.isTv) _back.dispose();
     _retry?.cancel();
     _scroll.dispose();
+    _goalNode.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -658,6 +752,8 @@ class _HomePageState extends State<HomePage> {
     if (_scroll.hasClients) _offsets[_section] = _scroll.offset;
     setState(() {
       _section = i;
+      _gridAt = null;
+      _goal = null;
       _search.clear();
       _query = '';
     });
@@ -707,8 +803,8 @@ class _HomePageState extends State<HomePage> {
     final pad = end + (rail ? _Rail.width : 0);
 
     final topBar = _TopBar(
-        name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || width < 600,
-        onSearch: home != null && _error == null && width < 600 ? _openSearch : null);
+        name: session.user?.name ?? '', onSignOut: session.signOut, pad: pad, account: home == null || _error != null || !wide,
+        onSearch: home != null && _error == null && !wide ? _openSearch : null);
     final sections = home == null || _error != null
         ? null
         : _Sections(
@@ -773,6 +869,15 @@ class _HomePageState extends State<HomePage> {
     final hero = tv && first != null;
     final screenH = MediaQuery.sizeOf(context).height;
 
+    // Phones and computers: the letters down the side of Films and Shows.
+    final stripFor = tv || !ready
+        ? const <(String, int)>[]
+        : switch (shown) {
+            1 => _letters(() => [for (final f in _shownFilms()) f.title], _sort, _shownFilms().length),
+            2 => _letters(() => [for (final x in _shownShows()) x.title], _showSort, _shownShows().length),
+            _ => const <(String, int)>[],
+          };
+
     // Back on another tab goes to Home first; only Home lets the app close.
     return PopScope(
       canPop: shown == 0,
@@ -828,6 +933,14 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ]),
                 ),
+                if (stripFor.isNotEmpty)
+                  Positioned(
+                    right: rail ? 14 : 0,
+                    top: MediaQuery.paddingOf(context).top + (wide ? 90 : 140),
+                    bottom: MediaQuery.paddingOf(context).bottom + (wide ? 24 : 84),
+                    width: LetterStrip.width,
+                    child: LetterStrip(letters: stripFor, onGo: _goTo),
+                  ),
                 if (rail)
                   Positioned(left: 0, top: 0, bottom: 0, child: _Rail(
                     selected: shownNow,

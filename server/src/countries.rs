@@ -163,6 +163,16 @@ static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[\s\[\(|\-#*]*([A-Za-z]{2,6})(?:[\s]*[\]\)|:\-–—•●/_.]|\s+)").unwrap()
 });
 
+/// The channel's name without its country in front: "SE: TV4 HD" is "TV4 HD".
+/// Only with a mark between them, so "TV 4" and "NO Limits" stay whole.
+pub fn without_prefix(name: &str) -> &str {
+    static MARKED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^\s*[\[(|]?\s*([A-Za-z]{2,3})\s*(?:[\])|:•●–—]+|\s-\s)\s*").unwrap());
+    let Some(m) = MARKED.captures(name) else { return name };
+    let rest = &name[m[0].len()..];
+    if known(&m[1].to_uppercase()).is_some() && rest.chars().any(char::is_alphanumeric) { rest } else { name }
+}
+
 /// Country code for a group or channel name, if one can be told.
 fn detect_one(text: &str) -> Option<&'static str> {
     let up = text.trim().to_uppercase();
@@ -338,6 +348,25 @@ mod tests {
         // HD, TV and similar are not countries.
         assert_eq!(detect(Some("HD | Movies"), "Film"), OTHER);
         assert_eq!(detect(Some("TV: Kids"), "x"), OTHER);
+    }
+
+    #[test]
+    fn names_without_their_country() {
+        for (name, short) in [
+            ("SE: TV4 HD", "TV4 HD"),
+            ("|SE| SVT1", "SVT1"),
+            ("[UK] BBC One", "BBC One"),
+            ("SE | Kanal 5", "Kanal 5"),
+            ("SE - Sjuan", "Sjuan"),
+            // Not a country, or no mark after it: the name itself.
+            ("TV: Kids", "TV: Kids"),
+            ("TV4", "TV4"),
+            ("NO Limits", "NO Limits"),
+            ("TV-4", "TV-4"),
+            ("SE:", "SE:"),
+        ] {
+            assert_eq!(without_prefix(name), short);
+        }
     }
 
     #[test]

@@ -100,7 +100,7 @@ def guide():
         out.append(f'<channel id="c{i}"><display-name>Channel {i + 1}</display-name></channel>')
         for k in range(-2, 12):
             t = now + k * 3600 + i % 2 * 1800
-            out.append(f'<programme start="{at(t)}" stop="{at(t + 3600)}" channel="c{i}"><title>{titles[(i + k) % 5]}</title><desc>{STORY}</desc></programme>')
+            out.append(f'<programme start="{at(t)}" stop="{at(t + 3600)}" channel="c{i}"><title>{titles[(i + k) % 5]}</title><desc>{STORY}</desc><icon src="http://127.0.0.1:{PORT}/t/p/w500/wide{(i + k) % 4}-{i}.jpg"/></programme>')
     return "".join(out) + "</tv>"
 
 

@@ -29,6 +29,7 @@ pub mod details;
 pub mod find;
 pub mod error;
 pub mod extras;
+pub mod formats;
 pub mod iptv;
 pub mod launcher;
 pub mod look;

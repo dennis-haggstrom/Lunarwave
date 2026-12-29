@@ -547,6 +547,14 @@ class _GroupState extends State<_Group> {
             on: s.seasonal,
             onTap: () => setState(() => s.seasonal = !s.seasonal),
           ),
+          if (!Device.isTv && context.narrow)
+            _Row(
+              icon: Icons.photo_size_select_large_rounded,
+              title: tr('Big posters'),
+              text: tr('Two posters beside each other in Films and Shows, not three.'),
+              on: s.bigPosters,
+              onTap: () => setState(() => s.bigPosters = !s.bigPosters),
+            ),
           if (!Device.isTv)
             _Row(
               icon: Icons.movie_filter_rounded,

@@ -26,6 +26,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/ratings/{kind}/{id}", put(rate))
         .route("/api/avatars", get(avatars))
         .route("/api/me/avatar", put(set_avatar))
+        .route("/api/me/home", get(home_rows).put(set_home_rows))
         .route("/api/me/pin", get(pin_state).put(set_pin))
         .route("/api/me/pin/check", post(check_pin))
         .route("/api/me/lock", post(lock))
@@ -244,6 +245,33 @@ struct Avatar {
 async fn set_avatar(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Json(a): Json<Avatar>) -> Result<StatusCode, ApiError> {
     let v = a.avatar.filter(|x| !x.is_empty() && x.len() <= 40 && x.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
     sqlx::query("UPDATE users SET avatar = ? WHERE id = ?").bind(v).bind(u.id).execute(&s.db).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// ---------- the rows on Home ----------
+
+/// The rows in the order this person wants them, and the ones turned off.
+/// Rows the lists don't name (new ones) come where the app puts them.
+#[derive(Serialize, Deserialize, Default)]
+struct HomeRows {
+    #[serde(default)]
+    order: Vec<String>,
+    #[serde(default)]
+    hidden: Vec<String>,
+}
+
+async fn home_rows(State(s): State<AppState>, CurrentUser(u, _): CurrentUser) -> Result<Json<HomeRows>, ApiError> {
+    let (rows,): (Option<String>,) = sqlx::query_as("SELECT home_rows FROM users WHERE id = ?").bind(u.id).fetch_one(&s.db).await?;
+    Ok(Json(rows.and_then(|r| serde_json::from_str(&r).ok()).unwrap_or_default()))
+}
+
+async fn set_home_rows(State(s): State<AppState>, CurrentUser(u, _): CurrentUser, Json(r): Json<HomeRows>) -> Result<StatusCode, ApiError> {
+    let fine = |l: &[String]| l.len() <= 40 && l.iter().all(|x| !x.is_empty() && x.len() <= 24 && x.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
+    if !fine(&r.order) || !fine(&r.hidden) {
+        return Err(ApiError::BadRequest("not rows of the Home page".into()));
+    }
+    let v = (!r.order.is_empty() || !r.hidden.is_empty()).then(|| serde_json::to_string(&r).unwrap_or_default());
+    sqlx::query("UPDATE users SET home_rows = ? WHERE id = ?").bind(v).bind(u.id).execute(&s.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
