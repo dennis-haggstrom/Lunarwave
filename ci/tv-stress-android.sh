@@ -133,7 +133,7 @@ U=103 D=108 L=105 RT=106
 PID=$(adb shell pidof $APP | tr -d '\r'); bad=0
 mem() {
   # Otherwise the buttons went to Android's own Home, and nothing was tested.
-  [ "$1" = "film left" ] || adb shell dumpsys window | grep mCurrentFocus | grep -q $APP || { echo "NOT IN FRONT: $1"; bad=1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; }
+  [ "$1" = "film left" ] || [ "$1" = end ] || adb shell dumpsys window | grep mCurrentFocus | grep -q $APP || { echo "NOT IN FRONT: $1"; bad=1; adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 5; }
   local now; now=$(adb shell pidof $APP | tr -d '\r')
   if [ "$now" != "$PID" ]; then echo "THE APP CLOSED during: $1"; adb logcat -d | grep -E "FATAL|ANR in|lowmemorykiller|Fatal signal|Process app.palantiri" | tail -20; PID=$now; bad=1; [ -n "$now" ] || { adb shell am start -W -n $APP/.MainActivity >/dev/null; sleep 15; PID=$(adb shell pidof $APP | tr -d '\r'); }; fi
   local m; m=$(adb shell dumpsys meminfo $APP | awk '/TOTAL PSS:/{p=$3} /Graphics:/{g=$2} /Native Heap:/{n=$3} /Java Heap:/{j=$3} END{printf "pss %d MB, native %d, java %d, graphics %d",p/1024,n/1024,j/1024,g/1024}')
@@ -217,11 +217,21 @@ key $back $back; sleep 3; shot after-film; mem "film left"
 case $PART in *pause*)
 step "Pause and play 36 times, some right after a held jump"
 adb shell am start -W -a android.intent.action.VIEW -d "lunarwave://play/movie/$ID/1" -n $APP/.MainActivity >/dev/null || true
-sleep 12; shot pause-start; n=0
+# (The first button after touch use only ends Android's touch mode.)
+sleep 8; R tap $U 1 0; sleep 8; shot pause-start; n=0
 for w in 1 2 5 1 3 12 1 2 20 1 4 8; do for j in none tap hold; do
   n=$((n+1))
   case $j in tap) R tap $RT 2 0.1 ;; hold) R hold $RT 3 ;; esac
-  R tap 28 1 0; sleep $w; [ $n = 6 ] && shot paused; R tap 28 1 0; sleep 3
+  R tap 28 1 0; sleep $w
+  # Is it really paused? Otherwise play and pause have changed places.
+  if [ $w -ge 3 ]; then shot "paused-$n-a"; sleep 1; shot "paused-$n-b"; python3 - "$OUT/paused-$n-a.png" "$OUT/paused-$n-b.png" <<'P' || { echo "NOT PAUSED: $n"; bad=1; }
+import sys
+from PIL import Image, ImageChops, ImageStat
+a, b = (Image.open(f).convert("L").crop((480, 200, 1440, 800)) for f in sys.argv[1:3])
+sys.exit(ImageStat.Stat(ImageChops.difference(a, b)).mean[0] >= 0.3)
+P
+  fi
+  R tap 28 1 0; sleep 3
   moving "play-$n-$j-$w"
   [ $((n % 9)) = 0 ] && mem "paused $n times"
 done; done
