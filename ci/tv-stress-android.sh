@@ -6,8 +6,8 @@
 #
 # PART=menus, film, pause or memory does only that part. The memory part plays
 # a film of 20 Mbit/s, so that the player's buffer gets as full as at home.
-# With "converted" in PART the film has sound the emulator can't play (AC-3), so
-# the server converts it; otherwise it plays as it is, as on a real TV.
+# With "converted" in PART the server converts the film (what "auto" picks here,
+# as the emulator has no AV1); otherwise it plays as it is, as on a real TV.
 # memory.txt has the app's memory every 2 seconds (MB).
 # Usage: ci/tv-stress-android.sh <server binary> <x86_64 apk> <out dir>
 set -euo pipefail
@@ -48,8 +48,8 @@ python3 "$WORK/library.py" "$WORK/library" "$LIB" >"$OUT/library.log" 2>&1 & TV_
 for _ in $(seq 90); do grep -q ready "$OUT/library.log" && break; sleep 1; done
 # "A Small Boat" is the first film: three hours in 1080p, with chapters.
 FILM=$(ls "$WORK"/library/movies/A\ Small\ Boat*/*.mkv)
-RATE=4M MINUTES=180 NOISE= SOUND=aac
-case $PART in *converted*) SOUND=ac3 ;; esac
+RATE=4M MINUTES=180 NOISE= SOUND=aac QUALITY=original
+case $PART in *converted*) QUALITY=auto ;; esac
 case $PART in *memory*)
   RATE=20M NOISE=",noise=alls=30:allf=t"
   MINUTES=$(( ($(df --output=avail "$WORK" | tail -1) / 1024 - 8000) / 155 )); [ $MINUTES -lt 170 ] || MINUTES=170 ;;
@@ -105,6 +105,7 @@ cat >"$WORK/prefs.xml" <<XML
 <map>
 <string name="flutter.server">http://10.0.2.2:$PORT</string>
 <string name="flutter.token">$TOKEN</string>
+<string name="flutter.quality">$QUALITY</string>
 <long name="flutter.seen_change" value="9999" />
 <boolean name="flutter.ask_who" value="false" />
 <boolean name="flutter.seasonal" value="false" />
