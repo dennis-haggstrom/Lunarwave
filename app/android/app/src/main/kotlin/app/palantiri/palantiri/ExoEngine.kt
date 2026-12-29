@@ -83,6 +83,7 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
 
     init {
         MethodChannel(messenger, "palantiri/exo").setMethodCallHandler { call, result ->
+            android.util.Log.i("TRACE", "call ${call.method} ${call.arguments} playWhenReady=${player?.playWhenReady} state=${player?.playbackState}")
             try {
                 when (call.method) {
                     "open" -> {
@@ -187,8 +188,8 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         root.addView(v, 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         p.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { send(mapOf("playing" to p.playWhenReady)) }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { send(mapOf("playing" to playWhenReady)) }
+            override fun onIsPlayingChanged(isPlaying: Boolean) { android.util.Log.i("TRACE", "isPlaying $isPlaying playWhenReady=${p.playWhenReady}"); send(mapOf("playing" to p.playWhenReady)) }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { android.util.Log.i("TRACE", "playWhenReady $playWhenReady reason=$reason"); send(mapOf("playing" to playWhenReady)) }
             override fun onPlaybackStateChanged(state: Int) {
                 send(mapOf(
                     "buffering" to (state == Player.STATE_BUFFERING),

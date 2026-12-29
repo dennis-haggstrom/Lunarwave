@@ -1498,6 +1498,8 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    // ignore: avoid_print
+    print('TRACE key ${e.runtimeType} ${e.logicalKey.keyLabel} playing=${_player.state.playing} buffering=${_player.state.buffering} target=$_seekTarget pause=$_pauseScreen intro=$_inIntro card=$_filmCard next=$_nextShown asking=$_asking row=$_row btn=$_btn pos=${_position.toStringAsFixed(1)}');
     if (e is KeyUpEvent && _held) {
       _held = false;
       if (_seekTarget != null) {

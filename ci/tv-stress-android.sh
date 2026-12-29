@@ -260,9 +260,9 @@ press 28; sleep 2; echo "| after the second OK $(state)"
 R
 adb push "$WORK/press.sh" /data/local/tmp/press.sh >/dev/null
 n=0
-for j in 0 1 2; do for a in 0 0.3 0.6 1.5; do for b in 1 3; do
-  n=$((n+1)); o=$(adb shell sh /data/local/tmp/press.sh $j $a $b | tr -d '\r'); echo "PRESS $n $o"
-  shot "press-$n"
+for j in 1 2 1 2; do for a in 0 0.05 0.3; do for b in 1 3; do
+  n=$((n+1)); adb shell log -t TRACE "== PRESS $n"; o=$(adb shell sh /data/local/tmp/press.sh $j $a $b | tr -d '\r'); echo "PRESS $n $o"
+  shot "press-$n"; adb logcat -d -v time | grep TRACE | sed "1,/== PRESS $n\$/d" | head -40
   # Plays again before the next one.
   case $o in *"second OK state:started"*) ;; *) echo "WRONG WAY ROUND: $n"; bad=1; adb shell input keyevent 126; sleep 2 ;; esac
   sleep 5
