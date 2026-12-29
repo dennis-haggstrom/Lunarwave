@@ -161,7 +161,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        as: [phone, computer, tv, tv2]
+        as: [computer, computer2, computer3, tv]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: System packages
@@ -187,7 +187,7 @@ jobs:
       - name: Look at every page
         working-directory: .
         run: |
-          AS=$(echo ${{ matrix.as }} | tr -d 2) PICTURES=1 ci/every-screen.sh target/release/palantiri-server every-screen || { grep -v '^$' every-screen/stands-still.log | head -400; exit 1; }
+          AS=$(echo ${{ matrix.as }} | tr -d 23) PICTURES=1 ci/every-screen.sh target/release/palantiri-server every-screen || { grep -v '^$' every-screen/stands-still.log | sed '/^\[Switching/,$!d' | head -900; exit 1; }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

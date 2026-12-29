@@ -58,7 +58,7 @@ esac
     grep -q "LOOKING AT" "$OUT/app.log" 2>/dev/null || continue
     [ $(($(date +%s) - $(stat -c %Y "$OUT/app.log"))) -gt 90 ] || continue
     app=$(pgrep -f "$PWD/build/linux.*/palantiri" | head -1)
-    { date; top -b -n1 | head -20; [ -z "$app" ] || ! command -v gdb >/dev/null || sudo -n timeout 60 gdb -p "$app" -batch -ex "thread apply all bt 25"; } >"$OUT/stands-still.log" 2>&1 || true
+    { date; top -b -n1 | head -20; [ -z "$app" ] || ! command -v gdb >/dev/null || sudo -n timeout 60 gdb -p "$app" -batch -ex "thread 1" -ex "bt 45" -ex "thread apply all bt 25"; } >"$OUT/stands-still.log" 2>&1 || true
     [ -z "$app" ] || kill -9 "$app"
     break
   done
