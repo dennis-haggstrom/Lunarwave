@@ -311,9 +311,12 @@ jobs:
       - name: Try the Ubuntu package
         working-directory: .
         run: |
+          bad=0
           for v in 24.04 26.04; do
-            docker run --rm -v "$PWD:/src:ro" "ubuntu:$v" bash /src/ci/try-deb.sh /src/out/Lunarwave-ubuntu.deb
+            echo "== Ubuntu $v"
+            docker run --rm -v "$PWD:/src:ro" "ubuntu:$v" bash /src/ci/try-deb.sh /src/out/Lunarwave-ubuntu.deb || bad=1
           done
+          exit $bad
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: palantiri-linux

@@ -40,13 +40,14 @@ printf 'Source: lunarwave\n\nPackage: lunarwave\nArchitecture: amd64\n' > "$tmp/
 needs=$(cd "$tmp" && dpkg-shlibdeps -O --ignore-missing-info -l"$p/opt/lunarwave/lib" \
   -e"$p/opt/lunarwave/palantiri" $(find "$p/opt/lunarwave/lib" -name '*.so*' -printf '-e%p ') 2> "$tmp/log" | sed -n 's/^shlibs:Depends=//p') || { cat "$tmp/log"; exit 1; }
 case $needs in *libmpv2*) ;; *) echo "libmpv is missing from what it needs: $needs"; cat "$tmp/log"; exit 1;; esac
+# (OpenGL is opened by name while the app starts, so dpkg can't see it.)
 cat > "$p/DEBIAN/control" <<C
 Package: lunarwave
 Version: 1.0.$build
 Architecture: amd64
 Maintainer: Lunarwave <noreply@lunarwave.se>
 Installed-Size: $(du -sk "$p" | cut -f1)
-Depends: $needs, openssl, pkexec | policykit-1
+Depends: $needs, libegl1, libgles2, libgl1, openssl, pkexec | policykit-1
 Recommends: avahi-daemon
 Section: video
 Priority: optional
