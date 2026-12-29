@@ -1,5 +1,19 @@
 [
  {
+  "id": 78,
+  "date": "2026-12-29",
+  "title": "Subtitles made only for the hard of hearing",
+  "items": [
+   "If they are the only English or Swedish ones in a film, they are kept and turned into normal subtitles, without the sound descriptions"
+  ],
+  "sv": {
+   "title": "Undertexter bara för hörselskadade",
+   "items": [
+    "Om de är de enda på engelska eller svenska i en film behålls de och blir vanliga undertexter, utan ljudbeskrivningar"
+   ]
+  }
+ },
+ {
   "id": 77,
   "date": "2026-12-29",
   "title": "Fits every screen",
@@ -284,20 +298,6 @@
    "title": "En undertext per språk",
    "items": [
     "Konverterade filmer behåller nu en undertext per språk, den utan ljudbeskrivningar, med namnet English eller Swedish"
-   ]
-  }
- },
- {
-  "id": 57,
-  "date": "2026-12-26",
-  "title": "Live TV on Google TV",
-  "items": [
-   "TV channels now play in the same player as films on Google TV, so they shouldn't stop after a second any more"
-  ],
-  "sv": {
-   "title": "Live-TV på Google TV",
-   "items": [
-    "TV-kanaler spelas nu i samma spelare som filmer på Google TV, så de ska inte längre stanna efter en sekund"
    ]
   }
  }
