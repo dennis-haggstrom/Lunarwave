@@ -222,12 +222,31 @@ pub fn hevc_quality() -> Flow {
     )
 }
 
+/// Quick Sync's presets.
+pub const SPEEDS: [&str; 7] = ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+
+/// The quality flow as version 467 made it, at the slowest speed. False when
+/// it has one already.
+pub fn slowed(graph: &mut Graph) -> bool {
+    let mut changed = false;
+    for n in &mut graph.nodes {
+        if let Kind::VideoHevc { quality: Some(_), speed, .. } = &mut n.kind {
+            if speed.is_empty() {
+                *speed = "veryslow".into();
+                changed = true;
+            }
+        }
+    }
+    changed
+}
+
 /// `video` is the highest bitrate and the quality, for 4K and for the rest.
 fn hevc_flow(name: &str, description: &str, video: [(u32, Option<u32>); 2]) -> Flow {
     let sizes = |id: &str, (kbps, quality): (u32, Option<u32>), x: f64| {
         let mut n = serde_json::json!({"id": id, "type": "video_hevc", "encoder": "qsv", "max_kbps": kbps, "x": x, "y": 280, "next": ["n4"]});
         if let Some(q) = quality {
             n["quality"] = q.into();
+            n["speed"] = "veryslow".into();
         }
         n
     };
@@ -293,6 +312,8 @@ pub enum VideoOut {
         kbps: u32,
         /// 1 (best) to 51: `kbps` is then only the ceiling.
         quality: Option<u32>,
+        /// One of `SPEEDS`, or empty for the encoder's own.
+        speed: String,
         /// Its Dolby Vision data is put back afterwards (dolby.rs).
         dolby: bool,
     },
@@ -448,6 +469,9 @@ pub enum Kind {
         /// Lower looks better (1 to 51). Without it the film gets `max_kbps`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         quality: Option<u32>,
+        /// One of `SPEEDS`: slower looks a little better at the same size.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        speed: String,
     },
     AudioOpus {
         surround_kbps: u32,
@@ -766,7 +790,7 @@ pub fn answer(kind: &Kind, p: &Probe, path: &str) -> Option<usize> {
 pub fn change(plan: &mut Plan, p: &Probe, kind: &Kind) {
     match kind {
         Kind::VideoAv1 { encoder, max_kbps } => video_av1(plan, p, encoder, *max_kbps),
-        Kind::VideoHevc { encoder, max_kbps, quality } => video_hevc(plan, p, encoder, *max_kbps, *quality),
+        Kind::VideoHevc { encoder, max_kbps, quality, speed } => video_hevc(plan, p, encoder, *max_kbps, *quality, speed),
         Kind::AudioOpus { surround_kbps, stereo_kbps, language, title, drop_codecs } => audio_opus(plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs),
         Kind::AudioDolby { surround_kbps, stereo_kbps, language, title } => audio_dolby(plan, p, *surround_kbps, *stereo_kbps, language, title),
         Kind::SubtitlesKeep { languages } => subtitles_keep(plan, p, languages),
@@ -802,7 +826,7 @@ fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
 /// (made smaller before) and the kinds of Dolby Vision that can't be put
 /// back, such as profile 5 on streaming releases: without it their colours
 /// are wrong.
-fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality: Option<u32>) {
+fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality: Option<u32>, speed: &str) {
     let Some(v) = p.video() else { return };
     plan.hevc = true;
     plan.video = VideoOut::Copy;
@@ -824,7 +848,8 @@ fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality:
         quality.map_or(format!("{kbps}k"), |q| format!("quality {q}, at most {kbps}k")),
         if dolby.is_some() { " with Dolby Vision" } else { "" }
     ));
-    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, quality, dolby: dolby.is_some() };
+    let speed = if SPEEDS.contains(&speed) { speed } else { "" };
+    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, quality, speed: speed.into(), dolby: dolby.is_some() };
 }
 
 /// The film's own Dolby Digital Plus track, the one with Atmos before others:

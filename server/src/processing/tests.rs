@@ -327,7 +327,7 @@ fn hevc_flow_leaves_one_dolby_track() {
         small.channels = Some(2);
         p.streams.splice(3..3, [small, plus("Dolby Digital Plus"), plus(ATMOS)]);
         let plan = hevc(&p);
-        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, quality: None, dolby: true });
+        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, quality: None, speed: String::new(), dolby: true });
         assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }, stereo(4)]);
         for (n, gone) in [(1, true), (2, true), (3, true), (4, true), (5, false)] {
             assert_eq!(plan.changes.iter().any(|c| c.starts_with(&format!("remove audio track {n} "))), gone, "{n}");
@@ -377,7 +377,7 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     p.streams[0].height = Some(1080);
     p.streams[1].codec_name = Some("dts".into());
     let plan = hevc(&p);
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, quality: None, dolby: false });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, quality: None, speed: String::new(), dolby: false });
     assert_eq!(plan.audio, vec![made(0), stereo(0)]);
     // Surround in Dolby Digital becomes Plus as well, rather from the disc's
     // own sound beside it; stereo and mono stay stereo.
@@ -404,7 +404,7 @@ fn quality_flow_only_differs_in_the_picture() {
     let mut p = release();
     dolby_vision(&mut p, 7, "60000000");
     let (plan, other) = (run(&p), hevc(&p));
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), dolby: true });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), speed: "veryslow".into(), dolby: true });
     assert_eq!((plan.audio, plan.subs, plan.arr_import), (other.audio, other.subs, other.arr_import));
     // Below the ceiling it is left alone.
     dolby_vision(&mut p, 8, "24000000");
@@ -414,7 +414,7 @@ fn quality_flow_only_differs_in_the_picture() {
     p.streams[0].height = Some(1080);
     p.streams[0].side_data_list.clear();
     tag(&mut p.streams[0], "BPS", "6000000");
-    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 6000, quality: Some(20), dolby: false });
+    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 6000, quality: Some(20), speed: "veryslow".into(), dolby: false });
     // The other flow's boxes are saved as before.
     assert!(!serde_json::to_string(&flows::hevc_dolby().graph).unwrap().contains("quality"));
 }
@@ -451,6 +451,26 @@ async fn the_flow_of_version_366_loses_only_its_opus_box() {
         let all: Vec<(String, String)> = sqlx::query_as("SELECT description, graph FROM flows ORDER BY id").fetch_all(&db).await.unwrap();
         assert_eq!(all, vec![("old".to_string(), av1.clone()), (flows::hevc_dolby().description, new.replace("5000,", "6000,"))]);
     }
+}
+
+#[tokio::test]
+async fn the_quality_flow_of_version_467_gets_the_slowest_speed_once() {
+    let db = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+    for q in ["CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)", "CREATE TABLE flows (id INTEGER PRIMARY KEY, name TEXT, description TEXT, steps TEXT, graph TEXT, updated_at TEXT)", "INSERT INTO settings VALUES ('quality_flow_added', '1')"] {
+        sqlx::query(q).execute(&db).await.unwrap();
+    }
+    // As 467 left it, with a quality somebody chose.
+    let new = serde_json::to_string(&flows::hevc_quality().graph).unwrap().replace(r#""quality":20"#, r#""quality":18"#);
+    let was = new.replace(r#","speed":"veryslow""#, "");
+    assert!(was.contains("18") && was != new);
+    sqlx::query("INSERT INTO flows (id, name, graph) VALUES (5, ?, ?)").bind(flows::HEVC_QUALITY).bind(&was).execute(&db).await.unwrap();
+    super::add_quality_flow(&db).await.unwrap();
+    let now = || async { sqlx::query_as::<_, (String,)>("SELECT graph FROM flows").fetch_all(&db).await.unwrap() };
+    assert_eq!(now().await, vec![(new,)]);
+    // Taken out again, it stays out.
+    sqlx::query("UPDATE flows SET graph = ?").bind(&was).execute(&db).await.unwrap();
+    super::add_quality_flow(&db).await.unwrap();
+    assert_eq!(now().await, vec![(was,)]);
 }
 
 #[test]

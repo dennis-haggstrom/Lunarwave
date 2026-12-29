@@ -160,6 +160,17 @@ pub async fn add_quality_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
             .execute(&mut *t)
             .await?;
     }
+    // Once: the slowest speed, in the flow of version 467 too.
+    let slow = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('quality_flow_slow', '1')").execute(&mut *t).await?;
+    if slow.rows_affected() > 0 {
+        let rows: Vec<(i64, Option<String>)> = sqlx::query_as("SELECT id, graph FROM flows WHERE name = ?").bind(&f.name).fetch_all(&mut *t).await?;
+        for (id, graph) in rows {
+            let Some(mut graph) = graph.and_then(|g| serde_json::from_str::<flows::Graph>(&g).ok()) else { continue };
+            if flows::slowed(&mut graph) {
+                sqlx::query("UPDATE flows SET graph = ?, updated_at = ? WHERE id = ?").bind(serde_json::to_string(&graph)?).bind(now()).bind(id).execute(&mut *t).await?;
+            }
+        }
+    }
     t.commit().await?;
     Ok(())
 }
@@ -1261,7 +1272,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 ]),
             }
         }
-        VideoOut::Hevc { encoder, kbps, quality, dolby } => {
+        VideoOut::Hevc { encoder, kbps, quality, speed, dolby } => {
             let upload = if encoder == "qsv" { "format=p010le,hwupload=extra_hw_frames=64" } else { "format=p010le,hwupload" };
             let made: &[&str] = match encoder.as_str() {
                 "qsv" => &["-vf", upload, "-c:v", "hevc_qsv", "-profile:v", "main10"],
@@ -1269,6 +1280,10 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 _ => &["-c:v", "libx265", "-preset", "fast", "-pix_fmt", "yuv420p10le"],
             };
             a.extend(made.iter().map(|x| x.to_string()));
+            // Slower on the CPU would take days for a film.
+            if encoder == "qsv" && !speed.is_empty() {
+                a.extend(["-preset".into(), speed.clone()]);
+            }
             // With a quality, Quick Sync and VA-API need the ceiling as -b:v too
             // (QVBR): with only -maxrate they forget the quality.
             if let Some(q) = quality {

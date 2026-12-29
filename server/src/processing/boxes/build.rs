@@ -438,6 +438,7 @@ fn encode_args(e: &Encode, device: &str, m: &Model) -> (Vec<String>, Vec<String>
         (n, "fast") if n.ends_with("nvenc") => "p3",
         (n, _) if n.ends_with("nvenc") => "p5",
         (n, _) if n.ends_with("vaapi") => "",
+        (n, s) if n.ends_with("qsv") && flows::SPEEDS.contains(&s) => s,
         (_, "slow") => "slow",
         (_, "fast") => "fast",
         _ => "medium",
@@ -504,12 +505,12 @@ pub(super) fn command(m: &Model, p: &Probe, device: &str, tmp: &std::path::Path,
         }
         Picture::Encode(e) => encode_args(e, device, m),
         Picture::Own(v) => {
-            let (encoder, kbps, quality, codec) = match v {
-                VideoOut::Hevc { encoder, kbps, quality, .. } => (encoder, kbps, quality.map(f64::from), "hevc"),
-                VideoOut::Av1 { encoder, kbps } => (encoder, kbps, None, "av1"),
+            let (encoder, kbps, quality, speed, codec) = match v {
+                VideoOut::Hevc { encoder, kbps, quality, speed, .. } => (encoder, kbps, quality.map(f64::from), speed.clone(), "hevc"),
+                VideoOut::Av1 { encoder, kbps } => (encoder, kbps, None, String::new(), "av1"),
                 VideoOut::Copy => bail!("nothing to encode"),
             };
-            encode_args(&Encode { codec: codec.into(), ten: true, encoder: encoder.clone(), quality, kbps: Some(*kbps), speed: String::new(), args: Vec::new() }, device, m)
+            encode_args(&Encode { codec: codec.into(), ten: true, encoder: encoder.clone(), quality, kbps: Some(*kbps), speed, args: Vec::new() }, device, m)
         }
     };
     a.extend(before);
