@@ -783,3 +783,93 @@ async fn what_takes_too_long_is_shown() {
     crate::prepare::show_late(&s).await.unwrap();
     assert_eq!(texts(&s).await.len(), 1);
 }
+
+/// A better copy is followed from the converter to the end of its checks,
+/// also when nothing but Radarr knows which film it is.
+#[tokio::test]
+async fn a_new_version_is_followed_until_it_is_ready() {
+    use axum::{Json, Router, http::Uri};
+    use serde_json::json;
+    async fn answer(uri: Uri) -> Json<serde_json::Value> {
+        Json(match uri.path() {
+            "/api/v3/history" => json!({ "records": [{ "eventType": "grabbed", "sourceTitle": "LOTR.Return-GRP", "movieId": 5 }] }),
+            "/api/v3/movie/5" => json!({ "title": "The Return of the King", "year": 2003, "path": "/movies/The King Extended (2004)" }),
+            _ => json!([]),
+        })
+    }
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(l, Router::new().fallback(answer)).await.unwrap() });
+    let (mut s, dir) = state().await;
+    s.radarr = Some(crate::arr::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None }));
+    let film = dir.path().join("films/The King Extended (2004)/The King (2003).mkv");
+    make_film(&film, 3);
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(86400);
+    std::fs::File::options().write(true).open(&film).unwrap().set_modified(old).unwrap();
+    crate::scanner::scan(&s).await.unwrap();
+
+    let got = dir.path().join("downloads/LOTR.Return-GRP.1/lotr.mkv");
+    make_film(&got, 6);
+    let whole = std::fs::read(&got).unwrap();
+    let got_s = got.to_string_lossy().to_string();
+    let at = async |want: &str| {
+        crate::versions::look(&s).await.unwrap();
+        let (state, item): (String, Option<i64>) = sqlx::query_as("SELECT state, item_id FROM new_versions").fetch_one(&s.db).await.unwrap();
+        assert_eq!(state, want);
+        assert_eq!(item, Some(1));
+    };
+    crate::processing::queue(&s.db, None, None, "flow", &got_s).await.unwrap();
+    at("waiting").await;
+    sql(&s, "UPDATE jobs SET status = 'running'").await;
+    at("converting").await;
+    sqlx::query("UPDATE jobs SET status = 'done', output = path, size_after = ?, finished_at = ?").bind(whole.len() as i64).bind(crate::now()).execute(&s.db).await.unwrap();
+    // Converted, but the old one still plays.
+    at("importing").await;
+
+    // Half of it is there: the scan sees a better copy, but nothing looks into it yet.
+    std::fs::write(&film, &whole[..whole.len() / 2]).unwrap();
+    at("copying").await;
+    crate::scanner::scan(&s).await.unwrap();
+    assert!(!crate::prepare::step(&s).await.unwrap());
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM subtitle_fixes").await, 0);
+    // The copy has stood still for an hour.
+    sql(&s, "UPDATE new_versions SET seen_at = '2026-01-01T00:00:00Z'").await;
+    at("stuck").await;
+
+    std::fs::write(&film, &whole).unwrap();
+    std::fs::remove_file(&got).unwrap();
+    at("checking").await;
+    // The history may be cleared meanwhile, and the scan has nothing to add.
+    sql(&s, "DELETE FROM jobs").await;
+    crate::scanner::scan(&s).await.unwrap();
+    at("checking").await;
+    assert!(crate::prepare::step(&s).await.unwrap());
+    let (state, note): (String, String) = sqlx::query_as("SELECT state, note FROM new_versions").fetch_one(&s.db).await.unwrap();
+    assert_eq!((state.as_str(), note.as_str()), ("ready", "no English subtitles, no Swedish subtitles"));
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM preparing").await, 0);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM activity WHERE text LIKE 'The new version of The King%is ready.'").await, 1);
+}
+
+/// A first copy of a film, a failed one, and one that was thrown away.
+#[tokio::test]
+async fn new_versions_that_do_not_replace_anything() {
+    let (s, dir) = state().await;
+    make_film(&dir.path().join("films/Old (2001)/Old (2001).mkv"), 3);
+    crate::scanner::scan(&s).await.unwrap();
+    let states = async || {
+        crate::versions::look(&s).await.unwrap();
+        sqlx::query_as::<_, (String, String)>("SELECT title, state FROM new_versions ORDER BY id").fetch_all(&s.db).await.unwrap()
+    };
+    let is = |t: &str, st: &str| (t.to_string(), st.to_string());
+    let path = "/downloads/Bad.Film.2002.1080p-X/bad.film.2002.1080p.mkv";
+    crate::processing::queue(&s.db, None, None, "flow", path).await.unwrap();
+    sql(&s, "UPDATE jobs SET status = 'failed', note = 'the disk is full'").await;
+    assert_eq!(states().await, [is("bad film (2002)", "failed")]);
+    // Run again: the failure is history, once and for all.
+    crate::processing::queue(&s.db, None, None, "flow", path).await.unwrap();
+    assert_eq!(states().await, [is("bad film (2002)", "gone"), is("bad film (2002)", "waiting")]);
+    assert_eq!(states().await, [is("bad film (2002)", "gone"), is("bad film (2002)", "waiting")]);
+    // Converted, then deleted before it was imported.
+    sql(&s, "UPDATE jobs SET status = 'done', output = path, size_after = 5, finished_at = '2026-01-01T00:00:00Z' WHERE status = 'queued'").await;
+    assert_eq!(states().await[1], is("bad film (2002)", "gone"));
+}

@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../mine.dart';
 import '../server_update.dart';
 import '../session.dart';
+import '../versions.dart';
 import 'account.dart' show PeoplePage;
 import 'livetv.dart' show showLiveTvSettings;
+import 'new_version.dart';
 import 'server_parts.dart';
 import 'server_work.dart';
 import 'theme.dart';
@@ -29,6 +31,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
   Map<String, dynamic>? _proc;
   Map<String, dynamic>? _scan;
   List<Map<String, dynamic>> _streams = const [];
+  List<NewVersion> _new = const [];
   DateTime? _versionAt;
   UpdateWatch? _watch;
   bool _checking = false;
@@ -51,6 +54,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
       callServer(s, 'GET', '/api/admin/processing'),
       callServer(s, 'GET', '/api/library/status'),
       callServer(s, 'GET', '/api/streams'),
+      NewVersion.all(s),
     ]);
     if (!mounted) return;
     setState(() {
@@ -58,6 +62,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
       _proc = r[1] as Map<String, dynamic>;
       _scan = r[2] as Map<String, dynamic>;
       _streams = (r[3] as List).cast<Map<String, dynamic>>();
+      _new = r[4] as List<NewVersion>;
     });
   }
 
@@ -189,6 +194,7 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
           _health(o),
           _playing(o),
           _working(),
+          if (_new.isNotEmpty) _versions(),
           ServerTile(
             icon: Icons.subtitles_rounded,
             title: tr('Subtitles'),
@@ -423,6 +429,16 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
       ]),
     );
   }
+
+  /// Converted films and episodes: the first few, and the way to the rest.
+  Widget _versions() => Glass(
+        onTap: () => _open(const NewVersionsPage()),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          CardTitle(tr('New versions'), end: const Icon(Icons.chevron_right_rounded, color: Pal.quiet)),
+          for (final v in _new.take(4)) VersionRow(v),
+          if (_new.length > 4) Padding(padding: const EdgeInsets.only(top: 6), child: Quiet(tr('and {0} more', [_new.length - 4]))),
+        ]),
+      );
 
   Widget _library(Map<String, dynamic> o) {
     final c = o['counts'] as Map;

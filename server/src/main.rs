@@ -71,6 +71,8 @@ async fn main() -> anyhow::Result<()> {
     tokio::spawn(palantiri_server::subfix::search_forever(state.clone()));
     // New films and episodes: checked and fixed before they are shown.
     tokio::spawn(palantiri_server::prepare::run_forever(state.clone()));
+    // Converted files on their way into the library.
+    tokio::spawn(palantiri_server::versions::run_forever(state.clone()));
 
     tokio::spawn(palantiri_server::updates::after_start(state.clone()));
 

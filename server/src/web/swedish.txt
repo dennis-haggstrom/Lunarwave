@@ -884,3 +884,10 @@ New films and episodes appear in the app once their sound and subtitles are chec
 Being converted⇒Konverteras
 Checking the sound⇒Ljudet kontrolleras
 Show now⇒Visa nu
+New versions⇒Nya versioner
+Converted, waiting for {0}⇒Konverterad, väntar på {0}
+Being copied in⇒Kopieras in
+The copying stopped⇒Kopieringen stannade
+In the library, checking sound and subtitles⇒I biblioteket, ljud och undertexter kontrolleras
+Ready⇒Klar
+Couldn't be converted⇒Gick inte att konvertera

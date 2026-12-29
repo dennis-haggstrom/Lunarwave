@@ -43,7 +43,7 @@ String agoText(String? at, [DateTime? now]) {
   if (d.inMinutes < 1) return tr('just now');
   if (d.inHours < 1) return tr('{0} min ago', [d.inMinutes]);
   if (d.inDays < 1) return tr('{0} h ago', [d.inHours]);
-  return d.inDays == 1 ? 'yesterday' : tr('{0} days ago', [d.inDays]);
+  return d.inDays == 1 ? tr('yesterday') : tr('{0} days ago', [d.inDays]);
 }
 
 String dayText(String at) {

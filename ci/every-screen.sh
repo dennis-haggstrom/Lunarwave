@@ -39,6 +39,21 @@ for _ in $(seq 60); do
   [ "$(curl -sf "${auth[@]}" "$BASE/api/movies" | python3 -c 'import json,sys; print(sum(1 for f in json.load(sys.stdin) if f["poster_url"]))')" = 30 ] && break; sleep 1
 done
 for _ in $(seq 60); do curl -sf "${auth[@]}" "$BASE/api/collections" | grep -q Northern && break; sleep 1; done
+# Converted films in every stage: half copied in, ready, failed.
+python3 - "$WORK/data/palantiri.db" <<'PY'
+import os, sqlite3, sys
+db = sqlite3.connect(sys.argv[1], timeout=30)
+long_note = "no English subtitles, no Swedish subtitles, one of the sound tracks may be a commentary"
+states = ["copying", "ready", "failed", "importing"]
+for n, (item, path, title) in enumerate(db.execute("SELECT id, path, title FROM movies ORDER BY title LIKE 'The Extra%' DESC, title LIMIT 30").fetchall()):
+    state, size, m = states[n % 4], os.path.getsize(path), os.stat(path)
+    db.execute("INSERT INTO new_versions (job_id, job_at, path, output, kind, item_id, title, state, size, converted_at, ready_at, stamp, note) "
+               "VALUES (?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?, 'movie', ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), ?, ?)",
+               (n, f"/downloads/{n}.mkv", f"/downloads/{n}.mkv", item, title, state, size * 2,
+                "2020-01-01T00:00:00Z" if state == "copying" else "2100-01-01T00:00:00Z", f"{size}:{int(m.st_mtime)}",
+                {"ready": long_note, "failed": "the disk is full. Make room and run it again"}.get(state, "")))
+db.commit()
+PY
 
 # GitHub's machines have PipeWire's library but no sound service. mpv then stops
 # its PipeWire thread as it starts, now and then waits for it for good, and the

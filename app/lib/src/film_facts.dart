@@ -26,6 +26,9 @@ class FilmFacts {
     return f.then((v) => v as T?);
   }
 
+  /// Another file has come in its place.
+  static void forget(MediaKind kind, int id) => _kept.removeWhere((k, _) => k.contains('${_of(kind, id)}/'));
+
   static String _of(MediaKind kind, int id) => '/api/${kind == MediaKind.movie ? 'movies' : 'episodes'}/$id';
 
   /// HDR, and a picture height that hardware decoders get wrong: not a

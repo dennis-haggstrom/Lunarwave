@@ -88,6 +88,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
         .merge(crate::prepare::routes())
+        .merge(crate::versions::routes())
         .merge(crate::processing::api::routes())
         .merge(crate::words::routes())
         .nest_service("/images", images)

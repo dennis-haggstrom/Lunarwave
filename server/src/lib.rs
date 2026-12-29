@@ -57,6 +57,7 @@ pub mod limits;
 pub mod remote;
 pub mod rights;
 pub mod prepare;
+pub mod versions;
 pub mod preview;
 pub mod protect;
 pub mod keyframes;
