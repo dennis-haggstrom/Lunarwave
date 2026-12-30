@@ -1,5 +1,21 @@
 [
  {
+  "id": 88,
+  "date": "2026-12-30",
+  "title": "Lunarwave for Ubuntu",
+  "items": [
+   "Download it from Settings > Get the apps on the web page",
+   "It asks for your password when there is a new version"
+  ],
+  "sv": {
+   "title": "Lunarwave för Ubuntu",
+   "items": [
+    "Ladda ner den från Inställningar > Hämta apparna på webbsidan",
+    "Den frågar efter ditt lösenord när det finns en ny version"
+   ]
+  }
+ },
+ {
   "id": 87,
   "date": "2026-12-30",
   "title": "Originals are deleted after converting",
@@ -300,22 +316,6 @@
    "items": [
     "Kommentarkontrollen och undertexterna görs först, och under tiden står det Förbereds på din önskan",
     "Om något inte går att rätta visas filmen ändå och administratören får veta det"
-   ]
-  }
- },
- {
-  "id": 67,
-  "date": "2026-12-27",
-  "title": "Live button for TV channels",
-  "items": [
-   "See if the picture is live or how many seconds it is behind",
-   "Press the button to go to live; on a remote, right and then OK"
-  ],
-  "sv": {
-   "title": "Live-knapp för tv-kanaler",
-   "items": [
-    "Se om bilden är live eller hur många sekunder efter den är",
-    "Tryck på knappen för att gå till live; på fjärrkontrollen höger och sedan OK"
    ]
   }
  }
