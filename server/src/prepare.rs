@@ -188,9 +188,12 @@ async fn one(s: &AppState, r: Row) -> anyhow::Result<bool> {
             .await?;
     }
     show(s, &[(r.kind.clone(), r.item_id)]).await?;
-    sqlx::query("UPDATE preparing SET done = 1 WHERE kind = ? AND item_id = ?").bind(&r.kind).bind(r.item_id).execute(&s.db).await?;
     let note: String = sqlx::query_scalar("SELECT note FROM preparing WHERE kind = ? AND item_id = ?").bind(&r.kind).bind(r.item_id).fetch_one(&s.db).await?;
-    crate::versions::checked(s, &r.kind, r.item_id, &note).await?;
+    // (The note first: once it is done the version is ready, and what the note
+    // says decides whether the original is deleted.)
+    crate::versions::noted(s, &r.kind, r.item_id, &note).await?;
+    sqlx::query("UPDATE preparing SET done = 1 WHERE kind = ? AND item_id = ?").bind(&r.kind).bind(r.item_id).execute(&s.db).await?;
+    crate::versions::look(s).await?;
     tell(s, &r).await?;
     crate::media::read_library_ahead(s);
     crate::activity::changed("jobs");
@@ -211,7 +214,7 @@ async fn set_step(s: &AppState, r: &Row, step: &str) -> sqlx::Result<()> {
 }
 
 /// What the commentary check could not put right.
-async fn sound_note(s: &AppState, path: &str) -> sqlx::Result<Option<&'static str>> {
+pub(crate) async fn sound_note(s: &AppState, path: &str) -> sqlx::Result<Option<&'static str>> {
     let found: Option<(String, String)> =
         sqlx::query_as("SELECT status, COALESCE(json_extract(detail, '$.why'), '') FROM audio_checks WHERE path = ?").bind(path).fetch_optional(&s.db).await?;
     Ok(match found.as_ref().map(|(st, why)| (st.as_str(), why.as_str())) {

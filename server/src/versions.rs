@@ -274,9 +274,9 @@ async fn checked_yet(s: &AppState, r: &mut Row) -> anyhow::Result<()> {
 }
 
 /// The checks of prepare.rs are done; `note` is what could not be put right.
-pub(crate) async fn checked(s: &AppState, kind: &str, id: i64, note: &str) -> anyhow::Result<()> {
+pub(crate) async fn noted(s: &AppState, kind: &str, id: i64, note: &str) -> anyhow::Result<()> {
     sqlx::query("UPDATE new_versions SET note = ? WHERE kind = ? AND item_id = ? AND state = 'checking'").bind(note).bind(kind).bind(id).execute(&s.db).await?;
-    look(s).await
+    Ok(())
 }
 
 /// Is only a part of the file there yet?

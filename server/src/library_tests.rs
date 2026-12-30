@@ -900,6 +900,16 @@ async fn an_original_is_deleted_once_the_new_version_is_ready() {
     assert!(!start(5, "movie", "ready", "no Swedish subtitles").await.exists());
     assert!(start(6, "movie", "ready", "no Swedish subtitles, the sound may be a commentary").await.exists());
     assert_eq!((noted().await, count(&s, "SELECT COUNT(*) FROM activity WHERE text LIKE '%stays in the recycle bin, because the sound may be a commentary.'").await), (0, 1));
+    // The note says nothing, but the check found the wrong sound.
+    let checked = async |status: &str, why: &str| {
+        sql(&s, "DELETE FROM audio_checks").await;
+        sqlx::query("INSERT INTO audio_checks (path, kind, item_id, stamp, status, detail, checked_at) VALUES (?, 'movie', 1, '', ?, json_object('why', ?), '2026')").bind(film.to_string_lossy()).bind(status).bind(why).execute(&s.db).await.unwrap();
+    };
+    checked("mismatch", "wrong_sound").await;
+    assert!(start(6, "movie", "ready", "").await.exists());
+    checked("mismatch", "subtitles_off").await;
+    assert!(!start(5, "movie", "ready", "").await.exists());
+    sql(&s, "DELETE FROM audio_checks").await;
     // Episodes only when asked for, and what was kept then stays kept.
     let kept = start(7, "episode", "ready", "").await;
     crate::originals::set(&s, false, true).await.unwrap();

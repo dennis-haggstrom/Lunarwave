@@ -1,5 +1,19 @@
 [
  {
+  "id": 87,
+  "date": "2026-12-30",
+  "title": "Originals are deleted after converting",
+  "items": [
+   "When a film is converted and the new version is ready, the original is deleted. Switches for films and episodes are under Processing."
+  ],
+  "sv": {
+   "title": "Originalen raderas efter konvertering",
+   "items": [
+    "När en film är konverterad och den nya versionen är klar raderas originalet. Reglage för filmer och avsnitt finns under Bearbetning."
+   ]
+  }
+ },
+ {
   "id": 86,
   "date": "2026-12-30",
   "title": "Home pauses the film on TV",
@@ -302,20 +316,6 @@
    "items": [
     "Se om bilden är live eller hur många sekunder efter den är",
     "Tryck på knappen för att gå till live; på fjärrkontrollen höger och sedan OK"
-   ]
-  }
- },
- {
-  "id": 66,
-  "date": "2026-12-27",
-  "title": "More films at once on the TV",
-  "items": [
-   "Films and Shows on the TV no longer have the big clip at the top: two whole rows of posters show at once, each with its title"
-  ],
-  "sv": {
-   "title": "Fler filmer på en gång på tv:n",
-   "items": [
-    "Filmer och Serier på tv:n har inte längre det stora klippet högst upp: två hela rader med affischer syns på en gång, med titeln under varje"
    ]
   }
  }

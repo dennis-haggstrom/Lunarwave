@@ -89,14 +89,18 @@ async fn one(s: &AppState, r: &Row) -> anyhow::Result<()> {
     if !(if film { films } else { episodes }) || !in_bin || !same {
         return forget(s, r.id).await;
     }
+    let Some(path) = plays(s, r, film).await? else {
+        // Changed or being worked on just now: later.
+        return Ok(());
+    };
     // The original has all of its sound tracks, so it may be needed for this.
-    if let Some(why) = r.note.split(", ").find(|n| n.contains("sound")) {
+    // (The note, and what the check itself says: the note may be from before.)
+    let said = r.note.split(", ").find(|n| n.contains("sound")).map(String::from);
+    let checked: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM audio_checks WHERE path = ?)").bind(&path).fetch_one(&s.db).await?;
+    let found = if checked { prepare::sound_note(s, &path).await?.map(String::from) } else { None };
+    if let Some(why) = said.or(found) {
         forget(s, r.id).await?;
         crate::activity::alert(&s.db, "convert", format!("The original of {} stays in the recycle bin, because {why}.", r.title)).await;
-        return Ok(());
-    }
-    if !plays(s, r, film).await? {
-        // Changed or being worked on just now: later.
         return Ok(());
     }
     let size = tokio::fs::metadata(&file).await?.len();
@@ -109,20 +113,21 @@ async fn one(s: &AppState, r: &Row) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Is the new version in the library, and nobody's work in progress?
-async fn plays(s: &AppState, r: &Row, film: bool) -> anyhow::Result<bool> {
+/// Where the new version is, when it is in the library and nobody's work in
+/// progress.
+async fn plays(s: &AppState, r: &Row, film: bool) -> anyhow::Result<Option<String>> {
     let path: Option<String> = sqlx::query_scalar(if film { "SELECT path FROM movies WHERE id = ? AND missing = 0" } else { "SELECT path FROM episodes WHERE id = ? AND missing = 0" })
         .bind(r.item_id)
         .fetch_optional(&s.db)
         .await?;
-    let Some(path) = path else { return Ok(false) };
+    let Some(path) = path else { return Ok(None) };
     let now = processing::stamp(Path::new(&path)).await;
     let size = now.as_ref().and_then(|n| n.split_once(':')).and_then(|n| n.0.parse::<u64>().ok()).unwrap_or(0);
     if size == 0 || processing::is_waiting(s, &path).await? {
-        return Ok(false);
+        return Ok(None);
     }
     // The very file that was found ready, or that one with new subtitles.
-    Ok(now == r.ready || !prepare::replaced(s, &path).await)
+    Ok((now == r.ready || !prepare::replaced(s, &path).await).then_some(path))
 }
 
 async fn forget(s: &AppState, id: i64) -> anyhow::Result<()> {
