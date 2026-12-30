@@ -1746,7 +1746,9 @@ class _PlayerPageState extends State<PlayerPage> {
         if (e.runtimeMin != null) facts.add(_runtime(e.runtimeMin!));
       }
     } catch (_) {}
-    if (_hdrPic) facts.add('HDR');
+    // What this device really shows: one without Dolby Vision plays the HDR in it.
+    final exo = _player.platform;
+    if (_hdrPic) facts.add(exo is ExoPlatformPlayer && exo.vision && exo.visionOn ? 'Dolby Vision' : 'HDR');
     final a = _audioIndex == null || _audioIndex! >= _audio.length ? null : _audio[_audioIndex!];
     if (a != null) {
       final ch = a.channels;
