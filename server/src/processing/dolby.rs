@@ -65,7 +65,7 @@ pub fn read(src: &Path, stop: Stop) -> anyhow::Result<Rpus> {
     let order = ranks(&times);
     let mut found: Vec<Vec<u8>> = vec![Vec::new(); order.len()];
     let mut n = 0;
-    pictures(src, stop, |units| {
+    pictures(src, SOURCE, stop, |units| {
         let at = *order.get(n).context("more pictures than the file says it has")?;
         n += 1;
         let rpu = units.iter().find(|u| kind(u) == Some(RPU));
@@ -289,7 +289,7 @@ pub fn put_back(made: &Path, rpus: &Rpus, fps: &str, out: &Path, stop: Stop) -> 
         }
         let mut w = BufWriter::with_capacity(1 << 20, std::fs::File::create(&bare)?);
         let mut n = 0;
-        pictures(made, stop, |units| {
+        pictures(made, MADE, stop, |units| {
             let at = *order.get(n).context("more pictures than the file says it has")?;
             n += 1;
             for u in units.iter().filter(|u| !matches!(kind(u), Some(RPU | ENHANCEMENT))) {
@@ -428,14 +428,23 @@ fn ranks(times: &[f64]) -> Vec<usize> {
     out
 }
 
+/// ffmpeg's filters for a file made here: a delimiter before every picture.
+const MADE: &str = "hevc_mp4toannexb,hevc_metadata=aud=insert";
+
+/// The same for an original, of which only the Dolby Vision data is used. Its
+/// "end of sequence" and "end of stream" marks (36, 37) go first: Harry Potter
+/// and the Half-Blood Prince ends with one that is cut short, and ffmpeg then
+/// drops the whole last picture with it.
+const SOURCE: &str = "filter_units=remove_types=36|37,hevc_mp4toannexb,hevc_metadata=aud=insert";
+
 /// Hands over the film's pictures one by one, each as its NAL units (start
-/// codes included). ffmpeg puts a delimiter before every picture.
-fn pictures(path: &Path, stop: Stop, mut each: impl FnMut(&[&[u8]]) -> anyhow::Result<()>) -> anyhow::Result<()> {
+/// codes included), cut at the delimiters that `filters` put there.
+fn pictures(path: &Path, filters: &str, stop: Stop, mut each: impl FnMut(&[&[u8]]) -> anyhow::Result<()>) -> anyhow::Result<()> {
     let mut child = Killed(
         Command::new("ffmpeg")
             .args(["-hide_banner", "-loglevel", "error", "-nostdin", "-i"])
             .arg(path)
-            .args(["-map", "0:V:0", "-c", "copy", "-bsf:v", "hevc_mp4toannexb,hevc_metadata=aud=insert", "-f", "hevc", "pipe:1"])
+            .args(["-map", "0:V:0", "-c", "copy", "-bsf:v", filters, "-f", "hevc", "pipe:1"])
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())

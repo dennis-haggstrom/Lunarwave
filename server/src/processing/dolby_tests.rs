@@ -53,7 +53,7 @@ pub(in crate::processing) fn film(dir: &Path, profile: u8) -> PathBuf {
     assert!(order.windows(2).any(|w| w[1] < w[0]), "the clip has no B-pictures");
     let mut w = std::fs::File::create(&bare).unwrap();
     let mut n = 0;
-    pictures(&plain, &|| false, |units| {
+    pictures(&plain, MADE, &|| false, |units| {
         for u in units {
             w.write_all(u)?;
         }
@@ -149,6 +149,44 @@ async fn every_picture_gets_its_own_data_back() {
         // Stop stops.
         assert!(read(&src, &|| true).err().unwrap().to_string().contains(STOPPED));
     }
+}
+
+/// Harry Potter and the Half-Blood Prince: an "end of sequence" mark of one
+/// byte instead of two after the last picture.
+#[test]
+#[ignore = "needs ffmpeg and mkvmerge"]
+fn a_mark_cut_short_after_the_last_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = film(dir.path(), 8);
+    let whole = read(&src, &|| false).unwrap();
+    // One more unit of ten bytes after the last picture...
+    let (bare, broken) = (dir.path().join("bare.hevc"), dir.path().join("broken.mkv"));
+    let unit = [63 << 1, 1, 0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8];
+    let mut w = std::fs::OpenOptions::new().append(true).open(&bare).unwrap();
+    w.write_all(&[0, 0, 0, 1]).unwrap();
+    w.write_all(&unit).unwrap();
+    drop(w);
+    merge(&bare, &src, "24000/1001", &whole.times, &broken, &|| false).unwrap();
+    // ...becomes one of five and the mark.
+    let mut file = std::fs::read(&broken).unwrap();
+    let at = file.windows(10).rposition(|w| w == unit).expect("the extra unit");
+    assert_eq!(file[at - 4..at], [0, 0, 0, 10]);
+    file[at - 1] = 5;
+    file[at + 5..at + 10].copy_from_slice(&[0, 0, 0, 1, 36 << 1]);
+    std::fs::write(&broken, file).unwrap();
+
+    let count = |filters| {
+        let mut n = 0;
+        pictures(&broken, filters, &|| false, |_| {
+            n += 1;
+            Ok(())
+        })
+        .unwrap();
+        n
+    };
+    assert_eq!(count(MADE), FRAMES - 1, "ffmpeg no longer drops the picture");
+    assert_eq!(count(SOURCE), FRAMES);
+    assert_eq!(read(&broken, &|| false).unwrap().data, whole.data);
 }
 
 #[test]
