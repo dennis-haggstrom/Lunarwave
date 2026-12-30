@@ -246,7 +246,7 @@ fn the_flow_with_a_test_leaves_small_and_converted_films() {
     };
     assert_eq!(run(28000, false), VideoOut::Copy);
     assert_eq!(run(44000, true), VideoOut::Copy);
-    assert!(matches!(run(44000, false), VideoOut::Hevc { keep: Some(50), quality: Some(10), kbps: 40000, .. }));
+    assert!(matches!(run(44000, false), VideoOut::Hevc { keep: Some(42), quality: Some(10), kbps: 40000, .. }));
 }
 
 #[tokio::test]

@@ -261,10 +261,10 @@ pub fn hevc_tested() -> Flow {
     f
 }
 
-/// The limit from the start, until Dennis has judged the first film: quality
-/// 18 on Sorcerer's Stone, where the grain was gone, reaches 32 to 47, and
-/// quality 14 about 61 on the one minute that was tried.
-const KEEP: u32 = 50;
+/// Set after Sorcerer's Stone on Dennis's TV: at quality 14 the whole film
+/// reaches 45 and looks "much better", at 18 it reached 32 and looked grainy
+/// and reddish.
+const KEEP: u32 = 42;
 
 /// In the words about a film whose quality isn't chosen yet.
 pub const BY_TEST: &str = "quality by test";
