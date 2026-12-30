@@ -1,5 +1,19 @@
 [
  {
+  "id": 90,
+  "date": "2026-12-30",
+  "title": "The highest bitrate is a real limit",
+  "items": [
+   "Films just above the limit you set in a flow are now converted too"
+  ],
+  "sv": {
+   "title": "Högsta bithastigheten är en riktig gräns",
+   "items": [
+    "Filmer strax över gränsen i ett flöde konverteras nu också"
+   ]
+  }
+ },
+ {
   "id": 89,
   "date": "2026-12-30",
   "title": "A flow that protects the picture",
@@ -302,22 +316,6 @@
    "items": [
     "Pausa en kanal och fortsätt från samma bild; mellanslag på datorn, höger och sedan OK på fjärrkontrollen",
     "Live-knappen tar dig tillbaka till live"
-   ]
-  }
- },
- {
-  "id": 70,
-  "date": "2026-12-27",
-  "title": "Dolby stereo beside surround",
-  "items": [
-   "Films with Dolby Digital Plus now also get a Dolby Digital stereo track",
-   "Films you already converted get it by themselves after the update"
-  ],
-  "sv": {
-   "title": "Dolby i stereo bredvid surround",
-   "items": [
-    "Filmer med Dolby Digital Plus får nu också ett stereospår i Dolby Digital",
-    "Filmer som redan är konverterade får det av sig själva efter uppdateringen"
    ]
   }
  }
