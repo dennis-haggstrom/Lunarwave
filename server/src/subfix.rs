@@ -1346,7 +1346,12 @@ async fn fix_inner(s: &AppState, kind: &str, id: i64, log: &mut Log) -> anyhow::
         anyhow::bail!("the film was replaced by another file meanwhile, so nothing was changed");
     }
     // Swap in. The original and the files that went in go to the recycle bin.
-    if let Err(e) = retire(s, &src, log).await {
+    let converted = crate::originals::conversion_of(s, kind, id, &path).await;
+    let binned = retire(s, &src, log).await;
+    if let Ok(Some(copy)) = &binned {
+        crate::originals::note_copy(s, kind, id, copy, converted).await;
+    }
+    if let Err(e) = binned {
         // The original is still in place: don't leave a second film behind.
         if src.exists() {
             let _ = tokio::fs::remove_file(&tmp).await;
@@ -1561,11 +1566,12 @@ async fn stream_hash(path: &str) -> anyhow::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
 }
 
-async fn retire(s: &AppState, f: &Path, log: &mut Log) -> anyhow::Result<()> {
+/// To the recycle bin, or deleted if there is none. Says where it is now.
+async fn retire(s: &AppState, f: &Path, log: &mut Log) -> anyhow::Result<Option<PathBuf>> {
     let Some(bin) = &s.config.recycle_dir else {
         tokio::fs::remove_file(f).await?;
         log.line(format!("Deleted {} (no recycle bin set)", f.display()));
-        return Ok(());
+        return Ok(None);
     };
     tokio::fs::create_dir_all(bin).await?;
     let name = f.file_name().unwrap_or_default().to_string_lossy();
@@ -1576,7 +1582,7 @@ async fn retire(s: &AppState, f: &Path, log: &mut Log) -> anyhow::Result<()> {
         tokio::fs::remove_file(f).await?;
     }
     log.line(format!("Moved {} to the recycle bin", f.display()));
-    Ok(())
+    Ok(Some(dest))
 }
 
 // ---------------------------------------------------------------- API

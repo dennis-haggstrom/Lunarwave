@@ -1859,7 +1859,7 @@ async function processing(main) {
       : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">${tr('History')}</h3><button class="btn small" id="pclear" style="margin-left:auto">${tr('Clear')}</button></div>
       ${o.history.length ? `<div class="list" id="hist">${o.history.map(row).join('')}</div>` : '<div class="empty">' + tr('Nothing yet.') + '</div>'}`}
       ${o.recycle_bin ? `<div class="panel" style="margin-top:22px"><h3 style="margin:0">${tr('Delete originals')}</h3>
-        <p class="muted small" style="margin:6px 0 8px">${tr('The original waits in {0}. It is deleted for good once the new version is in the library and its sound and subtitles are checked. If something is wrong with the sound, it stays.', [esc(o.recycle_bin)])}</p>
+        <p class="muted small" style="margin:6px 0 8px">${tr('The original waits in {0}. It is deleted for good once the new version is in the library and its sound and subtitles are checked. If something is wrong with the sound, it stays. The copy that fixing the subtitles leaves there is deleted too.', [esc(o.recycle_bin)])}</p>
         ${[['films', tr('Films')], ['episodes', tr('Episodes')]].map(([k, n]) => `<label class="row" style="border:0;padding:6px 2px"><div class="grow">${n}</div><input type="checkbox" class="toggle" data-orig="${k}" ${o.delete_originals[k] ? 'checked' : ''}></label>`).join('')}</div>` : ''}
       <div class="muted small" style="margin-top:14px">${o.recycle_bin ? '' : tr('No recycle bin set (LUNARWAVE_RECYCLE): originals are deleted once the new file checks out.')}</div></div>`;
     wire();

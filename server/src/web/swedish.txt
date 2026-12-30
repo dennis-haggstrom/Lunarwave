@@ -396,7 +396,7 @@ Opens {0}⇒Öppnar {0}
 Originals are deleted when the new version is ready⇒Originalen raderas när den nya versionen är klar
 Originals stay in the recycle bin⇒Originalen ligger kvar i papperskorgen
 Delete originals⇒Radera originalen
-The original waits in {0}. It is deleted for good once the new version is in the library and its sound and subtitles are checked. If something is wrong with the sound, it stays.⇒Originalet väntar i {0}. Det raderas för gott när den nya versionen finns i biblioteket och dess ljud och undertexter är kontrollerade. Om något är fel med ljudet ligger det kvar.
+The original waits in {0}. It is deleted for good once the new version is in the library and its sound and subtitles are checked. If something is wrong with the sound, it stays. The copy that fixing the subtitles leaves there is deleted too.⇒Originalet väntar i {0}. Det raderas för gott när den nya versionen finns i biblioteket och dess ljud och undertexter är kontrollerade. Om något är fel med ljudet ligger det kvar. Kopian som undertexträttningen lämnar där raderas också.
 Overview⇒Översikt
 Pages⇒Sidor
 Lunarwave has only kept track of watching since {0}. A film you saw in Jellyfin before that says “Not watched here”.⇒Lunarwave har bara hållit reda på vad som setts sedan {0}. En film som du såg i Jellyfin före det står som ”Inte sedd här”.

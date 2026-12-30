@@ -860,7 +860,8 @@ async fn an_original_is_deleted_once_the_new_version_is_ready() {
     s.config = std::sync::Arc::new(Config { recycle_dir: Some(bin.clone()), ..(*s.config).clone() });
     let film = dir.path().join("films/Old (2001)/Old (2001).mkv");
     make_film(&film, 3);
-    crate::scanner::scan(&s).await.unwrap();
+    // (Without a scan: its own check of the sound would come in between.)
+    sqlx::query("INSERT INTO movies (id, path, title, added_at) VALUES (1, ?, 'Old', '2026')").bind(film.to_string_lossy()).execute(&s.db).await.unwrap();
     crate::processing::mark_processed(&s, &film.to_string_lossy()).await;
     sql(&s, "INSERT INTO shows (id, path, title, added_at) VALUES (1, '/x/s', 'S', '2026')").await;
     sqlx::query("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES (1, 1, ?, 1, 1, 1, '2026')").bind(film.to_string_lossy()).execute(&s.db).await.unwrap();
@@ -924,6 +925,70 @@ async fn an_original_is_deleted_once_the_new_version_is_ready() {
     sql(&s, "UPDATE new_versions SET state = 'ready'").await;
     crate::originals::clear(&s).await.unwrap();
     assert!(f.exists() && bin.join("before.mkv").exists() && film.exists());
+}
+
+/// Putting subtitles in leaves the film as it was in the recycle bin. That
+/// goes too, if it was a converted one.
+#[tokio::test]
+async fn the_copy_a_subtitle_fix_leaves_goes_too() {
+    let (mut s, dir) = state().await;
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    s.config = std::sync::Arc::new(Config { recycle_dir: Some(bin.clone()), ..(*s.config).clone() });
+    let srt = dir.path().join("t.srt");
+    std::fs::write(&srt, "1\n00:00:01,000 --> 00:00:02,000\nHello there, my friend.\n").unwrap();
+    let film = dir.path().join("films/Old (2001)/Old (2001).mkv");
+    make_film(&film, 3);
+    let path = film.to_string_lossy().to_string();
+    sqlx::query("INSERT INTO movies (id, path, title, added_at) VALUES (1, ?, 'Old', '2026-01-01')").bind(&path).execute(&s.db).await.unwrap();
+    // The film with a French track, which the fix takes out.
+    let fix = async || {
+        for e in std::fs::read_dir(&bin).unwrap().flatten() {
+            std::fs::remove_file(e.path()).unwrap();
+        }
+        let plain = dir.path().join("plain.mkv");
+        make_film(&plain, 3);
+        let ok = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-y", "-i"]).arg(&plain).arg("-i").arg(&srt).arg("-i").arg(&srt)
+            .args(["-map", "0", "-map", "1", "-map", "2", "-c", "copy", "-metadata:s:s:0", "language=eng", "-metadata:s:s:1", "language=fre"])
+            .arg(&film).status().unwrap();
+        assert!(ok.success());
+    };
+    let run = async || {
+        let o = crate::subfix::fix(&s, "movie", 1, None).await;
+        assert!(o.log.iter().any(|l| l.ends_with("Saved.")), "{:#?}", o.log);
+        crate::originals::clear(&s).await.unwrap();
+    };
+    let binned = || std::fs::read_dir(&bin).unwrap().count();
+    let noted = async || count(&s, "SELECT COUNT(*) FROM originals WHERE copy = 1").await;
+
+    // Never converted: that is the original, and it stays.
+    fix().await;
+    run().await;
+    assert_eq!((binned(), noted().await), (1, 0));
+
+    // Converted: it waits for the end of the checks. The sound is the same in both.
+    sql(&s, "INSERT INTO new_versions (job_id, job_at, path, kind, item_id, title, state, placed_at) VALUES (4, '2026', '/d', 'movie', 1, 'Old', 'checking', '2026')").await;
+    fix().await;
+    run().await;
+    assert_eq!((binned(), noted().await), (1, 1));
+    sql(&s, "UPDATE new_versions SET state = 'ready', note = 'the sound may be a commentary'").await;
+    crate::originals::clear(&s).await.unwrap();
+    assert_eq!((binned(), noted().await), (0, 0));
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM activity WHERE text LIKE 'Deleted the copy of Old from before its subtitles were fixed%'").await, 1);
+    assert!(film.exists());
+
+    // Fixed again later, when it is ready already.
+    fix().await;
+    crate::processing::mark_processed(&s, &path).await;
+    run().await;
+    assert_eq!((binned(), noted().await), (0, 0));
+
+    // Another file has come from somewhere else since: that is no converted one.
+    sql(&s, "DELETE FROM processed").await;
+    fix().await;
+    run().await;
+    assert_eq!((binned(), noted().await), (1, 0));
 }
 
 /// A first copy of a film, a failed one, and one that was thrown away.
