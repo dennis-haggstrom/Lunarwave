@@ -1746,9 +1746,7 @@ class _PlayerPageState extends State<PlayerPage> {
         if (e.runtimeMin != null) facts.add(_runtime(e.runtimeMin!));
       }
     } catch (_) {}
-    // What this device really shows: one without Dolby Vision plays the HDR in it.
-    final exo = _player.platform;
-    if (_hdrPic) facts.add(exo is ExoPlatformPlayer && exo.vision && exo.visionOn ? 'Dolby Vision' : 'HDR');
+    if (_hdrPic) facts.add('HDR');
     final a = _audioIndex == null || _audioIndex! >= _audio.length ? null : _audio[_audioIndex!];
     if (a != null) {
       final ch = a.channels;
@@ -1761,6 +1759,14 @@ class _PlayerPageState extends State<PlayerPage> {
       _story = story;
       _facts = facts;
     });
+  }
+
+  /// [_facts] with Dolby Vision for HDR once the decoder shows it. (They are
+  /// gathered before it has started; a screen without it plays the HDR.)
+  List<String> get _factsNow {
+    final exo = _player.platform;
+    final vision = exo is ExoPlatformPlayer && exo.vision && exo.visionOn;
+    return [for (final f in _facts) vision && f == 'HDR' ? 'Dolby Vision' : f];
   }
 
   static String _runtime(int min) => min >= 60 ? '${min ~/ 60} h ${min % 60} min' : '$min min';
@@ -2062,7 +2068,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (_facts.isNotEmpty) ...[
         const SizedBox(height: 10),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final f in _facts)
+          for (final f in _factsNow)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(color: const Color(0x21FFFFFF), borderRadius: BorderRadius.circular(12)),
