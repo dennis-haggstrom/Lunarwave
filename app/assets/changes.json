@@ -20,12 +20,14 @@
   "date": "2026-12-30",
   "title": "Originals are deleted after converting",
   "items": [
-   "When a film is converted and the new version is ready, the original is deleted. Switches for films and episodes are under Processing."
+   "When a film is converted and the new version is ready, the original is deleted. Switches for films and episodes are under Processing.",
+   "The copy left by fixing a converted film's subtitles is deleted too"
   ],
   "sv": {
    "title": "Originalen raderas efter konvertering",
    "items": [
-    "När en film är konverterad och den nya versionen är klar raderas originalet. Reglage för filmer och avsnitt finns under Bearbetning."
+    "När en film är konverterad och den nya versionen är klar raderas originalet. Reglage för filmer och avsnitt finns under Bearbetning.",
+    "Kopian som blir kvar när en konverterad films undertexter rättas raderas också"
    ]
   }
  },
