@@ -1,5 +1,19 @@
 [
  {
+  "id": 91,
+  "date": "2026-12-30",
+  "title": "More 4K films keep their Dolby Vision",
+  "items": [
+   "Some 4K films could not be converted because of a broken mark after the last picture. They now keep their Dolby Vision."
+  ],
+  "sv": {
+   "title": "Fler 4K-filmer behåller sin Dolby Vision",
+   "items": [
+    "Vissa 4K-filmer gick inte att konvertera på grund av ett trasigt märke efter sista bilden. Nu behåller de sin Dolby Vision."
+   ]
+  }
+ },
+ {
   "id": 90,
   "date": "2026-12-30",
   "title": "The highest bitrate is a real limit",
@@ -300,22 +314,6 @@
    "title": "Bara Dolby-märken på filmer",
    "items": [
     "Filmens sida visar Dolby Vision, Dolby Atmos och Dolby Digital Plus, och inga andra format"
-   ]
-  }
- },
- {
-  "id": 71,
-  "date": "2026-12-28",
-  "title": "Pause live TV",
-  "items": [
-   "Pause a channel and go on from the same picture; space on computers, right and then OK on a remote",
-   "The live button takes you back to live"
-  ],
-  "sv": {
-   "title": "Pausa live-tv",
-   "items": [
-    "Pausa en kanal och fortsätt från samma bild; mellanslag på datorn, höger och sedan OK på fjärrkontrollen",
-    "Live-knappen tar dig tillbaka till live"
    ]
   }
  }
