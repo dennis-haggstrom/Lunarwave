@@ -1,5 +1,21 @@
 [
  {
+  "id": 89,
+  "date": "2026-12-30",
+  "title": "A flow that protects the picture",
+  "items": [
+   "Each film is tested on short clips first, and gets the smallest size that still looks like the original",
+   "The original is only deleted if the finished film looks good enough"
+  ],
+  "sv": {
+   "title": "Ett flöde som skyddar bilden",
+   "items": [
+    "Varje film testas först på korta klipp och får den minsta storlek som fortfarande liknar originalet",
+    "Originalet raderas bara om den färdiga filmen ser tillräckligt bra ut"
+   ]
+  }
+ },
+ {
   "id": 88,
   "date": "2026-12-30",
   "title": "Lunarwave for Ubuntu",
@@ -302,22 +318,6 @@
    "items": [
     "Filmer med Dolby Digital Plus får nu också ett stereospår i Dolby Digital",
     "Filmer som redan är konverterade får det av sig själva efter uppdateringen"
-   ]
-  }
- },
- {
-  "id": 69,
-  "date": "2026-12-27",
-  "title": "New films are finished before they appear",
-  "items": [
-   "The commentary check and the subtitle fixes are done first, and your request says Getting ready meanwhile",
-   "If something can't be fixed, the film is shown anyway and the Admin is told"
-  ],
-  "sv": {
-   "title": "Nya filmer är färdiga när de visas",
-   "items": [
-    "Kommentarkontrollen och undertexterna görs först, och under tiden står det Förbereds på din önskan",
-    "Om något inte går att rätta visas filmen ändå och administratören får veta det"
    ]
   }
  }
