@@ -850,6 +850,72 @@ async fn a_new_version_is_followed_until_it_is_ready() {
     assert_eq!(count(&s, "SELECT COUNT(*) FROM activity WHERE text LIKE 'The new version of The King%is ready.'").await, 1);
 }
 
+/// Only what a conversion noted, only when the new version is ready, and only
+/// if the sound is right.
+#[tokio::test]
+async fn an_original_is_deleted_once_the_new_version_is_ready() {
+    let (mut s, dir) = state().await;
+    let bin = dir.path().join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    s.config = std::sync::Arc::new(Config { recycle_dir: Some(bin.clone()), ..(*s.config).clone() });
+    let film = dir.path().join("films/Old (2001)/Old (2001).mkv");
+    make_film(&film, 3);
+    crate::scanner::scan(&s).await.unwrap();
+    crate::processing::mark_processed(&s, &film.to_string_lossy()).await;
+    sql(&s, "INSERT INTO shows (id, path, title, added_at) VALUES (1, '/x/s', 'S', '2026')").await;
+    sqlx::query("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES (1, 1, ?, 1, 1, 1, '2026')").bind(film.to_string_lossy()).execute(&s.db).await.unwrap();
+
+    // Another one from before, which nothing speaks of.
+    std::fs::write(bin.join("before.mkv"), "x").unwrap();
+    let start = async |job: i64, kind: &str, state: &str, note: &str| {
+        for t in ["jobs", "new_versions", "originals"] {
+            sql(&s, &format!("DELETE FROM {t}")).await;
+        }
+        sql(&s, &format!("INSERT INTO jobs (id, action, path, status, created_at) VALUES ({job}, 'flow', '/d/{job}.mkv', 'done', '2026-0{job}')")).await;
+        sql(&s, &format!("INSERT INTO new_versions (job_id, job_at, path, kind, item_id, title, state, note) VALUES ({job}, '2026-0{job}', '/d', '{kind}', 1, 'Old', '{state}', '{note}')")).await;
+        let f = bin.join(format!("{job}.mkv"));
+        std::fs::write(&f, "original").unwrap();
+        crate::originals::note(&s, job, &f).await;
+        crate::originals::clear(&s).await.unwrap();
+        f
+    };
+    let noted = async || count(&s, "SELECT COUNT(*) FROM originals").await;
+
+    // Not in the library yet, or not checked yet: it waits.
+    for (job, state) in [(1, "copying"), (2, "checking"), (3, "failed")] {
+        assert!(start(job, "movie", state, "").await.exists(), "{state}");
+        assert_eq!(noted().await, 1);
+    }
+    // The new version isn't there after all.
+    let away = dir.path().join("away.mkv");
+    std::fs::rename(&film, &away).unwrap();
+    let f = start(4, "movie", "ready", "").await;
+    assert!(f.exists());
+    std::fs::rename(&away, &film).unwrap();
+    crate::originals::clear(&s).await.unwrap();
+    assert!(!f.exists());
+    assert_eq!(noted().await, 0);
+    assert_eq!(count(&s, "SELECT COUNT(*) FROM activity WHERE text = 'Deleted the original of Old (0.0 GB).'").await, 1);
+    // Missing subtitles are no reason to keep it, a commentary is.
+    assert!(!start(5, "movie", "ready", "no Swedish subtitles").await.exists());
+    assert!(start(6, "movie", "ready", "no Swedish subtitles, the sound may be a commentary").await.exists());
+    assert_eq!((noted().await, count(&s, "SELECT COUNT(*) FROM activity WHERE text LIKE '%stays in the recycle bin, because the sound may be a commentary.'").await), (0, 1));
+    // Episodes only when asked for, and what was kept then stays kept.
+    let kept = start(7, "episode", "ready", "").await;
+    crate::originals::set(&s, false, true).await.unwrap();
+    crate::originals::clear(&s).await.unwrap();
+    assert!(kept.exists());
+    assert!(!start(8, "episode", "ready", "").await.exists());
+    assert!(start(9, "movie", "ready", "").await.exists());
+    // Another file by that name.
+    crate::originals::set(&s, true, false).await.unwrap();
+    let f = start(1, "movie", "checking", "").await;
+    std::fs::write(&f, "something else").unwrap();
+    sql(&s, "UPDATE new_versions SET state = 'ready'").await;
+    crate::originals::clear(&s).await.unwrap();
+    assert!(f.exists() && bin.join("before.mkv").exists() && film.exists());
+}
+
 /// A first copy of a film, a failed one, and one that was thrown away.
 #[tokio::test]
 async fn new_versions_that_do_not_replace_anything() {

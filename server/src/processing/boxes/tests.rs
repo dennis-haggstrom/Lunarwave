@@ -297,8 +297,12 @@ async fn files_go_where_they_should_and_no_further() {
         assert!(r.is_err(), "{b} was let through\n{log}");
     }
     assert!(at.exists() && l.media.exists());
-    // What is removed can be found again.
-    l.ok(&at, &[with("delete_original", json!({}))]).await;
+    // What is removed can be found again, and is noted: the original only.
+    sqlx::query("INSERT INTO jobs (id, action, path, status, created_at) VALUES (7, 'flow', ?, 'running', '2026')").bind(at.to_string_lossy()).execute(&l.s.db).await.unwrap();
+    std::fs::write(l.media.join("extra.txt"), "x").unwrap();
+    l.ok(&at, &[with("delete", json!({"path": l.media.join("extra.txt")})), with("delete_original", json!({}))]).await;
+    let noted: Vec<String> = sqlx::query_scalar("SELECT path FROM originals").fetch_all(&l.s.db).await.unwrap();
+    assert!(noted.len() == 1 && noted[0].contains("Film two") && Path::new(&noted[0]).exists(), "{noted:?}");
     assert!(!at.exists());
     let kept = walkdir::WalkDir::new(l.s.config.recycle_dir.as_ref().unwrap()).into_iter().flatten().any(|e| e.file_name().to_string_lossy().contains("Film two"));
     assert!(kept, "it isn't in the recycle bin");

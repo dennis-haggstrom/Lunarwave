@@ -1676,7 +1676,7 @@ async fn convert(
     let final_path = src.with_extension("mkv");
     set_stage(s, job.id, "Replace the original").await;
     set_live(s, job.id, |l| l.step = "Replacing the original".into()).await;
-    if let Err(e) = retire(s, src, log).await {
+    if let Err(e) = retire_original(s, job.id, src, log).await {
         // The original is still in place: don't leave a second film behind.
         if src.exists() {
             let _ = tokio::fs::remove_file(&tmp).await;
@@ -1789,12 +1789,13 @@ pub(crate) async fn copy_whole(from: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// Moves the original out of the way: into the recycle bin if one is
-/// set, otherwise it is deleted (the new file has been checked).
-async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<()> {
+/// set, otherwise it is deleted (the new file has been checked). Says where
+/// it is now.
+async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<Option<PathBuf>> {
     let Some(bin) = &s.config.recycle_dir else {
         tokio::fs::remove_file(src).await?;
         log.line("Original deleted (no recycle bin set).");
-        return Ok(());
+        return Ok(None);
     };
     tokio::fs::create_dir_all(bin).await?;
     let name = src.file_name().unwrap_or_default().to_string_lossy();
@@ -1806,6 +1807,15 @@ async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<()> {
         tokio::fs::remove_file(src).await?;
     }
     log.line(format!("Original moved to {}", dest.display()));
+    Ok(Some(dest))
+}
+
+/// The same for the file a conversion was made from. It is deleted for good
+/// once the new version is ready.
+async fn retire_original(s: &AppState, job: i64, src: &Path, log: &mut Log) -> anyhow::Result<()> {
+    if let Some(bin) = retire(s, src, log).await? {
+        crate::originals::note(s, job, &bin).await;
+    }
     Ok(())
 }
 

@@ -37,6 +37,7 @@ pub mod markers;
 pub mod media;
 pub mod names;
 pub mod ocr;
+pub mod originals;
 pub mod processing;
 pub mod removal;
 pub mod tizen;

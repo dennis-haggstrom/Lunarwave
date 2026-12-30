@@ -54,6 +54,9 @@ pub async fn run_forever(s: AppState) {
         if let Err(e) = look(&s).await {
             tracing::warn!("following new versions: {e:#}");
         }
+        if let Err(e) = crate::originals::clear(&s).await {
+            tracing::warn!("deleting originals: {e:#}");
+        }
         tokio::time::sleep(Duration::from_secs(10)).await;
     }
 }

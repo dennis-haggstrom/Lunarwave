@@ -231,4 +231,7 @@ the recycle bin takes no more files ({0}). Empty it, or lower the share's minimu
 the smaller copy could not be made⇒den mindre kopian gick inte att göra
 too many smaller copies are waiting, try again later⇒för många mindre kopior väntar, försök igen senare
 The new version of {0} is ready.⇒Den nya versionen av {0} är klar.
+Deleted the original of {0} ({1} GB).⇒Raderade originalet till {0} ({1} GB).
+The original of {0} stays in the recycle bin, because {1t}.⇒Originalet till {0} ligger kvar i papperskorgen, eftersom {1t}.
+The original of {0} could not be deleted from the recycle bin: {1}⇒Originalet till {0} gick inte att radera från papperskorgen: {1}
 not rows of the Home page⇒det är inte rader på startsidan
