@@ -217,7 +217,7 @@ pub fn hevc_quality() -> Flow {
         HEVC_QUALITY,
         "Like Convert to HEVC, keep Dolby, but every scene gets the bitrate it needs to look equally good: \
          easy films get smaller, grainy ones bigger. A lower quality number looks better. \
-         The highest bitrate stops a film from getting huge, and HEVC below it is left as it is.",
+         The highest bitrate stops a film from getting huge, and HEVC at or below it is left as it is.",
         [(25000, Some(20)), (8000, Some(20))],
     )
 }
@@ -871,16 +871,19 @@ fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality:
     plan.changes.retain(|c| !c.starts_with("video "));
     let source = p.video_kbps().unwrap_or(max_kbps);
     let (hevc, dolby) = (v.is_codec("hevc"), v.dolby_vision());
-    // An encoder lands a little beside the bitrate it was given: a film that
-    // has been through here isn't made smaller again.
     // An emptied field in the editor is 0.
     let keep = keep.filter(|k| *k > 0).map(|k| k.min(100));
+    // What was made here has a mark.
+    let made_here = p.format.tags.keys().any(|k| k.eq_ignore_ascii_case(PICTURE_MARK));
     let small = hevc
         && match keep {
-            None => u64::from(source) <= u64::from(max_kbps) * 115 / 100,
+            // The ceiling is a real one. An encoder lands a little beside the
+            // bitrate it was given, though: a film that has been through here
+            // isn't made smaller again.
+            None => source <= max_kbps || made_here && u64::from(source) <= u64::from(max_kbps) * 115 / 100,
             // The ceiling is high here, so that a grainy film may get much.
-            // What was made here has a mark; other small ones are web releases.
-            Some(_) => source <= max_kbps / 4 * 3 || p.format.tags.keys().any(|k| k.eq_ignore_ascii_case(PICTURE_MARK)),
+            // Other small ones are web releases.
+            Some(_) => source <= max_kbps / 4 * 3 || made_here,
         };
     if small || v.is_codec("av1") || dolby.is_some_and(|n| !hevc || !matches!(n, 7 | 8)) {
         return;

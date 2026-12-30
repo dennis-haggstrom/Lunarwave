@@ -348,6 +348,7 @@ fn hevc_flow_leaves_one_dolby_track() {
 fn hevc_flow_leaves_finished_files_alone() {
     let mut p = release();
     dolby_vision(&mut p, 8, "15900000");
+    p.format.tags.insert(flows::PICTURE_MARK.into(), "1".into());
     let mut small = opus(2);
     small.codec_name = Some("ac3".into());
     p.streams.splice(1..3, [plus(ATMOS), small]);
@@ -411,6 +412,24 @@ fn quality_flow_only_differs_in_the_picture() {
     // Below the ceiling it is left alone.
     dolby_vision(&mut p, 8, "24000000");
     assert_eq!(run(&p).video, VideoOut::Copy);
+    dolby_vision(&mut p, 8, "25000000");
+    assert_eq!(run(&p).video, VideoOut::Copy);
+    // A little above it is too much, unless it was made here.
+    dolby_vision(&mut p, 8, "25100000");
+    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), speed: "veryslow".into(), dolby: true, keep: None });
+    let mut made = p.clone();
+    made.format.tags.insert(flows::PICTURE_MARK.to_lowercase(), "1".into());
+    assert_eq!(run(&made).video, VideoOut::Copy);
+    dolby_vision(&mut made, 8, "29000000");
+    assert_ne!(run(&made).video, VideoOut::Copy);
+    // A film whose sound was done here and whose picture was left: only the
+    // picture is made, the sound stays as it is.
+    let mut done = p.clone();
+    done.streams.retain(|s| s.codec_type.as_deref() != Some("audio"));
+    done.streams.splice(1..1, [plus("Dolby Digital Plus"), Stream { codec_name: Some("ac3".into()), channels: Some(2), ..plus("") }]);
+    let plan = run(&done);
+    assert!(matches!(plan.video, VideoOut::Hevc { kbps: 25000, .. }));
+    assert_eq!(plan.audio, vec![AudioOut::Copy { input: 0 }, AudioOut::Copy { input: 1 }]);
     // Never more than the film had.
     p.streams[0].codec_name = Some("h264".into());
     p.streams[0].height = Some(1080);
