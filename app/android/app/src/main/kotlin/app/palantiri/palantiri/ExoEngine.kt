@@ -37,6 +37,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 
 /** How the person wants subtitles to look (sub_look.dart tells it). */
@@ -94,11 +95,12 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                             (call.argument<Number>("startMs") ?: 0).toLong(),
                             call.argument<Boolean>("play") ?: true,
                             call.argument<Boolean>("live") ?: false,
+                            side(call),
                         )
                         result.success(null)
                     }
                     "prepare" -> {
-                        prepare(call.argument<String>("url")!!, (call.argument<Number>("startMs") ?: 0).toLong())
+                        prepare(call.argument<String>("url")!!, (call.argument<Number>("startMs") ?: 0).toLong(), side(call))
                         result.success(null)
                     }
                     "play" -> { player?.play(); result.success(null) }
@@ -325,20 +327,21 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
     private var preparedMs: Long? = null
 
     /** Loads a film paused, with no picture, so open() can play it at once. */
-    private fun prepare(u: String, startMs: Long) {
+    private fun prepare(u: String, startMs: Long, side: MediaItem.SubtitleConfiguration?) {
         if (url == u && preparedMs == startMs) return
-        open(u, startMs, false)
+        open(u, startMs, false, side = side)
         view?.visibility = View.GONE
         preparedMs = startMs
     }
 
-    private fun open(u: String, startMs: Long, play: Boolean, channel: Boolean = false) {
+    private fun open(u: String, startMs: Long, play: Boolean, channel: Boolean = false, side: MediaItem.SubtitleConfiguration? = null) {
         // Films and channels need a player set up differently.
         if (player != null && live != channel) stop()
         live = channel
         val p = ensure()
         view?.visibility = View.VISIBLE
-        val ready = u == url && preparedMs == startMs && p.playerError == null && p.playbackState != Player.STATE_IDLE
+        val had = u == url && (side == null || subs.any { it.uri == side.uri })
+        val ready = had && preparedMs == startMs && p.playerError == null && p.playbackState != Player.STATE_IDLE
         preparedMs = null
         if (ready) {
             p.playWhenReady = play
@@ -346,10 +349,15 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         }
         if (u != url) {
             subs = mutableListOf()
+            wantSide = null
             picture = null
             decoder = null
         }
         url = u
+        if (side != null && !had) {
+            subs.add(side)
+            wantSide = side.uri.toString()
+        }
         val b = MediaItem.Builder().setUri(Uri.parse(u)).setSubtitleConfigurations(subs)
         builder = b
         p.setMediaItem(b.build(), startMs)
@@ -361,28 +369,50 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
     private fun addSub(u: String, lang: String?, format: String?) {
         val p = player ?: return
         val b = builder ?: return
-        val mime = when (format?.lowercase()) {
-            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
-            "ass", "ssa" -> MimeTypes.TEXT_SSA
-            else -> MimeTypes.APPLICATION_SUBRIP
-        }
         if (subs.none { it.uri.toString() == u }) {
-            subs.add(
-                MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
-                    .setMimeType(mime)
-                    .setLanguage(lang)
-                    .setId("side:$u")
-                    .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                    .build()
-            )
+            subs.add(sideFile(u, lang, format))
             val at = p.currentPosition
             val playing = p.playWhenReady
             p.setMediaItem(b.setSubtitleConfigurations(subs).build(), at)
             p.prepare()
             p.playWhenReady = playing
+        } else {
+            // The film has it already: picked at once, or it would wait for
+            // the next change of tracks and undo what was chosen then.
+            sideTrack(p.currentTracks, u)?.let {
+                wantSide = null
+                select(C.TRACK_TYPE_TEXT, it)
+                return
+            }
         }
         wantSide = u
     }
+
+    /** Where the subtitle file [u] is among the tracks, as [select] wants it. */
+    private fun sideTrack(t: Tracks, u: String): String? {
+        t.groups.forEachIndexed { g, group ->
+            for (i in 0 until group.length) if (group.getTrackFormat(i).id?.contains(u) == true) return "$g:$i"
+        }
+        return null
+    }
+
+    private fun sideFile(u: String, lang: String?, format: String?): MediaItem.SubtitleConfiguration {
+        val mime = when (format?.lowercase()) {
+            "vtt", "webvtt" -> MimeTypes.TEXT_VTT
+            "ass", "ssa" -> MimeTypes.TEXT_SSA
+            else -> MimeTypes.APPLICATION_SUBRIP
+        }
+        return MediaItem.SubtitleConfiguration.Builder(Uri.parse(u))
+            .setMimeType(mime)
+            .setLanguage(lang)
+            .setId("side:$u")
+            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+            .build()
+    }
+
+    /** The subtitle file the app wants the film opened with, if any. */
+    private fun side(call: MethodCall): MediaItem.SubtitleConfiguration? =
+        call.argument<String>("sub")?.let { sideFile(it, call.argument<String>("subLang"), call.argument<String>("subFormat")) }
 
     /** Side file to pick once its track shows up (after the re-prepare). */
     private var wantSide: String? = null

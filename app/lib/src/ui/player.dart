@@ -410,6 +410,8 @@ class _PlayerPageState extends State<PlayerPage> {
     final exo = _player.platform;
     if (exo is ExoPlatformPlayer) {
       exo.onStill = (at) => _trouble.add('the picture stood still at ${at.round()} s');
+      final want = _wantedSub;
+      if (!local && _height == null && want != null) exo.openWith = sideToOpenWith([..._sideSubs, ..._picSubs], want);
       exo.onNoVision = (name) => _trouble.add('Dolby Vision was not shown in ${item.title} (decoder $name)');
     }
     final ready = _ready;
@@ -1124,9 +1126,11 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   /// The subtitle language to start with; null for none.
-  String? get _wantedSub {
-    final group = widget.item.group;
-    final want = (group == null ? null : _session.lastPick('sub', group)) ?? _session.user?.subLang;
+  String? get _wantedSub => wantedSub(_session, widget.item);
+
+  static String? wantedSub(Session session, Playable item) {
+    final group = item.group;
+    final want = (group == null ? null : session.lastPick('sub', group)) ?? session.user?.subLang;
     return want == null || want.isEmpty || want == 'off' ? null : want;
   }
 
@@ -3000,13 +3004,15 @@ class WarmPlayer {
     if (Device.useExo) {
       final keys = await FilmFacts.keyPictures(session, item.kind, item.id) ?? const <double>[];
       final audio = await session.audioStreams(item.kind, item.id).catchError((_) => <AudioInfo>[]);
+      final want = _PlayerPageState.wantedSub(session, item);
+      final subs = want == null ? const <SubtitleInfo>[] : await session.subtitles(item.kind, item.id).catchError((_) => <SubtitleInfo>[]);
       // These come as a converted stream there (see _start).
       if (ask != _ask || (facts.hdr && !device.hdr)) return;
       if (audio.isEmpty || audio.any((a) => !device.plays(a.codec))) return;
       if (session.nightMode && audio.any((a) => NightSound.untouched(a.codec))) return;
       final p = (_spare ??= _make()).$1.platform;
       final at = item.positionSecs > 0 ? keyPictureBefore(keys, item.positionSecs) ?? item.positionSecs : 0.0;
-      if (p is ExoPlatformPlayer) await p.prepare(url, Duration(milliseconds: (at * 1000).round()));
+      if (p is ExoPlatformPlayer) await p.prepare(url, Duration(milliseconds: (at * 1000).round()), sub: want == null ? null : sideToOpenWith(subs, want));
     } else {
       if (_loaded?.fits(item, item.positionSecs) ?? false) return;
       final s = _spare ??= _make();
