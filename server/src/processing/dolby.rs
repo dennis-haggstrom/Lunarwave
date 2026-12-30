@@ -523,4 +523,4 @@ fn body(unit: &[u8]) -> &[u8] {
 
 #[cfg(test)]
 #[path = "dolby_tests.rs"]
-mod tests;
+pub(super) mod tests;

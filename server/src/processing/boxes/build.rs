@@ -7,7 +7,7 @@ use anyhow::{Context, bail, ensure};
 
 use super::super::flows::{self, AudioOut, Kind, Plan, VideoOut};
 use super::super::probe::{Disposition, Probe, Stream};
-use super::super::{NO_DOLBY, dolby, dolby_work, run_ffmpeg, set_live};
+use super::super::{NO_DOLBY, dolby, dolby_work, quality, run_ffmpeg, set_live};
 use super::files::{Go, Run, Set};
 use super::text;
 
@@ -660,6 +660,9 @@ pub(super) fn command(m: &Model, p: &Probe, device: &str, tmp: &std::path::Path,
             (0..n).for_each(|i| a.extend([format!("-metadata:s:{k}:{i}"), "language=".into()]));
         }
     }
+    if matches!(m.picture, Picture::Own(VideoOut::Hevc { .. })) {
+        a.extend(["-metadata".into(), format!("{}=1", flows::PICTURE_MARK)]);
+    }
     if !m.unmarked {
         a.extend(["-metadata".into(), format!("{MARK}=1")]);
         if mp4 {
@@ -766,6 +769,32 @@ pub(super) async fn finish(r: &mut Run<'_>) -> anyhow::Result<bool> {
     let p = r.probe.clone().context("this isn't a video or sound file")?;
     fits_container(&mut m, r)?;
     let source = p.video().cloned();
+    // The quality for this film, by test clips. Only of the picture as it is:
+    // else there is nothing to compare with.
+    let mut limit = None;
+    if let Picture::Own(VideoOut::Hevc { keep: Some(k), quality, .. }) = &mut m.picture {
+        let as_it_is = m.filters.is_empty() && m.mark.is_none() && m.burn.is_none() && !m.retimed && m.from == 0.0 && m.until.is_none();
+        limit = Some(*k);
+        if r.dry {
+        } else if as_it_is {
+            r.plan.video = std::mem::take(match &mut m.picture {
+                Picture::Own(v) => v,
+                _ => unreachable!("just looked"),
+            });
+            let settled = quality::settle(r.s, r.job.id, &r.work, &p, &mut r.plan, r.log).await;
+            m.picture = match std::mem::take(&mut r.plan.video) {
+                VideoOut::Copy => Picture::Copy,
+                v => Picture::Own(v),
+            };
+            settled?;
+            if m.picture == Picture::Copy {
+                limit = None;
+            }
+        } else {
+            *quality = Some(quality.unwrap_or(0).max(quality::UNTESTED));
+            r.log.line("Other boxes change the picture too, so it can't be tested against the original");
+        }
+    }
     // Dolby Vision goes along when it can.
     let has = source.as_ref().and_then(|v| v.dolby_vision());
     let hevc10 = match &m.picture {
@@ -892,6 +921,14 @@ pub(super) async fn finish(r: &mut Run<'_>) -> anyhow::Result<bool> {
         }
     }
     r.log.line("The new file checks out.");
+    if let Some(k) = limit {
+        if r.doubt.is_none() {
+            r.doubt = quality::finished(r.s, r.job.id, &from, &p, &out, k, r.log).await?;
+        }
+        if let (Some(why), None) = (&r.doubt, &r.s.config.recycle_dir) {
+            bail!("{}: {why}. There is no recycle bin to keep the original in, so it was left as it is", quality::NOT_GOOD);
+        }
+    }
     r.set_work(out).await;
     Ok(true)
 }

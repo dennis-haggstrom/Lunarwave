@@ -329,7 +329,7 @@ fn hevc_flow_leaves_one_dolby_track() {
         small.channels = Some(2);
         p.streams.splice(3..3, [small, plus("Dolby Digital Plus"), plus(ATMOS)]);
         let plan = hevc(&p);
-        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, quality: None, speed: String::new(), dolby: true });
+        assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 15000, quality: None, speed: String::new(), dolby: true, keep: None });
         assert_eq!(plan.audio, vec![AudioOut::Copy { input: 4 }, stereo(4)]);
         for (n, gone) in [(1, true), (2, true), (3, true), (4, true), (5, false)] {
             assert_eq!(plan.changes.iter().any(|c| c.starts_with(&format!("remove audio track {n} "))), gone, "{n}");
@@ -379,7 +379,7 @@ fn hevc_flow_keeps_the_best_of_other_files() {
     p.streams[0].height = Some(1080);
     p.streams[1].codec_name = Some("dts".into());
     let plan = hevc(&p);
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, quality: None, speed: String::new(), dolby: false });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 5000, quality: None, speed: String::new(), dolby: false, keep: None });
     assert_eq!(plan.audio, vec![made(0), stereo(0)]);
     // Surround in Dolby Digital becomes Plus as well, rather from the disc's
     // own sound beside it; stereo and mono stay stereo.
@@ -406,7 +406,7 @@ fn quality_flow_only_differs_in_the_picture() {
     let mut p = release();
     dolby_vision(&mut p, 7, "60000000");
     let (plan, other) = (run(&p), hevc(&p));
-    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), speed: "veryslow".into(), dolby: true });
+    assert_eq!(plan.video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 25000, quality: Some(20), speed: "veryslow".into(), dolby: true, keep: None });
     assert_eq!((plan.audio, plan.subs, plan.arr_import), (other.audio, other.subs, other.arr_import));
     // Below the ceiling it is left alone.
     dolby_vision(&mut p, 8, "24000000");
@@ -416,7 +416,7 @@ fn quality_flow_only_differs_in_the_picture() {
     p.streams[0].height = Some(1080);
     p.streams[0].side_data_list.clear();
     tag(&mut p.streams[0], "BPS", "6000000");
-    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 6000, quality: Some(20), speed: "veryslow".into(), dolby: false });
+    assert_eq!(run(&p).video, VideoOut::Hevc { encoder: "qsv".into(), kbps: 6000, quality: Some(20), speed: "veryslow".into(), dolby: false, keep: None });
     // The other flow's boxes are saved as before.
     assert!(!serde_json::to_string(&flows::hevc_dolby().graph).unwrap().contains("quality"));
 }

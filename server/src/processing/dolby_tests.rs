@@ -34,7 +34,7 @@ fn mark_of(nal: &[u8]) -> (u8, usize) {
 
 /// A film with B-pictures, sound, a chapterless subtitle and Dolby Vision
 /// data in every picture. Profile 7 also gets a (made-up) second layer.
-fn film(dir: &Path, profile: u8) -> PathBuf {
+pub(in crate::processing) fn film(dir: &Path, profile: u8) -> PathBuf {
     let (plain, bare, out) = (dir.join("plain.mkv"), dir.join("bare.hevc"), dir.join("film.mkv"));
     let srt = dir.join("s.srt");
     std::fs::write(&srt, "1\n00:00:00,500 --> 00:00:01,500\nHello\n").unwrap();

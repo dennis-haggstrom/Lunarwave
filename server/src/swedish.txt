@@ -196,6 +196,9 @@ From the '{0}s⇒Från {0}-talet
 From the {0}s⇒Från {0}-talet
 Reading the file⇒Läser filen
 Converting⇒Konverterar
+Testing the picture on short clips⇒Testar bilden på korta klipp
+Testing quality {0}⇒Testar kvalitet {0}
+Comparing the picture with the original⇒Jämför bilden med originalet
 Checking the new file⇒Kontrollerar den nya filen
 Replacing the original⇒Ersätter originalet
 Asking {0} to import⇒Ber {0} att importera
@@ -235,5 +238,7 @@ Deleted the original of {0} ({1} GB).⇒Raderade originalet till {0} ({1} GB).
 Deleted the copy of {0} from before its subtitles were fixed ({1} GB).⇒Raderade kopian av {0} från innan undertexterna rättades ({1} GB).
 The copy of {0} from before its subtitles were fixed could not be deleted from the recycle bin: {1}⇒Kopian av {0} från innan undertexterna rättades gick inte att radera från papperskorgen: {1}
 The original of {0} stays in the recycle bin, because {1t}.⇒Originalet till {0} ligger kvar i papperskorgen, eftersom {1t}.
+the picture reached {0} of 100, and {1} is the limit⇒bilden nådde {0} av 100, och gränsen är {1}
+the picture could not be compared with it⇒bilden inte gick att jämföra med det
 The original of {0} could not be deleted from the recycle bin: {1}⇒Originalet till {0} gick inte att radera från papperskorgen: {1}
 not rows of the Home page⇒det är inte rader på startsidan

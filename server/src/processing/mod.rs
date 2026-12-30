@@ -11,6 +11,7 @@ pub mod dolby;
 pub mod flows;
 pub mod listen;
 pub mod probe;
+mod quality;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -170,6 +171,24 @@ pub async fn add_quality_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
                 sqlx::query("UPDATE flows SET graph = ?, updated_at = ? WHERE id = ?").bind(serde_json::to_string(&graph)?).bind(now()).bind(id).execute(&mut *t).await?;
             }
         }
+    }
+    t.commit().await?;
+    Ok(())
+}
+
+/// The flow that tests the picture, once, as `add_hevc_flow`.
+pub async fn add_tested_flow(db: &sqlx::SqlitePool) -> anyhow::Result<()> {
+    let f = flows::hevc_tested();
+    let mut t = db.begin().await?;
+    let new = sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES ('tested_flow_added', '1')").execute(&mut *t).await?;
+    if new.rows_affected() > 0 {
+        sqlx::query("INSERT INTO flows (name, description, steps, graph, updated_at) VALUES (?, ?, '[]', ?, ?)")
+            .bind(&f.name)
+            .bind(&f.description)
+            .bind(serde_json::to_string(&f.graph)?)
+            .bind(now())
+            .execute(&mut *t)
+            .await?;
     }
     t.commit().await?;
     Ok(())
@@ -993,6 +1012,9 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         let mut stages = vec!["Read the file".to_string()];
         stages.extend(plan.flows_used.iter().cloned());
         if plan.skipped.is_none() && !plan.nothing_to_do() {
+            if matches!(plan.video, VideoOut::Hevc { keep: Some(_), .. }) {
+                stages.push(quality::STAGE.into());
+            }
             stages.extend(
                 ["Convert", "Check the new file", "Replace the original"].map(String::from),
             );
@@ -1054,11 +1076,20 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
         }
         set_live(s, job.id, |l| l.converting = true).await;
         output = loop {
-            match convert(s, job, &probe, &plan, log).await {
-                Ok(o) => break o,
+            let mut tested = plan.clone();
+            quality::settle(s, job.id, Path::new(&job.path), &probe, &mut tested, log).await?;
+            if tested.nothing_to_do() {
+                plan = tested;
+                break job.path.clone();
+            }
+            match convert(s, job, &probe, &tested, log).await {
+                Ok(o) => {
+                    plan = tested;
+                    break o;
+                }
                 Err(e) => {
                     let msg = format!("{e:#}");
-                    let hopeless = ["stopped by the Admin", REPLACED, DISK_FULL, NO_DOLBY].iter().any(|w| msg.contains(w));
+                    let hopeless = ["stopped by the Admin", REPLACED, DISK_FULL, NO_DOLBY, quality::NOT_GOOD].iter().any(|w| msg.contains(w));
                     let next = match plan.video.encoder() {
                         Some("qsv") if !hopeless => Some("vaapi"),
                         Some("vaapi") if !hopeless => Some("cpu"),
@@ -1079,7 +1110,7 @@ async fn execute(s: &AppState, job: &Job, log: &mut Log) -> anyhow::Result<Outco
                 }
             }
         };
-        note = plan.changes.join("; ");
+        note = if plan.nothing_to_do() { "nothing to change".into() } else { plan.changes.join("; ") };
     }
 
     after(s, job, log, &plan, output, note, flows_used).await
@@ -1182,22 +1213,11 @@ fn temp_path(src: &Path) -> PathBuf {
     src.with_file_name(format!(".{stem}.palantiri-tmp.mkv"))
 }
 
-fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Plan) -> Vec<String> {
-    let mut a: Vec<String> = [
-        "-hide_banner",
-        "-nostdin",
-        "-y",
-        "-loglevel",
-        "warning",
-        "-nostats",
-        "-progress",
-        "pipe:1",
-    ]
-    .iter()
-    .map(|x| x.to_string())
-    .collect();
+/// Which graphics card ffmpeg uses, before the file it reads.
+fn card_args(s: &AppState, video: &VideoOut) -> Vec<String> {
+    let mut a = Vec::new();
     let dev = s.config.render_device.clone();
-    if let Some(encoder) = plan.video.encoder() {
+    if let Some(encoder) = video.encoder() {
         match encoder {
             "qsv" => a.extend([
                 "-init_hw_device".into(),
@@ -1216,26 +1236,13 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             _ => {}
         }
     }
-    a.extend(["-i".into(), src.into()]);
-    // The film itself: some files have their cover first.
-    a.extend(["-map".into(), p.video().map_or("0:v:0".into(), |v| format!("0:{}", v.index))]);
-    for o in &plan.audio {
-        let i = match o {
-            AudioOut::Copy { input } | AudioOut::Opus { input, .. } | AudioOut::Dolby { input, .. } | AudioOut::DolbyStereo { input, .. } => *input,
-        };
-        a.extend(["-map".into(), format!("0:a:{i}")]);
-    }
-    for i in &plan.subs {
-        a.extend(["-map".into(), format!("0:s:{i}")]);
-    }
-    a.extend(["-map".into(), "0:t?".into()]);
-    a.extend([
-        "-map_metadata".into(),
-        "0".into(),
-        "-map_chapters".into(),
-        "0".into(),
-    ]);
-    match &plan.video {
+    a
+}
+
+/// How ffmpeg makes the picture.
+fn picture_args(p: &probe::Probe, video: &VideoOut, tmp: &Path) -> Vec<String> {
+    let mut a: Vec<String> = Vec::new();
+    match video {
         VideoOut::Copy => a.extend(["-c:v".into(), "copy".into()]),
         VideoOut::Av1 { encoder, kbps } => {
             let k = format!("{kbps}k");
@@ -1279,7 +1286,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
                 ]),
             }
         }
-        VideoOut::Hevc { encoder, kbps, quality, speed, dolby } => {
+        VideoOut::Hevc { encoder, kbps, quality, speed, dolby, .. } => {
             let upload = if encoder == "qsv" { "format=p010le,hwupload=extra_hw_frames=64" } else { "format=p010le,hwupload" };
             let made: &[&str] = match encoder.as_str() {
                 "qsv" => &["-vf", upload, "-c:v", "hevc_qsv", "-profile:v", "main10"],
@@ -1310,7 +1317,7 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             }
         }
     }
-    if plan.video != VideoOut::Copy {
+    if *video != VideoOut::Copy {
         // A key picture every 4 seconds or so (encoders default to 10):
         // jumping in the film has to decode from the last one.
         a.extend(["-g".into(), "96".into()]);
@@ -1327,6 +1334,44 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
             }
         }
     }
+    a
+}
+
+fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Plan) -> Vec<String> {
+    let mut a: Vec<String> = [
+        "-hide_banner",
+        "-nostdin",
+        "-y",
+        "-loglevel",
+        "warning",
+        "-nostats",
+        "-progress",
+        "pipe:1",
+    ]
+    .iter()
+    .map(|x| x.to_string())
+    .collect();
+    a.extend(card_args(s, &plan.video));
+    a.extend(["-i".into(), src.into()]);
+    // The film itself: some files have their cover first.
+    a.extend(["-map".into(), p.video().map_or("0:v:0".into(), |v| format!("0:{}", v.index))]);
+    for o in &plan.audio {
+        let i = match o {
+            AudioOut::Copy { input } | AudioOut::Opus { input, .. } | AudioOut::Dolby { input, .. } | AudioOut::DolbyStereo { input, .. } => *input,
+        };
+        a.extend(["-map".into(), format!("0:a:{i}")]);
+    }
+    for i in &plan.subs {
+        a.extend(["-map".into(), format!("0:s:{i}")]);
+    }
+    a.extend(["-map".into(), "0:t?".into()]);
+    a.extend([
+        "-map_metadata".into(),
+        "0".into(),
+        "-map_chapters".into(),
+        "0".into(),
+    ]);
+    a.extend(picture_args(p, &plan.video, tmp));
     for (n, o) in plan.audio.iter().enumerate() {
         match o {
             AudioOut::Copy { .. } => a.extend([format!("-c:a:{n}"), "copy".into()]),
@@ -1420,6 +1465,9 @@ fn ffmpeg_args(s: &AppState, src: &str, tmp: &Path, p: &probe::Probe, plan: &Pla
         if plan.one_sub_each && !flows::is_sdh(subs[*i]) {
             a.extend([format!("-metadata:s:s:{n}"), format!("title={name}")]);
         }
+    }
+    if matches!(plan.video, VideoOut::Hevc { .. }) {
+        a.extend(["-metadata".into(), format!("{}=1", flows::PICTURE_MARK)]);
     }
     a.extend([
         "-c:t".into(),
@@ -1667,6 +1715,13 @@ async fn convert(
         return Err(e);
     }
     log.line("The new file checks out.");
+    let doubt = match doubt(s, job.id, src, p, &tmp, &plan.video, log).await {
+        Ok(d) => d,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(e);
+        }
+    };
     if stamp(src).await != before {
         let _ = tokio::fs::remove_file(&tmp).await;
         anyhow::bail!("{REPLACED}. Run it again to convert the new file");
@@ -1676,7 +1731,7 @@ async fn convert(
     let final_path = src.with_extension("mkv");
     set_stage(s, job.id, "Replace the original").await;
     set_live(s, job.id, |l| l.step = "Replacing the original".into()).await;
-    if let Err(e) = retire_original(s, job.id, src, log).await {
+    if let Err(e) = retire_original(s, job.id, src, doubt, log).await {
         // The original is still in place: don't leave a second film behind.
         if src.exists() {
             let _ = tokio::fs::remove_file(&tmp).await;
@@ -1689,6 +1744,17 @@ async fn convert(
     }
     log.line(format!("Saved {}", final_path.display()));
     Ok(final_path.to_string_lossy().to_string())
+}
+
+/// Why the original of a film whose flow tests the picture should stay. An
+/// error when there is nowhere to keep it.
+async fn doubt(s: &AppState, id: i64, src: &Path, p: &probe::Probe, new: &Path, video: &VideoOut, log: &mut Log) -> anyhow::Result<Option<String>> {
+    let VideoOut::Hevc { keep: Some(limit), .. } = video else { return Ok(None) };
+    let why = quality::finished(s, id, src, p, new, *limit, log).await?;
+    if let (Some(why), None) = (&why, &s.config.recycle_dir) {
+        anyhow::bail!("{}: {why}. There is no recycle bin to keep the original in, so it was left as it is", quality::NOT_GOOD);
+    }
+    Ok(why)
 }
 
 /// Runs a piece of the Dolby Vision work away from the server's own threads.
@@ -1811,9 +1877,15 @@ async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<Optio
 }
 
 /// The same for the file a conversion was made from. It is deleted for good
-/// once the new version is ready.
-async fn retire_original(s: &AppState, job: i64, src: &Path, log: &mut Log) -> anyhow::Result<()> {
+/// once the new version is ready, unless there is a `doubt` about that one.
+async fn retire_original(s: &AppState, job: i64, src: &Path, doubt: Option<String>, log: &mut Log) -> anyhow::Result<()> {
     if let Some(bin) = retire(s, src, log).await? {
+        if let Some(why) = doubt {
+            log.line(format!("It stays there: {why}"));
+            let name = src.file_stem().unwrap_or_default().to_string_lossy();
+            crate::activity::alert(&s.db, "convert", format!("The original of {name} stays in the recycle bin, because {why}.")).await;
+            return Ok(());
+        }
         crate::originals::note(s, job, &bin).await;
     }
     Ok(())

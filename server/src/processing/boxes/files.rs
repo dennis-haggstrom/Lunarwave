@@ -54,6 +54,8 @@ pub struct Run<'a> {
     pub(super) placed: Option<PathBuf>,
     /// What happened, as a plan: the same words for the history and the test.
     pub(super) plan: Plan,
+    /// Why the original should stay (quality.rs).
+    pub(super) doubt: Option<String>,
     depth: usize,
 }
 
@@ -115,6 +117,7 @@ impl<'a> Run<'a> {
             made: 0,
             placed: None,
             plan: Plan::default(),
+            doubt: None,
             depth,
             s,
             job,
@@ -352,7 +355,7 @@ impl<'a> Run<'a> {
     /// not of others that a flow in a flow works on.
     async fn retire_original(&mut self, p: &Path) -> anyhow::Result<()> {
         if self.depth == 0 {
-            super::super::retire_original(self.s, self.job.id, p, self.log).await
+            super::super::retire_original(self.s, self.job.id, p, self.doubt.clone(), self.log).await
         } else {
             super::super::retire(self.s, p, self.log).await.map(drop)
         }

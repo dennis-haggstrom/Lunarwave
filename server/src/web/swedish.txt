@@ -679,6 +679,8 @@ Speed (slower looks a little better)⇒Hastighet (långsammare ser lite bättre 
 select:=The graphics card's own|veryfast=Very fast|faster=Faster|fast=Fast|medium=Medium|slow=Slow|slower=Slower|veryslow=Very slow⇒select:=Grafikkortets egen|veryfast=Mycket snabb|faster=Snabbare|fast=Snabb|medium=Medel|slow=Långsam|slower=Långsammare|veryslow=Mycket långsam
 quality {0} · at most {1}k · keeps Dolby Vision⇒kvalitet {0} · högst {1}k · behåller Dolby Vision
 Quality, 1 to 51 (lower looks better, empty: by bitrate)⇒Kvalitet, 1 till 51 (lägre ser bättre ut, tomt: efter bithastighet)
+Picture test: how like the original it must look, 1 to 100 (empty: no test). Quality is then the best one it may use⇒Bildtest: hur likt originalet den måste se ut, 1 till 100 (tomt: inget test). Kvalitet är då den bästa som får användas
+picture test, at least {0} of 100 · at most {1}k · keeps Dolby Vision⇒bildtest, minst {0} av 100 · högst {1}k · behåller Dolby Vision
 Wait until a file has been still for (minutes)⇒Vänta tills en fil har varit orörd i (minuter)
 Waiting⇒Väntar
 Waiting to be converted⇒Väntar på konvertering

@@ -240,6 +240,37 @@ pub fn slowed(graph: &mut Graph) -> bool {
     changed
 }
 
+pub const HEVC_TESTED: &str = "Convert to HEVC, protect the picture";
+
+/// The same, but short clips of each film are converted first, and it gets the
+/// smallest size that still looks like the original.
+pub fn hevc_tested() -> Flow {
+    let mut f = hevc_flow(
+        HEVC_TESTED,
+        "Tests short clips of every film first and picks the smallest size that still looks like the original: \
+         grain and colours are compared. If nothing reaches the limit, the best one is used. \
+         The finished film is compared too, and the original is only deleted if it looks good enough. \
+         With Dolby Vision, Dolby Digital Plus and Dolby Digital stereo.",
+        [(40000, Some(10)), (12000, Some(10))],
+    );
+    for n in &mut f.graph.nodes {
+        if let Kind::VideoHevc { keep, .. } = &mut n.kind {
+            *keep = Some(KEEP);
+        }
+    }
+    f
+}
+
+/// The limit from the start, until Dennis has judged the first film: quality
+/// 18 on Sorcerer's Stone, where the grain was gone, reaches 32 to 47, and
+/// quality 14 about 61 on the one minute that was tried.
+const KEEP: u32 = 50;
+
+/// In the words about a film whose quality isn't chosen yet.
+pub const BY_TEST: &str = "quality by test";
+/// In the tags of a file whose picture was converted here.
+pub const PICTURE_MARK: &str = "LUNARWAVE_PICTURE";
+
 /// `video` is the highest bitrate and the quality, for 4K and for the rest.
 fn hevc_flow(name: &str, description: &str, video: [(u32, Option<u32>); 2]) -> Flow {
     let sizes = |id: &str, (kbps, quality): (u32, Option<u32>), x: f64| {
@@ -316,6 +347,8 @@ pub enum VideoOut {
         speed: String,
         /// Its Dolby Vision data is put back afterwards (dolby.rs).
         dolby: bool,
+        /// What it must reach in the picture test (quality.rs), if it has one.
+        keep: Option<u32>,
     },
 }
 
@@ -472,6 +505,11 @@ pub enum Kind {
         /// One of `SPEEDS`: slower looks a little better at the same size.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         speed: String,
+        /// How much of the original's look must be left, 1 to 100: each film's
+        /// quality is then chosen by test clips (quality.rs), and `quality` is
+        /// the best one it may get.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<u32>,
     },
     AudioOpus {
         surround_kbps: u32,
@@ -790,7 +828,7 @@ pub fn answer(kind: &Kind, p: &Probe, path: &str) -> Option<usize> {
 pub fn change(plan: &mut Plan, p: &Probe, kind: &Kind) {
     match kind {
         Kind::VideoAv1 { encoder, max_kbps } => video_av1(plan, p, encoder, *max_kbps),
-        Kind::VideoHevc { encoder, max_kbps, quality, speed } => video_hevc(plan, p, encoder, *max_kbps, *quality, speed),
+        Kind::VideoHevc { encoder, max_kbps, quality, speed, keep } => video_hevc(plan, p, encoder, *max_kbps, *quality, speed, *keep),
         Kind::AudioOpus { surround_kbps, stereo_kbps, language, title, drop_codecs } => audio_opus(plan, p, *surround_kbps, *stereo_kbps, language, title, drop_codecs),
         Kind::AudioDolby { surround_kbps, stereo_kbps, language, title } => audio_dolby(plan, p, *surround_kbps, *stereo_kbps, language, title),
         Kind::SubtitlesKeep { languages } => subtitles_keep(plan, p, languages),
@@ -826,7 +864,7 @@ fn video_av1(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32) {
 /// (made smaller before) and the kinds of Dolby Vision that can't be put
 /// back, such as profile 5 on streaming releases: without it their colours
 /// are wrong.
-fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality: Option<u32>, speed: &str) {
+fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality: Option<u32>, speed: &str, keep: Option<u32>) {
     let Some(v) = p.video() else { return };
     plan.hevc = true;
     plan.video = VideoOut::Copy;
@@ -835,21 +873,32 @@ fn video_hevc(plan: &mut Plan, p: &Probe, encoder: &str, max_kbps: u32, quality:
     let (hevc, dolby) = (v.is_codec("hevc"), v.dolby_vision());
     // An encoder lands a little beside the bitrate it was given: a film that
     // has been through here isn't made smaller again.
-    let small = hevc && u64::from(source) <= u64::from(max_kbps) * 115 / 100;
+    // An emptied field in the editor is 0.
+    let keep = keep.filter(|k| *k > 0).map(|k| k.min(100));
+    let small = hevc
+        && match keep {
+            None => u64::from(source) <= u64::from(max_kbps) * 115 / 100,
+            // The ceiling is high here, so that a grainy film may get much.
+            // What was made here has a mark; other small ones are web releases.
+            Some(_) => source <= max_kbps / 4 * 3 || p.format.tags.keys().any(|k| k.eq_ignore_ascii_case(PICTURE_MARK)),
+        };
     if small || v.is_codec("av1") || dolby.is_some_and(|n| !hevc || !matches!(n, 7 | 8)) {
         return;
     }
     let kbps = source.min(max_kbps).max(500);
-    // An emptied field in the editor is 0.
     let quality = quality.filter(|q| *q > 0).map(|q| q.min(51));
     plan.changes.push(format!(
         "video {} → HEVC {}{} ({encoder})",
         v.codec_name.as_deref().unwrap_or("?"),
-        quality.map_or(format!("{kbps}k"), |q| format!("quality {q}, at most {kbps}k")),
+        match (keep, quality) {
+            (Some(_), _) => format!("{BY_TEST}, at most {kbps}k"),
+            (None, Some(q)) => format!("quality {q}, at most {kbps}k"),
+            (None, None) => format!("{kbps}k"),
+        },
         if dolby.is_some() { " with Dolby Vision" } else { "" }
     ));
     let speed = if SPEEDS.contains(&speed) { speed } else { "" };
-    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, quality, speed: speed.into(), dolby: dolby.is_some() };
+    plan.video = VideoOut::Hevc { encoder: encoder.to_string(), kbps, quality, speed: speed.into(), dolby: dolby.is_some(), keep };
 }
 
 /// The film's own Dolby Digital Plus track, the one with Atmos before others:
