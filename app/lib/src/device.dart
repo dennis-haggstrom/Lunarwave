@@ -179,8 +179,10 @@ class Device {
     }
   }
 
-  static Future<Device> get() async {
-    if (_cached != null) return _cached!;
+  static Future<Device> get() async => _cached ?? await again();
+
+  /// Asks the device anew: what the screen takes can change while the app is open.
+  static Future<Device> again() async {
     // --dart-define=PALANTIRI_FORCE_TV=true tries the TV layout on a computer.
     var d = Device(av1: true, channels: 2, tv: const bool.fromEnvironment('PALANTIRI_FORCE_TV'), model: defaultTargetPlatform.name, own: _computer());
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Color
+import android.media.MediaCodecList
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -21,10 +22,12 @@ import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
@@ -206,6 +209,16 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
                 send(mapOf("error" to listOfNotNull(error.errorCodeName, error.cause?.message ?: error.message).joinToString(": ")))
             }
         })
+        p.addAnalyticsListener(object : AnalyticsListener {
+            override fun onVideoDecoderInitialized(eventTime: AnalyticsListener.EventTime, decoderName: String, initializedTimestampMs: Long, initializationDurationMs: Long) {
+                decoder = decoderName
+                tellPicture()
+            }
+            override fun onVideoInputFormatChanged(eventTime: AnalyticsListener.EventTime, format: Format, decoderReuseEvaluation: DecoderReuseEvaluation?) {
+                picture = format
+                tellPicture()
+            }
+        })
         p.setPlaybackSpeed(rate)
         player = p
         view = v
@@ -223,6 +236,22 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         val formats = DefaultExtractorsFactory()
             .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
         return DefaultMediaSourceFactory(DefaultDataSource.Factory(activity, http), formats)
+    }
+
+    /** What the film's picture is, and the decoder that shows it. */
+    private var picture: Format? = null
+    private var decoder: String? = null
+
+    /** Tells the app which decoder plays the film, and whether that one knows Dolby Vision. */
+    private fun tellPicture() {
+        val f = picture ?: return
+        val name = decoder ?: return
+        val knows = try {
+            MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos.any { i ->
+                i.name == name && i.supportedTypes.any { it.equals(MimeTypes.VIDEO_DOLBY_VISION, ignoreCase = true) }
+            }
+        } catch (_: Throwable) { true }
+        send(mapOf("decoder" to name, "vision" to (f.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION), "visionOn" to knows))
     }
 
     /** Pictures shown so far, how long there has been no new one, and what was done about it. */
@@ -315,7 +344,11 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
             p.playWhenReady = play
             return
         }
-        if (u != url) subs = mutableListOf()
+        if (u != url) {
+            subs = mutableListOf()
+            picture = null
+            decoder = null
+        }
         url = u
         val b = MediaItem.Builder().setUri(Uri.parse(u)).setSubtitleConfigurations(subs)
         builder = b
@@ -417,6 +450,8 @@ class ExoEngine(private val activity: Activity, messenger: BinaryMessenger) : Ev
         view = null
         url = null
         preparedMs = null
+        picture = null
+        decoder = null
         shown = -1
         stillMs = 0
         rescues = 0

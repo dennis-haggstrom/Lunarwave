@@ -367,7 +367,10 @@ class _PlayerPageState extends State<PlayerPage> {
       // decode) come as a stream with the picture copied and AAC sound.
       final i = _audioIndex ?? 0;
       final codec = i < _audio.length ? (_audio[i].codec ?? '').toLowerCase() : '';
+      // Asked again: a TV that was just waking up may have said no.
+      if (hdr && !_device!.hdr) _device = await Device.again();
       if (hdr && !_device!.hdr) {
+        _trouble.add('the screen said it has no HDR, so ${item.title} was converted');
         _height = 1080;
       } else if (!_device!.plays(codec) || ((_session.nightMode || _rate != 1) && NightSound.untouched(codec))) {
         _height = 2160;
@@ -405,7 +408,10 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     _subs.add(_player.stream.error.listen(_playerError));
     final exo = _player.platform;
-    if (exo is ExoPlatformPlayer) exo.onStill = (at) => _trouble.add('the picture stood still at ${at.round()} s');
+    if (exo is ExoPlatformPlayer) {
+      exo.onStill = (at) => _trouble.add('the picture stood still at ${at.round()} s');
+      exo.onNoVision = (name) => _trouble.add('Dolby Vision was not shown in ${item.title} (decoder $name)');
+    }
     final ready = _ready;
     _ready = null;
     if (!local && _height == null && widget.startAt == null && ready != null && ready.fits(item, start)) {
@@ -1781,6 +1787,10 @@ class _PlayerPageState extends State<PlayerPage> {
       final cache = double.tryParse(await p('demuxer-cache-duration'));
       rows.add((tr('Buffered'), cache == null ? '?' : '${cache.toStringAsFixed(1)} s'));
       rows.add((tr('Sound'), '${await p('audio-codec-name')} · ${await p('audio-params/channel-count')} ch'));
+    }
+    if (np is ExoPlatformPlayer && np.decoder != null) {
+      rows.add((tr('Decoder'), np.decoder!));
+      if (np.vision) rows.add(('Dolby Vision', np.visionOn ? tr('on') : tr('off')));
     }
     if (_session.nightMode) rows.add((tr('Night mode'), tr('on')));
     if (_height == null) {

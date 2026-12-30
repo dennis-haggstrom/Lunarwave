@@ -22,6 +22,15 @@ class ExoPlatformPlayer extends PlatformPlayer {
   /// The picture stood still while it played, and was started anew.
   void Function(double secs)? onStill;
 
+  /// The decoder that shows the picture; null until it has started.
+  String? decoder;
+
+  /// The film is in Dolby Vision, and whether [decoder] shows it that way.
+  bool vision = false, visionOn = false;
+
+  /// A film in Dolby Vision was started without it.
+  void Function(String decoder)? onNoVision;
+
   ExoPlatformPlayer({this.live = false}) : super(configuration: const PlayerConfiguration()) {
     _listening ??= _events.receiveBroadcastStream().listen((e) => _current?._onEvent(e), onError: (_) {});
     completer.complete();
@@ -92,6 +101,12 @@ class ExoPlatformPlayer extends PlatformPlayer {
     }
     if (e['noSound'] is String) onNoSound?.call(e['noSound'] as String);
     if (e['still'] is num) onStill?.call((e['still'] as num) / 1000);
+    if (e['decoder'] is String) {
+      decoder = e['decoder'] as String;
+      vision = e['vision'] == true;
+      visionOn = e['visionOn'] == true;
+      if (vision && !visionOn) onNoVision?.call(decoder!);
+    }
     if (e['error'] is String) errorController.add(e['error'] as String);
     state = s;
   }

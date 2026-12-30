@@ -938,6 +938,7 @@ const swedish = <String, String>{
   'Downloading… {0}%': 'Laddar ner… {0} %',
   'Later': 'Senare',
   'on': 'på',
+  'off': 'av',
   'day': 'dag',
   'days': 'dagar',
   'film': 'film',
