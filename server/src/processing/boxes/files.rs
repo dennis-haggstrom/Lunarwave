@@ -338,7 +338,24 @@ impl<'a> Run<'a> {
     async fn away(&mut self, p: &Path) -> anyhow::Result<()> {
         self.allowed(p).await?;
         self.not_a_library(p).await?;
-        super::super::retire(self.s, p, self.log).await
+        super::super::retire(self.s, p, self.log).await.map(drop)
+    }
+
+    /// The same for the file the flow works on.
+    async fn original_away(&mut self, p: &Path) -> anyhow::Result<()> {
+        self.allowed(p).await?;
+        self.not_a_library(p).await?;
+        self.retire_original(p).await
+    }
+
+    /// Only of the job's own file is it known when the new version is ready,
+    /// not of others that a flow in a flow works on.
+    async fn retire_original(&mut self, p: &Path) -> anyhow::Result<()> {
+        if self.depth == 0 {
+            super::super::retire_original(self.s, self.job.id, p, self.log).await
+        } else {
+            super::super::retire(self.s, p, self.log).await.map(drop)
+        }
     }
 
     /// A library's own folder, and one with libraries in it, is never moved
@@ -412,7 +429,7 @@ impl<'a> Run<'a> {
             super::super::copy_whole(&self.work, &half).await?;
         }
         let orig = self.orig.clone();
-        if let Err(e) = super::super::retire(self.s, &orig, self.log).await {
+        if let Err(e) = self.retire_original(&orig).await {
             if orig.exists() {
                 let _ = tokio::fs::remove_file(&half).await;
             }
@@ -570,7 +587,7 @@ impl<'r, 'a> Set<'r, 'a> {
         let (from, orig) = (r.work.clone(), r.orig.clone());
         r.put(&from, &to, false).await?;
         if from != orig && delete_original && orig != to && orig.is_file() {
-            r.away(&orig).await?;
+            r.original_away(&orig).await?;
         }
         r.placed = Some(to.clone());
         if from == orig {
@@ -738,7 +755,7 @@ impl<'r, 'a> Set<'r, 'a> {
                     return next;
                 }
                 ensure!(self.r.placed.as_ref() != Some(&o), "the original's place has the new file now, so there is no original to remove");
-                self.r.away(&o).await?;
+                self.r.original_away(&o).await?;
                 if self.r.placed.is_none() && self.r.work == o {
                     self.r.plan.skipped = Some("the flow removed the file".into());
                     return Ok(Go::Done);

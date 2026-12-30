@@ -1858,7 +1858,10 @@ async function processing(main) {
       ${o.queued.length ? `<div class="list">${o.queued.map(row).join('')}</div>${o.queued_count > o.queued.length ? `<div class="muted small">${tr('and {0} more', [o.queued_count - o.queued.length])}</div>` : ''}` : '<div class="empty">' + tr('Nothing waiting. Turn on a library under Libraries, and new files show up here.') + '</div>'}`
       : `<div style="display:flex;margin:18px 0 8px;align-items:center"><h3 style="margin:0">${tr('History')}</h3><button class="btn small" id="pclear" style="margin-left:auto">${tr('Clear')}</button></div>
       ${o.history.length ? `<div class="list" id="hist">${o.history.map(row).join('')}</div>` : '<div class="empty">' + tr('Nothing yet.') + '</div>'}`}
-      <div class="muted small" style="margin-top:14px">${o.recycle_bin ? tr('Originals go to {0}.', [esc(o.recycle_bin)]) : tr('No recycle bin set (LUNARWAVE_RECYCLE): originals are deleted once the new file checks out.')}</div></div>`;
+      ${o.recycle_bin ? `<div class="panel" style="margin-top:22px"><h3 style="margin:0">${tr('Delete originals')}</h3>
+        <p class="muted small" style="margin:6px 0 8px">${tr('The original waits in {0}. It is deleted for good once the new version is in the library and its sound and subtitles are checked. If something is wrong with the sound, it stays.', [esc(o.recycle_bin)])}</p>
+        ${[['films', tr('Films')], ['episodes', tr('Episodes')]].map(([k, n]) => `<label class="row" style="border:0;padding:6px 2px"><div class="grow">${n}</div><input type="checkbox" class="toggle" data-orig="${k}" ${o.delete_originals[k] ? 'checked' : ''}></label>`).join('')}</div>` : ''}
+      <div class="muted small" style="margin-top:14px">${o.recycle_bin ? '' : tr('No recycle bin set (LUNARWAVE_RECYCLE): originals are deleted once the new file checks out.')}</div></div>`;
     wire();
     $('#pscan').onclick = async () => { const r = await api('/api/admin/processing/scan', { method: 'POST' }); toast(r.queued ? tr('{0} files queued', [r.queued]) : tr('No new files')); route(); };
     $('#ppause').onclick = async () => { await api('/api/admin/processing/pause', { method: 'POST', body: { paused: !o.paused } }); route(); };
@@ -1872,6 +1875,7 @@ async function processing(main) {
       dialog(`<div data-wide></div><h2 class="ellipsis">${esc(fname(j.path))}</h2><div class="muted small" style="margin-bottom:10px">${esc(j.path)}</div><pre class="log">${esc(j.log || tr('No log yet.'))}</pre>
         <div class="btns"><button class="btn primary" value="cancel">${tr('Close')}</button></div>`, async () => {});
     });
+    main.querySelectorAll('[data-orig]').forEach(b => b.onchange = async () => { o.delete_originals[b.dataset.orig] = b.checked; await api('/api/admin/processing/originals', { method: 'POST', body: o.delete_originals }); toast(b.checked ? tr('Originals are deleted when the new version is ready') : tr('Originals stay in the recycle bin')); });
     main.querySelectorAll('[data-workers]').forEach(b => b.onclick = async () => { await api('/api/admin/processing/workers', { method: 'POST', body: { workers: +b.dataset.workers } }); toast(b.dataset.workers === '1' ? tr('One file at a time') : tr('{0} files at the same time', [b.dataset.workers])); route(true); });
     if (procTab === 'queue') refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash.includes('processing') && !liveOk) route(true); }, l.length ? 3000 : 15000);
     return;

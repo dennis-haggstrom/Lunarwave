@@ -1,0 +1,131 @@
+//! The original of a converted film is deleted for good once the new version
+//! is ready: whole in the library, its sound and subtitles checked (see
+//! versions.rs). Until then it lies in the recycle bin.
+//!
+//! Only files noted by a conversion are deleted. What was in the recycle bin
+//! before, or came there another way, stays.
+
+use std::path::{Path, PathBuf};
+
+use crate::{AppState, now, prepare, processing};
+
+/// Whether it is done for films, and for episodes.
+pub async fn on(s: &AppState) -> (bool, bool) {
+    let get = async |key: &str, unset: bool| {
+        let v: Result<Option<String>, _> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?").bind(key).fetch_optional(&s.db).await;
+        match v {
+            Ok(v) => v.map_or(unset, |v| v == "1"),
+            // Not sure: then nothing is deleted.
+            Err(_) => false,
+        }
+    };
+    (get("delete_originals_films", true).await, get("delete_originals_episodes", false).await)
+}
+
+pub async fn set(s: &AppState, films: bool, episodes: bool) -> sqlx::Result<()> {
+    for (key, v) in [("delete_originals_films", films), ("delete_originals_episodes", episodes)] {
+        sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key).bind(if v { "1" } else { "0" }).execute(&s.db).await?;
+    }
+    Ok(())
+}
+
+/// A conversion moved the file it was made from to the recycle bin.
+pub(crate) async fn note(s: &AppState, job: i64, path: &Path) {
+    let Some(stamp) = processing::stamp(path).await else { return };
+    let r = sqlx::query("INSERT INTO originals (job_id, job_at, path, stamp, at) SELECT id, created_at, ?, ?, ? FROM jobs WHERE id = ? AND action = 'flow'")
+        .bind(path.to_string_lossy())
+        .bind(stamp)
+        .bind(now())
+        .bind(job)
+        .execute(&s.db)
+        .await;
+    if let Err(e) = r {
+        tracing::warn!("{} stays in the recycle bin: {e}", path.display());
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: i64,
+    path: String,
+    stamp: String,
+    kind: String,
+    item_id: i64,
+    title: String,
+    note: String,
+    ready: Option<String>,
+}
+
+/// Deletes the originals whose new version is ready.
+pub(crate) async fn clear(s: &AppState) -> anyhow::Result<()> {
+    let rows: Vec<Row> = sqlx::query_as(
+        "SELECT o.id, o.path, o.stamp, v.kind, v.item_id, v.title, v.note, v.stamp AS ready FROM originals o \
+         JOIN new_versions v ON v.job_id = o.job_id AND v.job_at = o.job_at WHERE v.state = 'ready' AND v.item_id IS NOT NULL ORDER BY o.id",
+    )
+    .fetch_all(&s.db)
+    .await?;
+    for r in rows {
+        if let Err(e) = one(s, &r).await {
+            tracing::warn!("the original of {}: {e:#}", r.title);
+        }
+    }
+    // Never came into the library, and nobody follows it any more: it stays.
+    sqlx::query(
+        "DELETE FROM originals WHERE julianday(at) < julianday('now', '-30 days') \
+         AND NOT EXISTS (SELECT 1 FROM new_versions v WHERE v.job_id = originals.job_id AND v.job_at = originals.job_at)",
+    )
+    .execute(&s.db)
+    .await?;
+    Ok(())
+}
+
+async fn one(s: &AppState, r: &Row) -> anyhow::Result<()> {
+    let (films, episodes) = on(s).await;
+    let film = r.kind == "movie";
+    let file = PathBuf::from(&r.path);
+    let in_bin = s.config.recycle_dir.as_ref().is_some_and(|b| file.starts_with(b) && file != *b);
+    let same = tokio::fs::symlink_metadata(&file).await.is_ok_and(|m| m.is_file()) && processing::stamp(&file).await.as_ref() == Some(&r.stamp);
+    // Switched off, emptied by hand, or another file by now: left alone, also later.
+    if !(if film { films } else { episodes }) || !in_bin || !same {
+        return forget(s, r.id).await;
+    }
+    // The original has all of its sound tracks, so it may be needed for this.
+    if let Some(why) = r.note.split(", ").find(|n| n.contains("sound")) {
+        forget(s, r.id).await?;
+        crate::activity::alert(&s.db, "convert", format!("The original of {} stays in the recycle bin, because {why}.", r.title)).await;
+        return Ok(());
+    }
+    if !plays(s, r, film).await? {
+        // Changed or being worked on just now: later.
+        return Ok(());
+    }
+    let size = tokio::fs::metadata(&file).await?.len();
+    let gone = tokio::fs::remove_file(&file).await;
+    forget(s, r.id).await?;
+    match gone {
+        Ok(()) => crate::activity::log(&s.db, "convert", format!("Deleted the original of {} ({:.1} GB).", r.title, size as f64 / (1u64 << 30) as f64)).await,
+        Err(e) => crate::activity::alert(&s.db, "convert", format!("The original of {} could not be deleted from the recycle bin: {e}", r.title)).await,
+    }
+    Ok(())
+}
+
+/// Is the new version in the library, and nobody's work in progress?
+async fn plays(s: &AppState, r: &Row, film: bool) -> anyhow::Result<bool> {
+    let path: Option<String> = sqlx::query_scalar(if film { "SELECT path FROM movies WHERE id = ? AND missing = 0" } else { "SELECT path FROM episodes WHERE id = ? AND missing = 0" })
+        .bind(r.item_id)
+        .fetch_optional(&s.db)
+        .await?;
+    let Some(path) = path else { return Ok(false) };
+    let now = processing::stamp(Path::new(&path)).await;
+    let size = now.as_ref().and_then(|n| n.split_once(':')).and_then(|n| n.0.parse::<u64>().ok()).unwrap_or(0);
+    if size == 0 || processing::is_waiting(s, &path).await? {
+        return Ok(false);
+    }
+    // The very file that was found ready, or that one with new subtitles.
+    Ok(now == r.ready || !prepare::replaced(s, &path).await)
+}
+
+async fn forget(s: &AppState, id: i64) -> anyhow::Result<()> {
+    sqlx::query("DELETE FROM originals WHERE id = ?").bind(id).execute(&s.db).await?;
+    Ok(())
+}

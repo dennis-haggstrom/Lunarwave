@@ -20,6 +20,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/admin/processing", get(overview))
         .route("/api/admin/processing/pause", post(pause))
         .route("/api/admin/processing/workers", post(set_workers))
+        .route("/api/admin/processing/originals", post(set_originals))
         .route("/api/admin/processing/scan", post(scan))
         .route(
             "/api/admin/processing/history",
@@ -79,6 +80,7 @@ struct Overview {
     history: Vec<JobRow>,
     counts: Counts,
     recycle_bin: Option<String>,
+    delete_originals: Originals,
 }
 
 #[derive(Serialize, Default)]
@@ -123,6 +125,7 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
     .fetch_one(&s.db)
     .await?;
     counts.saved_bytes = saved.unwrap_or(0);
+    let (films, episodes) = crate::originals::on(&s).await;
     Ok(Json(Overview {
         paused: super::paused(&s).await,
         live: s.processing.live.lock().await.clone(),
@@ -136,6 +139,7 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
             .recycle_dir
             .as_ref()
             .map(|p| p.display().to_string()),
+        delete_originals: Originals { films, episodes },
     }))
 }
 
@@ -154,6 +158,18 @@ async fn pause(
         .execute(&s.db)
         .await?;
     s.processing.wake.notify_one();
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Whose originals are deleted once the new version is ready.
+#[derive(Serialize, Deserialize)]
+struct Originals {
+    films: bool,
+    episodes: bool,
+}
+
+async fn set_originals(State(s): State<AppState>, _: AdminUser, Json(o): Json<Originals>) -> Result<StatusCode, ApiError> {
+    crate::originals::set(&s, o.films, o.episodes).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
