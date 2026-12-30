@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
+import 'rust/api/palantiri.dart' show SubtitleInfo;
+
 /// media_kit's Player on top of Android's own player (ExoEngine.kt), for
 /// Google TV. The Lunarwave player page keeps all of its controls; only the
 /// decoding and the picture move to Android: HDR10 reaches the TV, odd
@@ -21,6 +23,22 @@ class ExoPlatformPlayer extends PlatformPlayer {
 
   /// The picture stood still while it played, and was started anew.
   void Function(double secs)? onStill;
+
+  /// The decoder that shows the picture; null until it has started.
+  String? decoder;
+
+  /// The film is in Dolby Vision, and whether [decoder] shows it that way.
+  bool vision = false, visionOn = false;
+
+  /// A film in Dolby Vision was started without it.
+  void Function(String decoder)? onNoVision;
+
+  /// A subtitle file to open the next film with. Added afterwards, the film
+  /// has to be opened anew, and the picture with it.
+  SubtitleInfo? openWith;
+
+  static Map<String, Object?> _with(SubtitleInfo? s) =>
+      s == null ? const {} : {'sub': s.url, 'subLang': s.language, 'subFormat': s.format};
 
   ExoPlatformPlayer({this.live = false}) : super(configuration: const PlayerConfiguration()) {
     _listening ??= _events.receiveBroadcastStream().listen((e) => _current?._onEvent(e), onError: (_) {});
@@ -92,6 +110,12 @@ class ExoPlatformPlayer extends PlatformPlayer {
     }
     if (e['noSound'] is String) onNoSound?.call(e['noSound'] as String);
     if (e['still'] is num) onStill?.call((e['still'] as num) / 1000);
+    if (e['decoder'] is String) {
+      decoder = e['decoder'] as String;
+      vision = e['vision'] == true;
+      visionOn = e['visionOn'] == true;
+      if (vision && !visionOn) onNoVision?.call(decoder!);
+    }
     if (e['error'] is String) errorController.add(e['error'] as String);
     state = s;
   }
@@ -109,15 +133,17 @@ class ExoPlatformPlayer extends PlatformPlayer {
     active = true;
     _current = this;
     state = state.copyWith(completed: false, position: Duration.zero, playing: play);
-    await _call('open', {'url': playable.uri, 'startMs': playable.start?.inMilliseconds ?? 0, 'play': play, 'live': live});
+    final sub = openWith;
+    openWith = null;
+    await _call('open', {'url': playable.uri, 'startMs': playable.start?.inMilliseconds ?? 0, 'play': play, 'live': live, ..._with(sub)});
   }
 
   /// Loads a film without showing it. [open] with the same film and start
   /// then plays at once. Does nothing while another film is open.
-  Future<void> prepare(String url, Duration start) async {
+  Future<void> prepare(String url, Duration start, {SubtitleInfo? sub}) async {
     if (_disposed || active || (_current != null && !identical(_current, this))) return;
     _current = this;
-    await _call('prepare', {'url': url, 'startMs': start.inMilliseconds});
+    await _call('prepare', {'url': url, 'startMs': start.inMilliseconds, ..._with(sub)});
   }
 
   /// Drops what [prepare] loaded.

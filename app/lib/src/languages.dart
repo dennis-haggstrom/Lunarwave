@@ -67,6 +67,15 @@ SubtitleInfo? bestSubtitle(Iterable<SubtitleInfo> all, String want) {
   return best;
 }
 
+/// The file next to the film to open it with, when that is what the person's
+/// subtitles come from; null when the film has its own text, or only pictures.
+SubtitleInfo? sideToOpenWith(Iterable<SubtitleInfo> all, String want) {
+  final best = bestSubtitle(all, want);
+  if (best == null || best.embedded || best.burn != null) return null;
+  final own = all.any((s) => s.embedded && isLanguage(want, language: s.language) && subtitleRank(s) <= subtitleRank(best));
+  return own ? null : best;
+}
+
 const _flags = {
   'sv': '🇸🇪', 'en': '🇬🇧', 'no': '🇳🇴', 'da': '🇩🇰', 'fi': '🇫🇮', 'de': '🇩🇪', 'fr': '🇫🇷', 'es': '🇪🇸',
 };

@@ -23,4 +23,12 @@ void main() {
     expect(isPictureCodec('subrip'), isFalse);
     expect(isPictureCodec(null), isFalse);
   });
+
+  test('the film is opened with the file next to it only when that is the one to show', () {
+    final file = SubtitleInfo(index: 0, language: 'sv', forced: false, format: 'srt', url: 'x', embedded: false);
+    expect(sideToOpenWith([file, sub('swe', burn: 0), sub('eng')], 'sv'), file);
+    expect(sideToOpenWith([file, sub('swe')], 'sv'), isNull);
+    expect(sideToOpenWith([file, sub('eng')], 'en'), isNull);
+    expect(sideToOpenWith([sub('swe', burn: 0)], 'sv'), isNull);
+  });
 }
