@@ -1,5 +1,19 @@
 [
  {
+  "id": 92,
+  "date": "2026-12-30",
+  "title": "Dolby Vision on Google TV",
+  "items": [
+   "Films now start in Dolby Vision also when you stayed on their page for a while before pressing Play"
+  ],
+  "sv": {
+   "title": "Dolby Vision på Google TV",
+   "items": [
+    "Filmer startar nu i Dolby Vision även om du stannade en stund på filmens sida innan du tryckte på Spela"
+   ]
+  }
+ },
+ {
   "id": 91,
   "date": "2026-12-30",
   "title": "More 4K films keep their Dolby Vision",
@@ -300,20 +314,6 @@
    "items": [
     "Nytt flöde, Convert to HEVC by quality, keep Dolby: varje scen får den bithastighet den behöver, upp till en gräns du väljer",
     "Filmer med surround i Dolby Digital får nu också ett spår i Dolby Digital Plus 5.1"
-   ]
-  }
- },
- {
-  "id": 72,
-  "date": "2026-12-28",
-  "title": "Only the Dolby badges on films",
-  "items": [
-   "A film's page shows Dolby Vision, Dolby Atmos and Dolby Digital Plus, and no other formats"
-  ],
-  "sv": {
-   "title": "Bara Dolby-märken på filmer",
-   "items": [
-    "Filmens sida visar Dolby Vision, Dolby Atmos och Dolby Digital Plus, och inga andra format"
    ]
   }
  }
