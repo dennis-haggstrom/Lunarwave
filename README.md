@@ -63,7 +63,7 @@ It is made for a household, not for the public: everyone has an account, and one
 
 ## Apps
 
-The server carries the apps that fit it. Sign in to its web page, open **Settings**, and download the one for your device. After that the Android and Windows apps update themselves from your server.
+The server carries the apps that fit it. Sign in to its web page, open **Settings**, and download the one for your device. After that the apps get their new versions from your server.
 
 | Device | How to get it |
 | --- | --- |
@@ -72,7 +72,8 @@ The server carries the apps that fit it. Sign in to its web page, open **Setting
 | Slower Android TV or Google TV (32-bit) | `Lunarwave-android-arm32lite.apk`, a lighter version |
 | Windows | `Lunarwave-windows.zip`. Unpack it and start `lunarwave.exe` |
 | Samsung TV from 2017 on | `Lunarwave.wgt`, installed once with Apps2Samsung and the TV in Developer Mode |
-| Linux | [Build it yourself](#build-it-yourself) |
+| Ubuntu 24.04 or newer, or a Linux built on it | `Lunarwave-ubuntu.deb`. Double-click it and choose Install, or run `sudo apt install ./Lunarwave-ubuntu.deb` |
+| Other Linux | [Build it yourself](#build-it-yourself) |
 | Web browser | Open the server's address |
 
 Android needs version 7 or newer. There is no iPhone app.

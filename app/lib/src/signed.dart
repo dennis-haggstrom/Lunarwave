@@ -4,9 +4,9 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
-/// Checks that a Windows update was made by Lunarwave's own build. Android
-/// does this by itself for the APKs; the Windows zip is signed with that same
-/// key (ci/sign-windows.sh), and this is the public half
+/// Checks that a Windows or Ubuntu update was made by Lunarwave's own build. Android
+/// does this by itself for the APKs; the zip and the .deb are signed with that
+/// same key (ci/sign-app.sh), and this is the public half
 /// (app/release-key.pub.pem, 4096-bit RSA). It can't be changed without
 /// cutting off every app out there from updates.
 final BigInt _modulus = BigInt.parse(
@@ -26,8 +26,8 @@ final BigInt _modulus = BigInt.parse(
 final BigInt _exponent = BigInt.from(65537);
 
 /// What is signed: which app, which build (so an old one can't be passed off
-/// as new) and the zip's own checksum.
-String signedText(int build, String sha256Hex) => 'palantiri windows $build $sha256Hex\n';
+/// as new) and the file's own checksum. [system]: windows or linux.
+String signedText(int build, String sha256Hex, {String system = 'windows'}) => 'palantiri $system $build $sha256Hex\n';
 
 /// RSA PKCS #1 v1.5 with SHA-256. The expected block is built whole and
 /// compared, so nothing in it is read loosely.
@@ -52,11 +52,11 @@ bool rightSignature(String text, String signatureBase64, {BigInt? modulus}) {
 BigInt _number(List<int> bytes) =>
     BigInt.parse(bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join(), radix: 16);
 
-/// Is [zip] build [build] of the app, as signed?
-Future<bool> isOurs(File zip, int build, String? signature) async {
+/// Is [file] build [build] of the app, as signed?
+Future<bool> isOurs(File file, int build, String? signature, {String system = 'windows'}) async {
   if (signature == null) return false;
-  final sum = await sha256.bind(zip.openRead()).first;
-  return rightSignature(signedText(build, sum.toString()), signature);
+  final sum = await sha256.bind(file.openRead()).first;
+  return rightSignature(signedText(build, sum.toString(), system: system), signature);
 }
 
 /// For the test that both copies of the public key are the same.

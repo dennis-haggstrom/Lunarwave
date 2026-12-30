@@ -13,8 +13,8 @@ import 'words.dart';
 /// Updates that install themselves: a newer app is downloaded while this one
 /// is used, and put in place when it isn't. Windows does it when the app is
 /// closed, Android 12 and newer a few minutes after someone left it
-/// (UpdateWorker.kt). Older Androids always ask, so there only the download
-/// happens by itself.
+/// (UpdateWorker.kt). Older Androids and Ubuntu (a password) always ask, so
+/// there only the download happens by itself.
 class SelfUpdate {
   static const _channel = MethodChannel('palantiri/device');
 
@@ -40,6 +40,7 @@ class SelfUpdate {
   /// For the switch in Settings.
   static String get explained {
     if (Platform.isWindows) return tr('New versions download while you use the app, and install when you close it.');
+    if (Platform.isLinux) return tr('New versions download by themselves. Your computer asks for your password before one is installed.');
     return _android12
         ? tr('New versions download while you use the app, and install a few minutes after you leave it.')
         : tr('New versions download by themselves. Android asks you before one is installed.');
@@ -82,6 +83,8 @@ class SelfUpdate {
       if (Platform.isWindows) {
         if (!appFolderIsOurs()) return false;
         _stage = await unpackUpdate(file, u);
+      } else if (Platform.isLinux) {
+        return false;
       } else {
         if (!(android['android12'] ?? false) || !(android['allowed'] ?? false)) return false;
         await _channel.invokeMethod('installWhenAway', {'path': file.path});

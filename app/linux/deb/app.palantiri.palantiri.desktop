@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lunarwave
+Comment=Films, shows and live TV from your own server
+Comment[sv]=Filmer, serier och live-tv från din egen server
+Exec=lunarwave
+Icon=lunarwave
+Terminal=false
+Categories=AudioVideo;Video;Player;TV;
+Keywords=film;movie;tv;series;live;serier;
+StartupWMClass=app.palantiri.palantiri

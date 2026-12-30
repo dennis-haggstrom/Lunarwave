@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Lunarwave</vendor>
+  <action id="se.lunarwave.update">
+    <description>Install a new version of Lunarwave</description>
+    <description xml:lang="sv">Installera en ny version av Lunarwave</description>
+    <message>Your password is needed to install the new version of Lunarwave</message>
+    <message xml:lang="sv">Ditt lösenord behövs för att installera den nya versionen av Lunarwave</message>
+    <icon_name>lunarwave</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/opt/lunarwave/install-update</annotate>
+  </action>
+</policyconfig>
