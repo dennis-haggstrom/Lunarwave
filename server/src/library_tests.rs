@@ -991,6 +991,54 @@ async fn the_copy_a_subtitle_fix_leaves_goes_too() {
     assert_eq!((binned(), noted().await), (1, 0));
 }
 
+/// Nosferatu: taken off the queue, deleted, and downloaded again a day later
+/// with the same name, size and date. And before that, while SABnzbd unpacks.
+#[tokio::test]
+async fn a_film_downloaded_again_is_queued_again() {
+    let (s, dir) = state().await;
+    let root = dir.path().join("complete");
+    let film = root.join("Nosferatu.2024/Nosferatu.2024.mkv");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(90 * 86400);
+    let download = |to: &std::path::Path| {
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::write(to, "film").unwrap();
+        std::fs::File::options().write(true).open(to).unwrap().set_modified(old).unwrap();
+    };
+    let flow = crate::processing::load_flows(&s.db).await.unwrap().iter().map(|f| f.id).min().unwrap();
+    sql(&s, "DELETE FROM libraries").await;
+    sql(&s, &format!("INSERT INTO libraries (name, path, flow_id, enabled, settle_min, updated_at) VALUES ('Downloads', '{}', {flow}, 1, 2, '2026')", root.display())).await;
+    let look = async || crate::processing::find_work(&s).await.unwrap();
+
+    // Not while it is being unpacked, nor when that failed.
+    download(&root.join("_UNPACK_Nosferatu.2024/7xsMM7.mkv"));
+    download(&root.join("_FAILED_Other.2024/other.mkv"));
+    assert_eq!(look().await, 0);
+    std::fs::remove_dir_all(root.join("_UNPACK_Nosferatu.2024")).unwrap();
+    download(&film);
+    assert_eq!(look().await, 1);
+
+    // Taken off the queue: it stays off.
+    sql(&s, "UPDATE jobs SET status = 'cancelled'").await;
+    crate::processing::mark_processed(&s, &film.to_string_lossy()).await;
+    assert_eq!((look().await, look().await), (0, 0));
+
+    // The whole folder is away for a moment (the disk): still the same film.
+    let away = dir.path().join("away");
+    std::fs::rename(&root, &away).unwrap();
+    assert_eq!(look().await, 0);
+    std::fs::create_dir(&root).unwrap();
+    assert_eq!(look().await, 0);
+    std::fs::remove_dir(&root).unwrap();
+    std::fs::rename(&away, &root).unwrap();
+    assert_eq!(look().await, 0);
+
+    // Deleted, and downloaded again.
+    std::fs::remove_dir_all(film.parent().unwrap()).unwrap();
+    assert_eq!(look().await, 0);
+    download(&film);
+    assert_eq!(look().await, 1);
+}
+
 /// A first copy of a film, a failed one, and one that was thrown away.
 #[tokio::test]
 async fn new_versions_that_do_not_replace_anything() {

@@ -98,7 +98,7 @@ pub(super) fn folders(root: &Path, settle: std::time::Duration) -> Vec<(String, 
     let mut out = Vec::new();
     for e in std::fs::read_dir(root).into_iter().flatten().flatten() {
         let n = e.file_name().to_string_lossy().to_lowercase();
-        if n.starts_with('.') || n == "recycle-bin" || n == "@eadir" || !e.path().is_dir() {
+        if n.starts_with('.') || n == "recycle-bin" || n == "@eadir" || super::unpacking(&n) || !e.path().is_dir() {
             continue;
         }
         let new = walkdir::WalkDir::new(e.path()).into_iter().flatten().any(|f| f.metadata().ok().and_then(|m| m.modified().ok()).is_some_and(|m| m.elapsed().unwrap_or_default() < settle));

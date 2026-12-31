@@ -354,6 +354,36 @@ pub fn library_changed() {
 
 static LOOK_SOON: AtomicBool = AtomicBool::new(true);
 
+/// SABnzbd's name (in small letters) for a folder that it is still unpacking
+/// to, or that it gave up on.
+fn unpacking(folder: &str) -> bool {
+    folder.starts_with("_unpack_") || folder.starts_with("_failed_")
+}
+
+/// Downloads that are done with and no longer there: the same film downloaded
+/// again has the same name, size and date, and is new all the same.
+async fn forget_gone(s: &AppState, lib: &Library) -> anyhow::Result<()> {
+    let root = PathBuf::from(&lib.path);
+    // Empty may also mean that the disk isn't there just now.
+    if !std::fs::read_dir(&root).is_ok_and(|mut d| d.next().is_some()) {
+        return Ok(());
+    }
+    let done: Vec<String> = sqlx::query_scalar("SELECT path FROM processed").fetch_all(&s.db).await?;
+    let gone = tokio::task::spawn_blocking(move || {
+        done.into_iter()
+            .filter(|p| Path::new(p).starts_with(&root))
+            .filter(|p| std::fs::symlink_metadata(p).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound))
+            .collect::<Vec<_>>()
+    })
+    .await?;
+    for path in gone {
+        sqlx::query("DELETE FROM processed WHERE path = ?").bind(&path).execute(&s.db).await?;
+        // Radarr/Sonarr may be asked about the next one, too.
+        ask_again(|p| p == path || local_path(lib, p).is_some_and(|l| l == path));
+    }
+    Ok(())
+}
+
 async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Result<usize> {
     let mut added = 0;
     for lib in libraries(&s.db).await? {
@@ -372,6 +402,9 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
             );
             continue;
         }
+        if !in_library(&s.config, &lib.path) {
+            forget_gone(s, &lib).await?;
+        }
         let settle = std::time::Duration::from_secs(lib.settle_min.max(0) as u64 * 60);
         let takes = boxes::takes(&s.db, lib.flow_id).await;
         if takes == boxes::Takes::Nothing {
@@ -387,7 +420,7 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
                 .filter_entry(|e| {
                     let n = e.file_name().to_string_lossy().to_lowercase();
                     !(e.file_type().is_dir()
-                        && (n.starts_with('.') || n == "recycle-bin" || n == "@eadir"))
+                        && (n.starts_with('.') || n == "recycle-bin" || n == "@eadir" || unpacking(&n)))
                 })
                 .filter_map(Result::ok)
                 .filter(|e| e.file_type().is_file() && takes.wants(e.path()))
