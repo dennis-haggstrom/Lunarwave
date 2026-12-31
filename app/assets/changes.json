@@ -1,5 +1,23 @@
 [
  {
+  "id": 93,
+  "date": "2026-12-31",
+  "title": "Films you download again",
+  "items": [
+   "A film you download again is always converted, also if you took it off the queue before",
+   "Files that are still being unpacked are left alone",
+   "The TV's pause screen says Dolby Vision when the film plays in it"
+  ],
+  "sv": {
+   "title": "Filmer du laddar ner igen",
+   "items": [
+    "En film som du laddar ner igen konverteras alltid, även om du tog bort den från kön tidigare",
+    "Filer som fortfarande packas upp lämnas i fred",
+    "TV:ns pausskärm visar Dolby Vision när filmen spelas så"
+   ]
+  }
+ },
+ {
   "id": 92,
   "date": "2026-12-30",
   "title": "Dolby Vision on Google TV",
@@ -298,22 +316,6 @@
    "title": "Live-tv-knapparna på en rad",
    "items": [
     "Live- och pausknappen sitter nu bredvid ljudet"
-   ]
-  }
- },
- {
-  "id": 73,
-  "date": "2026-12-29",
-  "title": "Convert by quality",
-  "items": [
-   "New flow, Convert to HEVC by quality, keep Dolby: every scene gets the bitrate it needs, up to a limit you choose",
-   "Films with Dolby Digital surround now get a Dolby Digital Plus 5.1 track too"
-  ],
-  "sv": {
-   "title": "Konvertera efter kvalitet",
-   "items": [
-    "Nytt flöde, Convert to HEVC by quality, keep Dolby: varje scen får den bithastighet den behöver, upp till en gräns du väljer",
-    "Filmer med surround i Dolby Digital får nu också ett spår i Dolby Digital Plus 5.1"
    ]
   }
  }
