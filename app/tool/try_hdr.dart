@@ -1,8 +1,8 @@
 // TEMPORARY: tries the HDR window on a Windows computer without HDR.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart' show MediaKit;
 import 'package:palantiri/src/device.dart';
@@ -85,7 +85,9 @@ Future<void> main() async {
   Playable film(int id) => Playable(kind: MediaKind.movie, id: id, title: id == 1 ? 'HDR film' : 'Plain film', group: 'm$id');
   Future<void> play(int id, {bool ahead = false}) async {
     if (ahead) {
-      await WarmPlayer.load(session, film(id));
+      say('load film$id');
+      await WarmPlayer.load(session, film(id)).timeout(const Duration(seconds: 15), onTimeout: () => say('LOAD HANGS'));
+      say('loaded');
       await wait(3);
     }
     say('SHOW film$id${ahead ? ' loaded-ahead' : ''}');
@@ -98,7 +100,9 @@ Future<void> main() async {
     say('SNAP back window=${has<HdrPicture>()}');
     await wait(3);
   }
+  Timer.periodic(const Duration(seconds: 2), (_) => say('tick'));
   await wait(2);
+  await play(2, ahead: true);
   say('screen ${await HdrOut.screen()}');
   await play(1);
   await play(2);

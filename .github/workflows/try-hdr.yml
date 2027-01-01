@@ -45,7 +45,7 @@ jobs:
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $p = Start-Process -PassThru build\windows\x64\runner\Release\palantiri.exe
           $seen = 0
-          $end = (Get-Date).AddSeconds(150)
+          $end = (Get-Date).AddSeconds(200)
           while ((Get-Date) -lt $end -and -not $p.HasExited) {
             $snaps = @(Get-Content $env:TRY_LOG | Select-String 'SNAP')
             if ($snaps.Count -gt $seen) {
@@ -55,12 +55,17 @@ jobs:
               $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
               $g = [System.Drawing.Graphics]::FromImage($i)
               $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
-              $i.Save("$PWD\shots\$seen-$name.png")
+              $w = New-Object System.Drawing.Bitmap $i, 800, ([int](800 * $b.Height / $b.Width))
+              $w.Save("$PWD\shots\$seen-$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
             }
             Start-Sleep -Milliseconds 300
           }
           if ($p.HasExited) { "exit code $($p.ExitCode)" } else { "still running"; $p.Kill() }
           Get-Content $env:TRY_LOG
+          foreach ($f in Get-ChildItem shots\*.jpg) {
+            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName))
+            for ($k = 0; $k -lt $t.Length; $k += 4000) { "PIC $($f.Name) " + $t.Substring($k, [Math]::Min(4000, $t.Length - $k)) }
+          }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
