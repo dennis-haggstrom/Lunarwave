@@ -2,7 +2,9 @@
 //! Films and Shows. The files are looked into one at a time in the
 //! background, once each, and again when another file has come.
 
-use axum::extract::State;
+use std::collections::BTreeMap;
+
+use axum::extract::{Path, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use serde::Serialize;
@@ -12,7 +14,49 @@ use crate::auth::CurrentUser;
 use crate::error::ApiError;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/api/library/formats", get(formats))
+    Router::new()
+        .route("/api/library/formats", get(formats))
+        .route("/api/shows/{id}/seasons/{season}/badges", get(season_badges))
+}
+
+/// The Dolby badges of a season (the same three as a film's): those every
+/// episode has, and for each episode those only some of them have.
+#[derive(Serialize, Default, Debug, PartialEq)]
+struct SeasonBadges {
+    all: Vec<String>,
+    episodes: BTreeMap<i64, Vec<String>>,
+}
+
+fn sort_out(each: Vec<(i64, Vec<String>)>) -> SeasonBadges {
+    let Some((_, first)) = each.first() else { return SeasonBadges::default() };
+    let all: Vec<String> = first.iter().filter(|b| each.iter().all(|(_, of)| of.contains(b))).cloned().collect();
+    let episodes = each
+        .into_iter()
+        .map(|(id, of)| (id, of.into_iter().filter(|b| !all.contains(b)).collect::<Vec<_>>()))
+        .filter(|(_, of)| !of.is_empty())
+        .collect();
+    SeasonBadges { all, episodes }
+}
+
+async fn season_badges(State(s): State<AppState>, _: CurrentUser, Path((id, season)): Path<(i64, i64)>) -> Result<Json<SeasonBadges>, ApiError> {
+    use futures_util::StreamExt;
+    let files: Vec<(i64, String)> = sqlx::query_as("SELECT id, path FROM episodes WHERE show_id = ? AND season = ? AND missing = 0 ORDER BY episode, id")
+        .bind(id)
+        .bind(season)
+        .fetch_all(&s.db)
+        .await?;
+    // A few at a time: they are often on a disk that has to look for them.
+    let each: Vec<_> = futures_util::stream::iter(files)
+        .map(|(id, path)| async move {
+            let v = crate::media::video_info(&path).await;
+            // (One that can't be read now says nothing about the others.)
+            v.codec.is_some().then_some((id, v.badges))
+        })
+        .buffered(4)
+        .filter_map(std::future::ready)
+        .collect()
+        .await;
+    Ok(Json(sort_out(each)))
 }
 
 #[derive(Serialize, Default, Debug, PartialEq)]
@@ -100,6 +144,23 @@ pub async fn run_forever(s: AppState) {
             Err(e) => tracing::warn!("formats: {e}"),
         }
         tokio::time::sleep(std::time::Duration::from_secs(15 * 60)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_season_tells_what_all_have_and_what_only_some_have() {
+        let of = |b: &[&str]| b.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let r = sort_out(vec![(1, of(&["Dolby Vision", "Dolby Digital Plus"])), (2, of(&["Dolby Digital Plus"]))]);
+        assert_eq!(r.all, ["Dolby Digital Plus"]);
+        assert_eq!(r.episodes, BTreeMap::from([(1, of(&["Dolby Vision"]))]));
+        let r = sort_out(vec![(1, of(&["Dolby Vision"])), (2, vec![])]);
+        assert!(r.all.is_empty());
+        assert_eq!(r.episodes.len(), 1);
+        assert_eq!(sort_out(vec![]), SeasonBadges::default());
     }
 }
 

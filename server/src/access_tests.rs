@@ -149,6 +149,7 @@ const MEMBER: &[&str] = &[
     "GET /api/shows",
     "GET /api/shows/{id}",
     "GET /api/shows/{id}/more",
+    "GET /api/shows/{id}/seasons/{season}/badges",
     "POST /api/shows/{id}/watched",
     "GET /api/sizes",
     "GET /api/streams",

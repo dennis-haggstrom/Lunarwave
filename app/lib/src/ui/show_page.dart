@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cast.dart';
 import '../device.dart';
+import '../film_facts.dart';
 import '../rust/api/palantiri.dart';
 import '../mine.dart';
 import '../plain.dart';
@@ -116,6 +117,22 @@ class _ShowPageState extends State<ShowPage> {
     );
   }
 
+  /// The Dolby badges of the seasons looked at so far.
+  final _badges = <int, SeasonBadges>{};
+
+  void _pick(int season) {
+    setState(() => _season = season);
+    _loadBadges();
+  }
+
+  Future<void> _loadBadges() async {
+    final s = SessionScope.read(context);
+    final season = _season;
+    if (s.token == null || _badges.containsKey(season)) return;
+    final b = await FilmFacts.season(s, widget.show.id, season);
+    if (mounted && b != null) setState(() => _badges[season] = b);
+  }
+
   String? _error;
   Future<void> _load() async {
     try {
@@ -129,6 +146,7 @@ class _ShowPageState extends State<ShowPage> {
           _season = p.nextUp?.season ?? (p.seasons.isEmpty ? 1 : p.seasons.first.season);
         }
       });
+      unawaited(_loadBadges());
     } catch (e) {
       // With the episodes already here, an older list is better than none.
       if (mounted && _page == null) setState(() => _error = plain(e));
@@ -231,8 +249,24 @@ class _ShowPageState extends State<ShowPage> {
           else
             Text(show.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: title),
           const SizedBox(height: 8),
-          Text([...facts, if (show.watchedCount > 0) tr('{0} of {1} watched', [show.watchedCount, show.episodeCount])].join('  ·  '),
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFD9D9E0))),
+          // The badges beside the facts are those of the episode the remote
+          // is on. (Their room is there from the start, so nothing jumps.)
+          SizedBox(
+            height: math.max(26, text.scale(13) * 1.3 + 10),
+            child: Row(children: [
+              Flexible(
+                child: Text([...facts, if (show.watchedCount > 0) tr('{0} of {1} watched', [show.watchedCount, show.episodeCount])].join('  ·  '),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFFD9D9E0))),
+              ),
+              const SizedBox(width: 14),
+              ValueListenableBuilder(
+                valueListenable: _on,
+                builder: (_, e, _) => Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+                  for (final b in [...?_badges[_season]?.all, ...?_badges[_season]?.episodes[(e ?? next)?.id]]) FormatBadge(b),
+                ]),
+              ),
+            ]),
+          ),
           if (show.overview != null) ...[
             const SizedBox(height: 8),
             ConstrainedBox(
@@ -278,7 +312,7 @@ class _ShowPageState extends State<ShowPage> {
             for (final s in p.seasons)
               Padding(
                 padding: const EdgeInsets.only(right: 6),
-                child: _Pill(label: _seasonName(s.season), selected: s.season == _season, onTap: () => setState(() => _season = s.season)),
+                child: _Pill(label: _seasonName(s.season), selected: s.season == _season, onTap: () => _pick(s.season)),
               ),
           ]),
         ),
@@ -411,6 +445,7 @@ class _ShowPageState extends State<ShowPage> {
                                     child: Text(m, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFFE4E4EA))),
                                   ),
                               ]),
+                            FormatBadges(_badges[_season]?.all ?? const []),
                             if (phone) ..._phoneButtons(show, next, season),
                             if (show.overview != null) ...[
                               const SizedBox(height: 14),
@@ -473,7 +508,7 @@ class _ShowPageState extends State<ShowPage> {
                               child: _Pill(
                                 label: s.season == 0 ? tr('Specials') : tr('Season {0}', [s.season]),
                                 selected: s.season == _season,
-                                onTap: () => setState(() => _season = s.season),
+                                onTap: () => _pick(s.season),
                               ),
                             ),
                         ]),
@@ -512,7 +547,7 @@ class _ShowPageState extends State<ShowPage> {
                       return Reveal(
                         key: ValueKey('${_season}_${e.id}'),
                         index: i,
-                        child: _EpisodeRow(episode: e, isNext: next?.id == e.id, onPlay: () => _play(e), onToggle: () => _toggle(e), wide: wide),
+                        child: _EpisodeRow(episode: e, isNext: next?.id == e.id, onPlay: () => _play(e), onToggle: () => _toggle(e), wide: wide, badges: _badges[_season]?.episodes[e.id] ?? const []),
                       );
                     },
                   ),
@@ -609,7 +644,10 @@ class _EpisodeRow extends StatelessWidget {
   final bool wide;
   final VoidCallback onPlay;
   final VoidCallback onToggle;
-  const _EpisodeRow({required this.episode, required this.isNext, required this.wide, required this.onPlay, required this.onToggle});
+
+  /// What this episode has and others of the season don't.
+  final List<String> badges;
+  const _EpisodeRow({required this.badges, required this.episode, required this.isNext, required this.wide, required this.onPlay, required this.onToggle});
 
   @override
   Widget build(BuildContext context) {
@@ -672,11 +710,12 @@ class _EpisodeRow extends StatelessWidget {
               ]),
               const SizedBox(height: 4),
               if (wide)
-                Text([?minutes, ?e.airDate].join('  ·  '), style: small)
+                Text([?minutes, ?e.airDate, ...badges].join('  ·  '), style: small)
               else
                 Wrap(spacing: 10, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   if (minutes != null) Text(minutes, style: small),
                   if (e.airDate != null) Text(e.airDate!, style: small),
+                  for (final b in badges) Text(b, style: small),
                   if (isNext) upNext,
                 ]),
               if (e.overview != null && wide) ...[

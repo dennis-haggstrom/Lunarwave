@@ -739,6 +739,16 @@ function page(m, show) {
   onBack = function () { go(back); };
   return $('#btns');
 }
+// The Dolby badges under the facts of the page that b (its buttons) is on.
+function showBadges(b, list) {
+  var after = $('.page .facts'), old = $('.page .fmts');
+  if (!after || !b.parentNode) return;
+  if (old) old.parentNode.removeChild(old);
+  if (!(list || []).length) return;
+  after.parentNode.insertBefore(el('<div class="fmts">' + list.map(function (x) {
+    return '<span class="fmt">' + (x.indexOf('Dolby ') === 0 ? '<svg viewBox="0 0 18 12" aria-hidden="true"><path fill="currentColor" d="M0 0H2.3A6 6 0 0 1 2.3 12H0ZM18 0H15.7A6 6 0 0 0 15.7 12H18Z"/></svg>' : '') + esc(x) + '</span>';
+  }).join('') + '</div>'), after.nextSibling);
+}
 function openFilm(id) {
   api('/api/movies/' + id).then(function (m) {
     var b = page(m, false);
@@ -758,13 +768,7 @@ function openFilm(id) {
       var list = (more && (more.similar || more.films || more)) || [];
       if (Array.isArray(list) && list.length) $('#rowsIn').appendChild(row(tr('More like this'), list, filmCard));
     }).catch(function () {});
-    api('/api/movies/' + id + '/video?file=1').then(function (v) {
-      var after = $('.page .facts');
-      if (!after || !b.parentNode || !(v.badges || []).length) return;
-      after.parentNode.insertBefore(el('<div class="fmts">' + v.badges.map(function (x) {
-        return '<span class="fmt">' + (x.indexOf('Dolby ') === 0 ? '<svg viewBox="0 0 18 12" aria-hidden="true"><path fill="currentColor" d="M0 0H2.3A6 6 0 0 1 2.3 12H0ZM18 0H15.7A6 6 0 0 0 15.7 12H18Z"/></svg>' : '') + esc(x) + '</span>';
-      }).join('') + '</div>'), after.nextSibling);
-    }).catch(function () {});
+    api('/api/movies/' + id + '/video?file=1').then(function (v) { showBadges(b, v.badges); }).catch(function () {});
     focus(b.firstChild);
   }).catch(function (e) { toast(e.message); });
 }
@@ -787,9 +791,17 @@ function openShow(id) {
     var rows = $('#rowsIn');
     r.seasons.forEach(function (se) {
       rows.appendChild(row(se.season ? tr('Season {0}', [se.season]) : tr('Specials'), se.episodes, function (e) {
-        return epCard(e, function () { var d = $('.page .story'); if (d) d.textContent = (e.title ? e.title + '. ' : '') + (e.overview || s.overview || ''); });
+        return epCard(e, function () { var d = $('.page .story'); if (d) d.textContent = (e.title ? e.title + '. ' : '') + (e.overview || s.overview || ''); badges(e); });
       }));
     });
+    // Those of the episode the remote is on, and of the next one at first.
+    var known = {}, on = null;
+    function badges(e) {
+      on = e;
+      var of = known[e.season] = known[e.season] || api('/api/shows/' + id + '/seasons/' + e.season + '/badges').catch(function () { return {}; });
+      of.then(function (r) { if (on === e) showBadges(b, (r.all || []).concat((r.episodes || {})[e.id] || [])); });
+    }
+    if (next) badges(next);
     focus(b.firstChild || $('#rowsIn .f'));
   }).catch(function (e) { toast(e.message); });
 }
