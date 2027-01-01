@@ -397,7 +397,7 @@ mod tests {
     #[test]
     fn what_the_read_only_key_opens() {
         let get = |p: &str| read_only_may(&Method::GET, p);
-        for p in ["/api/health", "/api/admin/activity", "/api/admin/overview", "/api/bugs", "/api/bugs/3/pictures/1", "/api/movies/1", "/api/alerts", "/api/livetv/settings"] {
+        for p in ["/api/health", "/api/admin/activity", "/api/admin/overview", "/api/admin/arr/radarr/queue", "/api/bugs", "/api/bugs/3/pictures/1", "/api/movies/1", "/api/alerts", "/api/livetv/settings"] {
             assert!(get(p), "{p}");
         }
         for p in ["/api/movies/1/stream", "/api/movies/1/small", "/api/episodes/1/convert", "/api/livetv/channels/1/stream", "/api/livetv/channels/1/archive",

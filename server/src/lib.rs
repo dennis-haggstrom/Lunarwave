@@ -18,6 +18,7 @@ pub mod api_requests;
 pub mod api_shows;
 pub mod app_updates;
 pub mod arr;
+pub mod arr_view;
 pub mod auth;
 pub mod backup;
 pub mod bugs;

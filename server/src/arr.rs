@@ -22,6 +22,15 @@ impl ArrClient {
         Self { http, cfg }
     }
 
+    /// A question for arr_view.rs, which decides what of the answer is told.
+    pub async fn look(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
+        self.get(path, query).await
+    }
+
+    pub fn key(&self) -> &str {
+        &self.cfg.key
+    }
+
     async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
         let res = self
             .http

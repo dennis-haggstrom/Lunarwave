@@ -82,8 +82,12 @@ a library needs a name and a folder starting with /⇒ett bibliotek behöver ett
 say where Radarr/Sonarr see this folder (e.g. /downloads/movies)⇒ange var Radarr/Sonarr ser mappen (t.ex. /downloads/movies)
 only films can be fetched again for now⇒bara filmer går att hämta igen just nu
 Radarr is not set up⇒Radarr är inte inställt
+Sonarr is not set up⇒Sonarr är inte inställt
 Radarr doesn't have this film⇒Radarr har inte den här filmen
 Radarr could not delete the file: {0}⇒Radarr kunde inte radera filen: {0}
+Radarr didn't answer: {0}⇒Radarr svarade inte: {0}
+Sonarr didn't answer: {0}⇒Sonarr svarade inte: {0}
+say which download it is, or where it is among the downloads⇒ange vilken nedladdning det är, eller var den ligger bland nedladdningarna
 Radarr could not find this film⇒Radarr hittade inte den här filmen
 Sonarr could not find this show⇒Sonarr hittade inte den här serien
 no root folder is set up⇒ingen rotmapp är inställd
