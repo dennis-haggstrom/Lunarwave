@@ -189,11 +189,45 @@ fn a_mark_cut_short_after_the_last_picture() {
     assert_eq!(read(&broken, &|| false).unwrap().data, whole.data);
 }
 
+/// Avengers: Age of Ultron has two delimiters before each picture but the
+/// first. They don't make two pictures of it.
+#[test]
+#[ignore = "needs ffmpeg and mkvmerge"]
+fn two_delimiters_before_a_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let src = film(dir.path(), 8);
+    let whole = read(&src, &|| false).unwrap();
+    let (once, twice, out) = (dir.path().join("bare.hevc"), dir.path().join("twice.hevc"), dir.path().join("twice.mkv"));
+    let aud = [0, 0, 0, 1, DELIMITER << 1, 1, 0x50];
+    let mut w = std::fs::File::create(&twice).unwrap();
+    let mut n = 0;
+    let mut s = Splitter::default();
+    let mut each = |units: &[&[u8]]| {
+        for u in units {
+            if n > 0 && kind(u) == Some(DELIMITER) {
+                w.write_all(&aud)?;
+            }
+            w.write_all(u)?;
+        }
+        n += 1;
+        Ok(())
+    };
+    s.add(&std::fs::read(once).unwrap(), &mut each).unwrap();
+    s.end(&mut each).unwrap();
+    merge(&twice, &src, "24000/1001", &whole.times, &out, &|| false).unwrap();
+    let double = [0, 0, 0, 3, DELIMITER << 1, 1];
+    let file = std::fs::read(&out).unwrap();
+    let pairs = file.windows(13).filter(|w| w[..6] == double && w[7..] == double).count();
+    assert_eq!(pairs, FRAMES - 1, "mkvmerge took the second delimiters away");
+    assert_eq!(read(&out, &|| false).unwrap().data, whole.data);
+}
+
 #[test]
 fn cuts_a_stream_into_pictures_wherever_the_chunks_end() {
     let aud = [0, 0, 0, 1, DELIMITER << 1, 1, 0x50];
     let slice = [0, 0, 1, 2, 1, 9, 9, 3, 7, 0, 5];
-    let stream = [&aud[..], &slice, &slice, &aud, &slice].concat();
+    // The second picture has two delimiters.
+    let stream = [&aud[..], &slice, &slice, &aud, &aud, &slice].concat();
     for size in 1..stream.len() {
         let mut got = Vec::new();
         let mut each = |u: &[&[u8]]| {
@@ -205,7 +239,7 @@ fn cuts_a_stream_into_pictures_wherever_the_chunks_end() {
             s.add(c, &mut each).unwrap();
         }
         s.end(&mut each).unwrap();
-        assert_eq!(got, vec![vec![DELIMITER, 1, 1], vec![DELIMITER, 1]], "chunks of {size}");
+        assert_eq!(got, vec![vec![DELIMITER, 1, 1], vec![DELIMITER, DELIMITER, 1]], "chunks of {size}");
     }
 }
 

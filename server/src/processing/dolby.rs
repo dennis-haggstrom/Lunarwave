@@ -467,7 +467,7 @@ fn pictures(path: &Path, filters: &str, stop: Stop, mut each: impl FnMut(&[&[u8]
     split.end(&mut each)
 }
 
-/// Cuts a bare HEVC stream into pictures.
+/// Cuts a bare HEVC stream into pictures: at the delimiter after each.
 #[derive(Default)]
 struct Splitter {
     buf: Vec<u8>,
@@ -489,7 +489,7 @@ impl Splitter {
             }
             if b[0] == 0 && b[1] == 0 && b[2] == 1 {
                 let at = self.seen;
-                if (b[3] >> 1) & 0x3f == DELIMITER && !self.starts.is_empty() {
+                if (b[3] >> 1) & 0x3f == DELIMITER && self.has_picture() {
                     self.give(at, each)?;
                     self.buf.drain(..at);
                     self.seen = 0;
@@ -501,6 +501,13 @@ impl Splitter {
             }
         }
         Ok(())
+    }
+
+    /// Whether `buf` holds (a part of) the picture itself yet. Some films,
+    /// such as Avengers: Age of Ultron, have two delimiters before each: the
+    /// second one starts nothing new.
+    fn has_picture(&self) -> bool {
+        self.starts.iter().any(|s| kind(&self.buf[*s..]).is_some_and(|k| k < 32))
     }
 
     fn give(&mut self, end: usize, each: &mut impl FnMut(&[&[u8]]) -> anyhow::Result<()>) -> anyhow::Result<()> {
