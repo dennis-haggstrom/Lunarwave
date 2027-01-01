@@ -792,7 +792,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   static List<Widget> _beside(bool rail, List<Widget> slivers) =>
-      rail ? [SliverPadding(padding: const EdgeInsets.only(left: _Rail.width), sliver: SliverMainAxisGroup(slivers: slivers))] : slivers;
+      rail ? [UnderMenu(left: 0, child: SliverPadding(padding: const EdgeInsets.only(left: _Rail.width), sliver: SliverMainAxisGroup(slivers: slivers)))] : slivers;
 
   @override
   Widget build(BuildContext context) {
@@ -943,7 +943,7 @@ class _HomePageState extends State<HomePage> {
                       // The letters stand where the scroll bar would be.
                       child: ScrollConfiguration(
                         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: stripFor.isEmpty),
-                        child: list,
+                        child: UnderMenu(left: rail ? _Rail.width : 0, child: list),
                       ),
                     ),
                   ]),

@@ -1226,6 +1226,18 @@ class _TvKeyboardState extends State<TvKeyboard> {
 }
 
 
+/// How much of the left edge the side menu lies over, for rows that run on
+/// under it (Home and Discover).
+class UnderMenu extends InheritedWidget {
+  final double left;
+  const UnderMenu({required this.left, required super.child, super.key});
+
+  static double of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<UnderMenu>()?.left ?? 0;
+
+  @override
+  bool updateShouldNotify(UnderMenu old) => old.left != left;
+}
+
 /// A sideways row of cards. With a mouse it can be dragged, and arrow
 /// buttons show at its ends while the pointer is over it.
 class SideRow extends StatefulWidget {
@@ -1275,7 +1287,9 @@ class _SideRowState extends State<SideRow> {
         p.hasContentDimensions &&
         (dir < 0 ? p.pixels > p.minScrollExtent + 4 : p.pixels < p.maxScrollExtent - 4);
     return Positioned(
-      left: dir < 0 ? 6 : null,
+      // Clear of the side menu: under it the arrow can't be pressed, and it
+      // goes away as the pointer gets there.
+      left: dir < 0 ? 6 + UnderMenu.of(context) : null,
       right: dir > 0 ? 6 : null,
       top: 0,
       bottom: 0,
