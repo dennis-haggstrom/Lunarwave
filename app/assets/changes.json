@@ -1,5 +1,19 @@
 [
  {
+  "id": 97,
+  "date": "2027-01-01",
+  "title": "More Dolby Vision films can be converted",
+  "items": [
+   "Some films with Dolby Vision, such as Avengers: Age of Ultron, could not be converted. Now they can"
+  ],
+  "sv": {
+   "title": "Fler filmer med Dolby Vision går att konvertera",
+   "items": [
+    "Vissa filmer med Dolby Vision, som Avengers: Age of Ultron, gick inte att konvertera. Nu går det"
+   ]
+  }
+ },
+ {
   "id": 96,
   "date": "2027-01-01",
   "title": "Whole seasons reach the library",
@@ -302,24 +316,6 @@
    "title": "Undertexter bara för hörselskadade",
    "items": [
     "Om de är de enda på engelska eller svenska i en film behålls de och blir vanliga undertexter, utan ljudbeskrivningar"
-   ]
-  }
- },
- {
-  "id": 77,
-  "date": "2026-12-29",
-  "title": "Fits every screen",
-  "items": [
-   "Nothing is cut off or covered any more on phones, tablets, small windows and TVs, also with large text",
-   "Phones held sideways show more, and lists use the whole width",
-   "Softer colour fades behind films and shows"
-  ],
-  "sv": {
-   "title": "Passar alla skärmar",
-   "items": [
-    "Inget är avklippt eller övertäckt längre på telefoner, surfplattor, små fönster och tv, även med stor text",
-    "Telefoner på sidan visar mer, och listorna använder hela bredden",
-    "Mjukare färgtoningar bakom filmer och serier"
    ]
   }
  }
