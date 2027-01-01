@@ -1,5 +1,21 @@
 [
  {
+  "id": 96,
+  "date": "2027-01-01",
+  "title": "Whole seasons reach the library",
+  "items": [
+   "Episodes of a season downloaded in one go no longer get stuck on the way into the library",
+   "If Sonarr or Radarr misses a file, Lunarwave asks again"
+  ],
+  "sv": {
+   "title": "Hela säsonger når biblioteket",
+   "items": [
+    "Avsnitt från en säsong som laddas ner på en gång fastnar inte längre på vägen in i biblioteket",
+    "Om Sonarr eller Radarr missar en fil frågar Lunarwave igen"
+   ]
+  }
+ },
+ {
   "id": 95,
   "date": "2027-01-01",
   "title": "Dolby badges for shows",
@@ -304,20 +320,6 @@
     "Inget är avklippt eller övertäckt längre på telefoner, surfplattor, små fönster och tv, även med stor text",
     "Telefoner på sidan visar mer, och listorna använder hela bredden",
     "Mjukare färgtoningar bakom filmer och serier"
-   ]
-  }
- },
- {
-  "id": 76,
-  "date": "2026-12-29",
-  "title": "Missing subtitles are searched for again every day",
-  "items": [
-   "Lunarwave keeps looking for English and Swedish subtitles that couldn't be found when a film arrived"
-  ],
-  "sv": {
-   "title": "Undertexter som saknas söks igen varje dag",
-   "items": [
-    "Lunarwave fortsätter leta efter engelska och svenska undertexter som inte gick att hitta när filmen kom"
    ]
   }
  }
