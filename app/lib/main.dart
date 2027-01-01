@@ -12,6 +12,7 @@ import 'src/cast.dart';
 import 'src/device.dart';
 import 'src/rust/api/palantiri.dart' show setCacheDir;
 import 'src/rust/frb_generated.dart';
+import 'src/busy_files.dart';
 import 'src/self_update.dart';
 import 'src/session.dart';
 import 'src/updates.dart';
@@ -42,6 +43,7 @@ Future<void> main(List<String> args) async {
   try {
     setCacheDir(dir: (await getApplicationSupportDirectory()).path);
   } catch (_) {}
+  await patientPictures();
   await Device.get(); // TV or not, before the first screen
   unawaited(ensureStartMenuShortcut());
   unawaited(SelfUpdate.init());

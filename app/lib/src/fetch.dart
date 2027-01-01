@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'busy_files.dart';
 import 'words.dart';
 
 /// The server answered, but asking again won't help.
@@ -102,12 +103,17 @@ Future<File> fetchFile(
 }
 
 Future<File> _done(File part, File mark, File to) async {
-  await _remove([mark, to]);
-  return part.rename(to.path);
+  await _remove([to]);
+  final done = await whenFree(() => part.rename(to.path));
+  // Last: without the mark, a part that couldn't be renamed is fetched again.
+  await _remove([mark]);
+  return done;
 }
 
 Future<void> _remove(List<File> files) async {
   for (final f in files) {
-    if (await f.exists()) await f.delete();
+    await whenFree(() async {
+      if (await f.exists()) await f.delete();
+    });
   }
 }

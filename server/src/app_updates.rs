@@ -137,7 +137,7 @@ mod tests {
         for r in ["crash", "native crash", "froze (ANR)", "out of memory", "error", "failed to start"] {
             assert!(super::worth_an_alert(r), "{r}");
         }
-        for r in ["stopped by the system (other)", "killed (signal 9)", "stopped (unknown reason)", "player: film"] {
+        for r in ["stopped by the system (other)", "killed (signal 9)", "stopped (unknown reason)", "player: film", "update to 301"] {
             assert!(!super::worth_an_alert(r), "{r}");
         }
     }
@@ -207,7 +207,7 @@ async fn problem(
 /// is using, or that were swiped away, and a film that wouldn't play has a
 /// message on the screen already: those are only written down.
 fn worth_an_alert(reason: &str) -> bool {
-    const QUIET: [&str; 6] =
-        ["stopped by the system", "stopped (", "killed (signal", "a service it needs died", "closed itself", "player"];
+    const QUIET: [&str; 7] =
+        ["stopped by the system", "stopped (", "killed (signal", "a service it needs died", "closed itself", "player", "update to"];
     !QUIET.iter().any(|q| reason.starts_with(q))
 }

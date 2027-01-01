@@ -9,6 +9,8 @@ import 'package:palantiri/src/plain.dart';
 void main() {
   test('Errors are said in words, never as technical text', () {
     expect(plain(const SocketException('Connection refused, errno = 111')), unreachable);
+    expect(plain(const FileSystemException('Cannot rename file', 'x', OSError('used by another process', 32))), startsWith('A file on this device'));
+    expect(plain(const FileSystemException('Cannot write', 'x', OSError('full', 28))), startsWith('There isn’t enough room'));
     expect(plain(TimeoutException('Future not completed')), startsWith('The server took too long'));
     expect(plain(ServerError(409, '{"error":"that name is taken"}')), 'That name is taken.');
     expect(plain(ServerError(502, '<html>Bad gateway</html>')), startsWith('The server isn’t answering'));

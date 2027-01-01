@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show IOException;
+import 'dart:io' show FileSystemException, IOException, Platform;
 
 import 'package:material_ui/material_ui.dart';
 import 'words.dart';
@@ -12,6 +12,12 @@ import 'mine.dart' show ServerError;
 String plain(Object e) {
   if (e is ServerError) return _sentence(e.reason);
   if (e is TimeoutException) return tr('The server took too long to answer. Try again in a moment.');
+  // (Also an IOException, but it is this device's disk, not the server.)
+  if (e is FileSystemException) {
+    return e.osError?.errorCode == (Platform.isWindows ? 112 : 28)
+        ? tr('There isn’t enough room on this device. Free some space and try again.')
+        : tr('A file on this device is in use or can’t be changed. Try again in a moment.');
+  }
   if (e is IOException) return unreachable;
   final s = e.toString();
   // The Rust core, and what the app itself says with Exception('…').

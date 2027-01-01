@@ -9,11 +9,13 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'busy_files.dart';
 import 'plain.dart';
 import 'device.dart';
 import 'fetch.dart';
 import 'mine.dart' show ServerError;
 import 'rust/api/palantiri.dart' show serverBase;
+import 'problems.dart';
 import 'self_update.dart';
 import 'session.dart';
 import 'signed.dart';
@@ -219,13 +221,16 @@ Future<String> _unpack(File zip, AppUpdate u) async {
   final stage = '$dir${_sep}new-$build';
   final half = '$stage.part';
   for (final old in [Directory(half), Directory(stage)]) {
-    if (await old.exists()) await old.delete(recursive: true);
+    await whenFree(() async {
+      if (await old.exists()) await old.delete(recursive: true);
+    });
   }
   await Isolate.run(() => extractFileToDisk(path, half));
   if (!File('$half$_sep${_programName()}').existsSync()) {
     throw UpdateRefused(tr('The download doesn’t look like the Windows app. Nothing was changed.'));
   }
-  await Directory(half).rename(stage);
+  // (The virus scanner looks at the new files just now.)
+  await whenFree(() => Directory(half).rename(stage), tries: 120);
   return stage;
 }
 
@@ -529,10 +534,14 @@ class _UpdateDialogState extends State<_UpdateDialog> {
         });
       }
     } catch (e) {
+      // The message is in plain words; the Admin's list has the real reason.
+      Problems.note('update to ${widget.update.build}', '$e');
       if (mounted) {
         setState(() {
           _progress = null;
-          _message = tr('The update didn’t download. {0}\nChoose Update to carry on from where it stopped.', [plain(e)]);
+          _message = e is FileSystemException
+              ? tr('The update couldn’t be put in place. {0}', [plain(e)])
+              : tr('The update didn’t download. {0}\nChoose Update to carry on from where it stopped.', [plain(e)]);
         });
       }
     }

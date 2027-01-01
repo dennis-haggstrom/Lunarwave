@@ -51,6 +51,9 @@ dependencies:
   cast: ^2.1.0 # only its Cast v2 protobuf (its discovery is for an old bonsoir)
   bonsoir: ^7.1.6
   path_provider: ^2.1.5
+  # Posters kept on disk (lib/src/busy_files.dart).
+  flutter_cache_manager: ^3.6.0
+  file: ^7.0.1
   # Pictures for bug reports (Debugging).
   image_picker: ^1.2.0
 
