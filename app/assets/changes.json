@@ -1,5 +1,19 @@
 [
  {
+  "id": 99,
+  "date": "2027-01-01",
+  "title": "The left arrow stays",
+  "items": [
+   "The left arrow on rows of cards no longer disappears when you point at it"
+  ],
+  "sv": {
+   "title": "Vänsterpilen stannar kvar",
+   "items": [
+    "Vänsterpilen på raderna försvinner inte längre när du pekar på den"
+   ]
+  }
+ },
+ {
   "id": 98,
   "date": "2027-01-01",
   "title": "The version you downloaded last is kept",
@@ -300,22 +314,6 @@
    "items": [
     "En film du tar bort raderas för gott, även bland nedladdningarna och i papperskorgen",
     "Den laddas inte ner igen förrän någon önskar den"
-   ]
-  }
- },
- {
-  "id": 79,
-  "date": "2026-12-29",
-  "title": "See when a converted film is ready",
-  "items": [
-   "The film's page says if the new version is being converted, copied in, checked or ready, and which one Play gives you",
-   "All of them are listed under Your server"
-  ],
-  "sv": {
-   "title": "Se när en konverterad film är klar",
-   "items": [
-    "Filmens sida visar om den nya versionen konverteras, kopieras in, kontrolleras eller är klar, och vilken du får när du trycker på Spela",
-    "Alla finns i en lista under Din server"
    ]
   }
  }
