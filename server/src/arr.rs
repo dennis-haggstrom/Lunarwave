@@ -81,10 +81,19 @@ impl ArrClient {
         };
         self.post(
             "command",
-            &json!({ "name": name, "path": path, "importMode": "Move" }),
+            &json!({ "name": name, "path": path, "downloadClientId": own_mark(), "importMode": "Move" }),
         )
         .await
         .map(|_| ())
+    }
+
+    /// Whether Radarr/Sonarr is importing, or has imports waiting.
+    pub async fn is_importing(&self) -> Result<bool> {
+        let list = self.get("command", &[]).await?;
+        Ok(list.as_array().into_iter().flatten().any(|c| {
+            let is = |k: &str, any: &[&str]| c[k].as_str().is_some_and(|v| any.iter().any(|a| v.eq_ignore_ascii_case(a)));
+            is("status", &["queued", "started"]) && is("name", &["DownloadedMoviesScan", "DownloadedEpisodesScan", "ManualImport"])
+        }))
     }
 
     /// The film or show whose folder this file is in. The folders may be called
@@ -427,16 +436,23 @@ impl ArrClient {
     /// Radarr/Sonarr forget them there when their own "Completed Download
     /// Handling" is off. `path` is the file as they see it. Their history
     /// says which film or episodes it was picked for.
-    pub async fn held_file(&self, films: bool, path: &str) -> Result<Option<Held>> {
+    pub async fn held_file(&self, films: bool, path: &str) -> Result<LeftBehind> {
         let found = self.get("manualimport", &[("folder", path.to_string()), ("filterExistingFiles", "true".into())]).await?;
-        let Some(file) = found.as_array().filter(|a| a.len() == 1).map(|a| &a[0]).filter(|f| is_unknown_title(f)) else { return Ok(None) };
+        let Some(file) = found.as_array().filter(|a| a.len() == 1).map(|a| &a[0]) else { return Ok(LeftBehind::Unclear) };
+        if import_files(&found, films, None).is_some() {
+            return Ok(LeftBehind::Wanted);
+        }
+        if !is_unknown_title(file) {
+            let why: Vec<&str> = file["rejections"].as_array().into_iter().flatten().filter_map(|r| r["reason"].as_str()).collect();
+            return Ok(if why.is_empty() { LeftBehind::Unclear } else { LeftBehind::Refused(why.join("; ")) });
+        }
         let history = self
             .get(
                 "history",
                 &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
             )
             .await?;
-        let Some((id, episodes)) = grabbed_for(&history, films, path) else { return Ok(None) };
+        let Some((id, episodes)) = grabbed_for(&history, films, path) else { return Ok(LeftBehind::Unclear) };
         let mut ask = json!({ "path": file["path"], "quality": file["quality"], "languages": file["languages"] });
         for k in ["releaseGroup", "indexerFlags", "releaseType"] {
             if !file[k].is_null() {
@@ -450,10 +466,10 @@ impl ArrClient {
             f[if films { "movie" } else { "series" }] = json!({ "id": id });
             let same = films || f["episodes"].as_array().into_iter().flatten().all(|e| e["id"].as_i64().is_some_and(|e| episodes.contains(&e)));
             if !same {
-                return Ok(None);
+                return Ok(LeftBehind::Unclear);
             }
         }
-        Ok(import_files(&answer, films, None).map(|files| Held { download_id: path.to_string(), files }))
+        Ok(import_files(&answer, films, None).map_or(LeftBehind::Unclear, |files| LeftBehind::Held(Held { download_id: path.to_string(), files })))
     }
 
     /// What a file among the downloads was fetched for: the name of its folder
@@ -489,6 +505,36 @@ impl ArrClient {
             .and_then(|s| s["statistics"]["episodeFileCount"].as_i64())
             .is_some_and(|n| n > 0))
     }
+}
+
+/// What Radarr/Sonarr says about a file it was asked to import and left.
+#[derive(Debug)]
+pub enum LeftBehind {
+    /// Only its name is in the way.
+    Held(Held),
+    /// Nothing is in the way: the request got lost.
+    Wanted,
+    /// It doesn't want the file, and says why.
+    Refused(String),
+    Unclear,
+}
+
+/// A name for each import request that no other request has the letters of.
+///
+/// Radarr/Sonarr drop a request that equals one still waiting, and they
+/// compare texts by which characters are in them, not by their order. To them
+/// "S03E05...2160p" and "S03E06...2160p" are the same file, so episodes of a
+/// season pack got lost. They import as usual when they don't know the name.
+fn own_mark() -> String {
+    use std::sync::{LazyLock, atomic::{AtomicU64, Ordering}};
+    static NEXT: LazyLock<AtomicU64> =
+        LazyLock::new(|| AtomicU64::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_secs())));
+    mark(NEXT.fetch_add(1, Ordering::Relaxed))
+}
+
+fn mark(n: u64) -> String {
+    let letters: String = ('A'..='Z').enumerate().filter(|(i, _)| n >> i & 1 == 1).map(|(_, c)| c).collect();
+    format!("lunarwave-{letters}")
 }
 
 /// A download waiting for someone to press Import.
@@ -625,6 +671,15 @@ mod tests {
         ]});
         assert_eq!(super::queue_progress(&q, true), [(5, 0.75)].into());
         assert_eq!(super::queue_progress(&q, false), [(9, 0.5)].into());
+    }
+
+    /// Told apart by which characters are in it, as Radarr/Sonarr do.
+    #[test]
+    fn every_import_request_has_its_own_letters() {
+        let set = |s: String| s.chars().collect::<std::collections::BTreeSet<_>>();
+        let marks: std::collections::HashSet<_> = (1_798_000_000..1_798_005_000).map(|n| set(super::mark(n))).collect();
+        assert_eq!(marks.len(), 5000);
+        assert_ne!(set(super::own_mark()), set(super::own_mark()));
     }
 
     #[test]

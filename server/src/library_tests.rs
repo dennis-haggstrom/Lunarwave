@@ -219,6 +219,71 @@ async fn files_left_behind_are_imported() {
     assert_eq!(asked[0]["files"][0]["episodeIds"], json!([40]));
 }
 
+/// A file Sonarr would take but never did (it loses requests) is asked for
+/// again, not while it is importing, and not for ever.
+#[tokio::test]
+async fn lost_imports_are_asked_for_again() {
+    use axum::{Json, Router, extract::State, http::{Method, Uri}};
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    #[derive(Default)]
+    struct Sonarr {
+        asked: Vec<Value>,
+        busy: bool,
+    }
+    type Pretend = Arc<Mutex<Sonarr>>;
+    async fn answer(State(p): State<Pretend>, m: Method, uri: Uri, body: String) -> Json<Value> {
+        let mut p = p.lock().unwrap();
+        Json(match (m, uri.path()) {
+            (Method::GET, "/api/v3/queue") => json!({ "records": [] }),
+            (Method::GET, "/api/v3/command") => json!([{ "name": "DownloadedEpisodesScan", "status": if p.busy { "queued" } else { "completed" } }, { "name": "RssSync", "status": "started" }]),
+            (Method::GET, "/api/v3/manualimport") => {
+                let no = uri.query().unwrap_or("").contains("e02");
+                json!([{ "path": "/downloads/tv/lost/x.mkv", "series": { "id": 4 }, "episodes": [{ "id": 40 }], "quality": {}, "languages": [],
+                    "rejections": if no { json!([{ "reason": "Not an upgrade for existing episode file(s)" }]) } else { json!([]) } }])
+            }
+            (Method::POST, "/api/v3/command") => {
+                p.asked.push(serde_json::from_str(&body).unwrap());
+                json!({})
+            }
+            _ => json!([]),
+        })
+    }
+    let sonarr = Pretend::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let app = Router::new().fallback(answer).with_state(sonarr.clone());
+    tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
+    let (mut s, dir) = state().await;
+    s.sonarr = Some(crate::arr::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None }));
+    let lib = dir.path().join("dl");
+    std::fs::create_dir_all(lib.join("lost")).unwrap();
+    sql(&s, "DELETE FROM libraries").await;
+    sqlx::query("INSERT INTO libraries (name, path, enabled, arr, arr_path, updated_at) VALUES ('d', ?, 1, 'sonarr', '/downloads/tv', '')").bind(lib.to_str().unwrap()).execute(&s.db).await.unwrap();
+    for f in ["lost.s01e01.mkv", "lost.s01e02.mkv"] {
+        let file = lib.join("lost").join(f);
+        std::fs::write(&file, b"x").unwrap();
+        crate::processing::queue(&s.db, None, None, "flow", file.to_str().unwrap()).await.unwrap();
+    }
+    sql(&s, "UPDATE jobs SET status = 'done', note = 'x; sent to sonarr', finished_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-10 minutes')").await;
+
+    sonarr.lock().unwrap().busy = true;
+    crate::processing::finish_imports(&s).await;
+    assert!(sonarr.lock().unwrap().asked.is_empty());
+
+    sonarr.lock().unwrap().busy = false;
+    for _ in 0..6 {
+        crate::processing::finish_imports(&s).await;
+    }
+    let asked = &sonarr.lock().unwrap().asked;
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|a| a["name"] == "DownloadedEpisodesScan" && a["path"] == "/downloads/tv/lost/lost.s01e01.mkv" && a["importMode"] == "Move"));
+    assert_ne!(asked[0]["downloadClientId"], asked[1]["downloadClientId"]);
+    for (text, times) in [("asked it again", 1), ("by hand there", 1), ("e02.mkv: Not an upgrade", 1)] {
+        assert_eq!(count(&s, &format!("SELECT COUNT(*) FROM activity WHERE text LIKE '%{text}%'")).await, times, "{text}");
+    }
+}
+
 /// The same file is never in the queue twice.
 #[tokio::test]
 async fn a_file_is_queued_once() {

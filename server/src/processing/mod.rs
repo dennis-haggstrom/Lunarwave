@@ -469,8 +469,13 @@ async fn look_in(s: &AppState, wanted: impl Fn(&Library) -> bool) -> anyhow::Res
 /// restart.
 static ASKED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
 
+/// How often a file's lost import was asked for again.
+static LOST: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, u32>>> = std::sync::LazyLock::new(Default::default);
+const LOST_TRIES: u32 = 3;
+
 /// The files `these` says yes to may be asked for again.
 pub(crate) fn ask_again(these: impl Fn(&str) -> bool) {
+    LOST.lock().unwrap().retain(|p, _| !these(p));
     ASKED.lock().unwrap().retain(|p| !these(p));
 }
 
@@ -505,21 +510,51 @@ pub(crate) async fn finish_imports(s: &AppState) {
                 asked.extend(h.paths().map(str::to_string));
             }
         }
-        for path in left_behind(&s.db, &libs, arr).await {
-            if ASKED.lock().unwrap().contains(&path) {
-                continue;
-            }
+        let left: Vec<String> = left_behind(&s.db, &libs, arr).await.into_iter().filter(|p| !ASKED.lock().unwrap().contains(p)).collect();
+        // While it imports, a file may only be waiting for its turn.
+        if left.is_empty() || client.is_importing().await.unwrap_or(true) {
+            continue;
+        }
+        for path in left {
+            use crate::arr::LeftBehind;
             match client.held_file(arr == "radarr", &path).await {
-                Ok(Some(h)) => {
+                Ok(LeftBehind::Held(h)) => {
                     if import_held(s, client, name, &h).await {
                         ASKED.lock().unwrap().insert(path);
                     }
                 }
-                Ok(None) => {}
+                Ok(LeftBehind::Wanted) => import_lost(s, client, arr == "radarr", name, path).await,
+                Ok(LeftBehind::Refused(why)) => {
+                    let file = Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_string();
+                    crate::activity::log(&s.db, "convert", format!("{name} doesn't want to import {file}: {why}")).await;
+                    ASKED.lock().unwrap().insert(path);
+                }
+                Ok(LeftBehind::Unclear) => {}
                 Err(e) => tracing::debug!("processing: {arr} about {path}: {e:#}"),
             }
         }
     }
+}
+
+/// Radarr/Sonarr would take the file but never did: asks once more, a few
+/// times at most.
+async fn import_lost(s: &AppState, client: &crate::arr::ArrClient, films: bool, name: &str, path: String) {
+    let file = Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_string();
+    let tries = LOST.lock().unwrap().get(&path).copied().unwrap_or(0);
+    if tries >= LOST_TRIES {
+        crate::activity::log(&s.db, "convert", format!("{name} still hasn't imported {file}. Import it by hand there.")).await;
+        ASKED.lock().unwrap().insert(path);
+        return;
+    }
+    if let Err(e) = client.import_path(films, &path).await {
+        tracing::warn!("processing: {name} did not import {file}: {e:#}");
+        return;
+    }
+    if tries == 0 {
+        crate::activity::log(&s.db, "convert", format!("{name} hadn't imported {file}, so Lunarwave asked it again.")).await;
+    }
+    LOST.lock().unwrap().insert(path, tries + 1);
+    look_soon(s);
 }
 
 /// Presses Import in Radarr/Sonarr. Whether it took the order.
@@ -530,13 +565,17 @@ async fn import_held(s: &AppState, client: &crate::arr::ArrClient, name: &str, h
         return false;
     }
     crate::activity::log(&s.db, "convert", format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")).await;
-    // Moved in a moment: then the library looks for it.
+    look_soon(s);
+    true
+}
+
+/// Moved in a moment: then the library looks for it.
+fn look_soon(s: &AppState) {
     let rescan = s.rescan.clone();
     tokio::spawn(async move {
         tokio::time::sleep(std::time::Duration::from_secs(90)).await;
         rescan.notify_one();
     });
-    true
 }
 
 /// Files Radarr/Sonarr was asked to import the last few days that are still

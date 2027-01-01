@@ -130,6 +130,9 @@ Processing {0} failed: {1t}⇒Bearbetningen av {0} misslyckades: {1t}
 Processed {0}: {1t}.⇒Bearbetade {0}: {1t}.
 Processed {0}.⇒Bearbetade {0}.
 {0} was unsure about the name of {1t}, so Lunarwave told it to import it.⇒{0} var osäker på namnet på {1t}, så Lunarwave bad den att importera filen.
+{0} hadn't imported {1t}, so Lunarwave asked it again.⇒{0} hade inte importerat {1t}, så Lunarwave frågade igen.
+{0} still hasn't imported {1t}. Import it by hand there.⇒{0} har fortfarande inte importerat {1t}. Importera filen för hand där.
+{0} doesn't want to import {1t}: {2}⇒{0} vill inte importera {1t}: {2}
 nothing to change⇒inget att ändra
 a disc image or a piece of a Blu-ray/DVD folder: Radarr/Sonarr can't import these, so pick another release⇒en skivavbild eller en del av en Blu-ray- eller DVD-mapp: Radarr/Sonarr kan inte importera sådana, så välj en annan utgåva
 Removed the film {0} (files: {1t}).⇒Tog bort filmen {0} (filer: {1t}).
