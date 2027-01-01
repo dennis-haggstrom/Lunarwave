@@ -17,6 +17,7 @@ import '../exo_player.dart';
 import '../film_facts.dart';
 import '../video_config.dart';
 import '../downloads.dart';
+import '../hdr_out.dart';
 import '../languages.dart';
 import '../later.dart';
 import '../rust/api/palantiri.dart';
@@ -143,7 +144,7 @@ class _PlayerPageState extends State<PlayerPage> {
     _sight = AppLifecycleListener(onHide: Device.isTv ? _outOfSight : null, onShow: () => _away = false);
   }
 
-  late final (Player, VideoController?, LoadedFilm?) _pv = WarmPlayer.take();
+  late (Player, VideoController?, LoadedFilm?) _pv = WarmPlayer.take();
   late LoadedFilm? _ready = _pv.$3;
   /// Android's own player plays (Google TV).
   bool get _exo => _player.platform is ExoPlatformPlayer;
@@ -154,9 +155,73 @@ class _PlayerPageState extends State<PlayerPage> {
   // it: a countdown or a seek redraws only the controls (fewer dropped
   // frames on the Chromecast).
   // With Android's own player the picture is behind the app: nothing here.
-  late final Widget _tvVideo = _video == null
-      ? const SizedBox.expand()
-      : RepaintBoundary(child: LookedVideo(videoKey: _videoKey, controller: _video!));
+  // So is an HDR film on Windows (_hdrOut), apart from its subtitles.
+  Widget? _picture;
+  Widget get _tvVideo => _picture ??= switch ((_hdrOut, _video)) {
+        (final HdrOut out, _) => RepaintBoundary(child: HdrPicture(out: out, lift: _subLiftNow)),
+        (_, final VideoController v) => RepaintBoundary(child: LookedVideo(videoKey: _videoKey, controller: v)),
+        _ => const SizedBox.expand(),
+      };
+
+  /// Windows, a screen with HDR on: mpv draws the film in HDR behind the app.
+  HdrOut? _hdrOut;
+  final ValueNotifier<double> _subLiftNow = ValueNotifier(24);
+
+  /// Another player than the spare one: this film needs the other kind of
+  /// picture (HDR, or the ordinary one). Only before anything listens to it.
+  void _swapPlayer({required bool hdr}) {
+    final old = _pv.$1;
+    final (p, v) = WarmPlayer.make(hdr: hdr);
+    setState(() {
+      _pv = (p, v, null);
+      _ready = null;
+      _picture = null;
+    });
+    unawaited(old.dispose());
+  }
+
+  /// Gives the film its HDR window, or the ordinary picture when that
+  /// can't be had.
+  Future<void> _openHdr(bool odd) async {
+    final np = _player.platform;
+    // A film already open plays without a picture until now.
+    if (_ready != null && np is NativePlayer) {
+      try {
+        await np.setProperty('vid', 'no');
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    // Known from here on, so leaving the page meanwhile closes it first.
+    final out = HdrOut(_player, hwdec: odd ? 'no' : videoConfig().hwdec ?? 'auto');
+    setState(() {
+      _hdrOut = out;
+      _picture = null;
+    });
+    if (await out.attach() || !mounted) return;
+    _trouble.add('no HDR window for ${widget.item.title}');
+    _hdrOut = null;
+    _swapPlayer(hdr: false);
+  }
+
+  /// The HDR window stayed without a picture: on with the ordinary one.
+  Future<void> _checkHdr() async {
+    final out = _hdrOut;
+    if (out == null || await out.works() || !mounted || _hdrOut != out) return;
+    HdrOut.broken = true;
+    _trouble.add('no HDR picture for ${widget.item.title}');
+    final at = _stall.played ? _position : _goOn;
+    final paused = _stall.played && !_player.state.playing;
+    await out.close();
+    if (!mounted) return;
+    setState(() {
+      _pv = (_player, VideoController(_player, configuration: videoConfig()), null);
+      _hdrOut = null;
+      _picture = null;
+    });
+    if (_height == null) _audioPicked = _subsPicked = false;
+    await _open(at);
+    if (paused) await _player.pause();
+  }
   final _videoKey = GlobalKey<VideoState>();
   double _subLift = 24;
 
@@ -164,6 +229,13 @@ class _PlayerPageState extends State<PlayerPage> {
   void _liftSubtitles(double lift) {
     if ((lift - _subLift).abs() < 1) return;
     _subLift = lift;
+    if (_hdrOut != null) {
+      // This may be in the middle of drawing the page.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _subLiftNow.value = lift;
+      });
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _videoKey.currentState
         ?.setSubtitleViewPadding(EdgeInsets.fromLTRB(16, 0, 16, lift), duration: const Duration(milliseconds: 250)));
   }
@@ -394,6 +466,13 @@ class _PlayerPageState extends State<PlayerPage> {
       return;
     }
     if (!mounted) return;
+    if (WarmPlayer.canHdr) {
+      final want = hdr && _height == null && await HdrOut.screen();
+      if (!mounted) return;
+      if (want != (_video == null)) _swapPlayer(hdr: want);
+      if (want) await _openHdr(odd);
+      if (!mounted) return;
+    }
     // Only picture subtitles in the person's language: into the picture from
     // the start. (Not when the picture is sent as it is: they can be chosen
     // in the menu, which then converts it.)
@@ -429,6 +508,7 @@ class _PlayerPageState extends State<PlayerPage> {
       }
       await _open(start, exact: widget.startAt != null);
     }
+    unawaited(_checkHdr());
     if (lists != null) {
       await lists;
       _audioIndex = pick();
@@ -1794,6 +1874,10 @@ class _PlayerPageState extends State<PlayerPage> {
       final hw = await p('hwdec-current');
       rows.add((tr('Picture'), '${(await p('video-codec')).split(' / ').first}  ${w}x$h'));
       rows.add((tr('Decoder'), hw.isEmpty || hw == 'no' ? tr('software (CPU)') : tr('hardware ({0})', [hw])));
+      if (_hdrOut != null) {
+        final light = double.tryParse(await p('video-target-params/max-luma'));
+        rows.add(('HDR', [tr('on'), if (light != null) '${light.round()} nits'].join(' · ')));
+      }
       rows.add((tr('Frame rate'), double.tryParse(await p('estimated-vf-fps'))?.toStringAsFixed(1) ?? '?'));
       rows.add((tr('Dropped frames'), tr('player {0} · decoder {1}', [await p('frame-drop-count'), await p('decoder-frame-drop-count')])));
       final cache = double.tryParse(await p('demuxer-cache-duration'));
@@ -2334,9 +2418,18 @@ class _PlayerPageState extends State<PlayerPage> {
     // It has read where we are; the sound mustn't go on until the server
     // has answered.
     _save();
-    _player.dispose();
+    final out = _hdrOut;
+    if (out == null) {
+      _player.dispose();
+    } else {
+      // Quiet at once; mpv leaves its window before it goes.
+      final p = _player;
+      unawaited(p.pause());
+      unawaited(out.close().whenComplete(p.dispose));
+    }
     _stall.dispose();
     _reconnect.dispose();
+    _subLiftNow.dispose();
     super.dispose();
   }
 
@@ -2582,8 +2675,9 @@ class _PlayerPageState extends State<PlayerPage> {
     ];
     if (_big) {
       return Scaffold(
-        // Android's player draws the picture behind the app.
-        backgroundColor: _exo ? Colors.transparent : Colors.black,
+        // Android's player draws the picture behind the app, and so does mpv
+        // with HDR on Windows.
+        backgroundColor: _exo || _hdrOut != null ? Colors.transparent : Colors.black,
         body: Focus(
           focusNode: _keys,
           autofocus: true,
@@ -2974,7 +3068,11 @@ class WarmPlayer {
   static bool get _pc => Platform.isWindows || Platform.isLinux;
   static const _memory = 256 << 20;
 
-  static (Player, VideoController?) _make() {
+  /// This computer can show HDR, when the screen does.
+  static bool get canHdr => Platform.isWindows;
+
+  /// [hdr]: without the ordinary picture, for [HdrOut].
+  static (Player, VideoController?) make({bool hdr = false}) {
     // Google TV: Android's own player draws the picture behind the app.
     if (Device.useExo) {
       return (Player(platformPlayer: ExoPlatformPlayer()), null);
@@ -2987,13 +3085,13 @@ class WarmPlayer {
       unawaited(np.setProperty('cache-on-disk', 'no').catchError((_) {}));
       unawaited(np.setProperty('cache-pause-wait', '0.3').catchError((_) {}));
     }
-    return (p, VideoController(p, configuration: videoConfig()));
+    return (p, hdr ? null : VideoController(p, configuration: videoConfig()));
   }
 
   static void warm() {
     if (_spare != null || Device.lite) return;
     // After the page's first frame, so opening the page stays smooth.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _spare ??= _make());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _spare ??= make());
   }
 
   /// Opens [item] in the spare player, paused at the picture it will start
@@ -3018,12 +3116,19 @@ class WarmPlayer {
       if (ask != _ask || (facts.hdr && !device.hdr)) return;
       if (audio.isEmpty || audio.any((a) => !device.plays(a.codec))) return;
       if (session.nightMode && audio.any((a) => NightSound.untouched(a.codec))) return;
-      final p = (_spare ??= _make()).$1.platform;
+      final p = (_spare ??= make()).$1.platform;
       final at = item.positionSecs > 0 ? keyPictureBefore(keys, item.positionSecs) ?? item.positionSecs : 0.0;
       if (p is ExoPlatformPlayer) await p.prepare(url, Duration(milliseconds: (at * 1000).round()), sub: want == null ? null : sideToOpenWith(subs, want));
     } else {
       if (_loaded?.fits(item, item.positionSecs) ?? false) return;
-      final s = _spare ??= _make();
+      final hdr = canHdr && facts.hdr && await HdrOut.screen();
+      if (ask != _ask) return;
+      final had = _spare;
+      if (had != null && hdr != (had.$2 == null)) {
+        _spare = _loaded = null;
+        unawaited(had.$1.dispose());
+      }
+      final s = _spare ??= make(hdr: hdr);
       final np = s.$1.platform;
       if (np is! NativePlayer) return;
       bool gone() => ask != _ask || !identical(_spare, s);
@@ -3032,6 +3137,8 @@ class WarmPlayer {
         ('demuxer-max-bytes', '${24 << 20}'),
         ('hr-seek', 'no'),
         ('hwdec', facts.odd ? 'no' : videoConfig().hwdec ?? 'auto'),
+        // Without a picture of its own yet: read it too, draw it nowhere.
+        if (hdr) ('vid', 'auto'),
       ]) {
         try {
           await np.setProperty(k, v);
@@ -3073,7 +3180,7 @@ class WarmPlayer {
   static (Player, VideoController?, LoadedFilm?) take() {
     _ask++;
     _unload?.cancel();
-    final s = _spare ?? _make();
+    final s = _spare ?? make();
     final l = _loaded;
     _spare = null;
     _loaded = null;

@@ -580,6 +580,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.6"
+  media_kit_hdr:
+    dependency: "direct main"
+    description:
+      path: "third_party/media_kit_hdr"
+      relative: true
+    source: path
+    version: "0.1.0"
   media_kit_libs_android_video:
     dependency: transitive
     description:

@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -50,6 +52,10 @@ class SubLook {
           Shadow(blurRadius: 8, color: Color(0xCC000000)),
         ],
       );
+
+  /// Letters as large as media_kit's SubtitleView makes them on a picture of
+  /// this size.
+  static TextScaler scaler(Size s) => TextScaler.linear(sqrt((s.width * s.height / (1920 * 1080)).clamp(0.0, 1.0)));
 
   SubtitleViewConfiguration get view => SubtitleViewConfiguration(style: style);
 

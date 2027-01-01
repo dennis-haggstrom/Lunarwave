@@ -38,6 +38,9 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
+  # HDR on Windows (third_party/media_kit_hdr/LUNARWAVE.md).
+  media_kit_hdr:
+    path: third_party/media_kit_hdr
   shared_preferences: ^2.5.6
   cached_network_image: ^4.1.2
   palantiri_bridge:

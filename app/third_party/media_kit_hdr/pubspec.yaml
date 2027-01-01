@@ -1,0 +1,21 @@
+name: media_kit_hdr
+description: HDR video output for media_kit on Windows (trimmed copy, see LUNARWAVE.md).
+version: 0.1.0
+repository: https://github.com/getmydia/media_kit_hdr/tree/main/packages/media_kit_hdr
+publish_to: none
+
+environment:
+  sdk: ^3.6.0
+  flutter: ">=3.27.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  media_kit: ^1.2.6
+  wakelock_plus: ^1.1.6
+
+flutter:
+  plugin:
+    platforms:
+      windows:
+        pluginClass: MediaKitHdrPluginCApi
