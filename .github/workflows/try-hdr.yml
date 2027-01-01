@@ -57,6 +57,17 @@ jobs:
               $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
               $w = New-Object System.Drawing.Bitmap $i, 800, ([int](800 * $b.Height / $b.Width))
               $w.Save("$PWD\shots\$seen-$name.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+              if ($name -eq 'film1-plain') {
+                (New-Object -ComObject WScript.Shell).AppActivate($p.Id) | Out-Null
+                foreach ($k in @('{UP}', ' ', 'f')) {
+                  [System.Windows.Forms.SendKeys]::SendWait($k)
+                  Start-Sleep -Milliseconds 800
+                  $g.CopyFromScreen(0, 0, 0, 0, $i.Size)
+                  $w = New-Object System.Drawing.Bitmap $i, 800, ([int](800 * $b.Height / $b.Width))
+                  $n = switch ($k) { '{UP}' { 'info' } ' ' { 'pause' } 'f' { 'full' } }
+                  $w.Save("$PWD\shots\$seen-x$n.jpg", [System.Drawing.Imaging.ImageFormat]::Jpeg)
+                }
+              }
             }
             Start-Sleep -Milliseconds 300
           }
