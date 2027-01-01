@@ -1,5 +1,21 @@
 [
  {
+  "id": 100,
+  "date": "2027-01-02",
+  "title": "HDR on Windows",
+  "items": [
+   "Films in HDR and Dolby Vision are now shown in HDR when HDR is turned on in Windows",
+   "Press the up arrow while a film plays to see if HDR is on"
+  ],
+  "sv": {
+   "title": "HDR i Windows",
+   "items": [
+    "Filmer i HDR och Dolby Vision visas nu i HDR när HDR är påslaget i Windows",
+    "Tryck på uppåtpilen medan en film spelas för att se om HDR är på"
+   ]
+  }
+ },
+ {
   "id": 99,
   "date": "2027-01-01",
   "title": "The left arrow stays",
@@ -298,22 +314,6 @@
    "items": [
     "Appen fryser inte längre och hoppar inte till början av listan när du går fort med fjärrkontrollen",
     "Mindre lagg när du bläddrar bland filmer och serier"
-   ]
-  }
- },
- {
-  "id": 80,
-  "date": "2026-12-29",
-  "title": "Remove deletes everything",
-  "items": [
-   "A film you remove is deleted for good, also from the downloads and the recycle bin",
-   "It isn't downloaded again until someone requests it"
-  ],
-  "sv": {
-   "title": "Ta bort raderar allt",
-   "items": [
-    "En film du tar bort raderas för gott, även bland nedladdningarna och i papperskorgen",
-    "Den laddas inte ner igen förrän någon önskar den"
    ]
   }
  }
