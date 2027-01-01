@@ -1,5 +1,37 @@
 [
  {
+  "id": 95,
+  "date": "2027-01-01",
+  "title": "Dolby badges for shows",
+  "items": [
+   "A show's page tells if the season has Dolby Vision, Dolby Atmos or Dolby Digital Plus",
+   "If only some episodes have it, it says so on those episodes"
+  ],
+  "sv": {
+   "title": "Dolby-märken för serier",
+   "items": [
+    "Seriens sida visar om säsongen har Dolby Vision, Dolby Atmos eller Dolby Digital Plus",
+    "Om bara några avsnitt har det står det på de avsnitten"
+   ]
+  }
+ },
+ {
+  "id": 94,
+  "date": "2027-01-01",
+  "title": "Updates on Windows",
+  "items": [
+   "An update now waits when another program, such as a virus scanner, is holding its files",
+   "If it still can't be put in place, the app says so instead of blaming the server"
+  ],
+  "sv": {
+   "title": "Uppdateringar i Windows",
+   "items": [
+    "En uppdatering väntar nu när ett annat program, till exempel ett virusskydd, använder dess filer",
+    "Går den ändå inte att lägga på plats säger appen det, i stället för att skylla på servern"
+   ]
+  }
+ },
+ {
   "id": 93,
   "date": "2026-12-31",
   "title": "Films you download again",
@@ -286,36 +318,6 @@
    "title": "Undertexter som saknas söks igen varje dag",
    "items": [
     "Lunarwave fortsätter leta efter engelska och svenska undertexter som inte gick att hitta när filmen kom"
-   ]
-  }
- },
- {
-  "id": 75,
-  "date": "2026-12-29",
-  "title": "Speed for converting",
-  "items": [
-   "The quality flow now converts at very slow, for a slightly better picture",
-   "You can choose another speed in the flow's HEVC box"
-  ],
-  "sv": {
-   "title": "Hastighet för konvertering",
-   "items": [
-    "Kvalitetsflödet konverterar nu på mycket långsam, för en lite bättre bild",
-    "Du kan välja en annan hastighet i flödets HEVC-ruta"
-   ]
-  }
- },
- {
-  "id": 74,
-  "date": "2026-12-29",
-  "title": "Live TV buttons in one line",
-  "items": [
-   "The live and pause buttons are now next to the sound"
-  ],
-  "sv": {
-   "title": "Live-tv-knapparna på en rad",
-   "items": [
-    "Live- och pausknappen sitter nu bredvid ljudet"
    ]
   }
  }
