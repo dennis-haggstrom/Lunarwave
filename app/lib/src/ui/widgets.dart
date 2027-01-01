@@ -785,6 +785,26 @@ class FormatBadge extends StatelessWidget {
   }
 }
 
+/// The badges under the facts of a film or show. They come a moment after
+/// the page, and make their own room.
+class FormatBadges extends StatelessWidget {
+  final List<String> badges;
+  const FormatBadges(this.badges, {super.key});
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topLeft,
+        child: badges.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: EdgeInsets.only(top: Device.isTv ? 8 : 10),
+                child: Wrap(spacing: 8, runSpacing: 6, children: [for (final b in badges) FormatBadge(b)]),
+              ),
+      );
+}
+
 /// Two D's back to back: flat sides out, round sides in.
 class _DoubleD extends CustomPainter {
   final Color color;

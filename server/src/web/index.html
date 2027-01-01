@@ -1353,18 +1353,29 @@ async function showInfo(s) {
   const page = await api('/api/shows/' + s.id);
   const next = page.next_up;
   let season = next ? next.season : page.seasons[0]?.season;
-  dialog(`<div data-wide></div>${infoHead(s)}<p class="muted" style="margin:12px 0">${esc(s.overview || '')}</p>
+  dialog(`<div data-wide></div>${infoHead(s)}<p class="muted" style="margin:12px 0">${esc(s.overview || '')}</p><div class="fmts" id="wfmts"></div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="wseason">${page.seasons.map(x => `<option value="${x.season}" ${x.season === season ? 'selected' : ''}>${x.season ? tr('Season {0}', [x.season]) : tr('Specials')}</option>`).join('')}</select>
       ${next ? `<button class="btn primary small" value="next">${next.position_secs > 60 ? tr('Resume') : tr('Play')} S${next.season} E${next.episode}</button>` : ''}${mineBtn('list', mine.list.some(x => x.kind === 'show' && x.id === s.id))}${mineBtn('follow', mine.follows.has(s.id))}</div>
     <div id="weps" style="margin-top:10px;max-height:calc(46vh / var(--big, 1));overflow:auto"></div>
     <div class="btns">${me.is_admin ? '<button class="btn danger" value="remove" style="margin-right:auto">' + tr('Remove…') + '</button>' : ''}<button class="btn" value="cancel">${tr('Close')}</button></div>`,
     async (_, v) => { if (v === 'remove') return setTimeout(() => askRemove('show', s), 0); if (v === 'next' && next) return playItem('episode', next, next.position_secs > 60 ? next.position_secs : 0); });
+  // What the whole season has above the list, what only some have beside them.
+  const box = $('#wfmts'), known = {};
+  const badges = async () => {
+    const of = season;
+    box.innerHTML = '';
+    const b = await (known[of] ||= api(`/api/shows/${s.id}/seasons/${of}/badges`).catch(() => ({})));
+    if (of !== season || !box.isConnected) return;
+    box.innerHTML = formatBadges(b.all);
+    for (const [id, list] of Object.entries(b.episodes || {})) { const at = $(`#weps [data-fmt="${id}"]`); if (at) at.textContent = ' · ' + list.join(' · '); }
+  };
   const draw = () => {
     const eps = (page.seasons.find(x => x.season == season) || { episodes: [] }).episodes;
     $('#weps').innerHTML = eps.map(e => `<div class="row"><div class="grow"><b>${e.episode}. ${esc(e.title || tr('Episode {0}', [e.episode]))}</b>
-      <div class="muted small">${e.runtime_min ? e.runtime_min + ' min' : ''}${e.position_secs > 60 ? tr(' · {0} in', [clock(e.position_secs)]) : e.watched ? tr(' · watched') : ''}</div></div>
+      <div class="muted small">${e.runtime_min ? e.runtime_min + ' min' : ''}${e.position_secs > 60 ? tr(' · {0} in', [clock(e.position_secs)]) : e.watched ? tr(' · watched') : ''}<span data-fmt="${e.id}"></span></div></div>
       <button type="button" class="btn small" data-ep="${e.id}">${e.position_secs > 60 ? tr('Resume') : tr('Play')}</button></div>`).join('');
     $('#weps').querySelectorAll('[data-ep]').forEach(b => b.onclick = () => { const e = eps.find(x => x.id == b.dataset.ep); $('#dlg').close(); playItem('episode', e, e.position_secs > 60 ? e.position_secs : 0); });
+    if (season != null) badges();
   };
   bindMine('show', s.id);
   $('#wseason').onchange = e => { season = +e.target.value; draw(); };

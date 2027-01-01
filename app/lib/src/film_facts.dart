@@ -4,6 +4,8 @@ import 'mine.dart';
 import 'rust/api/palantiri.dart';
 import 'session.dart';
 
+typedef SeasonBadges = ({List<String> all, Map<int, List<String>> episodes});
+
 /// What the player has to know about a file before it can open it. Asked
 /// for ahead of time (a film's page, the end of an episode) and kept for a
 /// while, so pressing Play doesn't wait for the server's answers.
@@ -50,6 +52,16 @@ class FilmFacts {
         if (r is! Map) return null;
         int n(String k) => (r[k] as num?)?.toInt() ?? 0;
         return (height: n('height'), width: n('width'), hdr: r['hdr'] == true, dolby: r['dolby_vision'] == true, bytes: n('size'), badges: [if (r['badges'] case final List b) for (final x in b) '$x']);
+      });
+
+  /// The Dolby badges of a season: those every episode has, and by episode
+  /// those only some have.
+  static Future<SeasonBadges?> season(Session s, int show, int season) =>
+      _ask('/api/shows/$show/seasons/$season/badges', s, const Duration(seconds: 40), (r) {
+        if (r is! Map) return null;
+        List<String> names(Object? l) => [if (l is List) for (final x in l) '$x'];
+        final each = r['episodes'];
+        return (all: names(r['all']), episodes: {if (each is Map) for (final e in each.entries) int.parse('${e.key}'): names(e.value)});
       });
 
   /// Where the key pictures are (seconds), see [nearKeyPicture].

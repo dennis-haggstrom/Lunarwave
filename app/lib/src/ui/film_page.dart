@@ -166,17 +166,7 @@ class _FilmPageState extends State<FilmPage> {
               ),
           ]),
         // What the picture and sound are; it comes a moment later.
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topLeft,
-          child: (_file?.badges ?? const []).isEmpty
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: EdgeInsets.only(top: tv ? 8 : 10),
-                  child: Wrap(spacing: 8, runSpacing: 6, children: [for (final b in _file!.badges) FormatBadge(b)]),
-                ),
-        ),
+        FormatBadges(_file?.badges ?? const []),
         if (phone) ..._phoneButtons(f, resume),
         // Whether Play gives the newly converted file, or where that is.
         FilmVersion(id: f.id, onChanged: _otherFile),
