@@ -32,7 +32,7 @@ Go straight to the file below, then `grep` inside it. Every `.rs` and most
 ## Apps (`app/lib/`)
 - `main.dart`; `src/session.dart` sign-in and server; `src/` holds logic, `src/ui/` the pages.
 - Pages: `ui/home.dart`, `film_page.dart`, `show_page.dart`, `discover.dart` (requests), `search.dart`, `livetv.dart`, `account.dart` (settings), `server_page.dart` and `server_work.dart` (Admin), `tv.dart`.
-- Player: `ui/player.dart`, `player_controls.dart`; `src/exo_player.dart`, `cast.dart`, `device.dart`, `reconnect.dart`.
+- Player: `ui/player.dart`, `player_controls.dart`; `src/exo_player.dart`, `hdr_out.dart` (HDR on Windows), `cast.dart`, `device.dart`, `reconnect.dart`.
 - Looks: `ui/theme.dart`, `widgets.dart`, `wave.dart`, `screen_scale.dart`.
 - Android native code: `app/android/app/src/main/kotlin/app/palantiri/palantiri/`.
 - App to server call: `core/src/lib.rs` → `app/rust/src/api/palantiri.rs` → generated `src/rust/` (never edit by hand; flutter_rust_bridge 2.13.0).
