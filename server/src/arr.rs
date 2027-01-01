@@ -432,6 +432,15 @@ impl ArrClient {
         Ok(out)
     }
 
+    /// The last downloads it picked, the newest first.
+    async fn grabs(&self) -> Result<Value> {
+        self.get(
+            "history",
+            &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
+        )
+        .await
+    }
+
     /// The same for a finished download that is no longer in the queue:
     /// Radarr/Sonarr forget them there when their own "Completed Download
     /// Handling" is off. `path` is the file as they see it. Their history
@@ -443,15 +452,18 @@ impl ArrClient {
             return Ok(LeftBehind::Wanted);
         }
         if !is_unknown_title(file) {
+            if is_only_no_upgrade(file) {
+                let mut file = file.clone();
+                file["rejections"] = json!([]);
+                let history = self.grabs().await?;
+                if let Some(files) = import_files(&json!([file]), films, None).filter(|f| is_newest_pick(&history, films, path, &f[0])) {
+                    return Ok(LeftBehind::Newest(Held { download_id: path.to_string(), files }));
+                }
+            }
             let why: Vec<&str> = file["rejections"].as_array().into_iter().flatten().filter_map(|r| r["reason"].as_str()).collect();
             return Ok(if why.is_empty() { LeftBehind::Unclear } else { LeftBehind::Refused(why.join("; ")) });
         }
-        let history = self
-            .get(
-                "history",
-                &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
-            )
-            .await?;
+        let history = self.grabs().await?;
         let Some((id, episodes)) = grabbed_for(&history, films, path) else { return Ok(LeftBehind::Unclear) };
         let mut ask = json!({ "path": file["path"], "quality": file["quality"], "languages": file["languages"] });
         for k in ["releaseGroup", "indexerFlags", "releaseType"] {
@@ -476,12 +488,7 @@ impl ArrClient {
     /// in the library, and its title. `path` may be this server's view of it,
     /// as only the names of the file and its folder count.
     pub async fn fetched_for(&self, films: bool, path: &str) -> Result<Option<(String, String)>> {
-        let history = self
-            .get(
-                "history",
-                &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
-            )
-            .await?;
+        let history = self.grabs().await?;
         let Some((id, _)) = grabbed_for(&history, films, path) else { return Ok(None) };
         let m = self.get(&format!("{}/{id}", if films { "movie" } else { "series" }), &[]).await?;
         let folder = m["path"].as_str().and_then(|p| std::path::Path::new(p.trim_end_matches('/')).file_name()).map(|n| n.to_string_lossy().into_owned());
@@ -512,6 +519,9 @@ impl ArrClient {
 pub enum LeftBehind {
     /// Only its name is in the way.
     Held(Held),
+    /// It holds the old file for the better one, but this is what was picked
+    /// last for that film or episode.
+    Newest(Held),
     /// Nothing is in the way: the request got lost.
     Wanted,
     /// It doesn't want the file, and says why.
@@ -568,15 +578,46 @@ fn is_unknown_title(f: &Value) -> bool {
     !why.is_empty() && why.iter().all(|r| r["reason"].as_str().is_some_and(|r| ["unknown series", "unknown movie"].contains(&r.to_lowercase().as_str())))
 }
 
-/// The film, or the show and its episodes, that the newest download with
-/// this file's or its folder's name was picked for.
-fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
-    let plain = |s: &str| s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect::<String>();
+/// The one thing against the file is that the old one counts as better. They
+/// judge that by the release's name, which says nothing about what the file is
+/// now, and may leave out half of it: "DV.HEVC.REMUX" has HDR10 as well.
+fn is_only_no_upgrade(f: &Value) -> bool {
+    let why: Vec<&Value> = f["rejections"].as_array().into_iter().flatten().collect();
+    !why.is_empty()
+        && why.iter().all(|r| {
+            let r = r["reason"].as_str().unwrap_or_default().to_lowercase();
+            r.starts_with("not a") && r.contains("upgrade for existing")
+        })
+}
+
+/// Nothing was picked for the same film, or any of the same episodes, after
+/// this file. `file` is as `import_files` gives it.
+fn is_newest_pick(history: &Value, films: bool, path: &str, file: &Value) -> bool {
+    let names = names_of(path);
+    let newest = |key: &str, id: &Value| {
+        let last = history["records"].as_array().into_iter().flatten().find(|r| r["eventType"] == "grabbed" && !id.is_null() && r[key] == *id);
+        last.and_then(|r| r["sourceTitle"].as_str()).map(plain).is_some_and(|t| !t.is_empty() && names.contains(&t))
+    };
+    if films { newest("movieId", &file["movieId"]) } else { file["episodeIds"].as_array().is_some_and(|e| !e.is_empty() && e.iter().all(|e| newest("episodeId", e))) }
+}
+
+fn plain(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// What the release may be called that a file among the downloads came from.
+fn names_of(path: &str) -> [String; 3] {
     let p = std::path::Path::new(path);
     let folder = p.parent().and_then(|d| d.file_name()).unwrap_or_default().to_string_lossy();
     // SABnzbd calls the folder "name.1" when it fetched the same before.
     let first = folder.rsplit_once('.').filter(|(_, n)| n.len() < 3 && n.chars().all(|c| c.is_ascii_digit())).map_or(&*folder, |x| x.0);
-    let names = [&*p.file_stem().unwrap_or_default().to_string_lossy(), &folder, first].map(plain);
+    [&*p.file_stem().unwrap_or_default().to_string_lossy(), &folder, first].map(plain)
+}
+
+/// The film, or the show and its episodes, that the newest download with
+/// this file's or its folder's name was picked for.
+fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
+    let names = names_of(path);
     let grabs: Vec<&Value> = history["records"]
         .as_array()?
         .iter()
@@ -671,6 +712,26 @@ mod tests {
         ]});
         assert_eq!(super::queue_progress(&q, true), [(5, 0.75)].into());
         assert_eq!(super::queue_progress(&q, false), [(9, 0.5)].into());
+    }
+
+    /// Fury (2014): "DV.HEVC.REMUX" scored below the old file's name.
+    #[test]
+    fn the_newest_pick_wins_over_a_better_name() {
+        use serde_json::json;
+        let why = |r: &[&str]| super::is_only_no_upgrade(&json!({ "rejections": r.iter().map(|r| json!({ "reason": r })).collect::<Vec<_>>() }));
+        let score = "Not a Custom Format upgrade for existing movie file(s). New: [DV without HDR10 fallback] (0) do not improve on Existing: [Dolby Only, HDR10] (100)";
+        assert!(why(&[score]) && why(&["Not an upgrade for existing episode file(s)", "Not a quality revision upgrade for existing movie file(s)"]));
+        assert!(!why(&[]) && !why(&["Sample"]) && !why(&[score, "Not enough free space"]));
+
+        let grab = |title: &str, movie: i64, episode: i64| json!({ "eventType": "grabbed", "sourceTitle": title, "movieId": movie, "episodeId": episode });
+        let history = json!({ "records": [grab("Other 2014", 9, 90), grab("Fury.2014.DV-B", 5, 51), grab("Fury.2014.DV-B", 5, 50), grab("Fury.2014.HDR-A", 5, 50)] });
+        let film = json!({ "movieId": 5 });
+        assert!(super::is_newest_pick(&history, true, "/downloads/Fury.2014.DV-B.1/x.mkv", &film));
+        assert!(!super::is_newest_pick(&history, true, "/downloads/Fury.2014.HDR-A/x.mkv", &film));
+        assert!(!super::is_newest_pick(&history, true, "/downloads/Fury.2014.DV-B/x.mkv", &json!({ "movieId": 6 })));
+        let both = json!({ "episodeIds": [50, 51] });
+        assert!(super::is_newest_pick(&history, false, "/downloads/Fury.2014.DV-B/x.mkv", &both));
+        assert!(!super::is_newest_pick(&history, false, "/downloads/Fury.2014.DV-B/x.mkv", &json!({ "episodeIds": [50, 52] })));
     }
 
     /// Told apart by which characters are in it, as Radarr/Sonarr do.

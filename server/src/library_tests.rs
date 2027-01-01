@@ -238,10 +238,12 @@ async fn lost_imports_are_asked_for_again() {
             (Method::GET, "/api/v3/queue") => json!({ "records": [] }),
             (Method::GET, "/api/v3/command") => json!([{ "name": "DownloadedEpisodesScan", "status": if p.busy { "queued" } else { "completed" } }, { "name": "RssSync", "status": "started" }]),
             (Method::GET, "/api/v3/manualimport") => {
-                let no = uri.query().unwrap_or("").contains("e02");
-                json!([{ "path": "/downloads/tv/lost/x.mkv", "series": { "id": 4 }, "episodes": [{ "id": 40 }], "quality": {}, "languages": [],
+                let q = uri.query().unwrap_or("");
+                let no = q.contains("e02") || q.contains("e03");
+                json!([{ "path": "/downloads/tv/lost/x.mkv", "series": { "id": 4 }, "episodes": [{ "id": if q.contains("e03") { 43 } else { 40 } }], "quality": {}, "languages": [],
                     "rejections": if no { json!([{ "reason": "Not an upgrade for existing episode file(s)" }]) } else { json!([]) } }])
             }
+            (Method::GET, "/api/v3/history") => json!({ "records": [{ "eventType": "grabbed", "sourceTitle": "lost.s01e03", "episodeId": 43 }, { "eventType": "grabbed", "sourceTitle": "lost.s01e02", "episodeId": 42 }] }),
             (Method::POST, "/api/v3/command") => {
                 p.asked.push(serde_json::from_str(&body).unwrap());
                 json!({})
@@ -260,7 +262,7 @@ async fn lost_imports_are_asked_for_again() {
     std::fs::create_dir_all(lib.join("lost")).unwrap();
     sql(&s, "DELETE FROM libraries").await;
     sqlx::query("INSERT INTO libraries (name, path, enabled, arr, arr_path, updated_at) VALUES ('d', ?, 1, 'sonarr', '/downloads/tv', '')").bind(lib.to_str().unwrap()).execute(&s.db).await.unwrap();
-    for f in ["lost.s01e01.mkv", "lost.s01e02.mkv"] {
+    for f in ["lost.s01e01.mkv", "lost.s01e02.mkv", "lost.s01e03.mkv"] {
         let file = lib.join("lost").join(f);
         std::fs::write(&file, b"x").unwrap();
         crate::processing::queue(&s.db, None, None, "flow", file.to_str().unwrap()).await.unwrap();
@@ -275,11 +277,15 @@ async fn lost_imports_are_asked_for_again() {
     for _ in 0..6 {
         crate::processing::finish_imports(&s).await;
     }
-    let asked = &sonarr.lock().unwrap().asked;
+    let asked = sonarr.lock().unwrap().asked.clone();
+    // The third was picked last for its episode: in with it, once.
+    let (told, asked): (Vec<_>, Vec<_>) = asked.into_iter().partition(|a| a["name"] == "ManualImport");
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0]["files"][0]["episodeIds"], json!([43]));
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|a| a["name"] == "DownloadedEpisodesScan" && a["path"] == "/downloads/tv/lost/lost.s01e01.mkv" && a["importMode"] == "Move"));
     assert_ne!(asked[0]["downloadClientId"], asked[1]["downloadClientId"]);
-    for (text, times) in [("asked it again", 1), ("by hand there", 1), ("e02.mkv: Not an upgrade", 1)] {
+    for (text, times) in [("asked it again", 1), ("by hand there", 1), ("e02.mkv: Not an upgrade", 1), ("x.mkv. That one was downloaded last", 1)] {
         assert_eq!(count(&s, &format!("SELECT COUNT(*) FROM activity WHERE text LIKE '%{text}%'")).await, times, "{text}");
     }
 }

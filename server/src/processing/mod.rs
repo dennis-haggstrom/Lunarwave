@@ -504,7 +504,7 @@ pub(crate) async fn finish_imports(s: &AppState) {
                     None => false,
                 };
             }
-            if ready && import_held(s, client, name, &h).await {
+            if ready && import_held(s, client, name, &h, false).await {
                 let mut asked = ASKED.lock().unwrap();
                 asked.insert(h.download_id.clone());
                 asked.extend(h.paths().map(str::to_string));
@@ -519,7 +519,12 @@ pub(crate) async fn finish_imports(s: &AppState) {
             use crate::arr::LeftBehind;
             match client.held_file(arr == "radarr", &path).await {
                 Ok(LeftBehind::Held(h)) => {
-                    if import_held(s, client, name, &h).await {
+                    if import_held(s, client, name, &h, false).await {
+                        ASKED.lock().unwrap().insert(path);
+                    }
+                }
+                Ok(LeftBehind::Newest(h)) => {
+                    if import_held(s, client, name, &h, true).await {
                         ASKED.lock().unwrap().insert(path);
                     }
                 }
@@ -557,14 +562,20 @@ async fn import_lost(s: &AppState, client: &crate::arr::ArrClient, films: bool, 
     look_soon(s);
 }
 
-/// Presses Import in Radarr/Sonarr. Whether it took the order.
-async fn import_held(s: &AppState, client: &crate::arr::ArrClient, name: &str, h: &crate::arr::Held) -> bool {
+/// Presses Import in Radarr/Sonarr, which doubts the file's name, or (`worse`)
+/// that it is better than the old one. Whether it took the order.
+async fn import_held(s: &AppState, client: &crate::arr::ArrClient, name: &str, h: &crate::arr::Held, worse: bool) -> bool {
     let file = h.paths().next().and_then(|p| Path::new(p).file_name()).unwrap_or_default().to_string_lossy().to_string();
     if let Err(e) = client.import_held(h).await {
         tracing::warn!("processing: {name} did not import {file}: {e:#}");
         return false;
     }
-    crate::activity::log(&s.db, "convert", format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")).await;
+    let said = if worse {
+        format!("{name} wanted to keep the old file instead of {file}. That one was downloaded last, so Lunarwave told it to import it.")
+    } else {
+        format!("{name} was unsure about the name of {file}, so Lunarwave told it to import it.")
+    };
+    crate::activity::log(&s.db, "convert", said).await;
     look_soon(s);
     true
 }
