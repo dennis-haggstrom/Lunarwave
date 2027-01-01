@@ -1,5 +1,19 @@
 [
  {
+  "id": 98,
+  "date": "2027-01-01",
+  "title": "The version you downloaded last is kept",
+  "items": [
+   "Films and episodes you download again now replace the old version, even when Radarr or Sonarr thinks the old one has a better name"
+  ],
+  "sv": {
+   "title": "Den version du laddade ner sist gäller",
+   "items": [
+    "Filmer och avsnitt du laddar ner igen ersätter nu den gamla versionen, även när Radarr eller Sonarr tycker att den gamla har ett bättre namn"
+   ]
+  }
+ },
+ {
   "id": 97,
   "date": "2027-01-01",
   "title": "More Dolby Vision films can be converted",
@@ -302,20 +316,6 @@
    "items": [
     "Filmens sida visar om den nya versionen konverteras, kopieras in, kontrolleras eller är klar, och vilken du får när du trycker på Spela",
     "Alla finns i en lista under Din server"
-   ]
-  }
- },
- {
-  "id": 78,
-  "date": "2026-12-29",
-  "title": "Subtitles made only for the hard of hearing",
-  "items": [
-   "If they are the only English or Swedish ones in a film, they are kept and turned into normal subtitles, without the sound descriptions"
-  ],
-  "sv": {
-   "title": "Undertexter bara för hörselskadade",
-   "items": [
-    "Om de är de enda på engelska eller svenska i en film behålls de och blir vanliga undertexter, utan ljudbeskrivningar"
    ]
   }
  }
