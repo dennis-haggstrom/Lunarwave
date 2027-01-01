@@ -80,7 +80,7 @@ jobs:
       - run: cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../out/Lunarwave-android-arm32lite.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: palantiri-android
+          name: lunarwave-android
           retention-days: 3
           path: out/*
 
@@ -94,7 +94,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: palantiri-android
+          name: lunarwave-android
           path: apk
       - name: Enable KVM
         run: |
@@ -237,7 +237,7 @@ jobs:
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath ..\out\Lunarwave-windows.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: palantiri-windows
+          name: lunarwave-windows
           retention-days: 3
           path: out/*
 
@@ -252,11 +252,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: palantiri-windows
+          name: lunarwave-windows
           path: got
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: palantiri-linux
+          name: lunarwave-linux
           path: got
       - name: Sign
         env:
@@ -273,7 +273,7 @@ jobs:
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: palantiri-windows-signature
+          name: lunarwave-windows-signature
           retention-days: 3
           if-no-files-found: ignore
           path: out/*
@@ -319,7 +319,7 @@ jobs:
           exit $bad
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: palantiri-linux
+          name: lunarwave-linux
           retention-days: 3
           path: out/*
 
