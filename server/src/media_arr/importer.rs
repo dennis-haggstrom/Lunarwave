@@ -898,8 +898,18 @@ pub async fn import_show(
         .map(|(p, _)| p.clone())
         .collect();
 
-    // Phase 4: Commit each planned file, then recycle any deferred multi-episode files once.
+    // Commit files whose destination collides with a deferred old file last so
+    // any sibling replacements finish before an in-place replacement runs.
+    planned.sort_by_key(|p| {
+        deferred_old_pending
+            .iter()
+            .any(|old| same_path(old, &p.dest_file))
+    });
+
+    // Phase 4: Commit each planned file, then recycle any remaining deferred old
+    // files once — never recycling or deleting any path that was just imported.
     let mut imported = Vec::new();
+    let mut imported_dests: Vec<PathBuf> = Vec::new();
     for p in &planned {
         tokio::fs::create_dir_all(&p.dest_dir)
             .await
@@ -909,11 +919,18 @@ pub async fn import_show(
         let inline_olds: Vec<PathBuf> = p
             .old_files
             .iter()
-            .filter(|o| !deferred_old_pending.contains(*o))
+            .filter(|o| {
+                !deferred_old_pending.contains(*o)
+                    && !imported_dests.iter().any(|d| same_path(d, o))
+            })
             .cloned()
             .collect();
         let inline_upgraded =
             replace_or_place_video(s, &p.video, &p.dest_file, &inline_olds, &cfg.mode).await?;
+        // If `p.dest_file` replaced a deferred old file in place, it has already
+        // been recycled/removed by `replace_or_place_video` — never touch the new file!
+        imported_dests.push(p.dest_file.clone());
+        deferred_old_pending.retain(|o| !same_path(o, &p.dest_file));
         bring_subtitles(s, &p.video, &p.dest_dir, &p.file_stem, &cfg.mode).await?;
 
         let upgraded = inline_upgraded || !p.old_files.is_empty();
@@ -969,8 +986,11 @@ pub async fn import_show(
     }
 
     // All new files covering any shared/multi-episode old files are now committed:
-    // safely recycle those old files once each.
+    // safely recycle any old files that were not replaced in place.
     for old_p in deferred_old_pending.drain() {
+        if imported_dests.iter().any(|d| same_path(d, &old_p)) {
+            continue;
+        }
         recycle_or_delete_file(s, &old_p).await?;
     }
 
@@ -978,6 +998,16 @@ pub async fn import_show(
         cleanup_empty_download_dir(s, source).await;
     }
     Ok(imported)
+}
+
+fn same_path(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
+    }
 }
 
 fn pick_root(configured: &str, fallbacks: &[PathBuf]) -> Result<PathBuf> {
@@ -1503,6 +1533,94 @@ mod tests {
         let recycled: Vec<_> = std::fs::read_dir(&bin).unwrap().filter_map(Result::ok).collect();
         assert_eq!(recycled.len(), 1);
         assert_eq!(std::fs::read(recycled[0].path()).unwrap(), b"combined-ep1-and-ep2");
+    }
+
+    #[tokio::test]
+    async fn multi_episode_file_replaced_by_same_name_keeps_new_file() {
+        let (mut s, dir) = crate::library_tests::state().await;
+        let shows_root = dir.path().join("tv");
+        let season_dir = shows_root.join("Andor (2022) [tmdbid-83867]/Season 01");
+        let bin = dir.path().join("recycle-same-name");
+        std::fs::create_dir_all(&season_dir).unwrap();
+        s.config = Arc::new(crate::Config { recycle_dir: Some(bin.clone()), ..(*s.config).clone() });
+
+        let same_path_file = season_dir.join("Andor - S01E01E02 [Bluray-2160p].mkv");
+        std::fs::write(&same_path_file, b"old-two-ep-v1").unwrap();
+
+        let prof_id = super::super::default_profile_id(&s.db).await;
+        sqlx::query("UPDATE arr_quality_profiles SET upgrade_allowed = 1 WHERE id = ?")
+            .bind(prof_id)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        let (show_id,): (i64,) = sqlx::query_as(
+            "INSERT INTO arr_shows (tmdb_id, title, year, quality_profile_id, root_folder, added_at, updated_at) VALUES (83867, 'Andor', 2022, ?, ?, '2026', '2026') RETURNING id",
+        )
+        .bind(prof_id)
+        .bind(shows_root.to_string_lossy().to_string())
+        .fetch_one(&s.db)
+        .await
+        .unwrap();
+        let file_str = same_path_file.to_string_lossy().to_string();
+        sqlx::query(
+            "INSERT INTO arr_episodes (show_id, season_number, episode_number, title, has_file, file_path, current_quality, current_score) \
+             VALUES (?, 1, 1, 'Kassa', 1, ?, 'Bluray-2160p', 10), (?, 1, 2, 'That Would Be Me', 1, ?, 'Bluray-2160p', 10)",
+        )
+        .bind(show_id)
+        .bind(&file_str)
+        .bind(show_id)
+        .bind(&file_str)
+        .execute(&s.db)
+        .await
+        .unwrap();
+
+        // 1. With a recycle bin: replacing the 2-episode file with a new one having the exact same name
+        //    must recycle only the old file and keep the newly imported file in place.
+        let dl1 = dir.path().join("dl/Andor.S01E01E02.2160p.BluRay.PROPER");
+        std::fs::create_dir_all(&dl1).unwrap();
+        std::fs::write(dl1.join("Andor.S01E01E02.2160p.BluRay.PROPER.mkv"), b"new-two-ep-v2").unwrap();
+        let imp1 = import_show(
+            &s,
+            &dl1,
+            show_id,
+            Some(1),
+            &[1, 2],
+            "Andor.S01E01E02.2160p.BluRay.PROPER",
+            "Bluray-2160p",
+            50,
+            &test_cfg("move"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(imp1.len(), 2);
+        assert!(same_path_file.exists(), "newly imported two-episode file must still exist (with recycle bin)");
+        assert_eq!(std::fs::read(&same_path_file).unwrap(), b"new-two-ep-v2");
+        let recycled: Vec<_> = std::fs::read_dir(&bin).unwrap().filter_map(Result::ok).collect();
+        assert_eq!(recycled.len(), 1, "only the old file should have been moved to the recycle bin");
+        assert_eq!(std::fs::read(recycled[0].path()).unwrap(), b"old-two-ep-v1");
+
+        // 2. Without a recycle bin: replacing the same 2-episode file again with the exact same name
+        //    must NOT delete the newly imported file afterwards.
+        s.config = Arc::new(crate::Config { recycle_dir: None, ..(*s.config).clone() });
+        let dl2 = dir.path().join("dl/Andor.S01E01E02.2160p.BluRay.REPACK");
+        std::fs::create_dir_all(&dl2).unwrap();
+        std::fs::write(dl2.join("Andor.S01E01E02.2160p.BluRay.REPACK.mkv"), b"new-two-ep-v3").unwrap();
+        let imp2 = import_show(
+            &s,
+            &dl2,
+            show_id,
+            Some(1),
+            &[1, 2],
+            "Andor.S01E01E02.2160p.BluRay.REPACK",
+            "Bluray-2160p",
+            100,
+            &test_cfg("move"),
+        )
+        .await
+        .unwrap();
+        assert_eq!(imp2.len(), 2);
+        assert!(same_path_file.exists(), "newly imported two-episode file must still exist (without recycle bin)");
+        assert_eq!(std::fs::read(&same_path_file).unwrap(), b"new-two-ep-v3");
     }
 
     #[tokio::test]
