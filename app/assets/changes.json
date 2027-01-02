@@ -1,5 +1,21 @@
 [
  {
+  "id": 101,
+  "date": "2027-01-02",
+  "title": "Pick which seasons to request",
+  "items": [
+   "Choose the seasons you want when you ask for a show",
+   "Ask for more seasons later from the show's page"
+  ],
+  "sv": {
+   "title": "Välj vilka säsonger du önskar",
+   "items": [
+    "Välj säsonger när du önskar en serie",
+    "Önska fler säsonger senare från seriens sida"
+   ]
+  }
+ },
+ {
   "id": 100,
   "date": "2027-01-02",
   "title": "HDR on Windows",
@@ -298,22 +314,6 @@
     "De små bilderna syns direkt och tar mycket mindre minne",
     "Om bilden stannar efter en paus medan ljudet fortsätter, startar den igen av sig själv",
     "Att pausa en lång film får inte längre tv-apparater med lite minne att låsa sig"
-   ]
-  }
- },
- {
-  "id": 81,
-  "date": "2026-12-29",
-  "title": "Smoother menus on TV",
-  "items": [
-   "Moving fast with the remote no longer freezes the app or jumps to the top of the list",
-   "Less lag when you go through films and shows"
-  ],
-  "sv": {
-   "title": "Smidigare menyer på tv",
-   "items": [
-    "Appen fryser inte längre och hoppar inte till början av listan när du går fort med fjärrkontrollen",
-    "Mindre lagg när du bläddrar bland filmer och serier"
    ]
   }
  }
