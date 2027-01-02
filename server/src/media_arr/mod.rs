@@ -1423,7 +1423,8 @@ pub async fn grab_release(s: &AppState, input: GrabInput) -> Result<i64> {
         )
     })?;
     let movies = input.kind == "movie";
-    // Check free space on the target library disk before starting a download.
+    // Check free space on the target library (and downloads) disk before starting
+    // a download, counting the extra copy made if a hard link cannot be used.
     if input.size_bytes > 0 {
         let settings = get_settings(s).await?;
         let target_dir = if movies {
@@ -1431,7 +1432,11 @@ pub async fn grab_release(s: &AppState, input: GrabInput) -> Result<i64> {
         } else {
             Path::new(&settings.show_root_folder)
         };
-        importer::check_free_space(target_dir, input.size_bytes as u64, "the library disk").await?;
+        let dl_dir = (!client.local_path.trim().is_empty())
+            .then(|| Path::new(client.local_path.trim()));
+        let import_cfg = settings.import_config(&input.protocol);
+        importer::check_grab_space(target_dir, dl_dir, input.size_bytes as u64, &import_cfg.mode)
+            .await?;
     }
     let ext_id = client::add_download(&client, &input.download_url, &input.release_title, movies)
         .await
