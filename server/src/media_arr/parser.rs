@@ -115,12 +115,18 @@ static AUDIO_TRUEHD: LazyLock<Regex> =
 static AUDIO_DTSHD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\bdts-?hd(?:[ ._-]?ma)?\b").unwrap());
 static AUDIO_DTSX: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bdts-?x\b").unwrap());
-static AUDIO_DDP: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:ddp|dd\+|e-?ac-?3|eac3)\b").unwrap());
-static AUDIO_AC3: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"(?i)\b(?:dd5\.?1|ac-?3|ac3)\b").unwrap());
-static AUDIO_AAC: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\baac\b").unwrap());
-static AUDIO_OPUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bopus\b").unwrap());
+static AUDIO_DDP: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:ddp|dd\+|e-?ac-?3|eac3)(?:[ ._-]?[12567]\.?[01])?(?:[^a-z0-9]|$)")
+        .unwrap()
+});
+static AUDIO_AC3: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:dd[ ._-]?[25]\.?[01]|ac-?3|ac3)(?:[ ._-]?[25]\.?[01])?(?:[^a-z0-9]|$)")
+        .unwrap()
+});
+static AUDIO_AAC: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\baac(?:[ ._-]?[12567]\.?[01])?(?:[^a-z0-9]|$)").unwrap());
+static AUDIO_OPUS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)\bopus(?:[ ._-]?[12567]\.?[01])?(?:[^a-z0-9]|$)").unwrap());
 
 static GROUP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-([A-Za-z0-9]{2,20})(?:\.[a-z0-9]{2,4})?$").unwrap());
