@@ -144,6 +144,7 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
         let _ = sqlx::query(&format!("DELETE FROM {table} WHERE kind = 'movie' AND item_id = ?")).bind(id).execute(&s.db).await;
     }
     if let Some(t) = tmdb_id.filter(|_| !stays) {
+        let _ = crate::media_arr::remove_movie_by_tmdb(s, t, true).await;
         let _ = sqlx::query("DELETE FROM requests WHERE kind = 'movie' AND tmdb_id = ?")
             .bind(t)
             .execute(&s.db)
@@ -406,6 +407,7 @@ async fn drop_show(s: &AppState, id: i64) -> Result<Removed, ApiError> {
         let _ = tokio::fs::remove_dir_all(data.join("thumbs").join(format!("episode-{e}"))).await;
     }
     if let Some(t) = tmdb_id {
+        let _ = crate::media_arr::remove_show_by_tmdb(s, t, true).await;
         let _ = sqlx::query("DELETE FROM requests WHERE kind = 'show' AND tmdb_id = ?")
             .bind(t)
             .execute(&s.db)

@@ -750,12 +750,13 @@ async function signOut(tell = true) {
 }
 
 /* ---------- shell ---------- */
-const NAV_ICON = {"cleanup": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\"/>", "debugging": "<path d=\"M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 11v8M9 5l1.5 1.5M15 5l-1.5 1.5M8 12H4M20 12h-4M8 9L5 7M16 9l3-2M8 16l-3 2M16 16l3 2\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
+const NAV_ICON = {"downloads": "<path d=\"M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2\"/>", "cleanup": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\"/>", "debugging": "<path d=\"M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 11v8M9 5l1.5 1.5M15 5l-1.5 1.5M8 12H4M20 12h-4M8 9L5 7M16 9l3-2M8 16l-3 2M16 16l3 2\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
 const pages = {
   overview: { name: tr('Overview'), keeper: true, render: overview },
   watch: { name: tr('Watch'), render: watch },
   people: { name: tr('People'), keeper: true, render: people },
   requests: { name: tr('Requests'), render: requests },
+  downloads: { name: tr('Downloads'), keeper: true, render: downloads },
   subtitles: { name: tr('Subtitles'), keeper: true, render: subtitles },
   processing: { name: tr('Processing'), keeper: true, render: processing },
   livetv: { name: tr('Live TV'), keeper: true, render: livetv },
@@ -1595,7 +1596,7 @@ function parseCues(txt) {
 /* ---------- live updates (server-sent events) ---------- */
 let liveOk = false, liveSrc = null, liveTimer = null;
 // Which pages show what: they re-draw quietly when it changes.
-const LIVE = { overview: ['jobs', 'streams', 'activity', 'subtitles', 'requests'], processing: ['jobs'], subtitles: ['subtitles'], activity: ['activity'], requests: ['requests', 'activity'] };
+const LIVE = { overview: ['jobs', 'streams', 'activity', 'subtitles', 'requests'], processing: ['jobs'], subtitles: ['subtitles'], activity: ['activity'], requests: ['requests', 'activity'], downloads: ['requests', 'activity'] };
 function listen() {
   if (liveSrc || !me || !me.is_admin) return;
   liveSrc = new EventSource('/api/admin/events?' + lq());
@@ -2617,6 +2618,579 @@ function browserName() {
   const u = navigator.userAgent, b = /Edg\//.test(u) ? 'Edge' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser';
   const o = /Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : '';
   return b + (o ? ' on ' + o : '');
+}
+
+/* ---------- built-in Radarr & Sonarr (Downloads) ---------- */
+let arrTab = 'movies', arrShowId = null, arrFilter = '', arrStatus = 'all';
+async function downloads(main) {
+  const tabs = [['movies', tr('Films')], ['shows', tr('Shows')], ['queue', tr('Queue')], ['history', tr('History')], ['settings', tr('Settings')]];
+  const cfg = await api('/api/admin/arr-native/settings');
+  const profiles = await api('/api/admin/arr-native/profiles');
+  const nav = `<nav style="margin-bottom:18px">${tabs.map(([k, n]) => `<a href="#/downloads" data-tab="${k}" class="${arrTab === k ? 'on' : ''}">${n}</a>`).join('')}</nav>`;
+  const banner = (!cfg.movies_enabled && !cfg.shows_enabled && arrTab !== 'settings')
+    ? `<div class="panel" style="margin-bottom:16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap"><div style="flex:1"><b>${tr('Built-in Radarr & Sonarr are turned off')}</b><div class="muted small">${tr('Add your indexers and download clients under Settings, then turn on built-in film or show management.')}</div></div><button class="btn primary small" id="arr-go-set">${tr('Open settings')}</button></div>` : '';
+
+  main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Downloads')}</h1><span class="sub">${tr('Built-in film and show automation')}</span>
+    <div class="actions">
+      <button class="btn small" id="arr-sync-lib">${tr('Sync library')}</button>
+      <button class="btn small" id="arr-sync-rss">${tr('Run RSS sync')}</button>
+      <button class="btn small" id="arr-search-all">${tr('Search missing')}</button>
+    </div></div>${nav}${banner}<div id="arr-body"></div></div>`;
+
+  main.querySelectorAll('[data-tab]').forEach(a => a.onclick = e => { e.preventDefault(); arrTab = a.dataset.tab; arrShowId = null; downloads(main); });
+  if ($('#arr-go-set')) $('#arr-go-set').onclick = () => { arrTab = 'settings'; downloads(main); };
+  $('#arr-sync-lib').onclick = async () => {
+    $('#arr-sync-lib').disabled = true;
+    try { const r = await api('/api/admin/arr-native/sync/library', { method: 'POST' }); toast(tr('Synced {0} films and {1} shows', [r.movies, r.shows])); downloads(main); }
+    catch (e) { toast(e.message); $('#arr-sync-lib').disabled = false; }
+  };
+  $('#arr-sync-rss').onclick = async () => {
+    $('#arr-sync-rss').disabled = true;
+    try { const r = await api('/api/admin/arr-native/sync/rss', { method: 'POST' }); toast(tr('RSS sync finished ({0} grabbed)', [r.grabbed])); downloads(main); }
+    catch (e) { toast(e.message); $('#arr-sync-rss').disabled = false; }
+  };
+  $('#arr-search-all').onclick = async () => {
+    $('#arr-search-all').disabled = true;
+    try { const r = await api('/api/admin/arr-native/search-missing', { method: 'POST' }); toast(tr('Search finished ({0} grabbed)', [r.grabbed])); downloads(main); }
+    catch (e) { toast(e.message); $('#arr-search-all').disabled = false; }
+  };
+
+  const body = $('#arr-body');
+  if (arrTab === 'movies') await renderArrMovies(body, cfg, profiles, () => downloads(main));
+  else if (arrTab === 'shows') await renderArrShows(body, cfg, profiles, () => downloads(main));
+  else if (arrTab === 'queue') await renderArrQueue(body, () => downloads(main));
+  else if (arrTab === 'history') await renderArrHistory(body, () => downloads(main));
+  else await renderArrSettings(body, cfg, profiles, () => downloads(main));
+}
+
+function openReleaseModal(title, url, grabBase, onGrabbed) {
+  dialog(`<div data-wide></div><h2>${esc(title)}</h2><p class="muted small">${tr('Searching indexers…')}</p><div id="rel-box"></div>
+    <div class="btns"><button class="btn" value="cancel">${tr('Close')}</button></div>`, async () => {});
+  api(url).then(list => {
+    const box = $('#rel-box'); if (!box) return;
+    box.previousElementSibling.textContent = list.length ? tr('{0} releases found', [list.length]) : tr('No releases found on your enabled indexers.');
+    if (!list.length) return;
+    box.innerHTML = `<div class="tscroll" style="max-height:55vh;overflow:auto"><table><thead><tr><th>${tr('Release')}</th><th>${tr('Quality')}</th><th>${tr('Size')}</th><th>${tr('Score')}</th><th>${tr('Indexer')}</th><th></th></tr></thead><tbody>
+      ${list.map((r, i) => `<tr class="${r.approved ? '' : 'dim'}">
+        <td><div style="font-weight:600;word-break:break-word">${esc(r.title)}</div>
+          <div class="muted small">${[r.video_codec, ...(r.hdr || []), r.audio, r.seeders != null ? tr('{0} seeders', [r.seeders]) : '', r.age_days != null ? tr('{0} d', [r.age_days]) : ''].filter(Boolean).map(esc).join(' · ')}</div>
+          ${r.rejections && r.rejections.length ? `<div class="small" style="color:#ffb59e">${esc(r.rejections.join('; '))}</div>` : ''}</td>
+        <td><span class="pill">${esc(r.quality)}</span></td>
+        <td style="white-space:nowrap">${r.size_bytes ? bytes(r.size_bytes) : '–'}</td>
+        <td>${r.custom_score >= 0 ? '+' : ''}${r.custom_score}</td>
+        <td>${esc(r.indexer_name)}</td>
+        <td><button type="button" class="btn small ${r.approved ? 'primary' : ''}" data-grab="${i}">${tr('Grab')}</button></td></tr>`).join('')}
+      </tbody></table></div>`;
+    box.querySelectorAll('[data-grab]').forEach(b => b.onclick = async () => {
+      const r = list[+b.dataset.grab];
+      b.disabled = true;
+      try {
+        await api('/api/admin/arr-native/grab', { method: 'POST', body: {
+          ...grabBase,
+          release_id: r.release_id,
+          season_number: grabBase.season_number ?? r.season ?? null,
+          episode_numbers: (grabBase.episode_numbers && grabBase.episode_numbers.length) ? grabBase.episode_numbers : (r.episodes || [])
+        }});
+        toast(tr('Sent to download client'));
+        $('#dlg').close();
+        onGrabbed();
+      } catch (err) { toast(err.message); b.disabled = false; }
+    });
+  }).catch(err => {
+    const box = $('#rel-box');
+    if (box) box.previousElementSibling.textContent = err.message;
+  });
+}
+
+function openAddMediaDialog(kind, cfg, profiles, onDone) {
+  const isMovie = kind === 'movie';
+  dialog(`<div data-wide></div><h2>${isMovie ? tr('Add film') : tr('Add show')}</h2>
+    <div style="display:flex;gap:8px;margin-bottom:12px">
+      <input type="text" id="arr-q" placeholder="${tr('Search TMDB…')}" style="flex:1">
+      <button type="button" class="btn primary small" id="arr-find">${tr('Search')}</button></div>
+    <div class="grid two" style="margin-bottom:12px">
+      <label class="field"><span>${tr('Quality profile')}</span><select id="arr-prof">${profiles.map(p => `<option value="${p.id}" ${p.is_default ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>${tr('Root folder')}</span><input type="text" id="arr-root" value="${esc(isMovie ? cfg.movie_root_folder : cfg.show_root_folder)}"></label>
+    </div>
+    <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Start searching right away')}</div><input type="checkbox" class="toggle" id="arr-snow" checked></label>
+    <div id="arr-hits" style="max-height:46vh;overflow:auto;margin-top:10px"></div>
+    <div class="btns"><button class="btn" value="cancel">${tr('Close')}</button></div>`, async () => {});
+  const runSearch = async () => {
+    const q = $('#arr-q').value.trim(); if (!q) return;
+    $('#arr-hits').innerHTML = `<div class="muted">${tr('Searching…')}</div>`;
+    try {
+      const hits = await api(`/api/admin/arr-native/lookup?kind=${kind}&q=${encodeURIComponent(q)}`);
+      if (!hits.length) { $('#arr-hits').innerHTML = `<div class="muted">${tr('Nothing found.')}</div>`; return; }
+      $('#arr-hits').innerHTML = `<div class="list">${hits.map(h => `<div class="item">
+        <div class="poster" style="${h.poster_url ? `background-image:url('${esc(h.poster_url)}')` : ''}"></div>
+        <div style="flex:1;min-width:0"><b>${esc(h.title)}</b> <span class="muted">${h.year ?? ''}</span>
+          <div class="muted small ellipsis">${esc(h.overview || '')}</div></div>
+        ${h.already_added ? `<span class="pill">${tr('Monitored')}</span>` : `<button type="button" class="btn small primary" data-pick="${h.tmdb_id}">${tr('Add')}</button>`}
+      </div>`).join('')}</div>`;
+      $('#arr-hits').querySelectorAll('[data-pick]').forEach(b => b.onclick = async () => {
+        b.disabled = true;
+        try {
+          await api(isMovie ? '/api/admin/arr-native/movies' : '/api/admin/arr-native/shows', { method: 'POST', body: {
+            tmdb_id: +b.dataset.pick, quality_profile_id: +$('#arr-prof').value || null,
+            root_folder: $('#arr-root').value.trim(), monitored: true, search_now: $('#arr-snow').checked
+          }});
+          toast(isMovie ? tr('Film added') : tr('Show added'));
+          $('#dlg').close();
+          onDone();
+        } catch (e) { toast(e.message); b.disabled = false; }
+      });
+    } catch (e) { $('#arr-hits').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+  };
+  $('#arr-find').onclick = runSearch;
+  $('#arr-q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } };
+}
+
+async function renderArrMovies(body, cfg, profiles, reload) {
+  const list = await api('/api/admin/arr-native/movies');
+  const stLabel = { downloaded: tr('Downloaded'), downloading: tr('Downloading'), missing: tr('Missing'), unreleased: tr('Unreleased') };
+  const filtered = list.filter(m =>
+    (arrStatus === 'all' || m.status === arrStatus) &&
+    (!arrFilter || m.title.toLowerCase().includes(arrFilter.toLowerCase()))
+  );
+  body.innerHTML = `<div class="ltools">
+      <input type="text" class="search" id="am-q" placeholder="${tr('Filter films…')}" value="${esc(arrFilter)}">
+      <div class="seg">${[['all', tr('All')], ['missing', tr('Missing')], ['downloading', tr('Downloading')], ['downloaded', tr('Downloaded')], ['unreleased', tr('Unreleased')]].map(([k, n]) =>
+        `<button type="button" data-st="${k}" class="${arrStatus === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+      <button class="btn primary small" id="am-add" style="margin-left:auto">${tr('Add film')}</button>
+    </div>
+    ${filtered.length ? `<div class="list">${filtered.map(m => `<div class="item">
+      <div class="poster" style="${m.poster_url ? `background-image:url('${esc(m.poster_url)}')` : ''}"></div>
+      <div style="flex:1;min-width:0">
+        <div><b>${esc(m.title)}</b> <span class="muted">${m.year ?? ''}</span>
+          ${m.current_quality ? ` <span class="pill">${esc(m.current_quality)}</span>` : ''}
+          ${m.profile_name ? ` <span class="pill">${esc(m.profile_name)}</span>` : ''}</div>
+        <div class="muted small">${m.has_file ? bytes(m.size_bytes) : (m.digital_date ? tr('Digital release {0}', [esc(m.digital_date)]) : m.release_date || '')}${m.last_searched_at ? ' · ' + tr('searched {0}', [ago(m.last_searched_at)]) : ''}</div>
+      </div>
+      <span class="pill"><i class="dot ${m.has_file ? '' : 'off'}" ${m.status === 'missing' ? 'style="background:var(--ember)"' : ''}></i>${stLabel[m.status] || esc(m.status)}</span>
+      <input type="checkbox" class="toggle" data-mmon="${m.id}" title="${tr('Monitored')}" ${m.monitored ? 'checked' : ''}>
+      <button class="btn small" data-msearch="${m.id}">${tr('Search')}</button>
+      <button class="btn small" data-mrel="${m.id}">${tr('Releases')}</button>
+      <button class="btn small" data-medit="${m.id}">${tr('Edit')}</button>
+    </div>`).join('')}</div>`
+    : `<div class="empty">${tr('No monitored films yet. Add a film or press Sync library to import your existing films.')}</div>`}`;
+
+  $('#am-q').oninput = e => { arrFilter = e.target.value; renderArrMovies(body, cfg, profiles, reload); };
+  body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { arrStatus = b.dataset.st; renderArrMovies(body, cfg, profiles, reload); });
+  $('#am-add').onclick = () => openAddMediaDialog('movie', cfg, profiles, reload);
+  body.querySelectorAll('[data-mmon]').forEach(c => c.onchange = async () => {
+    await api(`/api/admin/arr-native/movies/${c.dataset.mmon}`, { method: 'PUT', body: { monitored: c.checked } });
+  });
+  body.querySelectorAll('[data-msearch]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { const r = await api(`/api/admin/arr-native/movies/${b.dataset.msearch}/search`, { method: 'POST' }); toast(r.grabbed ? tr('Grabbed {0}', [r.grabbed]) : tr('No matching release found')); reload(); }
+    catch (e) { toast(e.message); b.disabled = false; }
+  });
+  body.querySelectorAll('[data-mrel]').forEach(b => b.onclick = () => {
+    const m = list.find(x => x.id == b.dataset.mrel);
+    openReleaseModal(m.title, `/api/admin/arr-native/movies/${m.id}/releases`, { kind: 'movie', tmdb_id: m.tmdb_id, title: m.title, movie_id: m.id, show_id: null, season_number: null, episode_numbers: [] }, reload);
+  });
+  body.querySelectorAll('[data-medit]').forEach(b => b.onclick = () => {
+    const m = list.find(x => x.id == b.dataset.medit);
+    dialog(`<h2>${esc(m.title)}</h2>
+      <label class="field"><span>${tr('Quality profile')}</span><select name="quality_profile_id">${profiles.map(p => `<option value="${p.id}" ${p.id === m.quality_profile_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>${tr('Root folder')}</span><input type="text" name="root_folder" value="${esc(m.root_folder)}"></label>
+      <label class="field"><span>${tr('Minimum availability')}</span><select name="minimum_availability">
+        ${[['announced', tr('Announced')], ['in_cinemas', tr('In cinemas')], ['released', tr('Released')]].map(([v, l]) => `<option value="${v}" ${m.minimum_availability === v ? 'selected' : ''}>${l}</option>`).join('')}
+      </select></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Monitored')}</div><input type="checkbox" class="toggle" name="monitored" ${m.monitored ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Add exclusion when removing')}</div><input type="checkbox" class="toggle" name="exclude"></label>
+      <div class="btns"><button class="btn danger" value="remove" formnovalidate style="margin-right:auto">${tr('Remove')}</button><button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button><button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+      async (f, act) => {
+        if (act === 'remove') { await api(`/api/admin/arr-native/movies/${m.id}?exclude=${f.get('exclude') === 'on'}`, { method: 'DELETE' }); toast(tr('Removed')); reload(); return; }
+        await api(`/api/admin/arr-native/movies/${m.id}`, { method: 'PUT', body: {
+          monitored: f.get('monitored') === 'on', quality_profile_id: +f.get('quality_profile_id') || null,
+          root_folder: f.get('root_folder'), minimum_availability: f.get('minimum_availability')
+        }});
+        toast(tr('Saved')); reload();
+      });
+  });
+}
+
+async function renderArrShows(body, cfg, profiles, reload) {
+  if (arrShowId) {
+    const det = await api(`/api/admin/arr-native/shows/${arrShowId}`);
+    const sh = det.show;
+    body.innerHTML = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap">
+        <button class="btn small" id="as-back">${tr('← Shows')}</button>
+        <h2 style="margin:0;flex:1">${esc(sh.title)} <span class="muted">${sh.year ?? ''}</span></h2>
+        <button class="btn small" id="as-ref">${tr('Refresh')}</button>
+        <button class="btn primary small" id="as-sall">${tr('Search missing')}</button>
+      </div>
+      ${det.seasons.map(sn => `<div class="panel" style="margin-bottom:14px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+          <h3 style="margin:0;flex:1">${tr('Season {0}', [sn.season_number])} <span class="muted small">(${sn.episodes.filter(e => e.has_file).length}/${sn.episodes.length})</span></h3>
+          <input type="checkbox" class="toggle" data-snmon="${sn.season_number}" ${sn.monitored ? 'checked' : ''} title="${tr('Monitored')}">
+          <button class="btn small" data-snsearch="${sn.season_number}">${tr('Search season')}</button>
+          <button class="btn small" data-snrel="${sn.season_number}">${tr('Releases')}</button>
+        </div>
+        <div class="tscroll"><table><thead><tr><th>#</th><th>${tr('Episode')}</th><th>${tr('Air date')}</th><th>${tr('Status')}</th><th>${tr('Monitored')}</th><th></th></tr></thead><tbody>
+          ${sn.episodes.map(e => `<tr>
+            <td>S${String(e.season_number).padStart(2, '0')}E${String(e.episode_number).padStart(2, '0')}</td>
+            <td>${esc(e.title || '')}</td>
+            <td class="muted">${esc(e.air_date || '–')}</td>
+            <td>${e.has_file ? `<span class="pill"><i class="dot"></i>${esc(e.current_quality || tr('Downloaded'))}</span>` : `<span class="pill"><i class="dot off"></i>${tr('Missing')}</span>`}</td>
+            <td><input type="checkbox" class="toggle" data-epmon="${e.id}" ${e.monitored ? 'checked' : ''}></td>
+            <td style="white-space:nowrap">
+              <button class="btn small" data-epsearch="${e.season_number}:${e.episode_number}">${tr('Search')}</button>
+              <button class="btn small" data-eprel="${e.season_number}:${e.episode_number}">${tr('Releases')}</button>
+            </td></tr>`).join('')}
+        </tbody></table></div>
+      </div>`).join('') || `<div class="empty">${tr('No episodes loaded yet. Press Refresh to fetch seasons from TMDB.')}</div>`}`;
+
+    $('#as-back').onclick = () => { arrShowId = null; renderArrShows(body, cfg, profiles, reload); };
+    $('#as-ref').onclick = async () => { $('#as-ref').disabled = true; await api(`/api/admin/arr-native/shows/${sh.id}/refresh`, { method: 'POST' }); toast(tr('Refreshed')); renderArrShows(body, cfg, profiles, reload); };
+    $('#as-sall').onclick = async () => { $('#as-sall').disabled = true; const r = await api(`/api/admin/arr-native/shows/${sh.id}/search`, { method: 'POST', body: {} }); toast(tr('Search finished ({0} grabbed)', [r.grabbed])); reload(); };
+    body.querySelectorAll('[data-snmon]').forEach(c => c.onchange = async () => {
+      await api(`/api/admin/arr-native/shows/${sh.id}/seasons/${c.dataset.snmon}`, { method: 'PUT', body: { monitored: c.checked } });
+      renderArrShows(body, cfg, profiles, reload);
+    });
+    body.querySelectorAll('[data-epmon]').forEach(c => c.onchange = async () => {
+      await api(`/api/admin/arr-native/shows/${sh.id}/episodes/${c.dataset.epmon}`, { method: 'PUT', body: { monitored: c.checked } });
+    });
+    body.querySelectorAll('[data-snsearch]').forEach(b => b.onclick = async () => {
+      b.disabled = true; const r = await api(`/api/admin/arr-native/shows/${sh.id}/search`, { method: 'POST', body: { season: +b.dataset.snsearch } }); toast(tr('Search finished ({0} grabbed)', [r.grabbed])); b.disabled = false;
+    });
+    body.querySelectorAll('[data-epsearch]').forEach(b => b.onclick = async () => {
+      const [sn, ep] = b.dataset.epsearch.split(':').map(Number); b.disabled = true;
+      const r = await api(`/api/admin/arr-native/shows/${sh.id}/search`, { method: 'POST', body: { season: sn, episode: ep } });
+      toast(r.grabbed ? tr('Sent to download client') : tr('No matching release found')); b.disabled = false;
+    });
+    body.querySelectorAll('[data-snrel]').forEach(b => b.onclick = () => {
+      const sn = +b.dataset.snrel;
+      openReleaseModal(`${sh.title} · S${String(sn).padStart(2, '0')}`, `/api/admin/arr-native/shows/${sh.id}/releases?season=${sn}`,
+        { kind: 'show', tmdb_id: sh.tmdb_id, title: sh.title, movie_id: null, show_id: sh.id, season_number: sn, episode_numbers: [] }, reload);
+    });
+    body.querySelectorAll('[data-eprel]').forEach(b => b.onclick = () => {
+      const [sn, ep] = b.dataset.eprel.split(':').map(Number);
+      openReleaseModal(`${sh.title} · S${String(sn).padStart(2, '0')}E${String(ep).padStart(2, '0')}`, `/api/admin/arr-native/shows/${sh.id}/releases?season=${sn}&episode=${ep}`,
+        { kind: 'show', tmdb_id: sh.tmdb_id, title: sh.title, movie_id: null, show_id: sh.id, season_number: sn, episode_numbers: [ep] }, reload);
+    });
+    return;
+  }
+
+  const list = await api('/api/admin/arr-native/shows');
+  const filtered = list.filter(s => !arrFilter || s.title.toLowerCase().includes(arrFilter.toLowerCase()));
+  body.innerHTML = `<div class="ltools">
+      <input type="text" class="search" id="as-q" placeholder="${tr('Filter shows…')}" value="${esc(arrFilter)}">
+      <button class="btn primary small" id="as-add" style="margin-left:auto">${tr('Add show')}</button>
+    </div>
+    ${filtered.length ? `<div class="list">${filtered.map(s => `<div class="item">
+      <div class="poster" style="${s.poster_url ? `background-image:url('${esc(s.poster_url)}')` : ''}"></div>
+      <div style="flex:1;min-width:0">
+        <div><b>${esc(s.title)}</b> <span class="muted">${s.year ?? ''}</span>
+          ${s.profile_name ? ` <span class="pill">${esc(s.profile_name)}</span>` : ''}</div>
+        <div class="muted small">${tr('{0} of {1} episodes', [s.episode_file_count, s.episode_count])}${s.network ? ' · ' + esc(s.network) : ''}${s.show_status ? ' · ' + esc(s.show_status) : ''}</div>
+      </div>
+      <input type="checkbox" class="toggle" data-smon="${s.id}" title="${tr('Monitored')}" ${s.monitored ? 'checked' : ''}>
+      <button class="btn small primary" data-sopen="${s.id}">${tr('Episodes')}</button>
+      <button class="btn small" data-sedit="${s.id}">${tr('Edit')}</button>
+    </div>`).join('')}</div>`
+    : `<div class="empty">${tr('No monitored shows yet. Add a show or press Sync library to import your existing shows.')}</div>`}`;
+
+  $('#as-q').oninput = e => { arrFilter = e.target.value; renderArrShows(body, cfg, profiles, reload); };
+  $('#as-add').onclick = () => openAddMediaDialog('show', cfg, profiles, reload);
+  body.querySelectorAll('[data-smon]').forEach(c => c.onchange = async () => {
+    await api(`/api/admin/arr-native/shows/${c.dataset.smon}`, { method: 'PUT', body: { monitored: c.checked } });
+  });
+  body.querySelectorAll('[data-sopen]').forEach(b => b.onclick = () => { arrShowId = +b.dataset.sopen; renderArrShows(body, cfg, profiles, reload); });
+  body.querySelectorAll('[data-sedit]').forEach(b => b.onclick = () => {
+    const s = list.find(x => x.id == b.dataset.sedit);
+    dialog(`<h2>${esc(s.title)}</h2>
+      <label class="field"><span>${tr('Quality profile')}</span><select name="quality_profile_id">${profiles.map(p => `<option value="${p.id}" ${p.id === s.quality_profile_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>${tr('Root folder')}</span><input type="text" name="root_folder" value="${esc(s.root_folder)}"></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Monitored')}</div><input type="checkbox" class="toggle" name="monitored" ${s.monitored ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Monitor new seasons')}</div><input type="checkbox" class="toggle" name="monitor_new_seasons" ${s.monitor_new_seasons ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Use season folders')}</div><input type="checkbox" class="toggle" name="season_folder" ${s.season_folder ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow">${tr('Add exclusion when removing')}</div><input type="checkbox" class="toggle" name="exclude"></label>
+      <div class="btns"><button class="btn danger" value="remove" formnovalidate style="margin-right:auto">${tr('Remove')}</button><button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button><button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+      async (f, act) => {
+        if (act === 'remove') { await api(`/api/admin/arr-native/shows/${s.id}?exclude=${f.get('exclude') === 'on'}`, { method: 'DELETE' }); toast(tr('Removed')); reload(); return; }
+        await api(`/api/admin/arr-native/shows/${s.id}`, { method: 'PUT', body: {
+          monitored: f.get('monitored') === 'on', monitor_new_seasons: f.get('monitor_new_seasons') === 'on',
+          season_folder: f.get('season_folder') === 'on', quality_profile_id: +f.get('quality_profile_id') || null,
+          root_folder: f.get('root_folder')
+        }});
+        toast(tr('Saved')); reload();
+      });
+  });
+}
+
+async function renderArrQueue(body, reload) {
+  const list = await api('/api/admin/arr-native/queue');
+  const st = { queued: tr('Queued'), downloading: tr('Downloading'), completed: tr('Completed'), importing: tr('Importing'), failed: tr('Failed'), warning: tr('Needs attention') };
+  body.innerHTML = `<div class="ltools"><button class="btn small" id="aq-ref">${tr('Refresh queue')}</button></div>
+    ${list.length ? `<div class="list">${list.map(q => `<div class="item">
+      <div style="flex:1;min-width:0">
+        <div><b>${esc(q.title)}</b>${q.season_number != null ? ` <span class="muted">S${String(q.season_number).padStart(2, '0')}</span>` : ''} <span class="pill">${esc(q.quality || q.protocol)}</span></div>
+        <div class="muted small ellipsis">${esc(q.release_title)}</div>
+        <div class="muted small">${[q.client_name, q.indexer_name, q.size_bytes ? bytes(q.size_bytes) : '', ago(q.grabbed_at)].filter(Boolean).map(esc).join(' · ')}</div>
+        ${q.error ? `<div class="small" style="color:#ffb59e">${esc(q.error)}</div>` : ''}
+        <div class="bar"><i style="width:${Math.round((q.progress || 0) * 100)}%"></i></div>
+      </div>
+      <span class="pill">${st[q.status] || esc(q.status)} · ${Math.round((q.progress || 0) * 100)}%</span>
+      ${(q.status === 'completed' || q.status === 'warning') ? `<button class="btn small primary" data-qimp="${q.id}">${tr('Import now')}</button>` : ''}
+      <button class="btn small" data-qbl="${q.id}">${tr('Blocklist')}</button>
+      <button class="btn small danger" data-qdel="${q.id}">${tr('Remove')}</button>
+    </div>`).join('')}</div>`
+    : `<div class="empty">${tr('The download queue is empty.')}</div>`}`;
+
+  $('#aq-ref').onclick = async () => { $('#aq-ref').disabled = true; await api('/api/admin/arr-native/queue/refresh', { method: 'POST' }); toast(tr('Refreshed')); reload(); };
+  body.querySelectorAll('[data-qimp]').forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    try { await api(`/api/admin/arr-native/queue/${b.dataset.qimp}/import`, { method: 'POST' }); toast(tr('Imported')); reload(); }
+    catch (e) { toast(e.message); b.disabled = false; }
+  });
+  body.querySelectorAll('[data-qbl]').forEach(b => b.onclick = async () => {
+    await api(`/api/admin/arr-native/queue/${b.dataset.qbl}?blocklist=true&remove_from_client=true`, { method: 'DELETE' });
+    toast(tr('Removed and blocklisted')); reload();
+  });
+  body.querySelectorAll('[data-qdel]').forEach(b => b.onclick = async () => {
+    await api(`/api/admin/arr-native/queue/${b.dataset.qdel}?blocklist=false&remove_from_client=true`, { method: 'DELETE' });
+    toast(tr('Removed')); reload();
+  });
+}
+
+async function renderArrHistory(body, reload) {
+  const [hist, bl] = await Promise.all([api('/api/admin/arr-native/history'), api('/api/admin/arr-native/blocklist')]);
+  const ev = { grabbed: tr('Grabbed'), imported: tr('Imported'), upgraded: tr('Upgraded'), failed: tr('Failed'), deleted: tr('Deleted') };
+  body.innerHTML = `<div class="panel" style="margin-bottom:16px"><h3>${tr('History')}</h3>
+      ${hist.length ? `<div class="tscroll"><table><thead><tr><th>${tr('Event')}</th><th>${tr('Title')}</th><th>${tr('Release')}</th><th>${tr('Quality')}</th><th>${tr('Source')}</th><th>${tr('When')}</th></tr></thead><tbody>
+        ${hist.map(h => `<tr>
+          <td><span class="pill">${ev[h.event_type] || esc(h.event_type)}</span></td>
+          <td><b>${esc(h.title)}</b>${h.season_number != null ? ` S${String(h.season_number).padStart(2, '0')}${h.episode_number != null ? 'E' + String(h.episode_number).padStart(2, '0') : ''}` : ''}</td>
+          <td class="small" style="word-break:break-word">${esc(h.release_title)}${h.details ? `<div style="color:#ffb59e">${esc(h.details)}</div>` : ''}</td>
+          <td>${esc(h.quality)}</td>
+          <td class="muted small">${[h.indexer_name, h.download_client].filter(Boolean).map(esc).join(' · ')}</td>
+          <td class="muted small" style="white-space:nowrap">${ago(h.created_at)}</td></tr>`).join('')}
+      </tbody></table></div>` : `<div class="muted">${tr('Nothing yet.')}</div>`}
+    </div>
+    <div class="panel"><h3>${tr('Blocklist')}</h3>
+      ${bl.length ? `<div class="list">${bl.map(b => `<div class="item"><div style="flex:1;min-width:0">
+        <b>${esc(b.title)}</b> <span class="pill">${esc(b.quality || b.protocol)}</span>
+        <div class="muted small ellipsis">${esc(b.release_title)}</div>
+        <div class="muted small">${esc(b.reason)} · ${ago(b.created_at)}</div>
+      </div><button class="btn small" data-unbl="${b.id}">${tr('Unblock')}</button></div>`).join('')}</div>`
+      : `<div class="muted">${tr('No blocklisted releases.')}</div>`}
+    </div>`;
+  body.querySelectorAll('[data-unbl]').forEach(b => b.onclick = async () => {
+    await api(`/api/admin/arr-native/blocklist/${b.dataset.unbl}`, { method: 'DELETE' });
+    toast(tr('Unblocked')); reload();
+  });
+}
+
+async function renderArrSettings(body, cfg, profiles, reload) {
+  const [indexers, clients, exclusions] = await Promise.all([
+    api('/api/admin/arr-native/indexers'),
+    api('/api/admin/arr-native/clients'),
+    api('/api/admin/arr-native/exclusions'),
+  ]);
+  body.innerHTML = `<div class="packed">
+    <form class="panel" id="arr-cfg-form"><h3>${tr('Built-in automation')}</h3>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow"><b>${tr('Built-in Radarr (Films)')}</b><div class="muted small">${tr('Handle film requests, monitoring and imports inside Lunarwave')}</div></div><input type="checkbox" class="toggle" name="movies_enabled" ${cfg.movies_enabled ? 'checked' : ''}></label>
+      <label class="row" style="border:0;padding:6px 0"><div class="grow"><b>${tr('Built-in Sonarr (Shows)')}</b><div class="muted small">${tr('Handle show requests, seasons and imports inside Lunarwave')}</div></div><input type="checkbox" class="toggle" name="shows_enabled" ${cfg.shows_enabled ? 'checked' : ''}></label>
+      <label class="field" style="margin-top:10px"><span>${tr('Film root folder')}</span><input type="text" name="movie_root_folder" value="${esc(cfg.movie_root_folder)}"></label>
+      <label class="field"><span>${tr('Show root folder')}</span><input type="text" name="show_root_folder" value="${esc(cfg.show_root_folder)}"></label>
+      <div class="grid two">
+        <label class="field"><span>${tr('RSS sync interval (minutes)')}</span><input type="number" name="rss_interval_min" min="5" max="720" value="${cfg.rss_interval_min}"></label>
+        <label class="field"><span>${tr('Usenet import mode')}</span><select name="import_mode_usenet"><option value="move" ${cfg.import_mode_usenet === 'move' ? 'selected' : ''}>${tr('Move')}</option><option value="hardlink" ${cfg.import_mode_usenet === 'hardlink' ? 'selected' : ''}>${tr('Hardlink / Copy')}</option></select></label>
+      </div>
+      <div class="grid two">
+        <label class="field"><span>${tr('Torrent import mode')}</span><select name="import_mode_torrent"><option value="hardlink" ${cfg.import_mode_torrent === 'hardlink' ? 'selected' : ''}>${tr('Hardlink / Copy')}</option><option value="move" ${cfg.import_mode_torrent === 'move' ? 'selected' : ''}>${tr('Move')}</option></select></label>
+        <label class="row" style="border:0;padding:24px 0 0"><div class="grow">${tr('Redownload failed')}</div><input type="checkbox" class="toggle" name="failed_redownload" ${cfg.failed_redownload ? 'checked' : ''}></label>
+      </div>
+      <details style="margin:10px 0 14px"><summary class="muted small" style="cursor:pointer">${tr('Naming templates')}</summary>
+        <div style="margin-top:10px">
+          <label class="field"><span>${tr('Film folder')}</span><input type="text" name="movie_folder_format" value="${esc(cfg.movie_folder_format)}"></label>
+          <label class="field"><span>${tr('Film file')}</span><input type="text" name="movie_file_format" value="${esc(cfg.movie_file_format)}"></label>
+          <label class="field"><span>${tr('Show folder')}</span><input type="text" name="show_folder_format" value="${esc(cfg.show_folder_format)}"></label>
+          <label class="field"><span>${tr('Season folder')}</span><input type="text" name="season_folder_format" value="${esc(cfg.season_folder_format)}"></label>
+          <label class="field"><span>${tr('Episode file')}</span><input type="text" name="episode_file_format" value="${esc(cfg.episode_file_format)}"></label>
+        </div>
+      </details>
+      <div class="muted small" style="margin-bottom:12px">${cfg.last_rss_sync ? tr('Last RSS sync {0}', [ago(cfg.last_rss_sync)]) : tr('No RSS sync yet.')}</div>
+      <button class="btn primary small">${tr('Save')}</button>
+    </form>
+
+    <div class="panel"><h3>${tr('Indexers')} <button class="btn small primary" id="add-idx" style="margin-left:auto">${tr('Add indexer')}</button></h3>
+      ${indexers.length ? indexers.map(x => `<div class="row"><div class="grow">
+        <b>${esc(x.name)}</b> <span class="pill">${esc(x.kind)}</span> ${x.enabled ? '' : `<span class="pill">${tr('Off')}</span>`}
+        <div class="muted small ellipsis">${esc(x.url)}${x.last_error ? ` · <span style="color:#ffb59e">${esc(x.last_error)}</span>` : ''}</div>
+      </div><button class="btn small" data-eidx="${x.id}">${tr('Edit')}</button></div>`).join('')
+      : `<div class="muted">${tr('No indexers yet. Add a Newznab or Torznab indexer (or Prowlarr endpoint).')}</div>`}
+    </div>
+
+    <div class="panel"><h3>${tr('Download clients')} <button class="btn small primary" id="add-cli" style="margin-left:auto">${tr('Add download client')}</button></h3>
+      ${clients.length ? clients.map(c => `<div class="row"><div class="grow">
+        <b>${esc(c.name)}</b> <span class="pill">${esc(c.kind)}</span> ${c.enabled ? '' : `<span class="pill">${tr('Off')}</span>`}
+        <div class="muted small ellipsis">${esc(c.url)}${c.last_error ? ` · <span style="color:#ffb59e">${esc(c.last_error)}</span>` : ''}</div>
+      </div><button class="btn small" data-ecli="${c.id}">${tr('Edit')}</button></div>`).join('')
+      : `<div class="muted">${tr('No download clients yet. Add SABnzbd, NZBGet, qBittorrent or Transmission.')}</div>`}
+    </div>
+
+    <div class="panel"><h3>${tr('Quality profiles')} <button class="btn small primary" id="add-prof" style="margin-left:auto">${tr('Add profile')}</button></h3>
+      ${profiles.map(p => `<div class="row"><div class="grow">
+        <b>${esc(p.name)}</b> ${p.is_default ? `<span class="pill">${tr('Default')}</span>` : ''}
+        <div class="muted small">${tr('Cutoff: {0}', [esc(p.cutoff_quality)])} · ${p.upgrade_allowed ? tr('Upgrades on') : tr('Upgrades off')} · ${count(p.allowed_qualities.length, 'quality', 'qualities')}</div>
+      </div><button class="btn small" data-eprof="${p.id}">${tr('Edit')}</button></div>`).join('')}
+    </div>
+
+    ${exclusions.length ? `<div class="panel"><h3>${tr('Import exclusions')}</h3>
+      ${exclusions.map(e => `<div class="row"><div class="grow"><b>${esc(e.title)}</b> <span class="muted">${e.year ?? ''} · ${e.kind === 'movie' ? tr('Film') : tr('Show')}</span></div>
+        <button class="btn small" data-dex="${e.id}">${tr('Remove')}</button></div>`).join('')}
+    </div>` : ''}
+  </div>`;
+
+  $('#arr-cfg-form').onsubmit = async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    await api('/api/admin/arr-native/settings', { method: 'PUT', body: {
+      movies_enabled: f.get('movies_enabled') === 'on', shows_enabled: f.get('shows_enabled') === 'on',
+      rss_interval_min: +f.get('rss_interval_min') || 30,
+      movie_root_folder: f.get('movie_root_folder'), show_root_folder: f.get('show_root_folder'),
+      movie_folder_format: f.get('movie_folder_format'), movie_file_format: f.get('movie_file_format'),
+      show_folder_format: f.get('show_folder_format'), season_folder_format: f.get('season_folder_format'),
+      episode_file_format: f.get('episode_file_format'),
+      import_mode_usenet: f.get('import_mode_usenet'), import_mode_torrent: f.get('import_mode_torrent'),
+      failed_redownload: f.get('failed_redownload') === 'on', last_rss_sync: cfg.last_rss_sync
+    }});
+    toast(tr('Saved')); reload();
+  };
+
+  const editIndexer = x => {
+    dialog(`<h2>${x ? tr('Edit indexer') : tr('Add indexer')}</h2>
+      <label class="field"><span>${tr('Name')}</span><input type="text" name="name" value="${esc(x?.name || '')}" required></label>
+      <label class="field"><span>${tr('Type')}</span><select name="kind"><option value="newznab" ${x?.kind !== 'torznab' ? 'selected' : ''}>Newznab (Usenet)</option><option value="torznab" ${x?.kind === 'torznab' ? 'selected' : ''}>Torznab (Torrent / Prowlarr)</option></select></label>
+      <label class="field"><span>${tr('URL')}</span><input type="url" name="url" value="${esc(x?.url || '')}" placeholder="https://api.nzbgeek.info" required></label>
+      <label class="field"><span>${x?.has_api_key ? tr('API key (leave empty to keep current)') : tr('API key')}</span><input type="password" name="api_key" autocomplete="new-password"></label>
+      <div class="grid two">
+        <label class="field"><span>${tr('Film categories')}</span><input type="text" name="categories_movies" value="${esc(x?.categories_movies || '2000,2010,2020,2030,2040,2045,2050,2060')}"></label>
+        <label class="field"><span>${tr('Show categories')}</span><input type="text" name="categories_shows" value="${esc(x?.categories_shows || '5000,5010,5020,5030,5040,5045,5050,5070')}"></label>
+      </div>
+      <div class="grid two">
+        <label class="field"><span>${tr('Priority')}</span><input type="number" name="priority" min="1" max="100" value="${x?.priority ?? 25}"></label>
+        <label class="field"><span>${tr('Minimum seeders (torrents)')}</span><input type="number" name="min_seeders" min="0" value="${x?.min_seeders ?? 1}"></label>
+      </div>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Enabled')}</div><input type="checkbox" class="toggle" name="enabled" ${x ? (x.enabled ? 'checked' : '') : 'checked'}></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Films')}</div><input type="checkbox" class="toggle" name="enable_movies" ${x ? (x.enable_movies ? 'checked' : '') : 'checked'}></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Shows')}</div><input type="checkbox" class="toggle" name="enable_shows" ${x ? (x.enable_shows ? 'checked' : '') : 'checked'}></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('RSS sync')}</div><input type="checkbox" class="toggle" name="enable_rss" ${x ? (x.enable_rss ? 'checked' : '') : 'checked'}></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Search')}</div><input type="checkbox" class="toggle" name="enable_search" ${x ? (x.enable_search ? 'checked' : '') : 'checked'}></label>
+      <div class="btns">${x ? `<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">${tr('Remove')}</button>` : ''}
+        <button type="button" class="btn" id="idx-test">${tr('Test')}</button>
+        <button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button>
+        <button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+      async (f, act) => {
+        if (act === 'remove') { await api(`/api/admin/arr-native/indexers/${x.id}`, { method: 'DELETE' }); toast(tr('Removed')); reload(); return; }
+        const b = { name: f.get('name'), kind: f.get('kind'), url: f.get('url'), api_key: f.get('api_key') || null,
+          categories_movies: f.get('categories_movies'), categories_shows: f.get('categories_shows'),
+          priority: +f.get('priority') || 25, min_seeders: +f.get('min_seeders') || 0,
+          enabled: f.get('enabled') === 'on', enable_movies: f.get('enable_movies') === 'on',
+          enable_shows: f.get('enable_shows') === 'on', enable_rss: f.get('enable_rss') === 'on', enable_search: f.get('enable_search') === 'on' };
+        await api(x ? `/api/admin/arr-native/indexers/${x.id}` : '/api/admin/arr-native/indexers', { method: x ? 'PUT' : 'POST', body: b });
+        toast(tr('Saved')); reload();
+      });
+    $('#idx-test').onclick = async () => {
+      const f = new FormData($('#dlg-form'));
+      try { const r = await api('/api/admin/arr-native/indexers/test', { method: 'POST', body: { id: x?.id || null, url: f.get('url'), api_key: f.get('api_key') || null } }); toast(tr('Connected: {0}', [r.label])); }
+      catch (e) { $('#dlg-err').textContent = e.message; }
+    };
+  };
+
+  const editClient = c => {
+    dialog(`<h2>${c ? tr('Edit download client') : tr('Add download client')}</h2>
+      <label class="field"><span>${tr('Name')}</span><input type="text" name="name" value="${esc(c?.name || '')}" required></label>
+      <label class="field"><span>${tr('Client')}</span><select name="kind">${[['sabnzbd', 'SABnzbd'], ['nzbget', 'NZBGet'], ['qbittorrent', 'qBittorrent'], ['transmission', 'Transmission']].map(([v, l]) => `<option value="${v}" ${c?.kind === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="field"><span>${tr('URL')}</span><input type="url" name="url" value="${esc(c?.url || '')}" placeholder="http://192.168.1.10:8080" required></label>
+      <label class="field"><span>${c?.has_api_key ? tr('API key (leave empty to keep current)') : tr('API key (SABnzbd)')}</span><input type="password" name="api_key" autocomplete="new-password"></label>
+      <div class="grid two">
+        <label class="field"><span>${tr('Username')}</span><input type="text" name="username" value="${esc(c?.username || '')}"></label>
+        <label class="field"><span>${c?.has_password ? tr('Password (leave empty to keep)') : tr('Password')}</span><input type="password" name="password" autocomplete="new-password"></label>
+      </div>
+      <div class="grid two">
+        <label class="field"><span>${tr('Film category')}</span><input type="text" name="category_movies" value="${esc(c?.category_movies || 'movies')}"></label>
+        <label class="field"><span>${tr('Show category')}</span><input type="text" name="category_shows" value="${esc(c?.category_shows || 'tv')}"></label>
+      </div>
+      <div class="grid two">
+        <label class="field"><span>${tr('Remote path (optional)')}</span><input type="text" name="remote_path" value="${esc(c?.remote_path || '')}" placeholder="/downloads"></label>
+        <label class="field"><span>${tr('Local path (optional)')}</span><input type="text" name="local_path" value="${esc(c?.local_path || '')}" placeholder="/data/downloads"></label>
+      </div>
+      <label class="field"><span>${tr('Priority')}</span><input type="number" name="priority" min="1" max="100" value="${c?.priority ?? 1}"></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Remove completed from client')}</div><input type="checkbox" class="toggle" name="remove_completed" ${c ? (c.remove_completed ? 'checked' : '') : 'checked'}></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Enabled')}</div><input type="checkbox" class="toggle" name="enabled" ${c ? (c.enabled ? 'checked' : '') : 'checked'}></label>
+      <div class="btns">${c ? `<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">${tr('Remove')}</button>` : ''}
+        <button type="button" class="btn" id="cli-test">${tr('Test')}</button>
+        <button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button>
+        <button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+      async (f, act) => {
+        if (act === 'remove') { await api(`/api/admin/arr-native/clients/${c.id}`, { method: 'DELETE' }); toast(tr('Removed')); reload(); return; }
+        const b = { name: f.get('name'), kind: f.get('kind'), url: f.get('url'), api_key: f.get('api_key') || null,
+          username: f.get('username'), password: f.get('password') || null,
+          category_movies: f.get('category_movies'), category_shows: f.get('category_shows'),
+          remote_path: f.get('remote_path'), local_path: f.get('local_path'),
+          priority: +f.get('priority') || 1, remove_completed: f.get('remove_completed') === 'on', enabled: f.get('enabled') === 'on' };
+        await api(c ? `/api/admin/arr-native/clients/${c.id}` : '/api/admin/arr-native/clients', { method: c ? 'PUT' : 'POST', body: b });
+        toast(tr('Saved')); reload();
+      });
+    $('#cli-test').onclick = async () => {
+      const f = new FormData($('#dlg-form'));
+      try { const r = await api('/api/admin/arr-native/clients/test', { method: 'POST', body: { id: c?.id || null, kind: f.get('kind'), url: f.get('url'), api_key: f.get('api_key') || null, username: f.get('username'), password: f.get('password') || null } }); toast(tr('Connected: {0}', [r.label])); }
+      catch (e) { $('#dlg-err').textContent = e.message; }
+    };
+  };
+
+  const editProfile = p => {
+    const allowed = new Set(p?.allowed_qualities || ['WEBDL-1080p', 'Bluray-1080p', 'WEBDL-2160p', 'Bluray-2160p']);
+    const prefText = (p?.preferred_words || []).map(w => `${w.word}:${w.score}`).join('\n');
+    const blockText = (p?.blocked_words || []).join(', ');
+    dialog(`<div data-wide></div><h2>${p ? tr('Edit quality profile') : tr('Add quality profile')}</h2>
+      <label class="field"><span>${tr('Name')}</span><input type="text" name="name" value="${esc(p?.name || '')}" required></label>
+      <div class="grid two">
+        <label class="field"><span>${tr('Upgrade until (cutoff)')}</span><select name="cutoff_quality">${cfg.all_qualities.map(q => `<option value="${esc(q)}" ${(p?.cutoff_quality || 'Bluray-2160p') === q ? 'selected' : ''}>${esc(q)}</option>`).join('')}</select></label>
+        <label class="row" style="border:0;padding:24px 0 0"><div class="grow">${tr('Allow upgrades')}</div><input type="checkbox" class="toggle" name="upgrade_allowed" ${p ? (p.upgrade_allowed ? 'checked' : '') : 'checked'}></label>
+      </div>
+      <div class="field"><span>${tr('Allowed qualities')}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">${cfg.all_qualities.map(q => `<label class="pill" style="cursor:pointer"><input type="checkbox" name="q" value="${esc(q)}" ${allowed.has(q) ? 'checked' : ''}> ${esc(q)}</label>`).join('')}</div>
+      </div>
+      <div class="grid two">
+        <label class="field"><span>${tr('Minimum custom score')}</span><input type="number" name="min_score" value="${p?.min_score ?? 0}"></label>
+        <label class="field"><span>${tr('Upgrade until score')}</span><input type="number" name="cutoff_score" value="${p?.cutoff_score ?? 100}"></label>
+      </div>
+      <label class="field"><span>${tr('Preferred words (one per line, word:score)')}</span><textarea name="preferred_words" rows="3" placeholder="HDR10:25&#10;Atmos:15">${esc(prefText)}</textarea></label>
+      <label class="field"><span>${tr('Blocked words (comma-separated)')}</span><input type="text" name="blocked_words" value="${esc(blockText)}" placeholder="CAM, KORSUB"></label>
+      <label class="row" style="border:0;padding:4px 0"><div class="grow">${tr('Default profile')}</div><input type="checkbox" class="toggle" name="is_default" ${p?.is_default ? 'checked' : ''}></label>
+      <div class="btns">${p ? `<button class="btn danger" value="remove" formnovalidate style="margin-right:auto">${tr('Remove')}</button>` : ''}
+        <button class="btn" value="cancel" formnovalidate>${tr('Cancel')}</button>
+        <button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+      async (f, act) => {
+        if (act === 'remove') { await api(`/api/admin/arr-native/profiles/${p.id}`, { method: 'DELETE' }); toast(tr('Removed')); reload(); return; }
+        const qs = f.getAll('q');
+        const preferred_words = String(f.get('preferred_words') || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
+          const [w, s] = l.split(':'); return { word: (w || '').trim(), score: parseInt(s, 10) || 10 };
+        }).filter(x => x.word);
+        const blocked_words = String(f.get('blocked_words') || '').split(',').map(w => w.trim()).filter(Boolean);
+        const b = { name: f.get('name'), allowed_qualities: qs, cutoff_quality: f.get('cutoff_quality'),
+          upgrade_allowed: f.get('upgrade_allowed') === 'on', min_score: +f.get('min_score') || 0, cutoff_score: +f.get('cutoff_score') || 0,
+          preferred_words, blocked_words, min_size_mb_per_min: 0, max_size_mb_per_min: 0, is_default: f.get('is_default') === 'on' };
+        await api(p ? `/api/admin/arr-native/profiles/${p.id}` : '/api/admin/arr-native/profiles', { method: p ? 'PUT' : 'POST', body: b });
+        toast(tr('Saved')); reload();
+      });
+  };
+
+  $('#add-idx').onclick = () => editIndexer(null);
+  body.querySelectorAll('[data-eidx]').forEach(b => b.onclick = () => editIndexer(indexers.find(x => x.id == b.dataset.eidx)));
+  $('#add-cli').onclick = () => editClient(null);
+  body.querySelectorAll('[data-ecli]').forEach(b => b.onclick = () => editClient(clients.find(x => x.id == b.dataset.ecli)));
+  $('#add-prof').onclick = () => editProfile(null);
+  body.querySelectorAll('[data-eprof]').forEach(b => b.onclick = () => editProfile(profiles.find(x => x.id == b.dataset.eprof)));
+  body.querySelectorAll('[data-dex]').forEach(b => b.onclick = async () => {
+    await api(`/api/admin/arr-native/exclusions/${b.dataset.dex}`, { method: 'DELETE' });
+    toast(tr('Removed')); reload();
+  });
 }
 
 /* ---------- the moonlit sea: sign-in and Overview ---------- */

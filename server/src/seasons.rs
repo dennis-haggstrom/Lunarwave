@@ -79,7 +79,15 @@ pub async fn list(s: &AppState, tmdb_id: i64) -> Result<Vec<Season>, sqlx::Error
             }
             Err(e) => tracing::warn!("seasons of {tmdb_id}: {e:#}"),
         }
-        if let Some(sonarr) = &s.sonarr {
+        if crate::media_arr::shows_active(s).await {
+            if let Some(theirs) = crate::media_arr::seasons_info(s, tmdb_id).await {
+                counts = theirs
+                    .iter()
+                    .map(|t| (t.number, t.episodes.filter(|c| *c > 0).or_else(|| counts.get(&t.number).copied().flatten())))
+                    .collect();
+                followed = theirs.iter().filter(|t| t.monitored).map(|t| t.number).collect();
+            }
+        } else if let Some(sonarr) = &s.sonarr {
             let asked = async {
                 match tmdb.tvdb_id(tmdb_id).await? {
                     Some(tvdb) => sonarr.seasons(tvdb).await,

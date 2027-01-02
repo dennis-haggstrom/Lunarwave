@@ -98,6 +98,9 @@ async fn main() -> anyhow::Result<()> {
     // Radarr/Sonarr webhooks: scan right after an import.
     tokio::spawn(palantiri_server::api_hooks::rescan_loop(state.clone()));
 
+    // Built-in Radarr/Sonarr: poll download clients, import finished downloads, RSS sync.
+    tokio::spawn(palantiri_server::media_arr::run_forever(state.clone()));
+
     // Requests: every 5 minutes, see whether anything asked for has arrived.
     let bg = state.clone();
     tokio::spawn(async move {

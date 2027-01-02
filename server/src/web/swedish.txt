@@ -908,3 +908,148 @@ Ask for 1 season⇒Önska 1 säsong
 Ask for {0} seasons⇒Önska {0} säsonger
 Ask for more seasons⇒Önska fler säsonger
 Seasons: {0}⇒Säsonger: {0}
+{0} d⇒{0} d
+{0} of {1} episodes⇒{0} av {1} avsnitt
+{0} releases found⇒{0} utgåvor hittades
+{0} seeders⇒{0} källor
+← Shows⇒← Serier
+Add download client⇒Lägg till nedladdningsklient
+Add exclusion when removing⇒Lägg till undantag vid borttagning
+Add film⇒Lägg till film
+Add indexer⇒Lägg till indexerare
+Add profile⇒Lägg till profil
+Add quality profile⇒Lägg till kvalitetsprofil
+Add show⇒Lägg till serie
+Add your indexers and download clients under Settings, then turn on built-in film or show management.⇒Lägg till dina indexerare och nedladdningsklienter under Inställningar, och slå sedan på inbyggd film- eller seriehantering.
+Air date⇒Sändningsdatum
+All⇒Alla
+Allow upgrades⇒Tillåt uppgraderingar
+Allowed qualities⇒Tillåtna kvaliteter
+Announced⇒Utannonserad
+API key⇒API-nyckel
+API key (leave empty to keep current)⇒API-nyckel (lämna tomt för att behålla nuvarande)
+API key (SABnzbd)⇒API-nyckel (SABnzbd)
+Blocked words (comma-separated)⇒Blockerade ord (kommaseparerade)
+Blocklist⇒Blockeringslista
+Built-in automation⇒Inbyggd automatisering
+Built-in film and show automation⇒Inbyggd automatisering för filmer och serier
+Built-in Radarr & Sonarr are turned off⇒Inbyggd Radarr och Sonarr är avstängda
+Built-in Radarr (Films)⇒Inbyggd Radarr (Filmer)
+Built-in Sonarr (Shows)⇒Inbyggd Sonarr (Serier)
+Client⇒Klient
+Completed⇒Klar
+Connected: {0}⇒Ansluten: {0}
+Cutoff: {0}⇒Gräns: {0}
+Default⇒Standard
+Default profile⇒Standardprofil
+Deleted⇒Raderad
+Digital release {0}⇒Digital premiär {0}
+Download clients⇒Nedladdningsklienter
+Downloaded⇒Nedladdad
+Downloads⇒Nedladdningar
+Edit⇒Redigera
+Edit download client⇒Redigera nedladdningsklient
+Edit indexer⇒Redigera indexerare
+Edit quality profile⇒Redigera kvalitetsprofil
+Enabled⇒Aktiverad
+Episode⇒Avsnitt
+Episode file⇒Avsnittsfil
+Event⇒Händelse
+Film added⇒Film tillagd
+Film categories⇒Filmkategorier
+Film category⇒Filmkategori
+Film file⇒Filmfil
+Film folder⇒Filmmapp
+Film root folder⇒Rotmapp för filmer
+Filter films…⇒Filtrera filmer…
+Filter shows…⇒Filtrera serier…
+Grab⇒Hämta
+Grabbed⇒Hämtad
+Grabbed {0}⇒Hämtade {0}
+Handle film requests, monitoring and imports inside Lunarwave⇒Hantera filmönskemål, bevakning och import direkt i Lunarwave
+Handle show requests, seasons and imports inside Lunarwave⇒Hantera serieönskemål, säsonger och import direkt i Lunarwave
+Hardlink / Copy⇒Hårdlänk / Kopiera
+Import exclusions⇒Importundantag
+Import now⇒Importera nu
+Imported⇒Importerad
+Importing⇒Importerar
+Indexer⇒Indexerare
+Indexers⇒Indexerare
+Last RSS sync {0}⇒Senaste RSS-synk {0}
+Local path (optional)⇒Lokal sökväg (valfritt)
+Minimum availability⇒Minsta tillgänglighet
+Minimum custom score⇒Minsta poäng
+Minimum seeders (torrents)⇒Minsta antal källor (torrents)
+Monitor new seasons⇒Bevaka nya säsonger
+Monitored⇒Bevakad
+Move⇒Flytta
+Naming templates⇒Namnmallar
+No blocklisted releases.⇒Inga blockerade utgåvor.
+No download clients yet. Add SABnzbd, NZBGet, qBittorrent or Transmission.⇒Inga nedladdningsklienter ännu. Lägg till SABnzbd, NZBGet, qBittorrent eller Transmission.
+No episodes loaded yet. Press Refresh to fetch seasons from TMDB.⇒Inga avsnitt inlästa ännu. Tryck på Uppdatera för att hämta säsonger från TMDB.
+No indexers yet. Add a Newznab or Torznab indexer (or Prowlarr endpoint).⇒Inga indexerare ännu. Lägg till en Newznab- eller Torznab-indexerare (eller Prowlarr).
+No matching release found⇒Ingen passande utgåva hittades
+No monitored films yet. Add a film or press Sync library to import your existing films.⇒Inga bevakade filmer ännu. Lägg till en film eller tryck på Synka biblioteket för att importera dina befintliga filmer.
+No monitored shows yet. Add a show or press Sync library to import your existing shows.⇒Inga bevakade serier ännu. Lägg till en serie eller tryck på Synka biblioteket för att importera dina befintliga serier.
+No releases found on your enabled indexers.⇒Inga utgåvor hittades på dina aktiverade indexerare.
+No RSS sync yet.⇒Ingen RSS-synk ännu.
+Nothing found.⇒Inget hittades.
+Open settings⇒Öppna inställningar
+Password (leave empty to keep)⇒Lösenord (lämna tomt för att behålla)
+Preferred words (one per line, word:score)⇒Önskade ord (ett per rad, ord:poäng)
+Priority⇒Prioritet
+qualities⇒kvaliteter
+quality⇒kvalitet
+Quality⇒Kvalitet
+Quality profile⇒Kvalitetsprofil
+Quality profiles⇒Kvalitetsprofiler
+Queued⇒I kö
+Redownload failed⇒Ladda ner misslyckade igen
+Refresh⇒Uppdatera
+Refresh queue⇒Uppdatera kö
+Refreshed⇒Uppdaterad
+Release⇒Utgåva
+Released⇒Släppt
+Releases⇒Utgåvor
+Remote path (optional)⇒Fjärrsökväg (valfritt)
+Remove completed from client⇒Ta bort slutförda från klienten
+Removed and blocklisted⇒Borttagen och blockerad
+Root folder⇒Rotmapp
+RSS sync⇒RSS-synk
+RSS sync finished ({0} grabbed)⇒RSS-synk klar ({0} hämtade)
+RSS sync interval (minutes)⇒Intervall för RSS-synk (minuter)
+Run RSS sync⇒Kör RSS-synk
+Score⇒Poäng
+Search finished ({0} grabbed)⇒Sökning klar ({0} hämtade)
+Search missing⇒Sök saknade
+Search season⇒Sök säsong
+Search TMDB…⇒Sök på TMDB…
+searched {0}⇒sökt {0}
+Searching indexers…⇒Söker hos indexerare…
+Searching…⇒Söker…
+Season folder⇒Säsongsmapp
+Sent to download client⇒Skickad till nedladdningsklient
+Show added⇒Serie tillagd
+Show categories⇒Seriekategorier
+Show category⇒Seriekategori
+Show folder⇒Seriemapp
+Show root folder⇒Rotmapp för serier
+Source⇒Källa
+Start searching right away⇒Börja söka direkt
+Status⇒Status
+Sync library⇒Synka biblioteket
+Synced {0} films and {1} shows⇒Synkade {0} filmer och {1} serier
+The download queue is empty.⇒Nedladdningskön är tom.
+Torrent import mode⇒Importläge för torrents
+Type⇒Typ
+Unblock⇒Avblockera
+Unblocked⇒Avblockerad
+Unreleased⇒Ej släppt
+Upgrade until (cutoff)⇒Uppgradera tills (gräns)
+Upgrade until score⇒Uppgradera till poäng
+Upgraded⇒Uppgraderad
+Upgrades off⇒Uppgraderingar av
+Upgrades on⇒Uppgraderingar på
+URL⇒Webbadress
+Use season folders⇒Använd säsongsmappar
+Usenet import mode⇒Importläge för Usenet

@@ -842,6 +842,12 @@ async fn audio_refetch(
             "only films can be fetched again for now".into(),
         ));
     };
+    if crate::media_arr::movies_active(&s).await {
+        crate::media_arr::refetch_movie(&s, tmdb)
+            .await
+            .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+        return Ok(StatusCode::ACCEPTED);
+    }
     let radarr = s
         .radarr
         .as_ref()
