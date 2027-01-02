@@ -87,6 +87,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::eye::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::arr_view::routes())
+        .merge(crate::media_arr::api::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
         .merge(crate::prepare::routes())
@@ -301,8 +302,8 @@ async fn health(State(s): State<AppState>, who: Result<CurrentUser, ApiError>) -
     let inside = match who {
         Ok(_) => Some(Inside {
             film_count: sqlx::query_scalar("SELECT COUNT(*) FROM movies WHERE missing = 0").fetch_one(&s.db).await?,
-            can_request_movies: s.radarr.is_some(),
-            can_request_shows: s.sonarr.is_some(),
+            can_request_movies: s.radarr.is_some() || crate::media_arr::movies_active(&s).await,
+            can_request_shows: s.sonarr.is_some() || crate::media_arr::shows_active(&s).await,
             converter: crate::media::hardware(&s.config).label(),
         }),
         Err(_) => None,

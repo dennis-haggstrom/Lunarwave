@@ -72,6 +72,9 @@ pub async fn drop_movie(s: &AppState, id: i64) -> Result<Removed, ApiError> {
     let stays = others.iter().any(|(t, name, y)| (t.is_some() && *t == tmdb_id) || (*y == year && plain(name) == plain(&title)));
     let mut film = Film::new(&path, &files, tmdb_id, &title, year, stays);
 
+    if let Some(t) = tmdb_id.filter(|_| !stays) {
+        let _ = crate::media_arr::remove_movie_by_tmdb(s, t, true).await;
+    }
     // Radarr first: nothing of the film may be on its way any more.
     let folder = film.folder.clone();
     let mut in_radarr = None;
@@ -388,6 +391,9 @@ async fn drop_show(s: &AppState, id: i64) -> Result<Removed, ApiError> {
             .await?;
     let (path, tmdb_id, title) = row.ok_or(ApiError::NotFound)?;
     let mut files = String::new();
+    if let Some(t) = tmdb_id {
+        let _ = crate::media_arr::remove_show_by_tmdb(s, t, true).await;
+    }
     if let (Some(sonarr), Some(tmdb), Some(t)) = (&s.sonarr, &s.tmdb, tmdb_id) {
         if let Some(tvdb) = tmdb.tvdb_id(t).await.ok().flatten() {
             if sonarr.remove_show(tvdb).await.map_err(|e| anyhow::anyhow!("Sonarr: {e:#}"))? {

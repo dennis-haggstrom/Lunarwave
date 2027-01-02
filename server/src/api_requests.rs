@@ -148,8 +148,8 @@ async fn discover(State(s): State<AppState>, CurrentUser(me, _): CurrentUser) ->
             popular_movies: annotate(&s, b).await?,
             popular_shows: annotate(&s, c).await?,
             upcoming: annotate(&s, d).await?,
-            can_request_movies: s.radarr.is_some(),
-            can_request_shows: s.sonarr.is_some(),
+            can_request_movies: s.radarr.is_some() || crate::media_arr::movies_active(&s).await,
+            can_request_shows: s.sonarr.is_some() || crate::media_arr::shows_active(&s).await,
         }));
     }
     let (a, b, c, d) = tokio::join!(
@@ -169,8 +169,8 @@ async fn discover(State(s): State<AppState>, CurrentUser(me, _): CurrentUser) ->
         popular_movies: annotate(&s, ok(b)).await?,
         popular_shows: annotate(&s, ok(c)).await?,
         upcoming: annotate(&s, ok(d)).await?,
-        can_request_movies: s.radarr.is_some(),
-        can_request_shows: s.sonarr.is_some(),
+        can_request_movies: s.radarr.is_some() || crate::media_arr::movies_active(&s).await,
+        can_request_shows: s.sonarr.is_some() || crate::media_arr::shows_active(&s).await,
     }))
 }
 
@@ -322,17 +322,22 @@ pub async fn open_for(s: &AppState, me: i64) -> Result<Vec<Request>, ApiError> {
     Ok(out)
 }
 
-/// What Radarr (by TMDB id) and Sonarr (by TVDB id) are downloading now.
+/// What Radarr (by TMDB id), Sonarr (by TVDB id), and the built-in manager
+/// (by TMDB id) are downloading now.
 #[derive(Clone, Default)]
 struct Busy {
     films: std::collections::HashMap<i64, f64>,
     shows: std::collections::HashMap<i64, f64>,
+    shows_tmdb: std::collections::HashMap<i64, f64>,
 }
 
 impl Busy {
     async fn progress(&self, s: &AppState, kind: &str, tmdb_id: i64) -> Option<f64> {
         if kind == "movie" {
             return self.films.get(&tmdb_id).copied();
+        }
+        if let Some(&p) = self.shows_tmdb.get(&tmdb_id) {
+            return Some(p);
         }
         if self.shows.is_empty() {
             return None;
@@ -352,8 +357,12 @@ async fn downloading(s: &AppState) -> Busy {
             return b.clone();
         }
     }
-    let (films, shows) = tokio::join!(queue(s.radarr.as_ref(), true), queue(s.sonarr.as_ref(), false));
-    let b = Busy { films, shows };
+    let ((mut films, shows), (native_films, shows_tmdb)) = tokio::join!(
+        async { tokio::join!(queue(s.radarr.as_ref(), true), queue(s.sonarr.as_ref(), false)) },
+        crate::media_arr::downloading_progress(s),
+    );
+    films.extend(native_films);
+    let b = Busy { films, shows, shows_tmdb };
     *last = Some((std::time::Instant::now(), b.clone()));
     b
 }
@@ -397,8 +406,9 @@ async fn show_seasons(
                 .bind(show)
                 .fetch_optional(&s.db)
                 .await?;
+            let shows_ok = s.sonarr.is_some() || crate::media_arr::shows_active(&s).await;
             match found.ok_or(ApiError::NotFound)?.0 {
-                Some(id) if s.sonarr.is_some() => id,
+                Some(id) if shows_ok => id,
                 _ => return Ok(Json(crate::seasons::Seasons { tmdb_id: 0, seasons: Vec::new() })),
             }
         }
@@ -559,11 +569,31 @@ pub async fn send(s: &AppState, id: i64) {
     };
     let result: anyhow::Result<bool> = async {
         if kind == "movie" {
+            if crate::media_arr::movies_active(s).await {
+                crate::media_arr::add_or_monitor_movie(s, tmdb_id, None, None, None, true, true).await?;
+                return Ok(true);
+            }
             let Some(radarr) = &s.radarr else {
                 return Ok(false);
             };
             radarr.add_movie(tmdb_id).await?;
         } else {
+            let parsed_seasons = seasons.map(|l| crate::seasons::parse(&l));
+            if crate::media_arr::shows_active(s).await {
+                crate::media_arr::add_or_monitor_show(
+                    s,
+                    tmdb_id,
+                    parsed_seasons.as_deref(),
+                    None,
+                    None,
+                    None,
+                    true,
+                    true,
+                    true,
+                )
+                .await?;
+                return Ok(true);
+            }
             let Some(sonarr) = &s.sonarr else {
                 return Ok(false);
             };
@@ -574,7 +604,7 @@ pub async fn send(s: &AppState, id: i64) {
             let tvdb = tmdb.tvdb_id(tmdb_id).await?.ok_or_else(|| {
                 anyhow::anyhow!("this show has no TVDB id yet, so Sonarr can't add it")
             })?;
-            sonarr.add_show(tvdb, seasons.map(|l| crate::seasons::parse(&l)).as_deref()).await?;
+            sonarr.add_show(tvdb, parsed_seasons.as_deref()).await?;
         }
         Ok(true)
     }
@@ -664,7 +694,10 @@ struct Services {
 
 /// For the Admin: are Radarr and Sonarr set up and reachable?
 async fn services(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResult<Services> {
-    let check = |c: Option<crate::arr::ArrClient>| async move {
+    let check = |c: Option<crate::arr::ArrClient>, native: bool| async move {
+        if native {
+            return (Some("Built-in".to_string()), None);
+        }
         match c {
             None => (None, Some("not set up".to_string())),
             Some(c) => match c.check().await {
@@ -673,8 +706,12 @@ async fn services(State(s): State<AppState>, AdminUser(_): AdminUser) -> ApiResu
             },
         }
     };
+    let (nm, ns) = tokio::join!(
+        crate::media_arr::movies_active(&s),
+        crate::media_arr::shows_active(&s),
+    );
     let ((radarr, radarr_error), (sonarr, sonarr_error)) =
-        tokio::join!(check(s.radarr.clone()), check(s.sonarr.clone()));
+        tokio::join!(check(s.radarr.clone(), nm), check(s.sonarr.clone(), ns));
     Ok(Json(Services {
         radarr,
         sonarr,
@@ -747,17 +784,26 @@ pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
             "failed" if error.as_deref().is_some_and(|e| e.contains("could not reach")) => send(s, *id).await,
             "sent" => {
                 let has = if kind == "movie" {
-                    match &s.radarr {
-                        Some(r) => r.movie_has_file(*tmdb_id).await.unwrap_or(false),
-                        None => false,
+                    if crate::media_arr::movies_active(s).await {
+                        crate::media_arr::movie_has_file(s, *tmdb_id).await
+                    } else {
+                        match &s.radarr {
+                            Some(r) => r.movie_has_file(*tmdb_id).await.unwrap_or(false),
+                            None => false,
+                        }
                     }
                 } else {
-                    match (&s.sonarr, &s.tmdb) {
-                        (Some(sonarr), Some(tmdb)) => match tmdb.tvdb_id(*tmdb_id).await {
-                            Ok(Some(tvdb)) => sonarr.show_has_files(tvdb, seasons.as_deref().map(crate::seasons::parse).as_deref()).await.unwrap_or(false),
+                    let parsed_seasons = seasons.as_deref().map(crate::seasons::parse);
+                    if crate::media_arr::shows_active(s).await {
+                        crate::media_arr::show_has_files(s, *tmdb_id, parsed_seasons.as_deref()).await
+                    } else {
+                        match (&s.sonarr, &s.tmdb) {
+                            (Some(sonarr), Some(tmdb)) => match tmdb.tvdb_id(*tmdb_id).await {
+                                Ok(Some(tvdb)) => sonarr.show_has_files(tvdb, parsed_seasons.as_deref()).await.unwrap_or(false),
+                                _ => false,
+                            },
                             _ => false,
-                        },
-                        _ => false,
+                        }
                     }
                 };
                 // Once each: a file the library can't recognise would

@@ -282,8 +282,8 @@ async fn overview(State(s): State<AppState>, _: AdminUser) -> ApiResult<Overview
         counts,
         disks,
         watching,
-        radarr: s.radarr.is_some(),
-        sonarr: s.sonarr.is_some(),
+        radarr: s.radarr.is_some() || crate::media_arr::movies_active(&s).await,
+        sonarr: s.sonarr.is_some() || crate::media_arr::shows_active(&s).await,
         tmdb: s.tmdb.is_some(),
         system: system().await,
         health: {

@@ -36,6 +36,7 @@ pub mod launcher;
 pub mod look;
 pub mod markers;
 pub mod media;
+pub mod media_arr;
 pub mod names;
 pub mod ocr;
 pub mod originals;
@@ -158,6 +159,7 @@ impl AppState {
         processing::add_hevc_flow(&state.db).await?;
         processing::add_quality_flow(&state.db).await?;
         processing::add_tested_flow(&state.db).await?;
+        media_arr::seed(&state.db).await?;
         state.ensure_admin().await?;
         Ok(state)
     }

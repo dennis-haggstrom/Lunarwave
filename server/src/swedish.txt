@@ -254,3 +254,12 @@ the picture reached {0} of 100, and {1} is the limit⇒bilden nådde {0} av 100,
 the picture could not be compared with it⇒bilden inte gick att jämföra med det
 The original of {0} could not be deleted from the recycle bin: {1}⇒Originalet till {0} gick inte att radera från papperskorgen: {1}
 not rows of the Home page⇒det är inte rader på startsidan
+the address must start with http:// or https://⇒adressen måste börja med http:// eller https://
+indexer did not answer: {0}⇒indexeraren svarade inte: {0}
+download client did not answer: {0}⇒nedladdningsklienten svarade inte: {0}
+pick at least one quality⇒välj minst en kvalitet
+at least one quality profile must remain⇒minst en kvalitetsprofil måste finnas kvar
+Grabbed {0} ({1}) via {2}.⇒Hämtade {0} ({1}) via {2}.
+Download failed for {0}: {1}.⇒Nedladdningen misslyckades för {0}: {1}.
+Imported {0} ({1} episodes).⇒Importerade {0} ({1} avsnitt).
+Imported {0} ({1}).⇒Importerade {0} ({1}).
