@@ -1,10 +1,12 @@
 //! Download clients for built-in Radarr/Sonarr:
 //! SABnzbd, NZBGet, qBittorrent, and Transmission.
 
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Result, anyhow, bail};
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+use super::indexer::scrub_secrets;
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow)]
 pub struct DownloadClient {
@@ -88,12 +90,24 @@ fn http() -> reqwest::Client {
         .expect("http client")
 }
 
+fn clean_err(c: &DownloadClient, label: &str, err: impl std::fmt::Display) -> anyhow::Error {
+    let scrubbed = scrub_secrets(&err.to_string(), &[c.api_key.trim(), c.password.as_str()]);
+    anyhow!("{label}: {scrubbed}")
+}
+
+fn check_status(name: &str, status: reqwest::StatusCode) -> Result<()> {
+    if !status.is_success() {
+        bail!("{name} HTTP {status}");
+    }
+    Ok(())
+}
+
 /// Tests connectivity and returns the client's version label.
 pub async fn test_client(c: &DownloadClient) -> Result<String> {
     let base = c.url.trim().trim_end_matches('/');
     match c.kind.as_str() {
         "sabnzbd" => {
-            let v: Value = http()
+            let res = http()
                 .get(format!("{base}/api"))
                 .query(&[
                     ("mode", "version"),
@@ -102,10 +116,9 @@ pub async fn test_client(c: &DownloadClient) -> Result<String> {
                 ])
                 .send()
                 .await
-                .context("could not reach SABnzbd")?
-                .error_for_status()?
-                .json()
-                .await?;
+                .map_err(|e| clean_err(c, "could not reach SABnzbd", e))?;
+            check_status("SABnzbd", res.status())?;
+            let v: Value = res.json().await.map_err(|e| clean_err(c, "SABnzbd", e))?;
             let ver = v["version"].as_str().ok_or_else(|| anyhow!("unexpected SABnzbd answer"))?;
             Ok(format!("SABnzbd {ver}"))
         }
@@ -120,13 +133,12 @@ pub async fn test_client(c: &DownloadClient) -> Result<String> {
             if let Some(ck) = cookie {
                 req = req.header("Cookie", ck);
             }
-            let ver = req
+            let res = req
                 .send()
                 .await
-                .context("could not reach qBittorrent")?
-                .error_for_status()?
-                .text()
-                .await?;
+                .map_err(|e| clean_err(c, "could not reach qBittorrent", e))?;
+            check_status("qBittorrent", res.status())?;
+            let ver = res.text().await.map_err(|e| clean_err(c, "qBittorrent", e))?;
             Ok(format!("qBittorrent {}", ver.trim()))
         }
         "transmission" => {
@@ -160,17 +172,20 @@ pub async fn add_download(
             if !cat.is_empty() {
                 params.push(("cat", cat.to_string()));
             }
-            let v: Value = http()
+            let res = http()
                 .post(format!("{base}/api"))
                 .form(&params)
                 .send()
                 .await
-                .context("could not reach SABnzbd")?
-                .error_for_status()?
-                .json()
-                .await?;
+                .map_err(|e| clean_err(c, "could not reach SABnzbd", e))?;
+            check_status("SABnzbd", res.status())?;
+            let v: Value = res.json().await.map_err(|e| clean_err(c, "SABnzbd", e))?;
             if v["status"].as_bool() == Some(false) {
-                bail!("SABnzbd: {}", v["error"].as_str().unwrap_or("rejected"));
+                let err = scrub_secrets(
+                    v["error"].as_str().unwrap_or("rejected"),
+                    &[c.api_key.trim(), c.password.as_str()],
+                );
+                bail!("SABnzbd: {err}");
             }
             let id = v["nzo_ids"]
                 .as_array()
@@ -218,10 +233,8 @@ pub async fn add_download(
             let res = req
                 .send()
                 .await
-                .context("could not reach qBittorrent")?;
-            if !res.status().is_success() {
-                bail!("qBittorrent HTTP {}", res.status());
-            }
+                .map_err(|e| clean_err(c, "could not reach qBittorrent", e))?;
+            check_status("qBittorrent", res.status())?;
             let body = res.text().await.unwrap_or_default();
             if body.trim().eq_ignore_ascii_case("Fails.") {
                 bail!("qBittorrent rejected the torrent");
@@ -262,9 +275,12 @@ pub async fn poll_items(c: &DownloadClient) -> Result<Vec<ClientItem>> {
                     ("apikey", c.api_key.trim()),
                 ])
                 .send();
-            let (q_res, h_res) = tokio::try_join!(q_req, h_req).context("could not reach SABnzbd")?;
-            let qv: Value = q_res.error_for_status()?.json().await?;
-            let hv: Value = h_res.error_for_status()?.json().await?;
+            let (q_res, h_res) = tokio::try_join!(q_req, h_req)
+                .map_err(|e| clean_err(c, "could not reach SABnzbd", e))?;
+            check_status("SABnzbd", q_res.status())?;
+            check_status("SABnzbd", h_res.status())?;
+            let qv: Value = q_res.json().await.map_err(|e| clean_err(c, "SABnzbd", e))?;
+            let hv: Value = h_res.json().await.map_err(|e| clean_err(c, "SABnzbd", e))?;
             let mut items = Vec::new();
             for s in qv["queue"]["slots"].as_array().into_iter().flatten() {
                 let mb = s["mb"].as_str().and_then(|x| x.parse::<f64>().ok()).unwrap_or(0.0);
@@ -389,13 +405,12 @@ pub async fn poll_items(c: &DownloadClient) -> Result<Vec<ClientItem>> {
             if let Some(ck) = cookie {
                 req = req.header("Cookie", ck);
             }
-            let list: Value = req
+            let res = req
                 .send()
                 .await
-                .context("could not reach qBittorrent")?
-                .error_for_status()?
-                .json()
-                .await?;
+                .map_err(|e| clean_err(c, "could not reach qBittorrent", e))?;
+            check_status("qBittorrent", res.status())?;
+            let list: Value = res.json().await.map_err(|e| clean_err(c, "qBittorrent", e))?;
             let mut items = Vec::new();
             for t in list.as_array().into_iter().flatten() {
                 let progress = t["progress"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
@@ -552,15 +567,18 @@ async fn nzbget_rpc(c: &DownloadClient, method: &str, params: Value) -> Result<V
         let cred = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", c.username, c.password));
         req = req.header("Authorization", format!("Basic {cred}"));
     }
-    let v: Value = req
+    let res = req
         .send()
         .await
-        .context("could not reach NZBGet")?
-        .error_for_status()?
-        .json()
-        .await?;
+        .map_err(|e| clean_err(c, "could not reach NZBGet", e))?;
+    check_status("NZBGet", res.status())?;
+    let v: Value = res.json().await.map_err(|e| clean_err(c, "NZBGet", e))?;
     if !v["error"].is_null() {
-        bail!("NZBGet: {}", v["error"]["message"].as_str().unwrap_or("RPC error"));
+        let err = scrub_secrets(
+            v["error"]["message"].as_str().unwrap_or("RPC error"),
+            &[c.api_key.trim(), c.password.as_str()],
+        );
+        bail!("NZBGet: {err}");
     }
     Ok(v["result"].clone())
 }
@@ -575,7 +593,7 @@ async fn qbit_login(c: &DownloadClient) -> Result<Option<String>> {
         .form(&[("username", c.username.as_str()), ("password", c.password.as_str())])
         .send()
         .await
-        .context("could not reach qBittorrent")?;
+        .map_err(|e| clean_err(c, "could not reach qBittorrent", e))?;
     let cookie = res
         .headers()
         .get_all(reqwest::header::SET_COOKIE)
@@ -616,7 +634,10 @@ async fn transmission_rpc(c: &DownloadClient, method: &str, args: Value) -> Resu
         if let Some(id) = &sid {
             req = req.header("X-Transmission-Session-Id", id);
         }
-        let res = req.send().await.context("could not reach Transmission")?;
+        let res = req
+            .send()
+            .await
+            .map_err(|e| clean_err(c, "could not reach Transmission", e))?;
         if res.status().as_u16() == 409 {
             sid = res
                 .headers()
@@ -625,9 +646,14 @@ async fn transmission_rpc(c: &DownloadClient, method: &str, args: Value) -> Resu
                 .map(str::to_string);
             continue;
         }
-        let v: Value = res.error_for_status()?.json().await?;
+        check_status("Transmission", res.status())?;
+        let v: Value = res.json().await.map_err(|e| clean_err(c, "Transmission", e))?;
         if v["result"].as_str() != Some("success") {
-            bail!("Transmission: {}", v["result"].as_str().unwrap_or("error"));
+            let err = scrub_secrets(
+                v["result"].as_str().unwrap_or("error"),
+                &[c.api_key.trim(), c.password.as_str()],
+            );
+            bail!("Transmission: {err}");
         }
         return Ok(v);
     }

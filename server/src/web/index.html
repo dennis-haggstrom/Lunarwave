@@ -2687,10 +2687,9 @@ function openReleaseModal(title, url, grabBase, onGrabbed) {
       try {
         await api('/api/admin/arr-native/grab', { method: 'POST', body: {
           ...grabBase,
+          release_id: r.release_id,
           season_number: grabBase.season_number ?? r.season ?? null,
-          episode_numbers: (grabBase.episode_numbers && grabBase.episode_numbers.length) ? grabBase.episode_numbers : (r.episodes || []),
-          release_title: r.title, download_url: r.download_url, protocol: r.protocol,
-          indexer_name: r.indexer_name, quality: r.quality, score: r.custom_score, size_bytes: r.size_bytes
+          episode_numbers: (grabBase.episode_numbers && grabBase.episode_numbers.length) ? grabBase.episode_numbers : (r.episodes || [])
         }});
         toast(tr('Sent to download client'));
         $('#dlg').close();

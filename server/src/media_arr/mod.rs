@@ -14,7 +14,8 @@ pub mod scorer;
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::time::Duration;
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{Result, anyhow, bail};
 use serde::{Deserialize, Serialize};
@@ -25,6 +26,105 @@ use client::DownloadClient;
 use importer::ImportConfig;
 use indexer::{Indexer, IndexerRelease};
 use scorer::{PreferredWord, QualityProfile, ScoredRelease, Target};
+
+/// Server-side cache of recent interactive search results so download URLs
+/// (which often embed indexer API keys) never leave the server.
+#[derive(Clone)]
+struct CachedRelease {
+    download_url: String,
+    release_title: String,
+    protocol: String,
+    indexer_name: String,
+    quality: String,
+    score: i32,
+    size_bytes: i64,
+    season: Option<i64>,
+    episodes: Vec<i64>,
+    stored_at: Instant,
+}
+
+const RELEASE_CACHE_TTL: Duration = Duration::from_secs(30 * 60);
+const RELEASE_CACHE_MAX: usize = 2000;
+static RELEASE_CACHE: LazyLock<Mutex<HashMap<String, CachedRelease>>> = LazyLock::new(Default::default);
+
+fn cache_releases(list: &mut [ScoredRelease]) {
+    let mut cache = RELEASE_CACHE.lock().unwrap();
+    let now_i = Instant::now();
+    if cache.len() >= RELEASE_CACHE_MAX {
+        cache.retain(|_, v| now_i.duration_since(v.stored_at) < RELEASE_CACHE_TTL);
+        if cache.len() >= RELEASE_CACHE_MAX {
+            cache.clear();
+        }
+    }
+    for r in list.iter_mut() {
+        let token = crate::auth::new_token()[..24].to_string();
+        cache.insert(
+            token.clone(),
+            CachedRelease {
+                download_url: r.download_url.clone(),
+                release_title: r.title.clone(),
+                protocol: r.protocol.clone(),
+                indexer_name: r.indexer_name.clone(),
+                quality: r.quality.clone(),
+                score: r.custom_score,
+                size_bytes: r.size_bytes,
+                season: r.season,
+                episodes: r.episodes.clone(),
+                stored_at: now_i,
+            },
+        );
+        r.release_id = token;
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ManualGrabInput {
+    pub release_id: String,
+    pub kind: String,
+    pub tmdb_id: i64,
+    pub title: String,
+    pub movie_id: Option<i64>,
+    pub show_id: Option<i64>,
+    pub season_number: Option<i64>,
+    #[serde(default)]
+    pub episode_numbers: Vec<i64>,
+}
+
+/// Resolves an opaque `release_id` from the server-side search cache and grabs it.
+pub async fn grab_cached_release(s: &AppState, input: ManualGrabInput) -> Result<i64> {
+    let cached = {
+        let mut cache = RELEASE_CACHE.lock().unwrap();
+        let now_i = Instant::now();
+        cache.retain(|_, v| now_i.duration_since(v.stored_at) < RELEASE_CACHE_TTL);
+        cache.get(&input.release_id).cloned()
+    }
+    .ok_or_else(|| anyhow!("that release search expired; search again first"))?;
+    let episodes = if !input.episode_numbers.is_empty() {
+        input.episode_numbers
+    } else {
+        cached.episodes
+    };
+    grab_release(
+        s,
+        GrabInput {
+            kind: input.kind,
+            tmdb_id: input.tmdb_id,
+            title: input.title,
+            movie_id: input.movie_id,
+            show_id: input.show_id,
+            season_number: input.season_number.or(cached.season),
+            episode_numbers: episodes,
+            release_title: cached.release_title,
+            download_url: cached.download_url,
+            protocol: cached.protocol,
+            indexer_name: cached.indexer_name,
+            quality: cached.quality,
+            score: cached.score,
+            size_bytes: cached.size_bytes,
+        },
+    )
+    .await
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ArrSettings {
@@ -100,12 +200,14 @@ pub async fn seed(db: &SqlitePool) -> Result<()> {
         return Ok(());
     }
     let t = now();
+    // Upgrades default to off (0) on built-in profiles so existing/converted
+    // files are never replaced until an Admin explicitly turns upgrades on.
     let defaults = [
         (
             "HD / 4K (Balanced)",
             vec!["WEBDL-1080p", "Bluray-1080p", "WEBDL-2160p", "Bluray-2160p", "Remux-2160p"],
             "Bluray-2160p",
-            1,
+            0,
             0,
             100,
             vec![
@@ -120,7 +222,7 @@ pub async fn seed(db: &SqlitePool) -> Result<()> {
             "Ultra-HD (2160p)",
             vec!["WEBRip-2160p", "WEBDL-2160p", "Bluray-2160p", "Remux-2160p"],
             "Remux-2160p",
-            1,
+            0,
             0,
             100,
             vec![
@@ -134,7 +236,7 @@ pub async fn seed(db: &SqlitePool) -> Result<()> {
             "HD-1080p",
             vec!["HDTV-1080p", "WEBRip-1080p", "WEBDL-1080p", "Bluray-1080p", "Remux-1080p"],
             "Bluray-1080p",
-            1,
+            0,
             0,
             50,
             vec![],
@@ -160,7 +262,7 @@ pub async fn seed(db: &SqlitePool) -> Result<()> {
                 "Remux-2160p",
             ],
             "Bluray-1080p",
-            1,
+            0,
             0,
             0,
             vec![],
@@ -637,7 +739,9 @@ pub async fn search_movie_releases(s: &AppState, movie_id: i64) -> Result<Vec<Sc
         .bind(movie_id)
         .execute(&s.db)
         .await;
-    Ok(scorer::evaluate_releases(all, &target, &profile, &blocklist, &min_seeders))
+    let mut scored = scorer::evaluate_releases(all, &target, &profile, &blocklist, &min_seeders);
+    cache_releases(&mut scored);
+    Ok(scored)
 }
 
 /// Automatically searches and grabs the best approved release for a movie.
@@ -1073,7 +1177,9 @@ pub async fn search_show_releases(
         .bind(show_id)
         .execute(&s.db)
         .await;
-    Ok(scorer::evaluate_releases(all, &target, &profile, &blocklist, &min_seeders))
+    let mut scored = scorer::evaluate_releases(all, &target, &profile, &blocklist, &min_seeders);
+    cache_releases(&mut scored);
+    Ok(scored)
 }
 
 /// Searches for a specific season: prefers a season pack when multiple aired
@@ -1317,10 +1423,20 @@ pub async fn grab_release(s: &AppState, input: GrabInput) -> Result<i64> {
         )
     })?;
     let movies = input.kind == "movie";
+    // Check free space on the target library disk before starting a download.
+    if input.size_bytes > 0 {
+        let settings = get_settings(s).await?;
+        let target_dir = if movies {
+            Path::new(&settings.movie_root_folder)
+        } else {
+            Path::new(&settings.show_root_folder)
+        };
+        importer::check_free_space(target_dir, input.size_bytes as u64, "the library disk").await?;
+    }
     let ext_id = client::add_download(&client, &input.download_url, &input.release_title, movies)
         .await
         .map_err(|e| {
-            let msg = format!("{e:#}");
+            let msg = indexer::scrub_secrets(&format!("{e:#}"), &[client.api_key.trim(), client.password.as_str()]);
             let db = s.db.clone();
             let cid = client.id;
             let msg_clone = msg.clone();
@@ -1331,7 +1447,7 @@ pub async fn grab_release(s: &AppState, input: GrabInput) -> Result<i64> {
                     .execute(&db)
                     .await;
             });
-            e
+            anyhow!("{msg}")
         })?;
     let _ = sqlx::query("UPDATE arr_clients SET last_error = NULL WHERE id = ?")
         .bind(client.id)
@@ -1470,7 +1586,7 @@ pub async fn poll_queue_and_import(s: &AppState) -> Result<()> {
                 by_client.insert(c.id, (c, items));
             }
             Err(e) => {
-                let msg = format!("{e:#}");
+                let msg = indexer::scrub_secrets(&format!("{e:#}"), &[c.api_key.trim(), c.password.as_str()]);
                 let _ = sqlx::query("UPDATE arr_clients SET last_error = ? WHERE id = ?")
                     .bind(&msg)
                     .bind(c.id)
@@ -2061,10 +2177,12 @@ pub async fn sync_library(s: &AppState) -> Result<(usize, usize)> {
     for m in movies {
         let q = parser::parse_release(&m.path).quality;
         let q_opt = (q != "Unknown").then_some(q);
+        // Existing library films default to unmonitored (0) so syncing the
+        // library never triggers automatic upgrades over already-converted files.
         let res = sqlx::query(
             "INSERT INTO arr_movies \
              (tmdb_id, title, year, overview, poster_path, backdrop_path, release_date, runtime_min, monitored, quality_profile_id, root_folder, status, has_file, file_path, current_quality, size_bytes, added_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'downloaded', 1, ?, ?, ?, ?, ?) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 'downloaded', 1, ?, ?, ?, ?, ?) \
              ON CONFLICT(tmdb_id) DO UPDATE SET \
                has_file = 1, status = 'downloaded', file_path = excluded.file_path, \
                current_quality = COALESCE(arr_movies.current_quality, excluded.current_quality), \
@@ -2120,10 +2238,12 @@ pub async fn sync_library(s: &AppState) -> Result<(usize, usize)> {
         let arr_show_id = if let Some(id) = existed {
             id
         } else {
+            // Existing library shows default to unmonitored (0) until the Admin
+            // chooses which shows to monitor for future episodes/upgrades.
             let (id,): (i64,) = sqlx::query_as(
                 "INSERT INTO arr_shows \
                  (tmdb_id, title, year, overview, poster_path, backdrop_path, monitored, monitor_new_seasons, season_folder, quality_profile_id, root_folder, added_at, updated_at) \
-                 VALUES (?, ?, ?, ?, ?, ?, 1, 1, 1, ?, ?, ?, ?) RETURNING id",
+                 VALUES (?, ?, ?, ?, ?, ?, 0, 0, 1, ?, ?, ?, ?) RETURNING id",
             )
             .bind(sh.tmdb_id)
             .bind(&sh.title)
@@ -2141,7 +2261,7 @@ pub async fn sync_library(s: &AppState) -> Result<(usize, usize)> {
             id
         };
 
-        // Sync known library episodes into arr_episodes.
+        // Sync known library episodes into arr_episodes (unmonitored by default).
         let eps: Vec<(i64, i64, Option<String>, String, i64)> = sqlx::query_as(
             "SELECT season, episode, title, path, COALESCE(size_bytes, 0) FROM episodes WHERE show_id = ? AND missing = 0",
         )
@@ -2153,7 +2273,7 @@ pub async fn sync_library(s: &AppState) -> Result<(usize, usize)> {
                 continue;
             }
             let _ = sqlx::query(
-                "INSERT OR IGNORE INTO arr_seasons (show_id, season_number, monitored) VALUES (?, ?, 1)",
+                "INSERT OR IGNORE INTO arr_seasons (show_id, season_number, monitored) VALUES (?, ?, 0)",
             )
             .bind(arr_show_id)
             .bind(sn)
@@ -2163,7 +2283,7 @@ pub async fn sync_library(s: &AppState) -> Result<(usize, usize)> {
             let q_opt = (q != "Unknown").then_some(q);
             let _ = sqlx::query(
                 "INSERT INTO arr_episodes (show_id, season_number, episode_number, title, monitored, has_file, file_path, current_quality, size_bytes) \
-                 VALUES (?, ?, ?, ?, 1, 1, ?, ?, ?) \
+                 VALUES (?, ?, ?, ?, 0, 1, ?, ?, ?) \
                  ON CONFLICT(show_id, season_number, episode_number) DO UPDATE SET \
                    has_file = 1, file_path = excluded.file_path, \
                    current_quality = COALESCE(arr_episodes.current_quality, excluded.current_quality), \
@@ -2388,13 +2508,13 @@ mod tests {
             <item>
               <title>Arrival.2016.1080p.WEB-DL-LOW</title>
               <guid>g1</guid>
-              <enclosure url="http://idx.invalid/1.nzb" length="5000000000" type="application/x-nzb"/>
+              <enclosure url="http://idx.invalid/1.nzb" length="5000000" type="application/x-nzb"/>
               <newznab:attr name="tmdbid" value="329865"/>
             </item>
             <item>
               <title>Arrival.2016.2160p.BluRay.HDR10-GRP</title>
               <guid>g2</guid>
-              <enclosure url="http://idx.invalid/2.nzb" length="20000000000" type="application/x-nzb"/>
+              <enclosure url="http://idx.invalid/2.nzb" length="20000000" type="application/x-nzb"/>
               <newznab:attr name="tmdbid" value="329865"/>
             </item>
           </channel>
@@ -2530,5 +2650,190 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(exc, 1);
+    }
+
+    #[tokio::test]
+    async fn sync_library_leaves_existing_files_unmonitored_and_protects_converted_films() {
+        let (s, _dir) = crate::library_tests::state().await;
+        let t = now();
+        // Existing converted film (no quality tag in filename) and existing show/episode.
+        sqlx::query("INSERT INTO movies (path, title, year, tmdb_id, size_bytes, added_at) VALUES ('/media/movies/Dune (2021)/Dune (2021).mkv', 'Dune', 2021, 438631, 5000000000, ?)")
+            .bind(&t)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO shows (id, path, title, year, tmdb_id, added_at) VALUES (1, '/media/tv/Andor (2022)', 'Andor', 2022, 83867, ?)")
+            .bind(&t)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO episodes (show_id, path, season, episode, title, size_bytes, added_at) VALUES (1, '/media/tv/Andor (2022)/Season 01/Andor - S01E01.mkv', 1, 1, 'Kassa', 1000000000, ?)")
+            .bind(&t)
+            .execute(&s.db)
+            .await
+            .unwrap();
+
+        let (m_count, s_count) = sync_library(&s).await.unwrap();
+        assert_eq!((m_count, s_count), (1, 1));
+
+        let m_mon: bool = sqlx::query_scalar("SELECT monitored FROM arr_movies WHERE tmdb_id = 438631")
+            .fetch_one(&s.db)
+            .await
+            .unwrap();
+        let sh_mon: bool = sqlx::query_scalar("SELECT monitored FROM arr_shows WHERE tmdb_id = 83867")
+            .fetch_one(&s.db)
+            .await
+            .unwrap();
+        let ep_mon: bool = sqlx::query_scalar("SELECT monitored FROM arr_episodes WHERE season_number = 1 AND episode_number = 1")
+            .fetch_one(&s.db)
+            .await
+            .unwrap();
+        assert!(!m_mon, "synced existing movie must default to unmonitored");
+        assert!(!sh_mon, "synced existing show must default to unmonitored");
+        assert!(!ep_mon, "synced existing episode must default to unmonitored");
+
+        // Even with upgrades explicitly turned on, a file with unknown/converted quality is never auto-upgraded.
+        let mut prof = profile_by_id(&s.db, None).await.unwrap();
+        prof.upgrade_allowed = true;
+        let target = Target::Movie {
+            tmdb_id: 438631,
+            imdb_id: None,
+            title: "Dune",
+            year: Some(2021),
+            runtime_min: Some(155),
+            has_file: true,
+            current_quality: None,
+            current_score: 0,
+        };
+        let rel = IndexerRelease {
+            indexer_id: 1,
+            indexer_name: "Geek".into(),
+            protocol: "usenet".into(),
+            title: "Dune.2021.2160p.BluRay.REMUX.HDR10-GRP".into(),
+            guid: "g".into(),
+            download_url: "http://idx.invalid/x".into(),
+            info_url: None,
+            size_bytes: 50_000_000_000,
+            seeders: None,
+            peers: None,
+            age_days: Some(1),
+            published_at: None,
+            tmdb_id: Some(438631),
+            imdb_id: None,
+            tvdb_id: None,
+        };
+        let scored = scorer::evaluate_releases(vec![rel], &target, &prof, &HashSet::new(), &HashMap::new());
+        assert!(!scored[0].approved, "unknown/converted existing file must never be auto-upgraded");
+    }
+
+    #[tokio::test]
+    async fn keys_never_leak_in_releases_or_client_errors_and_disk_space_is_checked() {
+        let (s, dir) = crate::library_tests::state().await;
+        let t = now();
+        let idx_secret = "INDEXER_SECRET_KEY_987654";
+        let sab_secret = "SAB_SUPER_SECRET_KEY_123456";
+
+        // Mock indexer embedding its API key in enclosure URL and guid.
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0" xmlns:newznab="http://www.newznab.com/DTD/2010/feeds/attributes/">
+              <channel>
+                <item>
+                  <title>Arrival.2016.2160p.BluRay.HDR10-GRP</title>
+                  <guid>https://idx.example/details?id=1&amp;apikey={idx_secret}</guid>
+                  <enclosure url="https://idx.example/get?id=1&amp;apikey={idx_secret}" length="10000000" type="application/x-nzb"/>
+                  <newznab:attr name="tmdbid" value="329865"/>
+                </item>
+              </channel>
+            </rss>"#
+        );
+        let idx_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let idx_url = format!("http://{}", idx_listener.local_addr().unwrap());
+        let idx_app = Router::new().route("/api", get(move || async move { xml }));
+        tokio::spawn(async move { axum::serve(idx_listener, idx_app).await.unwrap() });
+
+        sqlx::query(
+            "INSERT INTO arr_indexers (name, kind, url, api_key, created_at, updated_at) VALUES ('SecretIdx', 'newznab', ?, ?, ?, ?)",
+        )
+        .bind(&idx_url)
+        .bind(idx_secret)
+        .bind(&t)
+        .bind(&t)
+        .execute(&s.db)
+        .await
+        .unwrap();
+
+        let prof_id = default_profile_id(&s.db).await;
+        let (movie_id,): (i64,) = sqlx::query_as(
+            "INSERT INTO arr_movies (tmdb_id, title, year, quality_profile_id, root_folder, added_at, updated_at) VALUES (329865, 'Arrival', 2016, ?, ?, ?, ?) RETURNING id",
+        )
+        .bind(prof_id)
+        .bind(dir.path().to_string_lossy().to_string())
+        .bind(&t)
+        .bind(&t)
+        .fetch_one(&s.db)
+        .await
+        .unwrap();
+
+        let admin: i64 = sqlx::query_scalar("SELECT id FROM users LIMIT 1").fetch_one(&s.db).await.unwrap();
+        sqlx::query("INSERT INTO sessions (token, user_id, device, created_at) VALUES (?, ?, 'test', ?)")
+            .bind(crate::auth::stored("tok2"))
+            .bind(admin)
+            .bind(&t)
+            .execute(&s.db)
+            .await
+            .unwrap();
+        let router = crate::api::router(s.clone());
+
+        // 1. /releases must return an opaque release_id and NEVER leak indexer API key or download_url.
+        let req = axum::http::Request::builder()
+            .uri(format!("/api/admin/arr-native/movies/{movie_id}/releases"))
+            .header("authorization", "Bearer tok2")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1))))
+            .body(axum::body::Body::empty())
+            .unwrap();
+        let res = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 200);
+        let text = String::from_utf8_lossy(&http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes()).into_owned();
+        assert!(!text.contains(idx_secret), "indexer key leaked in /releases: {text}");
+        assert!(!text.contains("download_url"), "download_url should not be serialized: {text}");
+        assert!(text.contains("\"release_id\":"), "expected opaque release_id in {text}");
+
+        // 2. SABnzbd test failure (unreachable port) must NEVER leak SABnzbd API key.
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .uri("/api/admin/arr-native/clients/test")
+            .header("authorization", "Bearer tok2")
+            .header("content-type", "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1))))
+            .body(axum::body::Body::from(
+                json!({ "kind": "sabnzbd", "url": "http://127.0.0.1:9", "api_key": sab_secret }).to_string(),
+            ))
+            .unwrap();
+        let res = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 400);
+        let err_text = String::from_utf8_lossy(&http_body_util::BodyExt::collect(res.into_body()).await.unwrap().to_bytes()).into_owned();
+        assert!(!err_text.contains(sab_secret), "SABnzbd key leaked in error: {err_text}");
+        assert!(!err_text.contains("apikey="), "query param leaked in error: {err_text}");
+
+        // 3. Client URL with embedded credentials or query string must be rejected.
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .uri("/api/admin/arr-native/clients")
+            .header("authorization", "Bearer tok2")
+            .header("content-type", "application/json")
+            .extension(axum::extract::ConnectInfo(std::net::SocketAddr::from(([127, 0, 0, 1], 1))))
+            .body(axum::body::Body::from(
+                json!({ "name": "Bad", "kind": "sabnzbd", "url": format!("http://127.0.0.1:8080/api?apikey={sab_secret}") }).to_string(),
+            ))
+            .unwrap();
+        let res = router.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), 400);
+
+        // 4. Disk space check rejects an impossibly large download (when `df` is present on Unix).
+        if crate::api_admin::disk(dir.path()).await.is_some() {
+            let err = importer::check_free_space(dir.path(), u64::MAX / 2, "the library disk").await;
+            assert!(err.is_err(), "expected disk space check to reject oversized file");
+        }
     }
 }

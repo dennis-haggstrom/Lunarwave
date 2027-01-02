@@ -60,12 +60,18 @@ pub enum Target<'a> {
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ScoredRelease {
+    /// Server-side opaque token used by POST /api/admin/arr-native/grab so
+    /// download URLs (which contain indexer API keys) never leave the server.
+    pub release_id: String,
     pub indexer_id: i64,
     pub indexer_name: String,
     pub protocol: String,
     pub title: String,
+    #[serde(skip_serializing)]
     pub guid: String,
+    #[serde(skip_serializing)]
     pub download_url: String,
+    #[serde(skip_serializing)]
     pub info_url: Option<String>,
     pub size_bytes: i64,
     pub seeders: Option<i64>,
@@ -241,10 +247,14 @@ fn evaluate_one(
     let q_rank = quality_rank(&parsed.quality);
     let mut is_upgrade = false;
     if has_file {
+        let cur_rank = current_quality.map(quality_rank).unwrap_or(0);
         if !profile.upgrade_allowed {
             rejections.push("Upgrades are turned off for this profile".into());
+        } else if cur_rank == 0 {
+            // Existing files with unknown quality (for example already-converted
+            // library files) are never automatically overwritten.
+            rejections.push("Existing file quality is unknown; upgrades skipped to protect existing files".into());
         } else {
-            let cur_rank = current_quality.map(quality_rank).unwrap_or(0);
             let cutoff_rank = quality_rank(&profile.cutoff_quality);
             let already_at_cutoff = cur_rank >= cutoff_rank && current_score >= profile.cutoff_score;
             if already_at_cutoff {
@@ -264,6 +274,7 @@ fn evaluate_one(
     let approved = rejections.is_empty();
 
     ScoredRelease {
+        release_id: String::new(),
         indexer_id: rel.indexer_id,
         indexer_name: rel.indexer_name,
         protocol: rel.protocol,

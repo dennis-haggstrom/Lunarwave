@@ -11,7 +11,7 @@ use super::client::{self, DownloadClient};
 use super::indexer::{self, Indexer};
 use super::parser::ALL_QUALITIES;
 use super::scorer::{PreferredWord, QualityProfile};
-use super::{ArrSettings, GrabInput};
+use super::{ArrSettings, ManualGrabInput};
 use crate::auth::AdminUser;
 use crate::error::ApiError;
 use crate::{AppState, now};
@@ -151,6 +151,13 @@ fn validate_url(url: &str) -> Result<String, ApiError> {
     let u = url.trim().trim_end_matches('/').to_string();
     if !(u.starts_with("http://") || u.starts_with("https://")) {
         return Err(ApiError::BadRequest("the address must start with http:// or https://".into()));
+    }
+    let after_scheme = u.split_once("://").map(|x| x.1).unwrap_or("");
+    let authority = after_scheme.split('/').next().unwrap_or("");
+    if authority.contains('@') || u.contains('?') {
+        return Err(ApiError::BadRequest(
+            "put usernames, passwords and API keys in their own fields, not in the address".into(),
+        ));
     }
     Ok(u)
 }
@@ -537,7 +544,10 @@ async fn test_client(
     };
     match client::test_client(&probe).await {
         Ok(label) => Ok(Json(json!({ "ok": true, "label": label }))),
-        Err(e) => Err(ApiError::BadRequest(format!("download client did not answer: {e:#}"))),
+        Err(e) => Err(ApiError::BadRequest(format!(
+            "download client did not answer: {}",
+            indexer::scrub_secrets(&format!("{e:#}"), &[probe.api_key.trim(), probe.password.as_str()])
+        ))),
     }
 }
 
@@ -1268,9 +1278,9 @@ async fn show_releases(
 async fn manual_grab(
     State(s): State<AppState>,
     _: AdminUser,
-    Json(input): Json<GrabInput>,
+    Json(input): Json<ManualGrabInput>,
 ) -> ApiResult<Value> {
-    let id = super::grab_release(&s, input)
+    let id = super::grab_cached_release(&s, input)
         .await
         .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
     Ok(Json(json!({ "id": id })))

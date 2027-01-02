@@ -3,7 +3,9 @@
 
 use anyhow::{Context, Result, bail};
 use quick_xml::events::Event;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use time::OffsetDateTime;
 use time::format_description::well_known::{Rfc2822, Rfc3339};
 
@@ -74,13 +76,47 @@ fn endpoint(url: &str) -> String {
     }
 }
 
+/// Strips URL credentials/queries, magnet links, named tokens/keys, and any
+/// explicit secret strings so keys never leak into errors, logs, or JSON.
+pub fn scrub_secrets(msg: &str, secrets: &[&str]) -> String {
+    static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)\b([a-z][a-z0-9+.-]*://)(?:[^\s/?#"'<>]*@)?([^\s/?#"'<>@]*)[^\s"'<>]*"#)
+            .unwrap()
+    });
+    static MAGNET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bmagnet:\S+").unwrap());
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)\b((?:x-)?api[-_ ]?key|(?:torrent[-_]?)?pass(?:key|word|wd)?|(?:[a-z]+[-_])?token|rsskey|secret|user(?:name)?|authorization|cookie)(["']?\s*[=:]\s*["']?)(?:(?:bearer|basic)\s+)?[^\s"'&,;]+"#)
+            .unwrap()
+    });
+    let mut out = ADDRESS.replace_all(msg, "$1$2").into_owned();
+    out = MAGNET.replace_all(&out, "magnet").into_owned();
+    out = NAMED.replace_all(&out, "$1$2***").into_owned();
+    for secret in secrets {
+        let s = secret.trim();
+        if s.len() >= 4 {
+            out = out.replace(s, "***");
+            let encoded: String = s
+                .bytes()
+                .flat_map(|b| {
+                    if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+                        vec![b as char]
+                    } else {
+                        format!("%{b:02X}").chars().collect()
+                    }
+                })
+                .collect();
+            if encoded != s {
+                out = out.replace(&encoded, "***");
+                out = out.replace(&encoded.to_ascii_lowercase(), "***");
+            }
+        }
+    }
+    out
+}
+
 /// Strips API keys from error messages so they never appear in logs or the UI.
 pub fn redact(msg: &str, key: &str) -> String {
-    let mut s = msg.to_string();
-    if key.len() >= 4 {
-        s = s.replace(key, "***");
-    }
-    s
+    scrub_secrets(msg, &[key])
 }
 
 /// Tests an indexer using `?t=caps` and returns its reported name/summary.
@@ -101,7 +137,7 @@ pub async fn test_indexer(url: &str, api_key: &str) -> Result<String> {
         bail!("HTTP {status}");
     }
     if let Some(err) = xml_error(&body) {
-        bail!("{err}");
+        bail!("{}", redact(&err, api_key));
     }
     if !body.contains("<caps") && !body.contains("<rss") {
         bail!("unexpected response from indexer");
@@ -226,12 +262,16 @@ async fn query_feed(idx: &Indexer, params: &[(&str, String)]) -> Result<Vec<Inde
         .await
         .map_err(|e| anyhow::anyhow!("{}", redact(&e.to_string(), &idx.api_key)))?;
     let status = res.status();
-    let body = res.text().await.context("read indexer response")?;
+    let body = res
+        .text()
+        .await
+        .map_err(|e| anyhow::anyhow!("{}", redact(&e.to_string(), &idx.api_key)))
+        .context("read indexer response")?;
     if !status.is_success() {
         bail!("HTTP {status}");
     }
     if let Some(err) = xml_error(&body) {
-        bail!("{err}");
+        bail!("{}", redact(&err, &idx.api_key));
     }
     parse_rss(&body, idx)
 }

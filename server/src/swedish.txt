@@ -263,3 +263,5 @@ Grabbed {0} ({1}) via {2}.⇒Hämtade {0} ({1}) via {2}.
 Download failed for {0}: {1}.⇒Nedladdningen misslyckades för {0}: {1}.
 Imported {0} ({1} episodes).⇒Importerade {0} ({1} avsnitt).
 Imported {0} ({1}).⇒Importerade {0} ({1}).
+put usernames, passwords and API keys in their own fields, not in the address⇒skriv användarnamn, lösenord och API-nycklar i sina egna fält, inte i adressen
+that release search expired; search again first⇒den utgåvesökningen har gått ut; sök igen först
