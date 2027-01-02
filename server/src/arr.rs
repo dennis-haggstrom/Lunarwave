@@ -348,12 +348,40 @@ impl ArrClient {
 
     /// Adds a show by its TVDB id (Sonarr's own id) with every season
     /// monitored, and starts searching for episodes.
-    pub async fn add_show(&self, tvdb_id: i64) -> Result<()> {
+    /// The seasons Sonarr knows of a show, and which of them it follows.
+    pub async fn seasons(&self, tvdb_id: i64) -> Result<Vec<ArrSeason>> {
+        let mut found = self.get("series", &[("tvdbId", tvdb_id.to_string())]).await?;
+        let have = found.as_array().is_some_and(|a| !a.is_empty());
+        if !have {
+            found = self.get("series/lookup", &[("term", format!("tvdb:{tvdb_id}"))]).await?;
+        }
+        let series = &found[0];
+        let followed = have && series["monitored"].as_bool() == Some(true);
+        Ok(series["seasons"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| {
+                Some(ArrSeason {
+                    number: s["seasonNumber"].as_i64()?,
+                    monitored: followed && s["monitored"].as_bool() == Some(true),
+                    episodes: s["statistics"]["totalEpisodeCount"].as_i64(),
+                })
+            })
+            .collect())
+    }
+
+    /// Adds a show, or more of one Sonarr has. With `picked`, those seasons
+    /// are fetched; none of the others is turned off or removed.
+    pub async fn add_show(&self, tvdb_id: i64, picked: Option<&[i64]>) -> Result<()> {
         self.lift_exclusion(false, tvdb_id).await;
         let existing = self
             .get("series", &[("tvdbId", tvdb_id.to_string())])
             .await?;
         if let Some(have) = existing.as_array().and_then(|a| a.first()) {
+            if let Some(picked) = picked {
+                return self.add_seasons(have, picked).await;
+            }
             if have["statistics"]["episodeFileCount"].as_i64().unwrap_or(0) > 0 {
                 return Ok(());
             }
@@ -395,16 +423,22 @@ impl ArrClient {
                 series["languageProfileId"] = json!(id);
             }
         }
+        let newest = newest_season(&series);
         if let Some(seasons) = series["seasons"].as_array_mut() {
             for s in seasons {
-                let specials = s["seasonNumber"].as_i64() == Some(0);
-                s["monitored"] = json!(!specials);
+                let n = s["seasonNumber"].as_i64().unwrap_or(0);
+                s["monitored"] = json!(n != 0 && picked.is_none_or(|p| p.contains(&n)));
             }
         }
-        series["addOptions"] = json!({
-            "searchForMissingEpisodes": true,
-            "monitor": "all",
-        });
+        series["addOptions"] = match picked {
+            // "monitor" would overrule the seasons picked above.
+            Some(picked) => {
+                // Seasons still to come: only for those who want the newest.
+                series["monitorNewItems"] = json!(if newest.is_some_and(|n| picked.contains(&n)) { "all" } else { "none" });
+                json!({ "searchForMissingEpisodes": true })
+            }
+            None => json!({ "searchForMissingEpisodes": true, "monitor": "all" }),
+        };
         self.post("series", &series).await?;
         Ok(())
     }
@@ -511,16 +545,61 @@ impl ArrClient {
     }
 
     /// Whether Sonarr has at least one episode of the show.
-    pub async fn show_has_files(&self, tvdb_id: i64) -> Result<bool> {
+    /// Turns these seasons on for a show Sonarr has, and searches for them.
+    async fn add_seasons(&self, have: &Value, picked: &[i64]) -> Result<()> {
+        let id = have["id"].as_i64().ok_or_else(|| anyhow!("no Sonarr id"))?;
+        let mut series = have.clone();
+        let was_followed = have["monitored"].as_bool() == Some(true);
+        let newest = newest_season(have);
+        series["monitored"] = json!(true);
+        if newest.is_some_and(|n| picked.contains(&n)) && series.get("monitorNewItems").is_some() {
+            series["monitorNewItems"] = json!("all");
+        }
+        if let Some(seasons) = series["seasons"].as_array_mut() {
+            for s in seasons {
+                let on = s["seasonNumber"].as_i64().is_some_and(|n| picked.contains(&n));
+                // A show nobody followed starts again with only what was picked.
+                if on || !was_followed {
+                    s["monitored"] = json!(on);
+                }
+            }
+        }
+        if series != *have {
+            self.put(&format!("series/{id}"), &series).await?;
+        }
+        for n in picked {
+            self.post("command", &json!({ "name": "SeasonSearch", "seriesId": id, "seasonNumber": n })).await?;
+        }
+        Ok(())
+    }
+
+    /// Whether anything of the show (or of these seasons) is downloaded.
+    pub async fn show_has_files(&self, tvdb_id: i64, seasons: Option<&[i64]>) -> Result<bool> {
         let list = self
             .get("series", &[("tvdbId", tvdb_id.to_string())])
             .await?;
         Ok(list
             .as_array()
             .and_then(|a| a.first())
-            .and_then(|s| s["statistics"]["episodeFileCount"].as_i64())
-            .is_some_and(|n| n > 0))
+            .is_some_and(|series| match seasons {
+                None => series["statistics"]["episodeFileCount"].as_i64().is_some_and(|n| n > 0),
+                Some(picked) => series["seasons"].as_array().into_iter().flatten().any(|s| {
+                    s["seasonNumber"].as_i64().is_some_and(|n| picked.contains(&n))
+                        && s["statistics"]["episodeFileCount"].as_i64().is_some_and(|n| n > 0)
+                }),
+            }))
     }
+}
+
+/// One season as Sonarr has it.
+pub struct ArrSeason {
+    pub number: i64,
+    pub monitored: bool,
+    pub episodes: Option<i64>,
+}
+
+fn newest_season(series: &Value) -> Option<i64> {
+    series["seasons"].as_array()?.iter().filter_map(|s| s["seasonNumber"].as_i64()).max()
 }
 
 /// What Radarr/Sonarr says about a file it was asked to import and left.
@@ -817,7 +896,7 @@ mod tests {
         let arr = super::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None });
         arr.add_movie(1).await.unwrap();
         arr.add_movie(2).await.unwrap();
-        arr.add_show(3).await.unwrap();
+        arr.add_show(3, None).await.unwrap();
         let asked = asked.lock().unwrap();
         assert_eq!(asked.iter().map(|a| a.0.as_str()).collect::<Vec<_>>(), ["PUT /api/v3/movie/7", "POST /api/v3/command", "PUT /api/v3/series/9", "POST /api/v3/command"]);
         assert_eq!(asked[0].1["monitored"], true);

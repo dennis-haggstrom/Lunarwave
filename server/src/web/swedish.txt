@@ -897,3 +897,14 @@ In the library, checking sound and subtitles⇒I biblioteket, ljud och undertext
 Ready⇒Klar
 Couldn't be converted⇒Gick inte att konvertera
 More⇒Mer
+Which seasons?⇒Vilka säsonger?
+All seasons⇒Alla säsonger
+Already asked for⇒Redan önskad
+{0} of {1} episodes here⇒{0} av {1} avsnitt finns
+1 episode⇒1 avsnitt
+{0} episodes⇒{0} avsnitt
+Pick a season⇒Välj en säsong
+Ask for 1 season⇒Önska 1 säsong
+Ask for {0} seasons⇒Önska {0} säsonger
+Ask for more seasons⇒Önska fler säsonger
+Seasons: {0}⇒Säsonger: {0}

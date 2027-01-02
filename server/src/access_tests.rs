@@ -143,6 +143,7 @@ const MEMBER: &[&str] = &[
     "GET /api/requests",
     "POST /api/requests",
     "GET /api/requests/arrived",
+    "GET /api/requests/seasons",
     "DELETE /api/requests/{id}",
     "POST /api/requests/{id}/seen",
     "GET /api/search",
@@ -380,4 +381,78 @@ async fn lists_are_sent_once() {
     // Nobody gets one without signing in, whatever they claim to have.
     let r = Request::builder().uri("/api/movies").header("if-none-match", tag).body(Body::empty()).unwrap();
     assert_eq!(t.app.clone().oneshot(r).await.unwrap().status(), 401);
+}
+
+/// A show with one season here: the others can be asked for, and asking
+/// turns nothing else off.
+#[tokio::test]
+async fn seasons_are_picked_and_added() {
+    use axum::{extract::State, http::{Method, Uri}};
+    use std::sync::{Arc, Mutex};
+    type Asked = Arc<Mutex<Vec<(String, Value)>>>;
+    async fn answer(State(asked): State<Asked>, m: Method, uri: Uri, body: String) -> axum::Json<Value> {
+        if m != Method::GET {
+            asked.lock().unwrap().push((format!("{m} {}", uri.path()), serde_json::from_str(&body).unwrap()));
+        }
+        axum::Json(match uri.path() {
+            "/tmdb/tv/5" => json!({ "id": 5, "name": "Long Show", "first_air_date": "2010-01-01", "seasons": [
+                { "season_number": 0, "episode_count": 3 }, { "season_number": 1, "episode_count": 2 },
+                { "season_number": 2, "episode_count": 10 }, { "season_number": 3, "episode_count": 10 }] }),
+            "/tmdb/tv/5/external_ids" => json!({ "tvdb_id": 50 }),
+            "/api/v3/series" if m == Method::GET => json!([{ "id": 9, "monitored": false, "statistics": { "episodeFileCount": 2 },
+                "seasons": [{ "seasonNumber": 1, "monitored": true }, { "seasonNumber": 2, "monitored": false }, { "seasonNumber": 3, "monitored": false }] }]),
+            _ => json!({}),
+        })
+    }
+    let asked = Asked::default();
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", l.local_addr().unwrap());
+    let fake = Router::new().fallback(answer).with_state(asked.clone());
+    tokio::spawn(async move { axum::serve(l, fake).await.unwrap() });
+
+    let mut t = T::new().await;
+    t.s.tmdb = Some(crate::tmdb::Tmdb::new("k".into(), format!("{url}/tmdb"), format!("{url}/img")));
+    t.s.sonarr = Some(crate::arr::ArrClient::new(crate::config::Arr { url, key: "k".into(), root_folder: None, quality_profile: None }));
+    t.app = crate::api::router(t.s.clone());
+    let me = t.sign_in("Admin", "the keeper's password").await;
+    for q in [
+        "INSERT INTO shows (id, path, title, tmdb_id, added_at) VALUES (1, '/x/s', 'Long Show', 5, '2026')",
+        "INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES (1, 1, '/x/s/1.mkv', 1, 1, 1, '2026')",
+        "INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES (2, 1, '/x/s/2.mkv', 1, 2, 1, '2026')",
+    ] {
+        sqlx::query(q).execute(&t.s.db).await.unwrap();
+    }
+    let states = |r: &Value| r["seasons"].as_array().unwrap().iter().map(|s| s["state"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    let (st, r) = t.ask("GET", "/api/requests/seasons?show_id=1", &me, Value::Null).await;
+    assert_eq!((st, r["tmdb_id"].as_i64()), (200, Some(5)), "{r}");
+    assert_eq!(states(&r), ["here", "open", "open"]);
+
+    // Without naming seasons, a show that is here can't be asked for again.
+    let (st, _) = t.ask("POST", "/api/requests", &me, json!({"kind": "show", "tmdb_id": 5})).await;
+    assert_eq!(st, 400);
+    let (st, r) = t.ask("POST", "/api/requests", &me, json!({"kind": "show", "tmdb_id": 5, "seasons": [1, 2]})).await;
+    assert_eq!((st, r["seasons"].as_str(), r["status"].as_str()), (201, Some("2"), Some("sent")), "{r}");
+    {
+        let mut asked = asked.lock().unwrap();
+        assert_eq!(asked[0].1["monitored"], true);
+        // Nobody followed it, so only what was picked is on now.
+        assert_eq!(asked[0].1["seasons"], json!([{ "seasonNumber": 1, "monitored": false }, { "seasonNumber": 2, "monitored": true }, { "seasonNumber": 3, "monitored": false }]));
+        assert_eq!(asked[1].1, json!({ "name": "SeasonSearch", "seriesId": 9, "seasonNumber": 2 }));
+        asked.clear();
+    }
+    // Then one more: the first pick stays.
+    let (_, r) = t.ask("POST", "/api/requests", &me, json!({"kind": "show", "tmdb_id": 5, "seasons": [3]})).await;
+    assert_eq!(r["seasons"].as_str(), Some("2,3"), "{r}");
+
+    // It has arrived once an episode of those seasons is here.
+    crate::api_requests::mark_arrived(&t.s).await.unwrap();
+    let status = || sqlx::query_scalar::<_, String>("SELECT status FROM requests").fetch_one(&t.s.db);
+    assert_eq!(status().await.unwrap(), "sent");
+    sqlx::query("INSERT INTO episodes (id, show_id, path, season, episode, size_bytes, added_at) VALUES (3, 1, '/x/s/3.mkv', 2, 1, 1, '2026')")
+        .execute(&t.s.db).await.unwrap();
+    crate::api_requests::mark_arrived(&t.s).await.unwrap();
+    assert_eq!(status().await.unwrap(), "available");
+    // A new round after that lists only the new pick.
+    let (_, r) = t.ask("POST", "/api/requests", &me, json!({"kind": "show", "tmdb_id": 5, "seasons": [3]})).await;
+    assert_eq!((r["seasons"].as_str(), r["status"].as_str()), (Some("3"), Some("sent")), "{r}");
 }

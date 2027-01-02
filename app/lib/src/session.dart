@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'dart:async';
+import 'dart:typed_data';
 import 'dart:convert';
 import 'dart:io' show IOException, InternetAddress, InternetAddressType;
 
@@ -531,8 +532,13 @@ class Session extends ChangeNotifier {
       api.discoverRow(baseUrl: serverUrl, token: token!, name: name, page: page);
   Future<List<api.FoundItem>> search(String query) => api.search(baseUrl: serverUrl, token: token!, query: query);
   Future<List<api.RequestInfo>> requests() => api.requests(baseUrl: serverUrl, token: token!);
-  Future<api.RequestInfo> request(api.FoundItem item) =>
-      api.makeRequest(baseUrl: serverUrl, token: token!, isShow: item.isShow, tmdbId: item.tmdbId);
+  Future<api.RequestInfo> request(api.FoundItem item, {List<int>? seasons}) => _request(item.isShow, item.tmdbId, seasons);
+  Future<api.RequestInfo> requestSeasons(int tmdbId, List<int> seasons) => _request(true, tmdbId, seasons);
+  Future<api.RequestInfo> _request(bool isShow, int tmdbId, List<int>? seasons) => api.makeRequest(
+      baseUrl: serverUrl, token: token!, isShow: isShow, tmdbId: tmdbId, seasons: seasons == null ? null : Int32List.fromList(seasons));
+  /// The seasons of a show, by its TMDB number or its id in the library.
+  Future<api.ShowSeasonsView> showSeasons({int? tmdbId, int? showId}) =>
+      api.showSeasons(baseUrl: serverUrl, token: token!, tmdbId: tmdbId, showId: showId);
   Future<void> removeRequest(int id) => api.removeRequest(baseUrl: serverUrl, token: token!, id: id);
   Future<api.RequestInfo> retryRequest(int id) => api.retryRequest(baseUrl: serverUrl, token: token!, id: id);
   Future<List<api.RequestInfo>> arrived() => api.arrivedRequests(baseUrl: serverUrl, token: token!);

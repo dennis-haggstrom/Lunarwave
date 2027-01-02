@@ -18,6 +18,7 @@ import 'look_button.dart';
 import 'player.dart';
 import 'backdrop.dart';
 import 'screen_scale.dart';
+import 'season_picker.dart';
 import 'wave.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -67,6 +68,37 @@ class _ShowPageState extends State<ShowPage> {
     super.didChangeDependencies();
     if (_page == null) _load();
     if (_more == null) _loadMore();
+    if (_seasonsToAsk == null) _loadSeasonsToAsk();
+  }
+
+  /// The seasons of this show, for asking for those that aren't here.
+  ShowSeasonsView? _seasonsToAsk;
+
+  Future<void> _loadSeasonsToAsk() async {
+    final s = SessionScope.read(context);
+    if (s.token == null) return;
+    try {
+      final r = await s.showSeasons(showId: widget.show.id);
+      if (mounted) setState(() => _seasonsToAsk = r);
+    } catch (_) {
+      // An older server: no button.
+    }
+  }
+
+  bool get _canAskSeasons => _seasonsToAsk?.seasons.any(canPick) ?? false;
+
+  Future<void> _askSeasons(String title) async {
+    final of = _seasonsToAsk!;
+    final picked = await pickSeasons(context, title, of.seasons);
+    if (picked == null || !mounted) return;
+    final s = SessionScope.read(context);
+    final bar = ScaffoldMessenger.of(context);
+    await orSay(context, () async {
+      final r = await s.requestSeasons(of.tmdbId, picked);
+      bar.showSnackBar(SnackBar(
+          content: Text(r.status == 'failed' ? r.error ?? tr('Couldn\u2019t send') : tr('Asked for. It shows up here when it has downloaded.'))));
+    });
+    await _loadSeasonsToAsk();
   }
 
   Future<void> _loadMore() async {
@@ -212,6 +244,7 @@ class _ShowPageState extends State<ShowPage> {
                 showMoreSheet(context, show.title, [
                   if (missing.isNotEmpty)
                     (Icons.download_rounded, tr('Download {0}', [_seasonName(season!.season)]), () => downloadEpisodes(context, missing, _seasonName(season.season))),
+                  if (_canAskSeasons) (Icons.add_rounded, tr('Ask for more seasons'), () => _askSeasons(show.title)),
                   if (trailer != null) (Icons.smart_display_outlined, tr('Trailer'), () => openTrailer(context, trailer)),
                   (
                     Mine.instance.rating('show', show.id) == -1 ? Icons.thumb_down_rounded : Icons.thumb_down_outlined,
@@ -292,6 +325,7 @@ class _ShowPageState extends State<ShowPage> {
                 MyListButton(kind: 'show', id: show.id, look: look),
                 LookButton(look: look, on: all, icon: Icons.check_rounded, label: all ? tr('All watched') : tr('Mark all watched'), onPressed: () => _toggleAll(show)),
                 FollowButton(showId: show.id, look: look),
+                if (_canAskSeasons) LookButton(look: look, icon: Icons.add_rounded, label: tr('More seasons'), onPressed: () => _askSeasons(show.title)),
                 if (show.trailer != null)
                   LookButton(look: look, icon: Icons.smart_display_outlined, label: tr('Trailer'), onPressed: () => openTrailer(context, show.trailer!)),
                 ThumbButton(kind: 'show', id: show.id, look: look),
@@ -481,6 +515,12 @@ class _ShowPageState extends State<ShowPage> {
                               ),
                               MyListButton(kind: 'show', id: show.id),
                               FollowButton(showId: show.id),
+                              if (_canAskSeasons)
+                                OutlinedButton.icon(
+                                  onPressed: () => _askSeasons(show.title),
+                                  icon: const Icon(Icons.add_rounded),
+                                  label: Text(tr('Ask for more seasons')),
+                                ),
                               if (season != null && Downloads.supported)
                                 SeasonDownloadButton(
                                     episodes: season.episodes, label: season.season == 0 ? tr('Specials') : tr('Season {0}', [season.season])),

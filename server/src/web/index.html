@@ -1722,7 +1722,7 @@ async function requests(main) {
   const label = { requested: tr('Asked for'), sent: tr('Requested'), downloading: tr('Downloading'), preparing: tr('Getting ready'), available: tr('Here'), failed: tr('Problem') };
   main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Requests')}</h1><span class="sub">${me.is_admin ? tr('Everything the family asked for') : tr('What has been asked for')}</span></div>
     ${list.length ? `<div class="list">${list.map(r => `<div class="item"><div class="poster" style="${r.poster_url ? `background-image:url('${esc(r.poster_url)}?w=160')` : ''}"></div>
-      <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? tr('Film') : tr('Show')}</span>
+      <div style="flex:1;min-width:0"><b>${esc(r.title)}</b> <span class="muted">${r.year ?? ''} · ${r.kind === 'movie' ? tr('Film') : tr('Show')}</span>${r.seasons ? `<div class="small">${tr('Seasons: {0}', [esc(r.seasons.replace(/,/g, ', '))])}</div>` : ''}
         <div class="muted small">${esc(r.requested_by)} · ${ago(r.created_at)}${r.error ? ` · <span style="color:#ffb59e">${esc(r.error)}</span>` : ''}</div>${r.status !== 'downloading' && out(r) ? `<div class="small" style="color:var(--quiet)">${esc(out(r))}</div>` : ''}</div>
       <span class="pill"><i class="dot ${r.status === 'available' ? '' : 'off'}" ${r.status === 'failed' ? 'style="background:var(--ember)"' : ''}></i>${label[r.status] || esc(r.status)}</span>
       ${r.status === 'failed' && (r.mine || me.is_admin) ? `<button class="btn small" data-retry="${r.id}">${tr('Try again')}</button>` : ''}

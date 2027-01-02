@@ -77,6 +77,13 @@ body { margin: 0; background: #08090d; color: #f2f2f4; font-family: Inter, sans-
 .card .seen svg { display: block; width: 1.5rem; height: 1.5rem; }
 .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 1.6rem .8rem .7rem; font-size: .95rem; background: linear-gradient(0deg, rgba(0,0,0,.85), rgba(0,0,0,0)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card.f.focus { transform: scale(1.07); box-shadow: 0 0 0 .22rem #fff, 0 1rem 2rem rgba(0,0,0,.6); }
+.picker { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(8,9,13,.96); z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.picker h2 { font-size: 2rem; margin: 0 0 .3rem; } .picker .sub2 { color: #b9c0d2; margin-bottom: 1.4rem; font-size: 1.1rem; }
+.picker .list { width: 34rem; max-height: 55vh; overflow-y: auto; padding: .6rem; }
+.picker .list .btn { display: flex; width: 100%; box-sizing: border-box; margin-bottom: .5rem; }
+.picker .list .btn small { margin-left: auto; font-weight: 500; font-size: .95rem; opacity: .7; }
+.picker .btn.off { opacity: .45; }
+.picker .btns { margin-top: 1.4rem; }
 .btns { display: flex; gap: 1rem; margin-top: 1.6rem; flex-wrap: wrap; }
 .btn { padding: .85rem 1.7rem; border-radius: 3rem; background: rgba(255,255,255,.12); font-size: 1.15rem; font-weight: 600; display: inline-flex; align-items: center; gap: .6rem; }
 .btn.main { background: #f2f2f4; color: #08090d; }
@@ -682,21 +689,97 @@ function openFound(it, can) {
   var b = page(it, it.kind === 'show');
   var back = tab;
   onBack = function () { go(back); };
+  var show = it.kind === 'show';
+  var known = show && can.show ? api('/api/requests/seasons?tmdb_id=' + it.tmdb_id).then(function (r) { return r.seasons; }).catch(function () { return []; }) : Promise.resolve([]);
   if (it.request_id) {
     b.appendChild(el('<div class="btn">' + esc(it.request_status === 'failed' ? tr('The request failed') : tr('Already requested')) + '</div>'));
     b.appendChild(act(el('<div class="btn main">' + tr('Back') + '</div>'), function () { go(back); }));
+    known.then(function (seasons) { if (b.parentNode && seasons.some(canPick)) b.appendChild(moreBtn(it.title, it.tmdb_id, seasons)); });
   } else if (can[it.kind === 'show' ? 'show' : 'movie']) {
     var r = act(el('<div class="btn main">' + tr('＋ Request {0}', [it.kind === 'show' ? tr('the show') : tr('the film')]) + '</div>'), function () {
-      r.textContent = tr('Requesting…');
-      api('/api/requests', { method: 'POST', body: { kind: it.kind === 'show' ? 'show' : 'movie', tmdb_id: it.tmdb_id } })
-        .then(function () { toast(tr('Requested. It shows up in your library when it has downloaded.')); r.textContent = tr('✓ Requested'); })
-        .catch(function (e) { toast(e.message); r.textContent = tr('Try again'); });
+      var ask = function (picked) {
+        r.textContent = tr('Requesting…');
+        api('/api/requests', { method: 'POST', body: { kind: show ? 'show' : 'movie', tmdb_id: it.tmdb_id, seasons: picked } })
+          .then(function () { toast(tr('Requested. It shows up in your library when it has downloaded.')); r.textContent = tr('✓ Requested'); })
+          .catch(function (e) { toast(e.message); r.textContent = tr('Try again'); });
+      };
+      known.then(function (seasons) {
+        // With one season there is nothing to choose.
+        if (seasons.filter(canPick).length > 1) pickSeasons(it.title, seasons, ask); else ask(null);
+      });
     });
     b.appendChild(r);
   } else {
     b.appendChild(el('<div class="btn">' + tr('Ask an Admin to request this') + '</div>'));
   }
   focus(b.firstChild);
+}
+
+// "Which seasons?": those that are here or on their way are shown, but stay.
+function canPick(s) { return s.state === 'open'; }
+function pickSeasons(title, seasons, done) {
+  var open = seasons.filter(canPick), fresh = open.length === seasons.length, picked = {};
+  open.forEach(function (s) { picked[s.number] = fresh; });
+  var box = el('<div class="picker"><h2>' + tr('Which seasons?') + '</h2><div class="sub2">' + esc(title) + '</div><div class="list"></div><div class="btns"></div></div>');
+  var list = box.querySelector('.list'), rows = [], before = focused, beforeBack = onBack, beforeScope = scope;
+  function chosen() { return open.filter(function (s) { return picked[s.number]; }).map(function (s) { return s.number; }); }
+  function about(s) {
+    if (s.state === 'here') return tr('In your library');
+    if (s.state === 'asked') return tr('Already asked for');
+    if (s.here > 0 && s.episodes) return tr('{0} of {1} episodes here', [s.here, s.episodes]);
+    return s.episodes ? (s.episodes === 1 ? tr('1 episode') : tr('{0} episodes', [s.episodes])) : '';
+  }
+  function row(text, note, ticked, toggle) {
+    var b = el('<div class="btn"><span></span>' + esc(text) + '<small>' + esc(note) + '</small></div>');
+    if (ticked) {
+      rows.push(function () { b.firstChild.textContent = ticked() ? '☑' : '☐'; });
+      act(b, function () { toggle(); draw(); });
+    } else { b.classList.add('off'); b.firstChild.textContent = '✓'; }
+    b.onfocus2 = function () { b.scrollIntoView({ block: 'nearest' }); };
+    list.appendChild(b);
+    return b;
+  }
+  function close() { box.remove(); scope = beforeScope; onBack = beforeBack; focus(before); }
+  var go2 = act(el('<div class="btn main"></div>'), function () {
+    var l = chosen();
+    if (!l.length) return;
+    close(); done(l);
+  });
+  function draw() {
+    rows.forEach(function (f) { f(); });
+    var n = chosen().length;
+    go2.textContent = !n ? tr('Pick a season') : n === 1 ? tr('Ask for 1 season') : tr('Ask for {0} seasons', [n]);
+  }
+  if (open.length > 1) {
+    var every = function () { return chosen().length === open.length; };
+    row(tr('All seasons'), '', every, function () { var on = !every(); open.forEach(function (s) { picked[s.number] = on; }); });
+  }
+  seasons.forEach(function (s) {
+    var ok = canPick(s);
+    row(tr('Season {0}', [s.number]), about(s), ok ? function () { return picked[s.number]; } : null,
+      ok ? function () { picked[s.number] = !picked[s.number]; } : null);
+  });
+  var buttons = box.querySelector('.btns');
+  buttons.appendChild(go2);
+  buttons.appendChild(act(el('<div class="btn">' + tr('Cancel') + '</div>'), close));
+  document.body.appendChild(box);
+  scope = box; onBack = close;
+  draw();
+  focus(list.querySelector('.f'));
+}
+function moreBtn(title, tmdbId, seasons) {
+  var b = act(el('<div class="btn">' + tr('Ask for more seasons') + '</div>'), function () {
+    pickSeasons(title, seasons, function (picked) {
+      api('/api/requests', { method: 'POST', body: { kind: 'show', tmdb_id: tmdbId, seasons: picked } })
+        .then(function () {
+          toast(tr('Requested. It shows up in your library when it has downloaded.'));
+          seasons.forEach(function (s) { if (picked.indexOf(s.number) >= 0) s.state = 'asked'; });
+          if (!seasons.some(canPick)) { if (focused === b) focus(b.parentNode.firstChild); b.remove(); }
+        })
+        .catch(function (e) { toast(e.message); });
+    });
+  });
+  return b;
 }
 
 // ---- film and show pages ----
@@ -788,6 +871,9 @@ function openShow(id) {
     }
     b.appendChild(listBtn('show', s.id));
     b.appendChild(followBtn(s.id));
+    api('/api/requests/seasons?show_id=' + id).then(function (q) {
+      if (b.parentNode && q.seasons.some(canPick)) b.appendChild(moreBtn(s.title, q.tmdb_id, q.seasons));
+    }).catch(function () {});
     var rows = $('#rowsIn');
     r.seasons.forEach(function (se) {
       rows.appendChild(row(se.season ? tr('Season {0}', [se.season]) : tr('Specials'), se.episodes, function (e) {

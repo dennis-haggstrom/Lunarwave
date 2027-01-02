@@ -148,6 +148,21 @@ pub struct RequestInfo {
     pub mine: bool,
     pub created_at: String,
     pub library_id: Option<i32>,
+    /// The seasons picked, as "1,3". None: all of it.
+    pub seasons: Option<String>,
+}
+
+pub struct SeasonChoice {
+    pub number: i32,
+    pub episodes: Option<i32>,
+    pub here: i32,
+    /// "here", "asked" or "open".
+    pub state: String,
+}
+
+pub struct ShowSeasonsView {
+    pub tmdb_id: i32,
+    pub seasons: Vec<SeasonChoice>,
 }
 
 pub struct UserInfo {
@@ -434,6 +449,7 @@ fn request_info(c: &core::Client, r: core::MediaRequest) -> RequestInfo {
         mine: r.mine,
         created_at: r.created_at,
         library_id: r.library_id.map(|i| i as i32),
+        seasons: r.seasons,
     }
 }
 
@@ -1062,13 +1078,40 @@ pub async fn make_request(
     token: String,
     is_show: bool,
     tmdb_id: i32,
+    seasons: Option<Vec<i32>>,
 ) -> anyhow::Result<RequestInfo> {
     let c = client(&base_url, Some(token));
+    let seasons: Option<Vec<i64>> = seasons.map(|l| l.into_iter().map(i64::from).collect());
     let r = c
-        .request(if is_show { "show" } else { "movie" }, tmdb_id as i64)
+        .request(if is_show { "show" } else { "movie" }, tmdb_id as i64, seasons.as_deref())
         .await
         .map_err(err)?;
     Ok(request_info(&c, r))
+}
+
+pub async fn show_seasons(
+    base_url: String,
+    token: String,
+    tmdb_id: Option<i32>,
+    show_id: Option<i32>,
+) -> anyhow::Result<ShowSeasonsView> {
+    let r = client(&base_url, Some(token))
+        .show_seasons(tmdb_id.map(i64::from), show_id.map(i64::from))
+        .await
+        .map_err(err)?;
+    Ok(ShowSeasonsView {
+        tmdb_id: r.tmdb_id as i32,
+        seasons: r
+            .seasons
+            .into_iter()
+            .map(|s| SeasonChoice {
+                number: s.number as i32,
+                episodes: s.episodes.map(|n| n as i32),
+                here: s.here as i32,
+                state: s.state,
+            })
+            .collect(),
+    })
 }
 
 pub async fn remove_request(base_url: String, token: String, id: i32) -> anyhow::Result<()> {

@@ -8,6 +8,7 @@ import '../release.dart';
 import '../rust/api/palantiri.dart';
 import '../session.dart';
 import 'coming_page.dart';
+import 'season_picker.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import '../words.dart';
@@ -518,6 +519,7 @@ class _FoundSheet extends StatefulWidget {
 
 class _FoundSheetState extends State<_FoundSheet> {
   bool _busy = false;
+  Future<void>? _loading;
   String? _status;
   String? _error;
 
@@ -525,6 +527,7 @@ class _FoundSheetState extends State<_FoundSheet> {
   void initState() {
     super.initState();
     _status = widget.item.requestStatus;
+    _loading = _loadSeasons();
     if (widget.item.libraryId == null) {
       notOutYet(SessionScope.read(context), isShow: widget.item.isShow, tmdbId: widget.item.tmdbId).then((n) {
         if (mounted && n != null) setState(() => _notOut = n);
@@ -534,13 +537,47 @@ class _FoundSheetState extends State<_FoundSheet> {
 
   String? _notOut;
 
+  /// A show's seasons; empty with an older server, or when none are known.
+  List<SeasonChoice> _seasons = const [];
+  bool _asked = false;
+
+  Future<void> _loadSeasons() async {
+    if (!widget.item.isShow || !widget.canRequest) return;
+    try {
+      final r = await SessionScope.read(context).showSeasons(tmdbId: widget.item.tmdbId);
+      if (mounted) setState(() => _seasons = r.seasons);
+    } catch (_) {
+      // The plain Request button asks for the whole show.
+    }
+  }
+
+  /// More of a show that is here or asked for already.
+  bool get _more => (widget.item.libraryId != null || (_status != null && _status != 'failed')) && _seasons.any(canPick);
+
   Future<void> _request() async {
+    List<int>? seasons;
+    final more = _more;
     setState(() {
       _busy = true;
       _error = null;
     });
+    // One may press before the list is here.
+    await _loading;
+    if (!mounted) return;
+    // With one season there is nothing to choose.
+    if (_seasons.where(canPick).length > 1 || (more && _seasons.any(canPick))) {
+      seasons = await pickSeasons(context, widget.item.title, _seasons);
+      if (!mounted) return;
+      if (seasons == null) {
+        setState(() => _busy = false);
+        return;
+      }
+    }
     try {
-      final r = await SessionScope.of(context).request(widget.item);
+      final r = await SessionScope.of(context).request(widget.item, seasons: seasons);
+      if (!mounted) return;
+      _asked = true;
+      await _loadSeasons();
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -563,7 +600,7 @@ class _FoundSheetState extends State<_FoundSheet> {
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > 720;
     final inLibrary = item.libraryId != null;
-    final changed = _status != item.requestStatus;
+    final changed = _status != item.requestStatus || _asked;
     final facts = [
       item.isShow ? tr('Show') : tr('Film'),
       if (item.year != null) '${item.year}',
@@ -579,6 +616,13 @@ class _FoundSheetState extends State<_FoundSheet> {
         },
         icon: const Icon(Icons.play_arrow_rounded),
         label: Text(tr('In your library')),
+      );
+    } else if (_more) {
+      // Below it says what is on its way already.
+      action = FilledButton.icon(
+        onPressed: _busy ? null : _request,
+        icon: const Icon(Icons.add_rounded),
+        label: Text(tr('Ask for more seasons')),
       );
     } else if (_status == null || _status == 'failed') {
       action = FilledButton.icon(
@@ -620,13 +664,19 @@ class _FoundSheetState extends State<_FoundSheet> {
               Text(item.overview!, maxLines: 6, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, height: 1.45)),
             ],
             const SizedBox(height: 20),
-            action,
+            if (inLibrary && _more)
+              Wrap(spacing: 10, runSpacing: 10, children: [
+                action,
+                OutlinedButton.icon(onPressed: _busy ? null : _request, icon: const Icon(Icons.add_rounded), label: Text(tr('Ask for more seasons'))),
+              ])
+            else
+              action,
             if (!inLibrary && !widget.canRequest && _status == null) ...[
               const SizedBox(height: 10),
               Text(item.isShow ? tr('Sonarr isn\u2019t set up on the server yet.') : tr('Radarr isn\u2019t set up on the server yet.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 13)),
             ],
-            if (_status == 'sent' && changed) ...[
+            if (_status == 'sent' && _asked && _error == null) ...[
               const SizedBox(height: 10),
               Text(item.isShow ? tr('Sonarr is looking for it. You\u2019ll see it here when it arrives.') : tr('Radarr is looking for it. You\u2019ll see it here when it arrives.'),
                   style: const TextStyle(color: Pal.quiet, fontSize: 13)),
@@ -718,6 +768,10 @@ Future<bool?> showRequestSheet(
                 const SizedBox(height: 4),
                 Text(tr('{0}  \u00b7  asked for by {1}', [statusLabel(r.status, r.isShow), r.mine ? tr('you') : r.requestedBy]),
                     style: TextStyle(color: r.status == 'failed' ? Pal.amber : Pal.quiet, fontSize: 14)),
+                if (r.seasons != null) ...[
+                  const SizedBox(height: 6),
+                  Text(tr('Seasons: {0}', [r.seasons!.replaceAll(',', ', ')]), style: const TextStyle(fontSize: 14)),
+                ],
                 if (notOut != null && r.status != 'downloading') ...[
                   const SizedBox(height: 6),
                   Text(notOut, style: const TextStyle(fontSize: 14)),

@@ -16,7 +16,7 @@ Go straight to the file below, then `grep` inside it. Every `.rs` and most
 ## Server (`server/src/`)
 - Start and background loops `main.rs`; `AppState` and modules `lib.rs`; settings from env `config.rs`.
 - Routes: `api.rs` `router()` merges each module's `routes()`. Sign-in `auth.rs` (`CurrentUser`, `AdminUser`), `safety.rs`.
-- `api_*.rs`: accounts, admin, shows, livetv, requests, hooks (Radarr/Sonarr webhooks).
+- `api_*.rs`: accounts, admin, shows, livetv, requests, hooks (Radarr/Sonarr webhooks). Which seasons can be asked for: `seasons.rs`.
 - Library: `scanner.rs` (films), `shows.rs`, `names.rs`, `tmdb.rs`, `extras.rs`, `details.rs`, `find.rs`, `formats.rs`.
 - New files: `prepare.rs` (hidden until checked), `versions.rs`, `originals.rs`, `removal.rs`, `cleanup.rs`.
 - Playing: `media.rs`, `keyframes.rs`, `thumbs.rs`, `small.rs`, `markers.rs`, `recap.rs`.
@@ -31,7 +31,7 @@ Go straight to the file below, then `grep` inside it. Every `.rs` and most
 
 ## Apps (`app/lib/`)
 - `main.dart`; `src/session.dart` sign-in and server; `src/` holds logic, `src/ui/` the pages.
-- Pages: `ui/home.dart`, `film_page.dart`, `show_page.dart`, `discover.dart` (requests), `search.dart`, `livetv.dart`, `account.dart` (settings), `server_page.dart` and `server_work.dart` (Admin), `tv.dart`.
+- Pages: `ui/home.dart`, `film_page.dart`, `show_page.dart`, `discover.dart` (requests), `season_picker.dart`, `search.dart`, `livetv.dart`, `account.dart` (settings), `server_page.dart` and `server_work.dart` (Admin), `tv.dart`.
 - Player: `ui/player.dart`, `player_controls.dart`; `src/exo_player.dart`, `hdr_out.dart` (HDR on Windows), `cast.dart`, `device.dart`, `reconnect.dart`.
 - Looks: `ui/theme.dart`, `widgets.dart`, `wave.dart`, `screen_scale.dart`.
 - Android native code: `app/android/app/src/main/kotlin/app/palantiri/palantiri/`.

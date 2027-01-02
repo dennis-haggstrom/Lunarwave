@@ -46,6 +46,7 @@ pub mod eye;
 pub mod safety;
 pub mod scanner;
 pub mod shows;
+pub mod seasons;
 pub mod sized;
 pub mod small;
 pub mod subcheck;

@@ -174,6 +174,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RequestInfo> dco_decode_list_request_info(dynamic raw);
 
   @protected
+  List<SeasonChoice> dco_decode_list_season_choice(dynamic raw);
+
+  @protected
   List<SeasonInfo> dco_decode_list_season_info(dynamic raw);
 
   @protected
@@ -231,6 +234,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Film>? dco_decode_opt_list_film(dynamic raw);
 
   @protected
+  Int32List? dco_decode_opt_list_prim_i_32_strict(dynamic raw);
+
+  @protected
   List<ShowInfo>? dco_decode_opt_list_show_info(dynamic raw);
 
   @protected
@@ -241,6 +247,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RequestInfo dco_decode_request_info(dynamic raw);
+
+  @protected
+  SeasonChoice dco_decode_season_choice(dynamic raw);
 
   @protected
   SeasonInfo dco_decode_season_info(dynamic raw);
@@ -259,6 +268,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShowPageView dco_decode_show_page_view(dynamic raw);
+
+  @protected
+  ShowSeasonsView dco_decode_show_seasons_view(dynamic raw);
 
   @protected
   SignInCodeView dco_decode_sign_in_code_view(dynamic raw);
@@ -456,6 +468,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<RequestInfo> sse_decode_list_request_info(SseDeserializer deserializer);
 
   @protected
+  List<SeasonChoice> sse_decode_list_season_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<SeasonInfo> sse_decode_list_season_info(SseDeserializer deserializer);
 
   @protected
@@ -523,6 +540,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<Film>? sse_decode_opt_list_film(SseDeserializer deserializer);
 
   @protected
+  Int32List? sse_decode_opt_list_prim_i_32_strict(SseDeserializer deserializer);
+
+  @protected
   List<ShowInfo>? sse_decode_opt_list_show_info(SseDeserializer deserializer);
 
   @protected
@@ -533,6 +553,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RequestInfo sse_decode_request_info(SseDeserializer deserializer);
+
+  @protected
+  SeasonChoice sse_decode_season_choice(SseDeserializer deserializer);
 
   @protected
   SeasonInfo sse_decode_season_info(SseDeserializer deserializer);
@@ -551,6 +574,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ShowPageView sse_decode_show_page_view(SseDeserializer deserializer);
+
+  @protected
+  ShowSeasonsView sse_decode_show_seasons_view(SseDeserializer deserializer);
 
   @protected
   SignInCodeView sse_decode_sign_in_code_view(SseDeserializer deserializer);
@@ -811,6 +837,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_season_choice(
+    List<SeasonChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_season_info(
     List<SeasonInfo> self,
     SseSerializer serializer,
@@ -898,6 +930,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_list_film(List<Film>? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_list_prim_i_32_strict(
+    Int32List? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_list_show_info(
     List<ShowInfo>? self,
     SseSerializer serializer,
@@ -911,6 +949,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_request_info(RequestInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_season_choice(SeasonChoice self, SseSerializer serializer);
 
   @protected
   void sse_encode_season_info(SeasonInfo self, SseSerializer serializer);
@@ -929,6 +970,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_show_page_view(ShowPageView self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_show_seasons_view(
+    ShowSeasonsView self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_sign_in_code_view(

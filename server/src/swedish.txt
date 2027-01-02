@@ -50,6 +50,9 @@ the PIN is four digits⇒PIN-koden är fyra siffror
 that PIN isn't right⇒PIN-koden stämmer inte
 search needs a TMDB key on the server⇒sökningen kräver en TMDB-nyckel på servern
 that is already in the library⇒den finns redan i biblioteket
+pick at least one season⇒välj minst en säsong
+which show?⇒vilken serie?
+those seasons are already here or asked for⇒de säsongerna finns redan eller är redan önskade
 you don't have access to that⇒du har inte tillgång till det
 the password needs at least 10 characters. A few words in a row are easy to remember⇒lösenordet måste ha minst 10 tecken. Några ord i rad är lätta att komma ihåg
 that password is too easy to guess⇒lösenordet är för lätt att gissa
@@ -109,6 +112,7 @@ The disk for {0t} is nearly full: {1} GB free.⇒Disken för {0t} är nästan fu
 {0} switched to {1} on {2t}.⇒{0} bytte till {1} på {2t}.
 a device⇒en enhet
 A sign-in as “{0}” failed (wrong name or password).⇒En inloggning som ”{0}” misslyckades (fel namn eller lösenord).
+{0} asked for {1} (seasons {2}).⇒{0} önskade {1}, säsong {2}.
 {0} asked for {1}.⇒{0} önskade {1}.
 {0t} arrived in the library.⇒{0t} har kommit till biblioteket.
 {0} is in the app, but not everything could be put right: {1c}.⇒{0} finns i appen, men allt gick inte att rätta till: {1c}.

@@ -444,11 +444,25 @@ Future<RequestInfo> makeRequest({
   required String token,
   required bool isShow,
   required int tmdbId,
+  Int32List? seasons,
 }) => RustLib.instance.api.crateApiPalantiriMakeRequest(
   baseUrl: baseUrl,
   token: token,
   isShow: isShow,
   tmdbId: tmdbId,
+  seasons: seasons,
+);
+
+Future<ShowSeasonsView> showSeasons({
+  required String baseUrl,
+  required String token,
+  int? tmdbId,
+  int? showId,
+}) => RustLib.instance.api.crateApiPalantiriShowSeasons(
+  baseUrl: baseUrl,
+  token: token,
+  tmdbId: tmdbId,
+  showId: showId,
 );
 
 Future<void> removeRequest({
@@ -1630,6 +1644,9 @@ class RequestInfo {
   final String createdAt;
   final int? libraryId;
 
+  /// The seasons picked, as "1,3". None: all of it.
+  final String? seasons;
+
   const RequestInfo({
     required this.id,
     required this.isShow,
@@ -1645,6 +1662,7 @@ class RequestInfo {
     required this.mine,
     required this.createdAt,
     this.libraryId,
+    this.seasons,
   });
 
   @override
@@ -1662,7 +1680,8 @@ class RequestInfo {
       requestedBy.hashCode ^
       mine.hashCode ^
       createdAt.hashCode ^
-      libraryId.hashCode;
+      libraryId.hashCode ^
+      seasons.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -1682,7 +1701,38 @@ class RequestInfo {
           requestedBy == other.requestedBy &&
           mine == other.mine &&
           createdAt == other.createdAt &&
-          libraryId == other.libraryId;
+          libraryId == other.libraryId &&
+          seasons == other.seasons;
+}
+
+class SeasonChoice {
+  final int number;
+  final int? episodes;
+  final int here;
+
+  /// "here", "asked" or "open".
+  final String state;
+
+  const SeasonChoice({
+    required this.number,
+    this.episodes,
+    required this.here,
+    required this.state,
+  });
+
+  @override
+  int get hashCode =>
+      number.hashCode ^ episodes.hashCode ^ here.hashCode ^ state.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SeasonChoice &&
+          runtimeType == other.runtimeType &&
+          number == other.number &&
+          episodes == other.episodes &&
+          here == other.here &&
+          state == other.state;
 }
 
 class SeasonInfo {
@@ -1865,6 +1915,24 @@ class ShowPageView {
           show_ == other.show_ &&
           seasons == other.seasons &&
           nextUp == other.nextUp;
+}
+
+class ShowSeasonsView {
+  final int tmdbId;
+  final List<SeasonChoice> seasons;
+
+  const ShowSeasonsView({required this.tmdbId, required this.seasons});
+
+  @override
+  int get hashCode => tmdbId.hashCode ^ seasons.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ShowSeasonsView &&
+          runtimeType == other.runtimeType &&
+          tmdbId == other.tmdbId &&
+          seasons == other.seasons;
 }
 
 class SignInCodeView {

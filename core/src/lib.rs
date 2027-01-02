@@ -423,6 +423,26 @@ pub struct MediaRequest {
     pub created_at: String,
     pub available_at: Option<String>,
     pub library_id: Option<i64>,
+    /// The seasons picked, as "1,3". None: all of it.
+    #[serde(default)]
+    pub seasons: Option<String>,
+}
+
+/// One season of a show that can be picked in a request.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SeasonChoice {
+    pub number: i64,
+    pub episodes: Option<i64>,
+    /// How many episodes are in the library.
+    pub here: i64,
+    /// "here", "asked" or "open".
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ShowSeasons {
+    pub tmdb_id: i64,
+    pub seasons: Vec<SeasonChoice>,
 }
 
 /// What is on a channel.
@@ -1175,10 +1195,20 @@ impl Client {
 
     /// Asks for a film ("movie") or show ("show"); the server sends it
     /// on to Radarr or Sonarr.
-    pub async fn request(&self, kind: &str, tmdb_id: i64) -> Result<MediaRequest> {
+    /// The seasons of a show, by its TMDB number or its id in the library.
+    pub async fn show_seasons(&self, tmdb_id: Option<i64>, show_id: Option<i64>) -> Result<ShowSeasons> {
+        let which = match tmdb_id {
+            Some(id) => format!("tmdb_id={id}"),
+            None => format!("show_id={}", show_id.unwrap_or_default()),
+        };
+        self.get(&format!("/api/requests/seasons?{which}")).await
+    }
+
+    /// `seasons`: only those of a show. None: all of it.
+    pub async fn request(&self, kind: &str, tmdb_id: i64, seasons: Option<&[i64]>) -> Result<MediaRequest> {
         let res = self
             .req(reqwest::Method::POST, "/api/requests")
-            .json(&serde_json::json!({ "kind": kind, "tmdb_id": tmdb_id }))
+            .json(&serde_json::json!({ "kind": kind, "tmdb_id": tmdb_id, "seasons": seasons }))
             .send()
             .await?;
         Ok(Self::check(res).await?.json().await?)

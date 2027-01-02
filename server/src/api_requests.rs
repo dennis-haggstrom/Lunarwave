@@ -24,6 +24,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/requests", get(list).post(create))
         .route("/api/requests/arrived", get(arrived))
         .route("/api/requests/services", get(services))
+        .route("/api/requests/seasons", get(show_seasons))
         .route("/api/requests/{id}", delete(remove))
         .route("/api/requests/{id}/retry", post(retry))
         .route("/api/requests/{id}/seen", post(seen))
@@ -242,6 +243,8 @@ pub struct Request {
     pub backdrop_url: Option<String>,
     pub status: String,
     pub error: Option<String>,
+    /// The seasons picked, as "1,3". None: all of it.
+    pub seasons: Option<String>,
     pub requested_by: String,
     #[serde(skip)]
     pub user_id: i64,
@@ -257,7 +260,7 @@ pub struct Request {
 }
 
 const REQUEST_SELECT: &str = "SELECT r.id, r.kind, r.tmdb_id, r.title, r.year, r.overview, r.poster_path, r.backdrop_path, \
-    r.status, r.error, u.name AS requested_by, r.user_id, r.created_at, r.available_at \
+    r.status, r.error, r.seasons, u.name AS requested_by, r.user_id, r.created_at, r.available_at \
     FROM requests r JOIN users u ON u.id = r.user_id";
 
 async fn finish(s: &AppState, me: i64, mut r: Request) -> Result<Request, sqlx::Error> {
@@ -367,6 +370,42 @@ async fn queue(arr: Option<&crate::arr::ArrClient>, films: bool) -> std::collect
 struct NewRequest {
     kind: String,
     tmdb_id: i64,
+    /// For a show: only these. Left out: all of it. Also how more seasons
+    /// of a show that is here or asked for already are added.
+    #[serde(default)]
+    seasons: Option<Vec<i64>>,
+}
+
+#[derive(Deserialize)]
+struct SeasonsQuery {
+    tmdb_id: Option<i64>,
+    /// A show in the library, instead of its TMDB number.
+    show_id: Option<i64>,
+}
+
+/// The seasons to pick from. An empty list: there is nothing to pick.
+async fn show_seasons(
+    State(s): State<AppState>,
+    CurrentUser(me, _): CurrentUser,
+    Query(q): Query<SeasonsQuery>,
+) -> ApiResult<crate::seasons::Seasons> {
+    let tmdb_id = match (q.tmdb_id, q.show_id) {
+        (Some(id), _) => id,
+        (None, Some(show)) => {
+            // Without Sonarr a show that is here can't get more of itself.
+            let found: Option<(Option<i64>,)> = sqlx::query_as("SELECT tmdb_id FROM shows WHERE id = ?")
+                .bind(show)
+                .fetch_optional(&s.db)
+                .await?;
+            match found.ok_or(ApiError::NotFound)?.0 {
+                Some(id) if s.sonarr.is_some() => id,
+                _ => return Ok(Json(crate::seasons::Seasons { tmdb_id: 0, seasons: Vec::new() })),
+            }
+        }
+        _ => return Err(ApiError::BadRequest("which show?".into())),
+    };
+    crate::kids::check_request(&s, me.id, "show", tmdb_id).await?;
+    Ok(Json(crate::seasons::Seasons { tmdb_id, seasons: crate::seasons::list(&s, tmdb_id).await? }))
 }
 
 async fn create(
@@ -380,31 +419,112 @@ async fn create(
         _ => return Err(ApiError::BadRequest("kind must be movie or show".into())),
     };
     crate::kids::check_request(&s, me.id, kind, body.tmdb_id).await?;
-    if let Some((id,)) =
-        sqlx::query_as::<_, (i64,)>("SELECT id FROM requests WHERE kind = ? AND tmdb_id = ?")
+    let seasons = match body.seasons {
+        Some(l) if kind == "show" => {
+            if l.is_empty() || l.len() > 100 || l.iter().any(|n| !(1..=10_000).contains(n)) {
+                return Err(ApiError::BadRequest("pick at least one season".into()));
+            }
+            Some(l)
+        }
+        _ => None,
+    };
+    let old: Option<(i64, String, Option<String>)> =
+        sqlx::query_as("SELECT id, status, seasons FROM requests WHERE kind = ? AND tmdb_id = ?")
             .bind(kind)
             .bind(body.tmdb_id)
             .fetch_optional(&s.db)
-            .await?
-    {
-        return Ok((StatusCode::OK, Json(load(&s, me.id, id).await?)));
+            .await?;
+    let here = library_id(&s, kind, body.tmdb_id).await?.is_some();
+    let Some(mut picked) = seasons else {
+        if let Some((id, _, _)) = old {
+            return Ok((StatusCode::OK, Json(load(&s, me.id, id).await?)));
+        }
+        if here {
+            return Err(ApiError::BadRequest("that is already in the library".into()));
+        }
+        return add(&s, &me, kind, body.tmdb_id, None).await;
+    };
+    if old.is_some() || here {
+        // Only what isn't here or on its way yet.
+        let known = crate::seasons::list(&s, body.tmdb_id).await?;
+        if !known.is_empty() {
+            picked.retain(|n| known.iter().any(|k| k.number == *n && k.state == "open"));
+        }
+        if picked.is_empty() {
+            return match old {
+                Some((id, _, _)) => Ok((StatusCode::OK, Json(load(&s, me.id, id).await?))),
+                None => Err(ApiError::BadRequest("those seasons are already here or asked for".into())),
+            };
+        }
     }
-    if library_id(&s, kind, body.tmdb_id).await?.is_some() {
-        return Err(ApiError::BadRequest(
-            "that is already in the library".into(),
-        ));
-    }
+    let Some((id, status, before)) = old else {
+        return add(&s, &me, kind, body.tmdb_id, Some(picked)).await;
+    };
     if !me.is_admin {
         crate::safety::may_request(me.id)?;
     }
-    let f = tmdb(&s)?
-        .found(kind, body.tmdb_id)
+    // What is still on its way stays on the list. Once it has arrived, the
+    // list is the new round, and whoever asks now gets the notice.
+    let arrived = status == "available";
+    let all = match (arrived, before) {
+        (false, Some(before)) => Some(crate::seasons::join(&[crate::seasons::parse(&before), picked.clone()].concat())),
+        (false, None) if status != "failed" => None,
+        _ => Some(crate::seasons::join(&picked)),
+    };
+    let had = match &all {
+        Some(l) => crate::seasons::visible(&s, body.tmdb_id, &crate::seasons::parse(l)).await?,
+        None => 0,
+    };
+    let t = now();
+    sqlx::query(
+        "UPDATE requests SET seasons = ?, seasons_had = ?, status = 'requested', error = NULL, updated_at = ? WHERE id = ?",
+    )
+    .bind(&all)
+    .bind(had)
+    .bind(&t)
+    .bind(id)
+    .execute(&s.db)
+    .await?;
+    if arrived {
+        sqlx::query("UPDATE requests SET user_id = ?, created_at = ?, available_at = NULL, seen_at = NULL WHERE id = ?")
+            .bind(me.id)
+            .bind(&t)
+            .bind(id)
+            .execute(&s.db)
+            .await?;
+    }
+    LOOKED_FOR.lock().unwrap().remove(&id);
+    let r = load(&s, me.id, id).await?;
+    tracing::info!("{} requested more of {:?}: seasons {}", me.name, r.title, crate::seasons::join(&picked));
+    crate::activity::log(&s.db, "request", format!("{} asked for {} (seasons {}).", me.name, r.title, crate::seasons::join(&picked))).await;
+    send(&s, id).await;
+    Ok((StatusCode::OK, Json(load(&s, me.id, id).await?)))
+}
+
+/// A request for something nobody has asked for before.
+async fn add(
+    s: &AppState,
+    me: &crate::auth::User,
+    kind: &'static str,
+    tmdb_id: i64,
+    seasons: Option<Vec<i64>>,
+) -> Result<(StatusCode, Json<Request>), ApiError> {
+    if !me.is_admin {
+        crate::safety::may_request(me.id)?;
+    }
+    let f = tmdb(s)?
+        .found(kind, tmdb_id)
         .await
         .map_err(ApiError::Other)?;
+    let had = match &seasons {
+        Some(l) => crate::seasons::visible(s, tmdb_id, l).await?,
+        None => 0,
+    };
+    let seasons = seasons.map(|l| crate::seasons::join(&l));
     let t = now();
     let (id,): (i64,) = sqlx::query_as(
-        "INSERT INTO requests (user_id, kind, tmdb_id, title, year, overview, poster_path, backdrop_path, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+        "INSERT INTO requests (user_id, kind, tmdb_id, title, year, overview, poster_path, backdrop_path, seasons, seasons_had, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
     )
     .bind(me.id)
     .bind(kind)
@@ -414,20 +534,23 @@ async fn create(
     .bind(&f.overview)
     .bind(&f.poster_path)
     .bind(&f.backdrop_path)
+    .bind(&seasons)
+    .bind(had)
     .bind(&t)
     .bind(&t)
     .fetch_one(&s.db)
     .await?;
     tracing::info!("{} requested {kind} {:?}", me.name, f.title);
-    crate::activity::log(&s.db, "request", format!("{} asked for {}{}.", me.name, f.title, f.year.map(|y| format!(" ({y})")).unwrap_or_default())).await;
-    send(&s, id).await;
-    Ok((StatusCode::CREATED, Json(load(&s, me.id, id).await?)))
+    let which = seasons.map(|l| format!(" (seasons {l})")).unwrap_or_default();
+    crate::activity::log(&s.db, "request", format!("{} asked for {}{}{which}.", me.name, f.title, f.year.map(|y| format!(" ({y})")).unwrap_or_default())).await;
+    send(s, id).await;
+    Ok((StatusCode::CREATED, Json(load(s, me.id, id).await?)))
 }
 
 /// Hands one request to Radarr or Sonarr and records how it went.
 pub async fn send(s: &AppState, id: i64) {
-    let Ok(Some((kind, tmdb_id))) =
-        sqlx::query_as::<_, (String, i64)>("SELECT kind, tmdb_id FROM requests WHERE id = ?")
+    let Ok(Some((kind, tmdb_id, seasons))) =
+        sqlx::query_as::<_, (String, i64, Option<String>)>("SELECT kind, tmdb_id, seasons FROM requests WHERE id = ?")
             .bind(id)
             .fetch_optional(&s.db)
             .await
@@ -451,7 +574,7 @@ pub async fn send(s: &AppState, id: i64) {
             let tvdb = tmdb.tvdb_id(tmdb_id).await?.ok_or_else(|| {
                 anyhow::anyhow!("this show has no TVDB id yet, so Sonarr can't add it")
             })?;
-            sonarr.add_show(tvdb).await?;
+            sonarr.add_show(tvdb, seasons.map(|l| crate::seasons::parse(&l)).as_deref()).await?;
         }
         Ok(true)
     }
@@ -611,13 +734,13 @@ async fn image(
 /// one has), and sends requests saved before Radarr/Sonarr were set up.
 pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
     mark_arrived(s).await?;
-    let open: Vec<(i64, String, i64, String, Option<String>)> = sqlx::query_as(
-        "SELECT id, kind, tmdb_id, status, error FROM requests WHERE status != 'available'",
+    let open: Vec<(i64, String, i64, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT id, kind, tmdb_id, status, error, seasons FROM requests WHERE status != 'available'",
     )
     .fetch_all(&s.db)
     .await?;
     let mut downloaded = false;
-    for (id, kind, tmdb_id, status, error) in &open {
+    for (id, kind, tmdb_id, status, error, seasons) in &open {
         match status.as_str() {
             "requested" => send(s, *id).await,
             // Radarr/Sonarr didn't answer (a restart, an update): try again.
@@ -631,7 +754,7 @@ pub async fn check_requests(s: &AppState) -> anyhow::Result<()> {
                 } else {
                     match (&s.sonarr, &s.tmdb) {
                         (Some(sonarr), Some(tmdb)) => match tmdb.tvdb_id(*tmdb_id).await {
-                            Ok(Some(tvdb)) => sonarr.show_has_files(tvdb).await.unwrap_or(false),
+                            Ok(Some(tvdb)) => sonarr.show_has_files(tvdb, seasons.as_deref().map(crate::seasons::parse).as_deref()).await.unwrap_or(false),
                             _ => false,
                         },
                         _ => false,
@@ -661,7 +784,10 @@ pub async fn mark_arrived(s: &AppState) -> anyhow::Result<()> {
         "UPDATE requests SET status = 'available', error = NULL, available_at = ?, updated_at = ? \
          WHERE status != 'available' AND ( \
            (kind = 'movie' AND tmdb_id IN (SELECT tmdb_id FROM movies WHERE missing = 0 AND tmdb_id IS NOT NULL AND id NOT IN (SELECT id FROM hidden_movies))) OR \
-           (kind = 'show' AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL AND id NOT IN (SELECT id FROM hidden_shows)))) \
+           (kind = 'show' AND seasons IS NULL AND tmdb_id IN (SELECT tmdb_id FROM shows WHERE missing = 0 AND tmdb_id IS NOT NULL AND id NOT IN (SELECT id FROM hidden_shows))) OR \
+           (kind = 'show' AND seasons IS NOT NULL AND seasons_had < (SELECT COUNT(DISTINCT e.season * 10000 + e.episode) FROM episodes e JOIN shows sh ON sh.id = e.show_id \
+              WHERE sh.tmdb_id = requests.tmdb_id AND sh.missing = 0 AND e.missing = 0 AND e.id NOT IN (SELECT id FROM hidden_episodes) \
+              AND instr(',' || requests.seasons || ',', ',' || e.season || ',') > 0))) \
          RETURNING title",
     )
     .bind(&t)
