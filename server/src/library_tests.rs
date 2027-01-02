@@ -285,7 +285,7 @@ async fn lost_imports_are_asked_for_again() {
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|a| a["name"] == "DownloadedEpisodesScan" && a["path"] == "/downloads/tv/lost/lost.s01e01.mkv" && a["importMode"] == "Move"));
     assert_ne!(asked[0]["downloadClientId"], asked[1]["downloadClientId"]);
-    for (text, times) in [("asked it again", 1), ("by hand there", 1), ("e02.mkv: Not an upgrade", 1), ("x.mkv. That one was downloaded last", 1)] {
+    for (text, times) in [("asked it again", 1), ("on the Manage page", 1), ("e02.mkv: Not an upgrade", 1), ("x.mkv. That one was downloaded last", 1)] {
         assert_eq!(count(&s, &format!("SELECT COUNT(*) FROM activity WHERE text LIKE '%{text}%'")).await, times, "{text}");
     }
 }

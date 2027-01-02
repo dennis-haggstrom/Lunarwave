@@ -750,7 +750,7 @@ async function signOut(tell = true) {
 }
 
 /* ---------- shell ---------- */
-const NAV_ICON = {"cleanup": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\"/>", "debugging": "<path d=\"M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 11v8M9 5l1.5 1.5M15 5l-1.5 1.5M8 12H4M20 12h-4M8 9L5 7M16 9l3-2M8 16l-3 2M16 16l3 2\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
+const NAV_ICON = {"manage": "<path d=\"M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01\"/>", "cleanup": "<path d=\"M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5\"/>", "debugging": "<path d=\"M8 9a4 4 0 0 1 8 0v6a4 4 0 0 1-8 0zM12 11v8M9 5l1.5 1.5M15 5l-1.5 1.5M8 12H4M20 12h-4M8 9L5 7M16 9l3-2M8 16l-3 2M16 16l3 2\"/>", "overview": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"1.5\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"1.5\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"1.5\"/>", "watch": "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M10 9l5 3-5 3z\"/>", "people": "<circle cx=\"9\" cy=\"8\" r=\"4\"/><path d=\"M2 21c0-4 3-6 7-6s7 2 7 6M17 11a3 3 0 1 0 0-6M22 21c0-3-2-5-5-5\"/>", "requests": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 8v8M8 12h8\"/>", "subtitles": "<rect x=\"3\" y=\"5\" width=\"18\" height=\"14\" rx=\"2\"/><path d=\"M7 13h4M13 13h4M7 16h10\"/>", "processing": "<path d=\"M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5\"/>", "livetv": "<rect x=\"2\" y=\"7\" width=\"20\" height=\"13\" rx=\"2\"/><path d=\"M8 3l4 4 4-4\"/>", "activity": "<path d=\"M3 12h4l3 7 4-14 3 7h4\"/>", "account": "<circle cx=\"12\" cy=\"12\" r=\"3\"/><path d=\"M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 3.6 15H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.1-2.7l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z\"/>"};
 const pages = {
   overview: { name: tr('Overview'), keeper: true, render: overview },
   watch: { name: tr('Watch'), render: watch },
@@ -759,6 +759,7 @@ const pages = {
   subtitles: { name: tr('Subtitles'), keeper: true, render: subtitles },
   processing: { name: tr('Processing'), keeper: true, render: processing },
   livetv: { name: tr('Live TV'), keeper: true, render: livetv },
+  manage: { name: tr('Manage'), keeper: true, render: manage },
   cleanup: { name: tr('Clean up'), keeper: true, render: cleanup },
   activity: { name: tr('Activity'), keeper: true, render: activity },
   debugging: { name: tr('Debugging'), render: debugging },
@@ -1106,6 +1107,110 @@ async function activity(main) {
     rows = rows.concat(more); $('#acts').insertAdjacentHTML('beforeend', more.map(actRow).join(''));
     if (more.length < 100) $('#actmore').remove();
   };
+}
+
+/* ---------- manage ---------- */
+// Every film and show Radarr and Sonarr have, and what is stuck on the way.
+let manShow = 'all', manKind = '';
+const MAN_STATE = { stuck: tr('Stuck'), downloading: tr('Downloading'), converting: tr('Being converted'), waiting: tr('Waiting to be converted'),
+  checking: tr('Being checked'), searching: tr('Not found yet'), unreleased: tr('Not out yet'), done: tr('Done'), off: tr('Not followed') };
+const MAN_GROUPS = [['all', tr('All'), null], ['moving', tr('On the way'), ['stuck', 'downloading', 'converting', 'waiting', 'checking']],
+  ['searching', tr('Not found yet'), ['searching']], ['unreleased', tr('Not out yet'), ['unreleased']], ['done', tr('Done'), ['done']], ['off', tr('Not followed'), ['off']]];
+const manDate = d => d && new Date(d) > new Date() ? new Date(d).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+function manLine(t) {
+  const d = manDate(t.date);
+  return [t.state === 'downloading' ? tr('Downloading {0}', [Math.round((t.progress || 0) * 100) + '%']) : MAN_STATE[t.state],
+    t.state === 'unreleased' ? d : '', t.aired ? tr('{0} of {1} episodes', [t.have || 0, t.aired]) : '',
+    t.state === 'done' && d ? tr('next episode {0}', [d]) : '', t.state !== 'off' && !t.monitored ? tr('Not followed') : '',
+    t.quality, t.requested_by ? tr('asked for by {0}', [t.requested_by]) : ''].filter(Boolean).map(esc).join(' · ');
+}
+async function manage(main) {
+  const o = await api('/api/admin/manage');
+  const group = MAN_GROUPS.find(g => g[0] === manShow) || MAN_GROUPS[0];
+  const of = o.titles.filter(t => !manKind || t.arr === manKind);
+  const shown = of.filter(t => !group[2] || group[2].includes(t.state));
+  const warn = [...o.errors.map(e => esc(e)), ...o.warnings.map(w => `<b>${esc(w.arr)}:</b> ${esc(w.text)}`)];
+  const BTN = { retry: tr('Try again'), pick: tr('Pick title'), remove: tr('Remove') };
+  main.innerHTML = `<div class="page"><div class="title"><h1>${tr('Manage')}</h1><span class="sub">${tr('Every film and show, and where it is')}</span>
+      <div class="actions"><div class="seg">${[['', tr('All')], ['radarr', tr('Films')], ['sonarr', tr('Shows')]].map(([k, n]) => `<button data-kind="${k}" class="${k === manKind ? 'on' : ''}">${n}</button>`).join('')}</div></div></div>
+    ${o.radarr || o.sonarr ? '' : `<div class="empty">${tr('Neither Radarr nor Sonarr is set up.')}</div>`}
+    ${o.stuck.length ? `<h3 class="wh">${tr('Needs you')} (${o.stuck.length})</h3>${o.stuck.map((x, i) => `<div class="panel" style="margin-bottom:8px">
+      <b style="display:block;overflow-wrap:anywhere">${esc(x.title || x.file)}</b>${x.title ? `<div class="muted small" style="overflow-wrap:anywhere">${esc(x.file)}</div>` : ''}
+      <div style="margin:8px 0 12px;overflow-wrap:anywhere">${esc(x.arr === 'radarr' ? 'Radarr' : 'Sonarr')}: ${esc(x.reason)}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${x.can.map(a => `<button class="btn small${a === 'remove' ? ' danger' : ''}" data-fix="${i}" data-do="${a}">${BTN[a]}</button>`).join('')}</div></div>`).join('')}` : ''}
+    ${warn.length ? `<h3 class="wh">${tr('Warnings')}</h3><div class="panel" style="margin-bottom:14px">${warn.map(w => `<div class="row"><div class="grow small">${w}</div></div>`).join('')}</div>` : ''}
+    <div class="seg" style="margin:6px 0 14px">${MAN_GROUPS.map(([k, n, states]) => `<button data-show="${k}" class="${k === group[0] ? 'on' : ''}">${n} ${of.filter(t => !states || states.includes(t.state)).length}</button>`).join('')}</div>
+    ${shown.length ? `<div class="list">${shown.map(t => `<div class="item" role="button" tabindex="0" data-t="${t.arr}/${t.id}" style="cursor:pointer">
+      <div class="grow" style="flex:1;min-width:0"><b class="ellipsis" style="display:block">${esc(t.title)}${t.year ? ` <span class="muted">(${t.year})</span>` : ''}</b>
+      <div class="muted small">${manLine(t)}</div></div></div>`).join('')}</div>` : o.radarr || o.sonarr ? `<div class="empty">${tr('Nothing here.')}</div>` : ''}</div>`;
+  main.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { manKind = b.dataset.kind; route(true); });
+  main.querySelectorAll('[data-show]').forEach(b => b.onclick = () => { manShow = b.dataset.show; route(true); });
+  main.querySelectorAll('[data-t]').forEach(el => {
+    el.onclick = () => manTitle(el.dataset.t);
+    el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); manTitle(el.dataset.t); } };
+  });
+  main.querySelectorAll('[data-fix]').forEach(b => b.onclick = () => manFix(o, o.stuck[+b.dataset.fix], b.dataset.do));
+  if (o.stuck.length || o.titles.some(t => ['downloading', 'converting'].includes(t.state)))
+    refreshTimer = setInterval(() => { if (!$('#dlg').open && location.hash === '#/manage' && document.activeElement?.type !== 'search') route(true); }, 20000);
+}
+async function manTitle(path) {
+  let d;
+  try { d = await api('/api/admin/manage/' + path); } catch (e) { return toast(e.message); }
+  const show = path.startsWith('sonarr/');
+  dialog(`<h2>${esc(d.title)}</h2>
+    <label>${tr('Quality')}<select name="quality">${d.profiles.map(p => `<option value="${p.id}"${p.id === d.quality ? ' selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="monitored"${d.monitored ? ' checked' : ''}> ${show ? tr('Follow this show') : tr('Follow this film')}</label>
+    ${show ? `<div>${d.seasons.map(s => `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="season" value="${s.number}"${s.monitored ? ' checked' : ''}> ${s.number ? tr('Season {0}', [s.number]) : tr('Specials')} <span class="muted small">${tr('{0} of {1} episodes', [s.have, s.episodes])}</span></label>`).join('')}</div>` : ''}
+    <div class="btns"><button class="btn" value="cancel">${tr('Cancel')}</button><button class="btn" value="search">${tr('Search again')}</button><button class="btn primary" value="ok">${tr('Save')}</button></div>`,
+  async (f, what) => {
+    const body = { quality: +f.get('quality'), monitored: !!f.get('monitored'), search: what === 'search' };
+    // Seasons only when they were changed, so that Sonarr's own stay.
+    const picked = f.getAll('season').map(Number);
+    if (show && picked.join() !== d.seasons.filter(s => s.monitored).map(s => s.number).join()) body.seasons = picked;
+    await api('/api/admin/manage/' + path, { method: 'POST', body });
+    toast(what === 'search' ? tr('Searching.') : tr('Saved.'));
+    route(true);
+  });
+}
+function manFix(o, x, action) {
+  const send = async more => { await api('/api/admin/manage/stuck', { method: 'POST', body: { key: x.key, action, ...more } }); route(true); };
+  const films = x.arr === 'radarr';
+  if (action === 'retry') return send({}).then(() => toast(tr('Asked to try again.'))).catch(e => toast(e.message));
+  if (action === 'remove') {
+    const queued = x.key.split(':')[1] === 'queue';
+    return dialog(`<h2>${tr('Remove this download?')}</h2><p style="overflow-wrap:anywhere">${esc(x.file)}</p>
+      ${queued ? `<label style="display:flex;gap:10px;align-items:center"><input type="checkbox" name="another"> ${tr('Look for another release')}</label>` : `<p class="muted">${tr('The file goes to the recycle bin, or is deleted if there is none.')}</p>`}
+      <div class="btns"><button class="btn" value="cancel">${tr('Cancel')}</button><button class="btn primary danger" value="ok">${tr('Remove')}</button></div>`,
+      f => send({ another: !!f.get('another') }));
+  }
+  const titles = o.titles.filter(t => t.arr === x.arr).sort((a, b) => a.title.localeCompare(b.title, LOCALE));
+  dialog(`<h2>${tr('Which title is it?')}</h2><p class="muted" style="overflow-wrap:anywhere">${esc(x.file)}</p>
+    <label>${films ? tr('Film') : tr('Show')}<select name="title"><option value="">${tr('Pick one')}</option>${titles.map(t => `<option value="${t.id}"${t.id === x.title_id ? ' selected' : ''}>${esc(t.title)}${t.year ? ` (${t.year})` : ''}</option>`).join('')}</select></label>
+    ${films ? '' : `<label>${tr('Episode')}<select name="episode"></select></label>`}
+    <p class="muted small">${tr('Not in the list? Ask for it under Requests first.')}</p>
+    <div class="btns"><button class="btn" value="cancel">${tr('Cancel')}</button><button class="btn primary" value="ok">${tr('Import')}</button></div>`,
+  async f => {
+    const title_id = +f.get('title'), episode = +f.get('episode');
+    if (!title_id || (!films && !episode)) throw new Error(tr('Pick one'));
+    await send({ title_id, episodes: films ? [] : [episode] });
+    toast(tr('Importing.'));
+  });
+  if (films) return;
+  const show = $('#dlg-form [name=title]'), list = $('#dlg-form [name=episode]');
+  const load = async () => {
+    const id = show.value;
+    list.innerHTML = '';
+    if (!id) return;
+    // The file's own S01E02, when it says one.
+    const m = /s(\d+)[ ._-]?e(\d+)/i.exec(x.file);
+    try {
+      const d = await api('/api/admin/manage/sonarr/' + id);
+      if (show.value !== id) return;
+      list.innerHTML = `<option value="">${tr('Pick one')}</option>` + d.episodes.map(e => `<option value="${e.id}"${m && +m[1] === e.season && +m[2] === e.number ? ' selected' : ''}>S${String(e.season).padStart(2, '0')}E${String(e.number).padStart(2, '0')} ${esc(e.title)}</option>`).join('');
+    } catch (e) { $('#dlg-err').textContent = e.message; }
+  };
+  show.onchange = load;
+  load();
 }
 
 /* ---------- clean up ---------- */

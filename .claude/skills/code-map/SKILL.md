@@ -22,7 +22,7 @@ Go straight to the file below, then `grep` inside it. Every `.rs` and most
 - Playing: `media.rs`, `keyframes.rs`, `thumbs.rs`, `small.rs`, `markers.rs`, `recap.rs`.
 - Subtitles: `subcheck.rs` (the rules), `subfix.rs`, `subquality.rs`, `ocr.rs`, `subtitles.rs`.
 - Converting: `processing/` (`mod.rs` queue, `flows.rs`, `dolby.rs`, `quality.rs`, `probe.rs`, `audio_check.rs`, `listen.rs`, `api.rs`); flow nodes in `processing/boxes/` (`catalog.txt` lists them).
-- Radarr/Sonarr: `arr.rs` (send), `arr_view.rs` (read their queue and history).
+- Radarr/Sonarr: `arr.rs` (send), `arr_view.rs` (read their queue and history), `manage.rs` (the Manage page: every title's state, stuck downloads, quality and seasons).
 - Live TV `iptv.rs`, `countries.rs`. Updates `launcher.rs`, `updates.rs`, `version.rs`, `app_updates.rs`, `rights.rs`.
 - Migrations: `server/migrations/NNNN_name.sql`. Never edit an applied one.
 
@@ -31,7 +31,7 @@ Go straight to the file below, then `grep` inside it. Every `.rs` and most
 
 ## Apps (`app/lib/`)
 - `main.dart`; `src/session.dart` sign-in and server; `src/` holds logic, `src/ui/` the pages.
-- Pages: `ui/home.dart`, `film_page.dart`, `show_page.dart`, `discover.dart` (requests), `season_picker.dart`, `search.dart`, `livetv.dart`, `account.dart` (settings), `server_page.dart` and `server_work.dart` (Admin), `tv.dart`.
+- Pages: `ui/home.dart`, `film_page.dart`, `show_page.dart`, `discover.dart` (requests), `season_picker.dart`, `search.dart`, `livetv.dart`, `account.dart` (settings), `server_page.dart`, `server_work.dart` and `manage.dart` (Admin), `tv.dart`.
 - Player: `ui/player.dart`, `player_controls.dart`; `src/exo_player.dart`, `hdr_out.dart` (HDR on Windows), `cast.dart`, `device.dart`, `reconnect.dart`.
 - Looks: `ui/theme.dart`, `widgets.dart`, `wave.dart`, `screen_scale.dart`.
 - Android native code: `app/android/app/src/main/kotlin/app/palantiri/palantiri/`.

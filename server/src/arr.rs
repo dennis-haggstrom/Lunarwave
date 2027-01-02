@@ -31,7 +31,7 @@ impl ArrClient {
         &self.cfg.key
     }
 
-    async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
+    pub(crate) async fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
         let res = self
             .http
             .get(format!("{}/api/v3/{path}", self.cfg.url))
@@ -47,7 +47,7 @@ impl ArrClient {
         Ok(res.json().await?)
     }
 
-    async fn post(&self, path: &str, body: &Value) -> Result<Value> {
+    pub(crate) async fn post(&self, path: &str, body: &Value) -> Result<Value> {
         let res = self
             .http
             .post(format!("{}/api/v3/{path}", self.cfg.url))
@@ -64,7 +64,7 @@ impl ArrClient {
         Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
     }
 
-    async fn put(&self, path: &str, body: &Value) -> Result<()> {
+    pub(crate) async fn put(&self, path: &str, body: &Value) -> Result<()> {
         let res = self
             .http
             .put(format!("{}/api/v3/{path}", self.cfg.url))
@@ -151,7 +151,7 @@ impl ArrClient {
         .map(|_| ())
     }
 
-    async fn delete(&self, path: &str, query: &[(&str, String)]) -> Result<()> {
+    pub(crate) async fn delete(&self, path: &str, query: &[(&str, String)]) -> Result<()> {
         let res = self
             .http
             .delete(format!("{}/api/v3/{path}", self.cfg.url))
@@ -476,7 +476,7 @@ impl ArrClient {
     }
 
     /// The last downloads it picked, the newest first.
-    async fn grabs(&self) -> Result<Value> {
+    pub(crate) async fn grabs(&self) -> Result<Value> {
         self.get(
             "history",
             &[("page", "1".into()), ("pageSize", "200".into()), ("sortKey", "date".into()), ("sortDirection", "descending".into()), ("eventType", "1".into())],
@@ -537,6 +537,11 @@ impl ArrClient {
         let folder = m["path"].as_str().and_then(|p| std::path::Path::new(p.trim_end_matches('/')).file_name()).map(|n| n.to_string_lossy().into_owned());
         let title = m["title"].as_str().unwrap_or_default();
         Ok(folder.map(|f| (f, m["year"].as_i64().filter(|y| *y > 0).map_or_else(|| title.to_string(), |y| format!("{title} ({y})")))))
+    }
+
+    /// The Import button, with files whose title the Admin picked.
+    pub async fn import_picked(&self, files: Vec<Value>) -> Result<()> {
+        self.post("command", &json!({ "name": "ManualImport", "importMode": "move", "files": files })).await.map(|_| ())
     }
 
     /// Does what the Import button in Radarr/Sonarr does.
@@ -704,7 +709,7 @@ fn names_of(path: &str) -> [String; 3] {
 
 /// The film, or the show and its episodes, that the newest download with
 /// this file's or its folder's name was picked for.
-fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
+pub(crate) fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64>)> {
     let names = names_of(path);
     let grabs: Vec<&Value> = history["records"]
         .as_array()?
@@ -723,7 +728,7 @@ fn grabbed_for(history: &Value, films: bool, path: &str) -> Option<(i64, Vec<i64
 
 /// The files to import, or None if one of them isn't certain: no film or
 /// episode, or a reason against it ("Not an upgrade").
-fn import_files(found: &Value, films: bool, download_id: Option<&str>) -> Option<Vec<Value>> {
+pub(crate) fn import_files(found: &Value, films: bool, download_id: Option<&str>) -> Option<Vec<Value>> {
     let mut out = Vec::new();
     for f in found.as_array()? {
         if !f["rejections"].as_array().is_none_or(Vec::is_empty) {

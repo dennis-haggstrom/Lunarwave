@@ -510,7 +510,7 @@ pub(crate) async fn finish_imports(s: &AppState) {
                 asked.extend(h.paths().map(str::to_string));
             }
         }
-        let left: Vec<String> = left_behind(&s.db, &libs, arr).await.into_iter().filter(|p| !ASKED.lock().unwrap().contains(p)).collect();
+        let left: Vec<String> = left_behind(&s.db, &libs, arr, 3).await.into_iter().filter(|p| !ASKED.lock().unwrap().contains(p)).collect();
         // While it imports, a file may only be waiting for its turn.
         if left.is_empty() || client.is_importing().await.unwrap_or(true) {
             continue;
@@ -531,7 +531,7 @@ pub(crate) async fn finish_imports(s: &AppState) {
                 Ok(LeftBehind::Wanted) => import_lost(s, client, arr == "radarr", name, path).await,
                 Ok(LeftBehind::Refused(why)) => {
                     let file = Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_string();
-                    crate::activity::log(&s.db, "convert", format!("{name} doesn't want to import {file}: {why}")).await;
+                    crate::activity::alert(&s.db, "convert", format!("{name} doesn't want to import {file}: {why}")).await;
                     ASKED.lock().unwrap().insert(path);
                 }
                 Ok(LeftBehind::Unclear) => {}
@@ -547,7 +547,7 @@ async fn import_lost(s: &AppState, client: &crate::arr::ArrClient, films: bool, 
     let file = Path::new(&path).file_name().unwrap_or_default().to_string_lossy().to_string();
     let tries = LOST.lock().unwrap().get(&path).copied().unwrap_or(0);
     if tries >= LOST_TRIES {
-        crate::activity::log(&s.db, "convert", format!("{name} still hasn't imported {file}. Import it by hand there.")).await;
+        crate::activity::alert(&s.db, "convert", format!("{name} still hasn't imported {file}. Fix it on the Manage page.")).await;
         ASKED.lock().unwrap().insert(path);
         return;
     }
@@ -591,12 +591,13 @@ fn look_soon(s: &AppState) {
 
 /// Files Radarr/Sonarr was asked to import the last few days that are still
 /// among the downloads, as it sees them. The newest get a moment to move.
-async fn left_behind(db: &sqlx::SqlitePool, libs: &[&Library], arr: &str) -> Vec<String> {
+pub(crate) async fn left_behind(db: &sqlx::SqlitePool, libs: &[&Library], arr: &str, days: u32) -> Vec<String> {
     let files: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT COALESCE(output, path) FROM jobs WHERE status = 'done' AND note LIKE '%sent to ' || ? || '%' \
-         AND datetime(finished_at) BETWEEN datetime('now', '-3 days') AND datetime('now', '-3 minutes')",
+         AND datetime(finished_at) BETWEEN datetime('now', '-' || ? || ' days') AND datetime('now', '-3 minutes')",
     )
     .bind(arr)
+    .bind(days)
     .fetch_all(db)
     .await
     .unwrap_or_default();
@@ -614,7 +615,7 @@ async fn left_behind(db: &sqlx::SqlitePool, libs: &[&Library], arr: &str) -> Vec
 }
 
 /// Where this server sees a file that Radarr/Sonarr sees at `path`.
-fn local_path(l: &Library, path: &str) -> Option<String> {
+pub(crate) fn local_path(l: &Library, path: &str) -> Option<String> {
     let rel = Path::new(path).strip_prefix(l.arr_path.as_deref()?).ok()?;
     Some(Path::new(&l.path).join(rel).to_string_lossy().to_string())
 }
@@ -1957,6 +1958,12 @@ async fn retire(s: &AppState, src: &Path, log: &mut Log) -> anyhow::Result<Optio
     }
     log.line(format!("Original moved to {}", dest.display()));
     Ok(Some(dest))
+}
+
+/// A file the Admin took away from a stuck download: to the recycle bin, or
+/// deleted when there is none.
+pub(crate) async fn discard(s: &AppState, path: &Path) -> anyhow::Result<()> {
+    retire(s, path, &mut Log(String::new())).await.map(drop)
 }
 
 /// The same for the file a conversion was made from. It is deleted for good

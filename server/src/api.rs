@@ -87,6 +87,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::eye::routes())
         .merge(crate::api_hooks::routes())
         .merge(crate::arr_view::routes())
+        .merge(crate::manage::routes())
         .merge(crate::subcheck::routes())
         .merge(crate::subfix::routes())
         .merge(crate::prepare::routes())

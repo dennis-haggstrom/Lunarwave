@@ -908,3 +908,36 @@ Ask for 1 season⇒Önska 1 säsong
 Ask for {0} seasons⇒Önska {0} säsonger
 Ask for more seasons⇒Önska fler säsonger
 Seasons: {0}⇒Säsonger: {0}
+Manage⇒Hantera
+Every film and show, and where it is⇒Alla filmer och serier, och var de är
+Stuck⇒Fastnat
+Being checked⇒Kontrolleras
+Not found yet⇒Inte hittad än
+Not out yet⇒Inte släppt än
+Not followed⇒Följs inte
+On the way⇒På väg
+Downloading {0}⇒Laddas ner {0}
+{0} of {1} episodes⇒{0} av {1} avsnitt
+next episode {0}⇒nästa avsnitt {0}
+asked for by {0}⇒önskad av {0}
+Pick title⇒Välj titel
+Needs you⇒Väntar på dig
+Warnings⇒Varningar
+Neither Radarr nor Sonarr is set up.⇒Varken Radarr eller Sonarr är inställt.
+Quality⇒Kvalitet
+Follow this show⇒Följ serien
+Follow this film⇒Följ filmen
+Search again⇒Sök igen
+Searching.⇒Söker.
+Saved.⇒Sparat.
+Asked to try again.⇒Bad om ett nytt försök.
+Remove this download?⇒Ta bort nedladdningen?
+Look for another release⇒Sök en annan utgåva
+The file goes to the recycle bin, or is deleted if there is none.⇒Filen flyttas till papperskorgen, eller raderas om det inte finns någon.
+Which title is it?⇒Vilken titel är det?
+Pick one⇒Välj en
+Episode⇒Avsnitt
+Not in the list? Ask for it under Requests first.⇒Finns den inte i listan? Önska den först under Önskemål.
+Import⇒Importera
+Importing.⇒Importerar.
+All⇒Alla

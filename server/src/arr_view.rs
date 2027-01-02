@@ -268,7 +268,7 @@ fn file_line() -> Value {
 /// addresses, "apikey=…", and Radarr's or Sonarr's own key. Long codes go too
 /// from what is written as a message; elsewhere they are a download's number
 /// or a name.
-fn clean(v: &mut Value, key: &str) {
+pub(crate) fn clean(v: &mut Value, key: &str) {
     fn walk(v: &mut Value, key: &str, message: bool) {
         static ADDRESS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\b([a-z][a-z0-9+.-]*://)(?:[^\s/?#"'<>]*@)?([^\s/?#"'<>@]*)[^\s"'<>]*"#).unwrap());
         static MAGNET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\bmagnet:\S+").unwrap());

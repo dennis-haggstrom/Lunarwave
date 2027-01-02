@@ -8,6 +8,7 @@ import '../session.dart';
 import '../versions.dart';
 import 'account.dart' show PeoplePage;
 import 'livetv.dart' show showLiveTvSettings;
+import 'manage.dart';
 import 'new_version.dart';
 import 'server_parts.dart';
 import 'server_work.dart';
@@ -200,6 +201,12 @@ class _ServerPageState extends State<ServerPage> with ServerPolling {
             title: tr('Subtitles'),
             text: tr('What is missing or wrong, and fixing it.'),
             onTap: () => _open(const ServerSubtitlesPage()),
+          ),
+          ServerTile(
+            icon: Icons.checklist_rounded,
+            title: tr('Manage'),
+            text: tr('Every film and show, and where it is'),
+            onTap: () => _open(const ManagePage()),
           ),
           ServerTile(
             icon: Icons.cleaning_services_rounded,

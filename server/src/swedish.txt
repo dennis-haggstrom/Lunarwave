@@ -139,7 +139,7 @@ Processed {0}: {1t}.⇒Bearbetade {0}: {1t}.
 Processed {0}.⇒Bearbetade {0}.
 {0} was unsure about the name of {1t}, so Lunarwave told it to import it.⇒{0} var osäker på namnet på {1t}, så Lunarwave bad den att importera filen.
 {0} hadn't imported {1t}, so Lunarwave asked it again.⇒{0} hade inte importerat {1t}, så Lunarwave frågade igen.
-{0} still hasn't imported {1t}. Import it by hand there.⇒{0} har fortfarande inte importerat {1t}. Importera filen för hand där.
+{0} still hasn't imported {1t}. Fix it on the Manage page.⇒{0} har fortfarande inte importerat {1t}. Ordna det på sidan Hantera.
 {0} doesn't want to import {1t}: {2}⇒{0} vill inte importera {1t}: {2}
 {0} wanted to keep the old file instead of {1t}. That one was downloaded last, so Lunarwave told it to import it.⇒{0} ville behålla den gamla filen i stället för {1t}. Den laddades ner sist, så Lunarwave bad den att importera filen.
 nothing to change⇒inget att ändra
@@ -254,3 +254,17 @@ the picture reached {0} of 100, and {1} is the limit⇒bilden nådde {0} av 100,
 the picture could not be compared with it⇒bilden inte gick att jämföra med det
 The original of {0} could not be deleted from the recycle bin: {1}⇒Originalet till {0} gick inte att radera från papperskorgen: {1}
 not rows of the Home page⇒det är inte rader på startsidan
+that is not stuck any more⇒den har inte fastnat längre
+that can't be done with this one⇒det går inte att göra med den här
+it is still waiting to be converted⇒den väntar fortfarande på att konverteras
+pick which title it is⇒välj vilken titel det är
+pick which episode it is⇒välj vilket avsnitt det är
+there is more than one video in it, or none, so pick it in {0}⇒det finns fler än en video i den, eller ingen, så välj i {0}
+Changed what {0} fetches of {1}.⇒Ändrade vad {0} hämtar av {1}.
+Asked to try {0} again.⇒Bad om ett nytt försök med {0}.
+Told {0} which title {1} is.⇒Talade om för {0} vilken titel {1} är.
+Removed the stuck download {0}.⇒Tog bort nedladdningen som fastnat, {0}.
+it can't see this file⇒den kan inte se filen
+it hasn't imported the file yet⇒den har inte importerat filen än
+the download has a problem⇒nedladdningen har ett problem
+couldn't be converted⇒kunde inte konverteras

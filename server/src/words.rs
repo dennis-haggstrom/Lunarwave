@@ -47,6 +47,7 @@ const TEXTS: &[(&str, &[&str])] = &[
     ("/api/admin/processing", &["live.*.step", "history.*.note"]),
     ("/api/versions", &["*.notes.*"]),
     ("/api/admin/version", &["update.error", "last.message"]),
+    ("/api/admin/manage", &["stuck.*.reason"]),
 ];
 
 /// The apps recognise these two and act on them: never in another language.

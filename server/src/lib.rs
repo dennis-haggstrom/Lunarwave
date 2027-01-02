@@ -34,6 +34,7 @@ pub mod formats;
 pub mod iptv;
 pub mod launcher;
 pub mod look;
+pub mod manage;
 pub mod markers;
 pub mod media;
 pub mod names;
